@@ -4,6 +4,8 @@ import { book, carrierAccepts, refs } from './trips.helpers';
 test.describe('Notification bell (shipper)', () => {
   test('a carrier accept shows in the bell with a badge; clicking opens the trip and marks it read; Mark all read clears the rest', async ({ page, request }) => {
     const anita = await asUser(request, USERS.shipperHead);
+    // Start from an empty bell: past 9 unread the badge shows "9+", and one fewer could not be seen.
+    expect((await anita.post('/notifications/read-all')).status()).toBe(200);
     const r = await refs(anita);
     const trip = await book(anita, r);
     const other = await book(anita, r);

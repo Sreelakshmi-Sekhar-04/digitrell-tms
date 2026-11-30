@@ -18,7 +18,7 @@ const todayIST = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice
  * Validates a booking and finds who can carry it. The shipper types no price: every carrier with a
  * valid contract line for the pickup city, drop city and truck type is a candidate, cheapest first.
  */
-async function readBooking(body: Record<string, unknown>, companyId: string) {
+export async function readBooking(body: Record<string, unknown>, companyId: string) {
   const v = new Validator(body);
   const pickupAddressId = v.text('pickupAddressId', 'the pickup address', { required: true });
   const dropAddressId = v.text('dropAddressId', 'the drop address', { required: true });
@@ -112,24 +112,36 @@ bookingsRouter.post(
   }),
 );
 
+/** A validated booking (from readBooking). */
+export type ReadBooking = Awaited<ReturnType<typeof readBooking>>;
+
+/**
+ * Creates the trip with its ordered offers and writes both audit entries. Shared by the form route
+ * and bulk upload. Returns the trip and the carrier offered the load first.
+ */
+export async function createBooking(b: ReadBooking, user: { id: string; companyId: string }, channel = 'web') {
+  const { rows, respondBy } = offerRows(b.candidates, b.respondHours);
+  const trip = await prisma.trip.create({
+    data: {
+      shipperId: user.companyId, laneId: b.lane?.id ?? null, pickupAddressId: b.pickup.id, dropAddressId: b.drop.id,
+      pickupDate: new Date(`${b.pickupDate}T00:00:00.000Z`), truckType: b.truckType, material: b.material,
+      weightKg: new Prisma.Decimal(Math.round(b.weight * 1000)), receiverContact: b.receiverContact, reference: b.reference, notes: b.notes,
+      status: 'QUOTES_REQUESTED', quoteDeadline: respondBy, createdById: user.id,
+      quotes: { create: rows },
+    },
+  });
+  const first = b.candidates[0];
+  await audit(user.id, 'BOOKED', { lane: `${b.pickup.city} → ${b.drop.city}`, channel }, { tripId: trip.id });
+  await audit('tender-agent', 'OFFER_SENT', { carrier: first.carrierName, amount: first.rate, sequence: 1, of: b.candidates.length }, { tripId: trip.id });
+  return { trip, first };
+}
+
 /** Creates the booking and offers the load to the carrier with the lowest contract rate. */
 bookingsRouter.post(
   '/',
   asyncHandler(async (req, res) => {
     const b = await readBooking(req.body, req.user!.companyId);
-    const { rows, respondBy } = offerRows(b.candidates, b.respondHours);
-    const trip = await prisma.trip.create({
-      data: {
-        shipperId: req.user!.companyId, laneId: b.lane?.id ?? null, pickupAddressId: b.pickup.id, dropAddressId: b.drop.id,
-        pickupDate: new Date(`${b.pickupDate}T00:00:00.000Z`), truckType: b.truckType, material: b.material,
-        weightKg: new Prisma.Decimal(Math.round(b.weight * 1000)), receiverContact: b.receiverContact, reference: b.reference, notes: b.notes,
-        status: 'QUOTES_REQUESTED', quoteDeadline: respondBy, createdById: req.user!.id,
-        quotes: { create: rows },
-      },
-    });
-    const first = b.candidates[0];
-    await audit(req.user!.id, 'BOOKED', { lane: `${b.pickup.city} → ${b.drop.city}`, channel: 'web' }, { tripId: trip.id });
-    await audit('tender-agent', 'OFFER_SENT', { carrier: first.carrierName, amount: first.rate, sequence: 1, of: b.candidates.length }, { tripId: trip.id });
+    const { trip, first } = await createBooking(b, req.user!);
     res.status(201).json({
       trip: {
         id: trip.id, number: trip.number, quoteDeadline: trip.quoteDeadline, carriersInLine: b.candidates.length,
