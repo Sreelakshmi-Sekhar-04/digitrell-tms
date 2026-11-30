@@ -148,13 +148,16 @@ test.describe('Bulk upload: rate cards', () => {
     const c = await asUser(request, USERS.shipperHead);
     const t = uniq();
     const name = `Rate Carrier ${t}`;
+    // Cities of this test's own: on seeded routes these contract rates would join other specs' offers.
+    const T = t.toUpperCase(); // cities are saved title-cased
+    const [A, B, C, D] = [`Vellore ${T}`, `Hosur ${T}`, `Nashik ${T}`, `Warangal ${T}`];
     await imp(c, 'carriers', csvFile(HEAD.carriers, [[name, mobile()]]));
     const card = async () => ((await (await c.get('/rate-cards')).json()).rateCards as any[]).find((x) => x.carrier.name === name);
     expect(await card()).toBeUndefined();
 
     const file = await xlsxFile(HEAD.rateCards, [
-      [name, 'Chennai', 'Bengaluru', '32ft MXL', 46000, 1500, 2, '2026-01-01', '2027-12-31'],
-      [name, 'Pune', 'Hyderabad', '20ft SXL', 52000],
+      [name, A, B, '32ft MXL', 46000, 1500, 2, '2026-01-01', '2027-12-31'],
+      [name, C, D, '20ft SXL', 52000],
     ]);
     const chk = await check(c, 'rate-cards', file);
     expect(chk.counts).toEqual({ NEW: 2 });
@@ -164,34 +167,34 @@ test.describe('Bulk upload: rate cards', () => {
     const saved = await card();
     expect(saved.lines).toHaveLength(2);
     expect(saved.validFrom).toBe('2026-01-01');
-    expect(saved.lines.find((l: any) => l.origin === 'Chennai').rate).toBe(46000);
+    expect(saved.lines.find((l: any) => l.origin === A).rate).toBe(46000);
 
     // Repeat: duplicates only
     const again = await imp(c, 'rate-cards', file);
     expect(again.summary).toEqual({ created: 0, updated: 0, skipped: 2, failed: 0 });
 
     // UPDATE changes a rate (blank optional cells leave saved values)
-    const upd = await xlsxFile(HEAD.rateCards, [[name, 'chennai', 'bengaluru', '32ft MXL', 47500]]);
+    const upd = await xlsxFile(HEAD.rateCards, [[name, A.toLowerCase(), B.toLowerCase(), '32ft MXL', 47500]]);
     const uc = await check(c, 'rate-cards', upd);
     expect(uc.rows[0].status).toBe('UPDATE');
     expect(uc.rows[0].note).toContain('46,000');
     expect((await imp(c, 'rate-cards', upd)).summary).toEqual({ created: 0, updated: 1, skipped: 0, failed: 0 });
     const s2 = await card();
-    const line = s2.lines.find((l: any) => l.origin === 'Chennai');
+    const line = s2.lines.find((l: any) => l.origin === A);
     expect(line.rate).toBe(47500);
     expect(line.detentionPerDay).toBe(1500);
     expect(s2.lines).toHaveLength(2);
 
     // Bad data
     const bad = await check(c, 'rate-cards', csvFile(HEAD.rateCards, [
-      [`Nobody ${t}`, 'Chennai', 'Bengaluru', '32ft MXL', 1000], // 2 unknown carrier
-      [name, 'Chennai', 'Bengaluru', '99ft', 1000], // 3 truck type
-      [name, 'Chennai', 'Bengaluru', '32ft MXL', 'abc'], // 4 number
-      [name, 'Chennai', 'Bengaluru', '', 1000], // 5 missing truck
-      [name, 'Chennai', 'Chennai', '17ft', 1000], // 6 same city
-      [name, 'Chennai', 'Madurai', '17ft', 1000, '', '', 'not-a-date'], // 7 date
-      [name, 'Chennai', 'Salem', '17ft', 1000], // 8 ok
-      [name, 'Chennai', 'Salem', '17ft', 2000], // 9 same key as 8
+      [`Nobody ${t}`, A, B, '32ft MXL', 1000], // 2 unknown carrier
+      [name, A, B, '99ft', 1000], // 3 truck type
+      [name, A, B, '32ft MXL', 'abc'], // 4 number
+      [name, A, B, '', 1000], // 5 missing truck
+      [name, A, A, '17ft', 1000], // 6 same city
+      [name, A, 'Madurai', '17ft', 1000, '', '', 'not-a-date'], // 7 date
+      [name, A, 'Salem', '17ft', 1000], // 8 ok
+      [name, A, 'Salem', '17ft', 2000], // 9 same key as 8
     ]));
     const row = (n: number) => bad.rows.find((x) => x.row === n)!;
     expect(cols(row(2))).toEqual(['Carrier']);
@@ -203,7 +206,7 @@ test.describe('Bulk upload: rate cards', () => {
     expect(cols(row(7))).toEqual(['Valid from']);
     expect(row(8).status).toBe('NEW');
     expect(row(9).errors[0].message).toContain('Same rate as row 8');
-    const mixed = await imp(c, 'rate-cards', csvFile(HEAD.rateCards, [[name, 'Chennai', 'Salem', '17ft', 1000], [name, 'Chennai', 'Bengaluru', '99ft', 1000]]));
+    const mixed = await imp(c, 'rate-cards', csvFile(HEAD.rateCards, [[name, A, 'Salem', '17ft', 1000], [name, A, B, '99ft', 1000]]));
     expect(mixed.summary).toEqual({ created: 1, updated: 0, skipped: 0, failed: 1 });
   });
 });
@@ -219,51 +222,49 @@ test.describe('Bulk upload: lanes', () => {
     const mine = async () => (await lanes()).find((l) => l.origin.toLowerCase() === origin.toLowerCase());
     const seededBefore = (await lanes()).find((l) => l.origin === 'Chennai')!.carriers.length;
 
-    const f1 = csvFile(HEAD.lanes, [[origin, dest, '17ft', 'Ask me', c1]]);
+    const f1 = csvFile(HEAD.lanes, [[origin, dest, '17ft', c1]]);
     expect((await check(c, 'lanes', f1)).counts).toEqual({ NEW: 1 });
     expect((await imp(c, 'lanes', f1)).summary.created).toBe(1);
     expect((await mine()).carriers.map((x: any) => x.name)).toEqual([c1]);
-    expect((await mine()).awardRule).toBe('ASK');
 
     // repeat: duplicate
     expect((await imp(c, 'lanes', f1)).summary).toEqual({ created: 0, updated: 0, skipped: 1, failed: 0 });
 
-    // UPDATE adds c2, keeps c1, rule unchanged even if the row says automatic
-    const f2 = csvFile(HEAD.lanes, [[origin.toUpperCase(), dest, '17ft', 'Lowest within budget, automatic', `${c1}; ${c2}`]]);
+    // UPDATE adds c2, keeps c1
+    const f2 = csvFile(HEAD.lanes, [[origin.toUpperCase(), dest, '17ft', `${c1}; ${c2}`]]);
     const u = await check(c, 'lanes', f2);
     expect(u.rows[0].status).toBe('UPDATE');
     expect(u.rows[0].note).toContain(c2);
     expect((await imp(c, 'lanes', f2)).summary.updated).toBe(1);
     const l = await mine();
     expect(l.carriers.map((x: any) => x.name).sort()).toEqual([c1, c2].sort());
-    expect(l.awardRule).toBe('ASK');
     expect((await imp(c, 'lanes', f2)).summary.skipped).toBe(1);
 
-    // new automatic lane with a carrier, and invalid rows
+    // a new lane with a carrier, and invalid rows
     const mixed = csvFile(HEAD.lanes, [
-      [`${origin}2`, dest, '22ft', 'Lowest within budget, automatic', c1], // 2 ok
-      [`${origin}3`, dest, '22ft', 'Lowest within budget, automatic', ''], // 3 auto needs carrier
-      [`${origin}4`, dest, '22ft', '', `Ghost ${t}`], // 4 unknown carrier
-      [`${origin}5`, dest, '99ft', '', c1], // 5 truck
-      ['', dest, '22ft', '', c1], // 6 missing city
-      [`${origin}7`, dest, '22ft', 'Whenever', c1], // 7 award rule
-      [`${origin}2`, dest, '22ft', '', c2], // 8 same as row 2
-      [`${origin}9`, `${origin}9`, '22ft', '', c1], // 9 same cities
+      [`${origin}2`, dest, '22ft', c1], // 2 ok
+      [`${origin}3`, dest, '22ft', `Ghost ${t}`], // 3 unknown carrier
+      [`${origin}4`, dest, '99ft', c1], // 4 truck
+      ['', dest, '22ft', c1], // 5 missing city
+      [`${origin}2`, dest, '22ft', c2], // 6 same as row 2
+      [`${origin}7`, `${origin}7`, '22ft', c1], // 7 same cities
     ]);
     const m = await check(c, 'lanes', mixed);
     const row = (n: number) => m.rows.find((x) => x.row === n)!;
     expect(row(2).status).toBe('NEW');
     expect(cols(row(3))).toEqual(['Approved carriers']);
-    expect(cols(row(4))).toEqual(['Approved carriers']);
-    expect(row(4).errors[0].message).toContain('not in your carrier list');
-    expect(cols(row(5))).toEqual(['Truck type']);
-    expect(cols(row(6))).toEqual(['Pickup city']);
-    expect(cols(row(7))).toEqual(['Award rule']);
-    expect(row(8).errors[0].message).toContain('Same lane as row 2');
-    expect(row(9).status).toBe('INVALID');
+    expect(row(3).errors[0].message).toContain('not in your carrier list');
+    expect(cols(row(4))).toEqual(['Truck type']);
+    expect(cols(row(5))).toEqual(['Pickup city']);
+    expect(row(6).errors[0].message).toContain('Same lane as row 2');
+    expect(row(7).status).toBe('INVALID');
     const done = await imp(c, 'lanes', mixed);
-    expect(done.summary).toEqual({ created: 1, updated: 0, skipped: 0, failed: 7 });
-    expect((await lanes()).find((x) => x.origin.toLowerCase() === `${origin}2`.toLowerCase()).awardRule).toBe('AUTO_LOWEST');
+    expect(done.summary).toEqual({ created: 1, updated: 0, skipped: 0, failed: 5 });
+    expect((await lanes()).find((x) => x.origin.toLowerCase() === `${origin}2`.toLowerCase()).carriers.map((x: any) => x.name)).toEqual([c1]);
+
+    // A file made with the old template (with an "Award rule" column) still uploads; the column is ignored.
+    const old = csvFile(['Pickup city', 'Drop city', 'Truck type', 'Award rule', 'Approved carriers'], [[`${origin}8`, dest, '17ft', 'Ask me', c1]]);
+    expect((await imp(c, 'lanes', old)).summary.created).toBe(1);
 
     expect((await lanes()).find((x) => x.origin === 'Chennai')!.carriers.length).toBe(seededBefore);
   });
@@ -312,7 +313,7 @@ test.describe('Bulk upload: addresses', () => {
 });
 
 test.describe('Bulk upload: bookings', () => {
-  test('valid excel and csv bookings create trips; duplicates, bad refs, dates, budget rule', async ({ request }) => {
+  test('valid excel and csv bookings create trips at contract rates; duplicates, bad refs, dates, no contract rate', async ({ request }) => {
     const head = await asUser(request, USERS.shipperHead);
     const own = await ownLane(head, 2);
     const addr = ((await (await head.get('/addresses')).json()).addresses as any[]);
@@ -322,21 +323,24 @@ test.describe('Bulk upload: bookings', () => {
     const trips = async (q: string) => ((await (await head.get(`/trips?q=${encodeURIComponent(q)}`)).json()).trips as any[]);
 
     const d1 = tomorrow();
-    const x = await xlsxFile(HEAD.bookings, [[`PO-${t}-1`, pick, drop, d1, '17ft', 'Rice bags', 7, 20000, 'Ravi 9876543210', 'Call first', 3]]);
+    const x = await xlsxFile(HEAD.bookings, [[`PO-${t}-1`, pick, drop, d1, '17ft', 'Rice bags', 7, 'Ravi 9876543210', 'Call first']]);
     const chk = await check(head, 'bookings', x);
     expect(chk.counts).toEqual({ NEW: 1 });
-    expect(chk.rows[0].note).toContain('2 carriers');
+    // Offered at the contract rates, cheapest carrier first (ownLane: ₹19,000, then ₹19,500).
+    expect(chk.rows[0].note).toContain(`offered first to ${own.carriers[0].name} at ₹19,000`);
+    expect(chk.rows[0].note).toContain('2 carriers in line');
     expect(await trips(`PO-${t}`)).toHaveLength(0);
     const r = await imp(head, 'bookings', x);
     expect(r.summary).toEqual({ created: 1, updated: 0, skipped: 0, failed: 0 });
     expect(r.rows[0].ref).toBeTruthy();
     expect(await trips(`PO-${t}-1`)).toHaveLength(1);
+    expect((await (await head.get(`/trips/${r.rows[0].ref}`)).json()).trip.status).toBe('QUOTES_REQUESTED');
 
     // csv with DD-MM-YYYY and DD/MM/YYYY dates
     const [y, mo, da] = d1.split('-');
     const csv = csvFile(HEAD.bookings, [
-      [`PO-${t}-2`, pick, drop, `${da}-${mo}-${y}`, '17ft', 'Rice bags', 7, 20000],
-      [`PO-${t}-3`, pick, drop, `${da}/${mo}/${y}`, '17ft', 'Rice bags', 7, 20000],
+      [`PO-${t}-2`, pick, drop, `${da}-${mo}-${y}`, '17ft', 'Rice bags', 7],
+      [`PO-${t}-3`, pick, drop, `${da}/${mo}/${y}`, '17ft', 'Rice bags', 7],
     ]);
     expect((await imp(head, 'bookings', csv)).summary.created).toBe(2);
     // repeat: all duplicates, no extra trips
@@ -345,25 +349,24 @@ test.describe('Bulk upload: bookings', () => {
     expect(await trips(`PO-${t}`)).toHaveLength(3);
 
     // Without a reference: key is the full booking details
-    const noRef = csvFile(HEAD.bookings, [['', pick, drop, d1, '17ft', `Salt ${t}`, 5, 20000]]);
+    const noRef = csvFile(HEAD.bookings, [['', pick, drop, d1, '17ft', `Salt ${t}`, 5]]);
     expect((await imp(head, 'bookings', noRef)).summary.created).toBe(1);
     expect((await imp(head, 'bookings', noRef)).summary.skipped).toBe(1);
 
     // Mixed invalid
     const mixed = csvFile(HEAD.bookings, [
-      [`PO-${t}-4`, pick, drop, days(2), '17ft', 'Tea', 3, 20000], // 2 ok
-      [`PO-${t}-5`, `Nowhere ${t}`, drop, d1, '17ft', 'Tea', 3, 20000], // 3 unknown pickup
-      [`PO-${t}-6`, pick, `Nowhere ${t}`, d1, '17ft', 'Tea', 3, 20000], // 4 unknown drop
-      [`PO-${t}-7`, 'Hosur Plant', 'Medchal DC', d1, '17ft', 'Tea', 3, 20000], // 5 no lane
-      [`PO-${t}-8`, pick, drop, days(-1), '17ft', 'Tea', 3, 20000], // 6 past
-      [`PO-${t}-9`, pick, drop, days(90), '17ft', 'Tea', 3, 20000], // 7 too far
-      [`PO-${t}-10`, pick, drop, 'soon', '17ft', 'Tea', 3, 20000], // 8 bad date
-      [`PO-${t}-11`, pick, drop, d1, '17ft', 'Tea', 'heavy', 20000], // 9 weight
-      [`PO-${t}-12`, pick, drop, d1, '17ft', 'Tea', 100, 20000], // 10 weight range
-      [`PO-${t}-13`, pick, drop, d1, '99ft', 'Tea', 3, 20000], // 11 truck
-      [`PO-${t}-14`, pick, drop, d1, '17ft', '', 3, 20000], // 12 material
-      [`PO-${t}-15`, 'Chakan Warehouse', 'Medchal DC', d1, '20ft SXL', 'Tea', 3, ''], // 13 auto lane, no budget
-      [`PO-${t}-4`, pick, drop, d1, '17ft', 'Tea', 3, 20000], // 14 same ref as row 2
+      [`PO-${t}-4`, pick, drop, days(2), '17ft', 'Tea', 3], // 2 ok
+      [`PO-${t}-5`, `Nowhere ${t}`, drop, d1, '17ft', 'Tea', 3], // 3 unknown pickup
+      [`PO-${t}-6`, pick, `Nowhere ${t}`, d1, '17ft', 'Tea', 3], // 4 unknown drop
+      [`PO-${t}-7`, pick, drop, d1, '20ft SXL', 'Tea', 3], // 5 no contract rate for this truck type
+      [`PO-${t}-8`, pick, drop, days(-1), '17ft', 'Tea', 3], // 6 past
+      [`PO-${t}-9`, pick, drop, days(90), '17ft', 'Tea', 3], // 7 too far
+      [`PO-${t}-10`, pick, drop, 'soon', '17ft', 'Tea', 3], // 8 bad date
+      [`PO-${t}-11`, pick, drop, d1, '17ft', 'Tea', 'heavy'], // 9 weight
+      [`PO-${t}-12`, pick, drop, d1, '17ft', 'Tea', 100], // 10 weight range
+      [`PO-${t}-13`, pick, drop, d1, '99ft', 'Tea', 3], // 11 truck
+      [`PO-${t}-14`, pick, drop, d1, '17ft', '', 3], // 12 material
+      [`PO-${t}-4`, pick, drop, d1, '17ft', 'Tea', 3], // 13 same ref as row 2
     ]);
     const m = await check(head, 'bookings', mixed);
     const row = (n: number) => m.rows.find((rr) => rr.row === n)!;
@@ -371,7 +374,8 @@ test.describe('Bulk upload: bookings', () => {
     expect(cols(row(3))).toContain('Pickup address');
     expect(cols(row(4))).toContain('Drop address');
     expect(row(5).status).toBe('INVALID');
-    expect(row(5).errors[0].message).toContain('No approved carriers');
+    expect(cols(row(5))).toEqual(['Pickup address']);
+    expect(row(5).errors[0].message).toContain('No contract rate');
     expect(cols(row(6))).toContain('Pickup date');
     expect(cols(row(7))).toContain('Pickup date');
     expect(cols(row(8))).toEqual(['Pickup date']);
@@ -379,10 +383,9 @@ test.describe('Bulk upload: bookings', () => {
     expect(cols(row(10))).toContain('Weight (tonnes)');
     expect(cols(row(11))).toContain('Truck type');
     expect(cols(row(12))).toContain('Material');
-    expect(cols(row(13))).toContain('Budget per trip (₹)');
-    expect(row(14).errors[0].message).toContain('Same booking as row 2');
+    expect(row(13).errors[0].message).toContain('Same booking as row 2');
     const done = await imp(head, 'bookings', mixed);
-    expect(done.summary).toEqual({ created: 1, updated: 0, skipped: 0, failed: 12 });
+    expect(done.summary).toEqual({ created: 1, updated: 0, skipped: 0, failed: 11 });
     expect(await trips(`PO-${t}-4`)).toHaveLength(1);
 
     // Tidy up: cancel what we booked so no approvals are left waiting for other specs.

@@ -4,7 +4,10 @@ import { byName, fieldsOf, type BulkSpec, type Checked } from '../../lib/bulk';
 import { TRUCK_TYPES } from '../../shared/masters';
 import { createBooking, readBooking, type ReadBooking } from './bookings.routes';
 
-/** Bulk upload of bookings (docs/shipper/BULK_UPLOAD.md, "Bookings"): same checks as the booking form. */
+/**
+ * Bulk upload of bookings (docs/shipper/BULK_UPLOAD.md, "Bookings"): same checks as the booking form.
+ * No price column: like the form, each load is offered at the contract rates, cheapest carrier first.
+ */
 
 const DATE_HELP = 'Enter the pickup date as YYYY-MM-DD or DD-MM-YYYY.';
 
@@ -31,8 +34,8 @@ const compositeKey = (pickupId: string, dropId: string, date: string, truck: str
   ['c', pickupId, dropId, date, truck, norm(material), weightKg].join('|');
 const refKey = (reference: string) => `r|${norm(reference)}`;
 
-// Form field names to spreadsheet column keys (the NO_LANE error's `lane` field shows on the pickup column).
-const FIELD_TO_COLUMN: Record<string, string> = { pickupAddressId: 'pickup', dropAddressId: 'drop', lane: 'pickup' };
+// Form field names to spreadsheet column keys (the NO_CONTRACT_RATE error's `rate` field shows on the pickup column).
+const FIELD_TO_COLUMN: Record<string, string> = { pickupAddressId: 'pickup', dropAddressId: 'drop', rate: 'pickup' };
 
 export const bookingsBulk: BulkSpec<ReadBooking> = {
   kind: 'bookings',
@@ -46,10 +49,8 @@ export const bookingsBulk: BulkSpec<ReadBooking> = {
     { key: 'truckType', header: 'Truck type', required: true, example: TRUCK_TYPES[0], help: 'Choose from the list.', options: TRUCK_TYPES },
     { key: 'material', header: 'Material', required: true, example: 'Auto parts', help: 'What is being moved.' },
     { key: 'weightTonnes', header: 'Weight (tonnes)', required: true, example: '14', help: 'Between 0.1 and 60.' },
-    { key: 'budget', header: 'Budget per trip (₹)', example: '45000', help: 'Required on lanes where the lowest quote within budget is awarded automatically.' },
     { key: 'receiverContact', header: 'Receiver contact', example: 'Ravi 9876543210', help: 'Who receives the load.' },
     { key: 'notes', header: 'Notes for carrier', example: 'Call before arrival', help: 'Up to 200 characters.' },
-    { key: 'quoteWindowHours', header: 'Quote window (hours)', example: '4', help: 'How long carriers have to quote, 1 to 48. Leave empty for your default.' },
   ],
 
   async lists(ctx) {
@@ -117,8 +118,8 @@ export const bookingsBulk: BulkSpec<ReadBooking> = {
 
       const body = {
         reference: r.reference, pickupAddressId: pickup?.id ?? '', dropAddressId: drop?.id ?? '', pickupDate: date ?? r.pickupDate,
-        truckType: r.truckType, material: r.material, weightTonnes: r.weightTonnes, budget: r.budget,
-        receiverContact: r.receiverContact, notes: r.notes, quoteWindowHours: r.quoteWindowHours,
+        truckType: r.truckType, material: r.material, weightTonnes: r.weightTonnes,
+        receiverContact: r.receiverContact, notes: r.notes,
       };
       const res = await fieldsOf(() => readBooking(body, companyId));
       for (const [field, message] of Object.entries(res.errors)) {
@@ -132,7 +133,7 @@ export const bookingsBulk: BulkSpec<ReadBooking> = {
       const b = res.value;
       out.push({
         status: 'NEW', errors: {}, key, data: b,
-        note: `${b.pickup.city} → ${b.drop.city}: quote request to ${b.lane.carriers.length} carrier${b.lane.carriers.length === 1 ? '' : 's'}`,
+        note: `${b.pickup.city} → ${b.drop.city}: offered first to ${b.candidates[0].carrierName} at ₹${b.candidates[0].rate.toLocaleString('en-IN')}${b.candidates.length > 1 ? `, ${b.candidates.length} carriers in line` : ''}`,
       });
     }
     return out;
@@ -140,7 +141,7 @@ export const bookingsBulk: BulkSpec<ReadBooking> = {
 
   async apply(row, ctx) {
     if (!row.data) throw new HttpError(400, 'VALIDATION_FAILED', 'This row could not be saved. Try it again.');
-    const trip = await createBooking(row.data, ctx.user);
+    const { trip } = await createBooking(row.data, ctx.user);
     return { ref: trip.id };
   },
 };

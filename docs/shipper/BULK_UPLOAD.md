@@ -8,7 +8,7 @@ Every screen that creates records also takes a spreadsheet, so many records can 
 | Master data → Rate cards | `/api/rate-cards/bulk` | logistics head | one rate (carrier + city pair + truck type) |
 | Master data → Lanes | `/api/lanes/bulk` | logistics head | a lane with its approved carriers |
 | Master data → Addresses | `/api/addresses/bulk` | any shipper user | a saved pickup/drop address |
-| New booking | `/api/bookings/bulk` | any shipper user | a booking (quote requests go out as for a single booking) |
+| New booking | `/api/bookings/bulk` | any shipper user | a booking (offered at the contract rates, as for a single booking) |
 
 **Users and roles** has no bulk upload on purpose: each invite produces a one-time sign-in link that has to be handed to that person, and each approval limit is a decision about one person.
 
@@ -62,18 +62,19 @@ Carrier\*, Pickup city\*, Drop city\*, Truck type\*, Freight per trip (₹)\*, D
 - Valid from / till, if given, set the carrier's card dates; all rows of one carrier must agree.
 
 ### Lanes
-Pickup city\*, Drop city\*, Truck type\*, Award rule (*Ask me* or *Lowest within budget, automatic*; default *Ask me*), Approved carriers (names separated by `;`).
+Pickup city\*, Drop city\*, Truck type\*, Approved carriers (names separated by `;`).
 - Key: pickup + drop + truck type. Carriers must be in your carrier list and in use.
-- Lane exists and the row lists carriers not yet approved on it → `UPDATE` (adds them; never removes; award rule unchanged). Otherwise an existing lane → `DUPLICATE`.
-- New lane: same rules as the form (automatic award needs at least one carrier).
+- Lane exists and the row lists carriers not yet approved on it → `UPDATE` (adds them; never removes). Otherwise an existing lane → `DUPLICATE`.
+- New lane: same rules as the form. Files from the older template with an *Award rule* column still upload; that column is ignored.
 
 ### Addresses
 Short name\*, City\*, Street address\*, Type\* (*Pickup*, *Drop* or *Pickup and drop*), Contact name, Contact mobile, Working hours.
 - Key: short name. A saved address with that name → `DUPLICATE`.
 
 ### Bookings
-Your reference, Pickup address\*, Drop address\*, Pickup date\*, Truck type\*, Material\*, Weight (tonnes)\*, Budget per trip (₹), Receiver contact, Notes for carrier, Quote window (hours).
-- Pickup/drop are names of saved addresses (see the *Lists* sheet). The lane comes from their cities and the truck type, as in the form; quote requests go to its approved carriers. There is no carrier column: carriers are chosen by quoting, not at booking.
+Your reference, Pickup address\*, Drop address\*, Pickup date\*, Truck type\*, Material\*, Weight (tonnes)\*, Receiver contact, Notes for carrier.
+- Pickup/drop are names of saved addresses (see the *Lists* sheet). As in the form there is no price and no carrier column: the load is offered at the contract rates for the pickup city, drop city and truck type, cheapest carrier first. The preview note names the carrier offered first and its rate. How long each carrier has to respond comes from your policies.
 - Dates: `YYYY-MM-DD`, `DD-MM-YYYY`, `DD/MM/YYYY` or an Excel date.
 - Key: your reference if given, otherwise pickup + drop + date + truck type + material + weight. A trip that is not cancelled with the same key → `DUPLICATE`.
-- Same rules as the form (date not in the past and within 60 days, weight 0.1–60 t, budget required on automatic-award lanes).
+- Same rules as the form (date not in the past and within 60 days, weight 0.1–60 t, a valid contract rate for the route and truck type: otherwise "No contract rate …" on the *Pickup address* column).
+- Files from the older template with *Budget per trip (₹)* or *Quote window (hours)* columns still upload; those columns are ignored.

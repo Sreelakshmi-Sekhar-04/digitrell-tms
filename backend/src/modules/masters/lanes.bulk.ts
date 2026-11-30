@@ -7,22 +7,11 @@ import { TRUCK_TYPES } from '../../shared/masters';
 import { readLane, type LaneRow, type ListedCarrier } from './lanes.routes';
 
 type LaneData =
-  | { mode: 'create'; origin: string; destination: string; truckType: string; awardRule: string; carrierIds: string[] }
+  | { mode: 'create'; origin: string; destination: string; truckType: string; carrierIds: string[] }
   | { mode: 'add'; laneId: string; label: string; carrierIds: string[] };
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 const canonTruck = (s: string) => TRUCK_TYPES.find((t) => t.toLowerCase() === norm(s)) ?? s.trim();
-
-const ASK_ME = 'Ask me';
-const AUTO = 'Lowest within budget, automatic';
-
-/** Sheet text to ASK / AUTO_LOWEST (blank = ASK, codes accepted); unknown text is returned for the form check to refuse. */
-function awardCode(s: string) {
-  const t = norm(s).replace(/,/g, '');
-  if (!t || t === 'ask me' || t === 'ask') return 'ASK';
-  if (t === 'lowest within budget automatic' || t === 'auto lowest' || t === 'auto_lowest' || t === 'automatic') return 'AUTO_LOWEST';
-  return s.trim();
-}
 
 /** Bulk upload for Master data > Lanes: a lane with its approved carriers. */
 export const lanesBulk: BulkSpec<LaneData> = {
@@ -34,7 +23,6 @@ export const lanesBulk: BulkSpec<LaneData> = {
     { key: 'origin', header: 'Pickup city', required: true, example: 'Chennai', help: 'City trucks load in.' },
     { key: 'destination', header: 'Drop city', required: true, example: 'Bengaluru', help: 'City trucks unload in. Must differ from the pickup city.' },
     { key: 'truckType', header: 'Truck type', required: true, example: '17ft', help: 'Choose from the list.', options: TRUCK_TYPES },
-    { key: 'awardRule', header: 'Award rule', example: ASK_ME, help: `"${ASK_ME}" (every award needs approval) or "${AUTO}" (needs a budget on each booking and at least one carrier). Blank means "${ASK_ME}". Not changed on a lane that already exists.`, options: [ASK_ME, AUTO] },
     { key: 'carriers', header: 'Approved carriers', example: 'NorthStar Logistics; Sri Ram Transport', help: 'Carrier names from your carrier list (see the Lists sheet), separated by ";". On an existing lane these are added; none are removed.' },
   ],
 
@@ -66,30 +54,26 @@ export const lanesBulk: BulkSpec<LaneData> = {
         else if (!ids.includes(c.id)) ids.push(c.id);
       }
       const truckType = canonTruck(r.truckType);
-      const rule = awardCode(r.awardRule);
       const existing = laneOf.get([norm(r.origin), norm(r.destination), truckType].join('|'));
 
-      // An existing lane keeps its award rule and its carriers; the row can only add carriers.
+      // An existing lane keeps its carriers; the row can only add carriers.
       const body: Record<string, unknown> = {
         origin: r.origin, destination: r.destination, truckType,
-        awardRule: existing ? existing.awardRule : rule,
         carrierIds: existing ? [...new Set([...existing.carriers.map((c) => c.carrierId), ...ids])] : ids,
       };
       const res = await fieldsOf(() => readLane(body, shipperId, existing, links));
       for (const [k, m] of Object.entries(res.errors)) errors[k === 'carrierIds' ? 'carriers' : k] = m;
-      if (existing && r.awardRule.trim() && !errors.awardRule && rule !== 'ASK' && rule !== 'AUTO_LOWEST') errors.awardRule = `Choose "${ASK_ME}" or "${AUTO}".`;
       if (Object.keys(errors).length || !res.value) return { status: 'INVALID', errors };
 
       const v = res.value;
       const key = [norm(v.origin!), norm(v.destination!), v.truckType].join('|');
-      if (!existing) return { status: 'NEW', errors: {}, key, data: { mode: 'create', origin: v.origin!, destination: v.destination!, truckType: v.truckType!, awardRule: v.awardRule!, carrierIds: ids } };
+      if (!existing) return { status: 'NEW', errors: {}, key, data: { mode: 'create', origin: v.origin!, destination: v.destination!, truckType: v.truckType!, carrierIds: ids } };
 
       const have = new Set(existing.carriers.map((c) => c.carrierId));
       const added = ids.filter((id) => !have.has(id));
       if (!added.length) return { status: 'DUPLICATE', errors: {}, key, note: 'This lane already exists' };
       const names = added.map((id) => links.find((l) => l.carrierId === id)!.carrier.name);
-      const ruleNote = r.awardRule.trim() && rule !== existing.awardRule ? ' (award rule stays as it is)' : '';
-      return { status: 'UPDATE', errors: {}, key, note: `Adds ${names.join(', ')} to this lane${ruleNote}`, data: { mode: 'add', laneId: existing.id, label: `${existing.origin} → ${existing.destination}`, carrierIds: added } };
+      return { status: 'UPDATE', errors: {}, key, note: `Adds ${names.join(', ')} to this lane`, data: { mode: 'add', laneId: existing.id, label: `${existing.origin} → ${existing.destination}`, carrierIds: added } };
     }));
   },
 
@@ -99,7 +83,7 @@ export const lanesBulk: BulkSpec<LaneData> = {
     if (d.mode === 'create') {
       try {
         const lane = await prisma.lane.create({
-          data: { shipperId, origin: d.origin, destination: d.destination, truckType: d.truckType, awardRule: d.awardRule, carriers: { create: d.carrierIds.map((carrierId) => ({ carrierId })) } },
+          data: { shipperId, origin: d.origin, destination: d.destination, truckType: d.truckType, carriers: { create: d.carrierIds.map((carrierId) => ({ carrierId })) } },
         });
         await audit(ctx.user.id, 'LANE_CREATED', { id: lane.id, lane: `${lane.origin} → ${lane.destination}`, carriers: d.carrierIds.length, bulk: true });
         return { ref: lane.id };
