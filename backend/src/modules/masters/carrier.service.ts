@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { badRequest, conflict, notFound } from '../../errors/http-error';
 import { audit } from '../../lib/audit';
@@ -27,12 +28,17 @@ export async function getCarrier(shipperId: string, carrierId: string) {
 }
 
 /**
- * Adds a carrier to the shipper's carrier master. A carrier already on DigitRell (same name or
- * owner's mobile) is added to the list as is, rather than duplicated.
+ * Adds a carrier to the shipper's list (the single-record form and bulk upload share this). A carrier
+ * already on DigitRell (same name or owner's mobile) is listed as is, not duplicated. Name and phone
+ * must already be validated.
  */
-export async function addCarrier(shipperId: string, actorId: string, body: Record<string, unknown>) {
-  const { name, phone, details } = parseNewCarrier(body);
-
+export async function addToCarrierList(
+  user: { id: string; companyId: string },
+  name: string,
+  phone: string,
+  details: Record<string, string | null | boolean>,
+) {
+  const shipperId = user.companyId;
   const existing = await prisma.company.findFirst({
     where: { type: 'CARRIER', OR: [{ name: { equals: name, mode: 'insensitive' } }, { phone }] },
     include: { listedBy: { where: { shipperId } } },
@@ -53,17 +59,40 @@ export async function addCarrier(shipperId: string, actorId: string, body: Recor
     });
   }
 
-  const carrierId = await prisma.$transaction(async (tx) => {
-    const c = existing ?? (await tx.company.create({ data: { name, phone, type: 'CARRIER', status: 'INVITED' } }));
-    await tx.shipperCarrier.create({ data: { shipperId, carrierId: c.id, ...details } });
-    return c.id;
-  });
-  await audit(actorId, existing ? 'CARRIER_LISTED' : 'CARRIER_INVITED', {
+  let carrierId: string;
+  try {
+    carrierId = await prisma.$transaction(async (tx) => {
+      const c = existing ?? (await tx.company.create({ data: { name, phone, type: 'CARRIER', status: 'INVITED' } }));
+      await tx.shipperCarrier.create({ data: { shipperId, carrierId: c.id, ...details } });
+      return c.id;
+    });
+  } catch (err) {
+    // Listed by a concurrent request between the check above and the insert.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      throw conflict(`${name} is already in your carrier list.`, {
+        name: 'This carrier is already in your list. Edit it there.',
+      });
+    }
+    throw err;
+  }
+  await audit(user.id, existing ? 'CARRIER_LISTED' : 'CARRIER_INVITED', {
     id: carrierId,
     name: existing?.name ?? name,
     byShipper: shipperId,
   });
-  return { carrier: toCarrierView(await findRow(shipperId, carrierId)), alreadyOnDigitRell: !!existing };
+  return { carrierId, alreadyOnDigitRell: !!existing };
+}
+
+/** Adds a carrier from the single-record form. */
+export async function addCarrier(shipperId: string, actorId: string, body: Record<string, unknown>) {
+  const { name, phone, details } = parseNewCarrier(body);
+  const { carrierId, alreadyOnDigitRell } = await addToCarrierList(
+    { id: actorId, companyId: shipperId },
+    name,
+    phone,
+    details,
+  );
+  return { carrier: toCarrierView(await findRow(shipperId, carrierId)), alreadyOnDigitRell };
 }
 
 export async function updateCarrier(

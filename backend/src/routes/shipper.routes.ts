@@ -11,6 +11,12 @@ import { bookingsRouter } from '../modules/trips/booking.routes';
 import { tripsRouter } from '../modules/trips/trip.routes';
 import { approvalsRouter } from '../modules/approvals/approval.routes';
 import { insightsRouter } from '../modules/insights/insight.routes';
+import { bulkRouter } from '../lib/bulk';
+import { addressesBulk } from '../modules/masters/address.bulk';
+import { carriersBulk } from '../modules/masters/carrier.bulk';
+import { lanesBulk } from '../modules/masters/lane.bulk';
+import { rateCardsBulk } from '../modules/masters/rate-card.bulk';
+import { bookingsBulk } from '../modules/trips/booking.bulk';
 import { activityRouter } from '../modules/activity/activity.routes';
 
 /**
@@ -19,6 +25,14 @@ import { activityRouter } from '../modules/activity/activity.routes';
  */
 export const shipperRoutes = Router();
 const shipper = [requireAuth, requireShipper];
+
+// Bulk upload for each creation screen (docs/shipper/BULK_UPLOAD.md). Mounted before the
+// resource routers so `/bulk/...` is never read as a record id.
+shipperRoutes.use('/addresses/bulk', shipper, bulkRouter(addressesBulk));
+shipperRoutes.use('/carriers/bulk', shipper, bulkRouter(carriersBulk));
+shipperRoutes.use('/rate-cards/bulk', shipper, bulkRouter(rateCardsBulk));
+shipperRoutes.use('/lanes/bulk', shipper, bulkRouter(lanesBulk));
+shipperRoutes.use('/bookings/bulk', shipper, bulkRouter(bookingsBulk));
 
 shipperRoutes.use('/addresses', shipper, addressesRouter);
 shipperRoutes.use('/carriers', shipper, carriersRouter);

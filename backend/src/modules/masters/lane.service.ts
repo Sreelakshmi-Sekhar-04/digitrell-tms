@@ -1,6 +1,7 @@
 import { prisma } from '../../lib/prisma';
 import { conflict, notFound } from '../../errors/http-error';
 import { audit } from '../../lib/audit';
+import type { Prisma } from '@prisma/client';
 import { Validator } from '../../validation/validator';
 import { TRUCK_TYPES } from '../../constants/master.constants';
 import { cityCase } from './master.utils';
@@ -11,7 +12,15 @@ import { laneInclude, toLaneView, type LaneRow } from './lane.mapper';
  * The budget is no longer part of a lane: it is entered on each booking
  * (a `budget` sent here is ignored, so older clients keep working).
  */
-async function readLane(body: Record<string, unknown>, shipperId: string, current?: LaneRow) {
+export type ListedCarrier = Prisma.ShipperCarrierGetPayload<{ include: { carrier: { select: { name: true } } } }>;
+
+/** `preloaded`: the shipper's carrier list, already loaded (bulk upload checks many rows with one query). */
+export async function readLane(
+  body: Record<string, unknown>,
+  shipperId: string,
+  current?: LaneRow,
+  preloaded?: ListedCarrier[],
+) {
   const v = new Validator(body);
   const partial = !!current;
   const out: { origin?: string; destination?: string; truckType?: string; isActive?: boolean; carrierIds?: string[] } =
@@ -26,10 +35,12 @@ async function readLane(body: Record<string, unknown>, shipperId: string, curren
     const ids = Array.isArray(body.carrierIds) ? [...new Set(body.carrierIds.map(String))] : [];
     if (ids.length) {
       // Only carriers in this shipper's carrier master, and in use, can be approved on a lane.
-      const listed = await prisma.shipperCarrier.findMany({
-        where: { shipperId, carrierId: { in: ids } },
-        include: { carrier: { select: { name: true } } },
-      });
+      const listed = preloaded
+        ? preloaded.filter((l) => ids.includes(l.carrierId))
+        : await prisma.shipperCarrier.findMany({
+            where: { shipperId, carrierId: { in: ids } },
+            include: { carrier: { select: { name: true } } },
+          });
       const keptOn = new Set(current?.carriers.map((c) => c.carrierId));
       if (listed.length !== ids.length)
         v.fail('carrierIds', 'One of the chosen carriers is not in your carrier list. Refresh and choose again.');

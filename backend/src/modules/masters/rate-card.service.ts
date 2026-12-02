@@ -10,7 +10,7 @@ import { parseRateCard } from './rate-card.validation';
 export { EXPIRY_ALERT_DAYS } from './rate-card.constants';
 export { daysToExpiry, expiringSoon, validity } from './rate-card.utils';
 
-async function assertListed(shipperId: string, carrierId: string) {
+export async function assertListed(shipperId: string, carrierId: string) {
   const link = await prisma.shipperCarrier.findUnique({
     where: { shipperId_carrierId: { shipperId, carrierId } },
     include: { carrier: true },

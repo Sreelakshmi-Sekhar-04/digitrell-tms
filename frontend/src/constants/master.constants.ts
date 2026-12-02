@@ -1,5 +1,5 @@
 // Mirrors backend/src/constants/master.constants.ts. Keep the two in step.
-import type { AddressForm, CarrierForm, LaneForm, MasterTabId, UserForm } from '@/types/master.types';
+import type { AddressForm, CarrierForm, LaneForm, MasterBulkConfig, MasterTabId, UserForm } from '@/types/master.types';
 
 export const TRUCK_TYPES = ['14ft', '17ft', '19ft', '20ft SXL', '22ft', '24ft', '32ft SXL', '32ft MXL'] as const;
 
@@ -79,4 +79,17 @@ export const EMPTY_LANE_FORM: LaneForm = {
   awardRule: 'ASK',
   carrierIds: [],
   isActive: true,
+};
+
+/** Tabs that offer bulk upload, and the columns shown in the check table. */
+export const MASTER_BULK: Partial<Record<MasterTabId, MasterBulkConfig>> = {
+  carriers: { base: '/carriers/bulk', noun: 'carrier', plural: 'carriers', columns: ['name', 'phone'] },
+  'rate-cards': {
+    base: '/rate-cards/bulk',
+    noun: 'rate card',
+    plural: 'rate cards',
+    columns: ['carrier', 'origin', 'destination'],
+  },
+  lanes: { base: '/lanes/bulk', noun: 'lane', plural: 'lanes', columns: ['origin', 'destination', 'truckType'] },
+  addresses: { base: '/addresses/bulk', noun: 'address', plural: 'addresses', columns: ['name', 'city', 'kind'] },
 };

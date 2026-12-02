@@ -5,7 +5,7 @@ import { audit } from '../../lib/audit';
 import { toAddressView } from './address.mapper';
 import { parseAddress } from './address.validation';
 
-async function assertUniqueName(companyId: string, name: unknown, exceptId?: string) {
+export async function assertUniqueName(companyId: string, name: unknown, exceptId?: string) {
   if (typeof name !== 'string') return;
   const dup = await prisma.address.findFirst({
     where: { companyId, name: { equals: name, mode: 'insensitive' }, NOT: exceptId ? { id: exceptId } : undefined },

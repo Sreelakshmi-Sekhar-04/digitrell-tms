@@ -3,7 +3,7 @@ import { CARRIER_PRIORITIES, GSTIN, PAN } from './carrier.constants';
 import { toCarrierView, type CarrierRow } from './carrier.mapper';
 
 /** Reads the shipper's own details for a carrier; every field optional. */
-function readDetails(v: Validator, body: Record<string, unknown>, partial: boolean) {
+export function readDetails(v: Validator, body: Record<string, unknown>, partial: boolean) {
   const out: Record<string, string | null | boolean> = {};
   const take = (key: string, value: () => string | null) => {
     if (!partial || v.has(key)) out[key] = value();

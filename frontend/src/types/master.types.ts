@@ -142,3 +142,11 @@ export interface LaneForm {
   carrierIds: string[];
   isActive: boolean;
 }
+
+/** Bulk upload settings for one master-data tab. */
+export interface MasterBulkConfig {
+  base: string;
+  noun: string;
+  plural: string;
+  columns: string[];
+}

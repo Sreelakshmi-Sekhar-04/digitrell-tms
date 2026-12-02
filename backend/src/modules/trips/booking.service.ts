@@ -25,7 +25,7 @@ const findLane = (companyId: string, origin: string, destination: string, truckT
  * Validates a booking and finds who can carry it. The shipper types no price: every carrier with a
  * valid contract line for the pickup city, drop city and truck type is a candidate, cheapest first.
  */
-async function readBooking(body: Record<string, unknown>, companyId: string) {
+export async function readBooking(body: Record<string, unknown>, companyId: string) {
   const v = new Validator(body);
   const f = parseBookingFields(v, body);
   const { pickupAddressId, dropAddressId, pickupDate, truckType, material, weight } = f;
@@ -112,9 +112,16 @@ export async function previewBooking(companyId: string, body: Record<string, unk
   };
 }
 
-/** Creates the booking and offers the load to the carrier with the lowest contract rate. */
-export async function createBooking(companyId: string, userId: string, body: Record<string, unknown>) {
-  const b = await readBooking(body, companyId);
+/** A validated booking (from readBooking). */
+export type ReadBooking = Awaited<ReturnType<typeof readBooking>>;
+
+/**
+ * Creates the trip with its ordered offers, writes both audit entries and tells the first carrier.
+ * Shared by the booking form and bulk upload.
+ */
+export async function createTrip(b: ReadBooking, user: { id: string; companyId: string }, channel = 'web') {
+  const companyId = user.companyId;
+  const userId = user.id;
   const { rows, respondBy } = offerRows(b.candidates, b.respondHours);
   const trip = await prisma.trip.create({
     data: {
@@ -138,7 +145,7 @@ export async function createBooking(companyId: string, userId: string, body: Rec
     },
   });
   const first = b.candidates[0];
-  await audit(userId, 'BOOKED', { lane: `${b.pickup.city} → ${b.drop.city}`, channel: 'web' }, { tripId: trip.id });
+  await audit(userId, 'BOOKED', { lane: `${b.pickup.city} → ${b.drop.city}`, channel }, { tripId: trip.id });
   await audit(
     'tender-agent',
     'OFFER_SENT',
@@ -146,6 +153,13 @@ export async function createBooking(companyId: string, userId: string, body: Rec
     { tripId: trip.id },
   );
   await notifyOfferToCarrier(trip.id, first.carrierId);
+  return { trip, first };
+}
+
+/** Creates the booking and offers the load to the carrier with the lowest contract rate. */
+export async function createBooking(companyId: string, userId: string, body: Record<string, unknown>) {
+  const b = await readBooking(body, companyId);
+  const { trip, first } = await createTrip(b, { id: userId, companyId });
   return {
     trip: {
       id: trip.id,
