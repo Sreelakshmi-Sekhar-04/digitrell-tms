@@ -1,0 +1,187 @@
+import { TRACKING_EVENTS } from '../../../constants/trip.constants';
+import { HttpError, badRequest } from '../../../errors/http-error';
+import { POD_FILE_TYPES } from '../../documents/pod-photo.service';
+import { Validator } from '../../../validation/validator';
+import { readEwayBill } from '../../documents/lr.service';
+import { EXCEPTION_KINDS, FIX_KINDS } from '../../trips/exception.service';
+import type { ProposalInput } from '../execution/on-road.service';
+
+const isoDateTime = (v: Validator, key: string, label: string, required = false) => {
+  const s = v.text(key, label, { required, max: 40 });
+  if (!s) return null;
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) {
+    v.fail(key, `Enter ${label} as a date and time.`);
+    return null;
+  }
+  return d;
+};
+
+/** An optional override: `{ reason }` is required whenever one is sent. Failures are reported under `override`. */
+function readOverride(v: Validator, raw: unknown) {
+  if (raw == null || raw === false) return null;
+  const ov = new Validator((raw as Record<string, unknown>) ?? {});
+  const reason = ov.text('reason', 'the reason for the override', { required: true, max: 200 });
+  if (ov.fields.reason) {
+    v.fail('override', ov.fields.reason);
+    return null;
+  }
+  return { reason: reason! };
+}
+
+/** Pass on the offer: optional reason. */
+export function parseDecline(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const reason = v.text('reason', 'why you are passing', { max: 200 });
+  v.done();
+  return reason ?? undefined;
+}
+
+export function parseAssign(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const truckId = v.text('truckId', 'a truck', { required: true, max: 60 });
+  const driverId = v.text('driverId', 'a driver', { required: true, max: 60 });
+  const pickupEta = v.date('pickupEta', 'the ETA at pickup');
+  const override = readOverride(v, body.override);
+  v.done();
+  return { truckId: truckId!, driverId: driverId!, pickupEta, override };
+}
+
+/** The e-way bill record sent with the LR (optional); a bad one is a 400 on its own. */
+export function parseLrIssue(body: Record<string, unknown>) {
+  const eway = readEwayBill(body.ewayBill);
+  if (eway.error) throw badRequest(eway.error, { ewayBill: eway.error });
+  return { ewayBill: eway.value };
+}
+
+export function parseLrReissue(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const reason = v.text('reason', 'why the LR is being voided', { required: true, max: 200 });
+  const eway = readEwayBill(body.ewayBill);
+  if (eway.error) v.fail('ewayBill', eway.error);
+  v.done();
+  return { reason: reason!, ewayBill: eway.value };
+}
+
+/** A driver step: REACHED_PICKUP, LOADED, LOCATION (needs location) or REACHED_DROP. */
+export function parseTrackingEvent(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const type = v.oneOf('type', 'a step', TRACKING_EVENTS);
+  const location = v.text('location', 'the location', { max: 80, required: body.type === 'LOCATION' });
+  const eta = isoDateTime(v, 'eta', 'the ETA');
+  v.done();
+  return { type: type!, location, eta };
+}
+
+export function parseDelivered(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const goodQty = v.int('goodQty', 'units received in good order', 0, 1_000_000);
+  const damagedQty = v.int('damagedQty', 'damaged or short units', 0, 1_000_000);
+  const remarks = v.text('remarks', 'remarks', { max: 200 });
+  v.done();
+  return { goodQty: goodQty!, damagedQty: damagedQty!, remarks };
+}
+
+/** Reads a fix: { fix, label, newEta?, extraCost?, payer, swap?: { truckId, driverId, override?: { reason } } }. */
+function readFix(v: Validator, raw: unknown, prefix = ''): ProposalInput | null {
+  if (!raw || typeof raw !== 'object') {
+    v.fail(prefix ? prefix.replace(/\.$/, '') : 'proposal', 'Describe the fix.');
+    return null;
+  }
+  const o = raw as Record<string, unknown>;
+  const p = new Validator(o);
+  const fix = p.oneOf('fix', 'a fix', FIX_KINDS);
+  const label = p.text('label', 'what the fix is', { required: true, max: 120 });
+  const newEta = isoDateTime(p, 'newEta', 'the new ETA');
+  const extraCost =
+    o.extraCost != null && o.extraCost !== '' && Number(o.extraCost) !== 0 ? p.money('extraCost', 'the extra cost') : 0;
+  const payer = p.oneOf('payer', 'who pays', ['CARRIER', 'SHIPPER'] as const);
+  let swap: ProposalInput['swap'] = null;
+  if (fix === 'SWAP') {
+    const swRaw = (o.swap as Record<string, unknown> | undefined) ?? {};
+    const sw = new Validator(swRaw);
+    const truckId = sw.text('truckId', 'the truck to swap to', { required: true, max: 60 });
+    const driverId = sw.text('driverId', 'the driver', { required: true, max: 60 });
+    let override: { reason: string } | null = null;
+    if (swRaw.override != null && swRaw.override !== false) {
+      const ovv = new Validator((swRaw.override as Record<string, unknown>) ?? {});
+      const reason = ovv.text('reason', 'the reason for the override', { required: true, max: 200 });
+      if (ovv.fields.reason) sw.fields.override = ovv.fields.reason;
+      else override = { reason: reason! };
+    }
+    for (const [k, m] of Object.entries(sw.fields)) p.fields[`swap.${k}`] = m;
+    if (truckId && driverId) swap = { truckId, driverId, override };
+  }
+  for (const [k, m] of Object.entries(p.fields)) v.fail(prefix + k, m);
+  return fix && label && payer ? { fix, label, newEta, extraCost: extraCost ?? 0, payer, swap } : null;
+}
+
+/** Report a problem on the road; the fix may come with it. */
+export function parseException(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const kind = v.oneOf('kind', 'a problem type', EXCEPTION_KINDS);
+  const description = v.text('description', 'what happened', { required: true, max: 200 });
+  const proposal = body.proposal != null ? readFix(v, body.proposal, 'proposal.') : null;
+  v.done();
+  return { kind: kind!, description: description!, proposal };
+}
+
+/** The fix for an open problem (the whole body is the fix). */
+export function parseProposal(raw: unknown) {
+  const v = new Validator({});
+  const proposal = readFix(v, raw, '');
+  v.done();
+  return proposal!;
+}
+
+/** The fix is done: optional newEta (ISO). */
+export function parseResolve(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const newEta = isoDateTime(v, 'newEta', 'the new ETA');
+  v.done();
+  return { newEta };
+}
+
+/** Signed POD: the LR number on the signed copy, optional photo link, optional remarks. */
+export function parsePod(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const lrNumber = v.text('lrNumber', 'the LR number on the signed copy', { required: true, max: 30 });
+  const photoUrl = v.text('photoUrl', 'the photo link', { max: 500 });
+  if (photoUrl && !/^https?:\/\//i.test(photoUrl))
+    v.fail('photoUrl', 'Enter a link that starts with http:// or https://.');
+  const remarks = v.text('remarks', 'remarks', { max: 200 });
+  v.done();
+  return { lrNumber: lrNumber!, photoUrl, remarks };
+}
+
+/** Answer a claim: { accept: true } or { accept: false, note } . */
+export function parseClaimResponse(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const note = v.text('note', 'a note', { max: 200 });
+  if (typeof body.accept !== 'boolean') v.fail('accept', 'Send accept: true or false.');
+  v.done();
+  return { accept: body.accept === true, note };
+}
+
+/** Invoice: optional detention charge (amounts themselves are computed). */
+export function parseInvoice(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const raw = body.detention;
+  const detention = raw != null && raw !== '' && Number(raw) !== 0 ? v.money('detention', 'the detention charge') : 0;
+  v.done();
+  return { detention: detention ?? 0 };
+}
+
+export function parseApprovalDecision(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const reason = v.text('reason', 'a reason', { max: 200 });
+  v.done();
+  return reason;
+}
+
+/** The optional photo or PDF sent with the POD; a type that is not allowed is a 400. */
+export function readPodPhoto(file: Express.Multer.File | undefined) {
+  const ext = file ? POD_FILE_TYPES[file.mimetype] : undefined;
+  if (file && !ext) throw new HttpError(400, 'FILE_TYPE', 'Upload a JPG, PNG, WebP or PDF file.');
+  return file && ext ? { data: file.buffer, ext, mimeType: file.mimetype, fileName: file.originalname } : undefined;
+}

@@ -1,6 +1,7 @@
 import { promises as fs } from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
+import { env } from '../config/env';
 
 /** Where uploaded files live. Local disk today; implement this interface for S3 or similar later. */
 export interface FileStorage {
@@ -31,4 +32,4 @@ class LocalDiskStorage implements FileStorage {
   }
 }
 
-export const storage: FileStorage = new LocalDiskStorage(process.env.UPLOAD_DIR || path.resolve(process.cwd(), 'uploads'));
+export const storage: FileStorage = new LocalDiskStorage(env.uploadDir);

@@ -1,20 +1,8 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, ApiError, tokenStore } from './api';
-
-export interface SessionUser {
-  id: string;
-  name: string;
-  email: string | null;
-  role: string;
-  /** Every role held, main role first (carrier users may hold several). */
-  roles: string[];
-  companyId: string;
-  companyName: string;
-  companyType: 'SHIPPER' | 'CARRIER';
-  approvalLimit: number | null;
-}
+import { api, ApiError, tokenStore } from '@/lib/api';
+import type { SessionUser } from '@/types/auth.types';
 
 type Status = 'loading' | 'signed-in' | 'signed-out';
 
@@ -27,27 +15,6 @@ interface AuthState {
 }
 
 const AuthContext = createContext<AuthState | null>(null);
-
-export const ROLE_LABELS: Record<string, string> = {
-  LOGISTICS_HEAD: 'Logistics head (approver)',
-  BOOKING_EXECUTIVE: 'Booking executive',
-  ACCOUNTS_PAYABLE: 'Accounts payable',
-  APPROVER: 'Approver',
-  OWNER: 'Owner (approver)',
-  TRAFFIC_MANAGER: 'Traffic manager',
-  ACCOUNTS: 'Accounts',
-};
-
-/** Where each kind of company works: shippers at `/`, carriers at `/carrier`. */
-export function homeFor(user: Pick<SessionUser, 'companyType'>) {
-  return user.companyType === 'CARRIER' ? '/carrier' : '/';
-}
-
-/** True when `path` belongs to the workspace of this kind of company. */
-export function inWorkspace(user: Pick<SessionUser, 'companyType'>, path: string) {
-  const carrierPath = path === '/carrier' || path.startsWith('/carrier/');
-  return user.companyType === 'CARRIER' ? carrierPath : !carrierPath;
-}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>('loading');
@@ -71,7 +38,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
-    const res = await api<{ token: string; user: SessionUser }>('/auth/login', { method: 'POST', json: { email, password } });
+    const res = await api<{ token: string; user: SessionUser }>('/auth/login', {
+      method: 'POST',
+      json: { email, password },
+    });
     tokenStore.set(res.token);
     setUser(res.user);
     setStatus('signed-in');
@@ -96,7 +66,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('signed-in');
   }, []);
 
-  const value = useMemo(() => ({ status, user, login, logout, adoptSession }), [status, user, login, logout, adoptSession]);
+  const value = useMemo(
+    () => ({ status, user, login, logout, adoptSession }),
+    [status, user, login, logout, adoptSession],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

@@ -1,0 +1,146 @@
+import { useState } from 'react';
+import { istDate } from '@/utils/date.utils';
+import { tripRequest } from '@/utils/trip.utils';
+import { Button } from '@/components/ui/Button';
+import { Drawer } from '@/components/ui/Drawer';
+import { TextField } from '@/components/ui/Field';
+import { useToast } from '@/components/ui/Toast';
+import type { TripPanelProps } from '@/types/trip.types';
+
+export function EditBookingDrawer({
+  trip,
+  open,
+  onClose,
+  onChanged,
+}: TripPanelProps & { open: boolean; onClose: () => void }) {
+  const toast = useToast();
+  const initial = {
+    pickupDate: trip.pickupDate ?? '',
+    weightTonnes: trip.weightTonnes != null ? String(trip.weightTonnes) : '',
+    material: trip.material ?? '',
+    receiverContact: trip.receiverContact ?? '',
+    reference: trip.reference ?? '',
+    notes: trip.notes ?? '',
+  };
+  const [form, setForm] = useState(initial);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const dateChanged = form.pickupDate !== initial.pickupDate;
+  const set = (k: keyof typeof form, v: string) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    setErrors((e) => ({ ...e, [k]: '' }));
+  };
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    const body: Record<string, unknown> = {
+      receiverContact: form.receiverContact || null,
+      reference: form.reference || null,
+      notes: form.notes || null,
+    };
+    if (trip.edit.load)
+      Object.assign(body, { pickupDate: form.pickupDate, weightTonnes: form.weightTonnes, material: form.material });
+    const r = await tripRequest(`/trips/${trip.id}`, body, 'PATCH');
+    setBusy(false);
+    if (!r.ok) {
+      setErrors(r.fields);
+      setFormError(r.message);
+      return;
+    }
+    toast({
+      tone: 'success',
+      title: 'Booking updated.',
+      text:
+        dateChanged && trip.edit.requotes
+          ? 'Offers restart from the lowest contract rate for the new date.'
+          : undefined,
+    });
+    onClose();
+    onChanged();
+  };
+
+  return (
+    <Drawer
+      open={open}
+      title={`Edit ${trip.number}`}
+      subtitle="Pickup, drop and truck type can't change; cancel and rebook for that."
+      dirty={JSON.stringify(form) !== JSON.stringify(initial)}
+      onClose={onClose}
+      onSubmit={save}
+      footer={
+        <Button type="submit" loading={busy}>
+          Save changes
+        </Button>
+      }
+    >
+      {formError && (
+        <p
+          role="alert"
+          className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]"
+        >
+          {formError}
+        </p>
+      )}
+      {!trip.edit.load && (
+        <p className="rounded-xl bg-tone-progress-bg px-4 py-3 text-sm text-[#0B3F60]">
+          Date, weight and material are fixed once a carrier is awarded.
+        </p>
+      )}
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <TextField
+          label="Pickup date"
+          type="date"
+          min={istDate()}
+          disabled={!trip.edit.load}
+          value={form.pickupDate}
+          onChange={(e) => set('pickupDate', e.target.value)}
+          error={errors.pickupDate}
+        />
+        <TextField
+          label="Weight (tonnes)"
+          inputMode="decimal"
+          disabled={!trip.edit.load}
+          value={form.weightTonnes}
+          onChange={(e) => set('weightTonnes', e.target.value.replace(/[^\d.,]/g, ''))}
+          error={errors.weightTonnes}
+        />
+      </div>
+      <TextField
+        label="Material"
+        disabled={!trip.edit.load}
+        value={form.material}
+        onChange={(e) => set('material', e.target.value)}
+        error={errors.material}
+      />
+      {dateChanged && trip.edit.requotes && (
+        <p role="status" className="rounded-xl bg-tone-action-bg px-4 py-3 text-sm text-[#6B2E08]">
+          Changing the pickup date restarts the offers from the lowest contract rate valid on the new date. Offers made
+          so far are cleared. If no carrier has a contract rate for that date, the change is refused.
+        </p>
+      )}
+      <TextField
+        label="Receiver contact"
+        optional
+        value={form.receiverContact}
+        onChange={(e) => set('receiverContact', e.target.value)}
+        error={errors.receiverContact}
+      />
+      <TextField
+        label="Your reference"
+        optional
+        value={form.reference}
+        onChange={(e) => set('reference', e.target.value)}
+        error={errors.reference}
+      />
+      <TextField
+        label="Notes for carrier"
+        optional
+        value={form.notes}
+        onChange={(e) => set('notes', e.target.value)}
+        error={errors.notes}
+      />
+    </Drawer>
+  );
+}

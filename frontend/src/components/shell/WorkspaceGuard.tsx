@@ -2,7 +2,8 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
-import { homeFor, useAuth } from '@/lib/auth';
+import { useAuth } from '@/lib/auth';
+import { homeFor } from '@/utils/auth.utils';
 import { AppShell } from '@/components/shell/AppShell';
 import { Skeleton } from '@/components/ui/Card';
 

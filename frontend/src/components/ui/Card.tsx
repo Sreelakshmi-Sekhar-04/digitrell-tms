@@ -31,7 +31,11 @@ export function Skeleton({ lines = 3 }: { lines?: number }) {
   return (
     <div className="flex flex-col gap-2" role="status" aria-label="Loading">
       {Array.from({ length: lines }, (_, i) => (
-        <div key={i} className="h-3.5 animate-pulse rounded-md bg-[#E9EEEC]" style={{ width: widths[i % widths.length] }} />
+        <div
+          key={i}
+          className="h-3.5 animate-pulse rounded-md bg-[#E9EEEC]"
+          style={{ width: widths[i % widths.length] }}
+        />
       ))}
     </div>
   );

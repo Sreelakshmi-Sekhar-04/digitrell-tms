@@ -1,0 +1,65 @@
+import { Router } from 'express';
+import { requireCarrierRole } from '../../../middleware/auth.middleware';
+import { uploadSingle } from '../../../middleware/upload.middleware';
+import { POD_MAX_FILE } from '../../documents/pod-photo.service';
+import * as billingController from './billing.controller';
+import * as executionController from './execution.controller';
+import * as loadController from './load.controller';
+
+/**
+ * Loads (carrier spec C1, C2): contract-rate offers and won trips. The carrier is offered a load at the
+ * shipper's contract rate and can only accept or pass; the amount is fixed when the offer is created.
+ * Accept and decline go through the shared tender service so both sides stay consistent.
+ */
+export const loadsRouter = Router();
+
+const canQuote = requireCarrierRole(
+  ['OWNER', 'TRAFFIC_MANAGER'],
+  'Only the owner or traffic manager can answer load offers.',
+);
+const canExecute = requireCarrierRole(
+  ['OWNER', 'TRAFFIC_MANAGER'],
+  'Only the owner or traffic manager can assign trucks.',
+);
+const canRun = requireCarrierRole(
+  ['OWNER', 'TRAFFIC_MANAGER'],
+  'Only the owner or traffic manager can record trip steps, problems, the POD and claims.',
+);
+const canBill = requireCarrierRole(
+  ['OWNER', 'ACCOUNTS'],
+  'Only the owner or accounts can send invoices and payment reminders.',
+);
+const podUpload = uploadSingle('photo', POD_MAX_FILE, 'That photo is over 5 MB. Upload a smaller photo or PDF.');
+
+// Offers
+loadsRouter.get('/loads', loadController.list);
+loadsRouter.get('/loads/:id', loadController.detail);
+loadsRouter.post('/loads/:id/accept', canQuote, loadController.accept);
+loadsRouter.post('/loads/:id/decline', canQuote, loadController.decline);
+loadsRouter.post('/loads/:id/pass', canQuote, loadController.decline);
+
+// Truck and driver (phase 4) and the LR (carrier-issued)
+loadsRouter.post('/loads/:id/assign', canExecute, executionController.assign);
+loadsRouter.post('/loads/:id/lr', canExecute, executionController.issue);
+loadsRouter.post('/loads/:id/lr/reissue', canExecute, executionController.reissue);
+loadsRouter.get('/loads/:id/lr', executionController.printLr);
+
+// Phase 5: on the road
+loadsRouter.post('/loads/:id/events', canRun, executionController.event);
+loadsRouter.post('/loads/:id/delivered', canRun, executionController.delivered);
+loadsRouter.post('/loads/:id/exceptions', canRun, executionController.reportException);
+loadsRouter.post('/exceptions/:id/proposal', canRun, executionController.proposeFix);
+loadsRouter.post('/exceptions/:id/resolve', canRun, executionController.resolveException);
+loadsRouter.post('/loads/:id/pod', canRun, podUpload, executionController.pod);
+loadsRouter.get('/loads/:id/pod/photo', executionController.podPhoto);
+loadsRouter.post('/claims/:id/respond', canRun, executionController.claimResponse);
+
+// Phase 6: billing, and approvals (owner: invoices above the limit)
+loadsRouter.post('/loads/:id/invoice', canBill, billingController.invoice);
+loadsRouter.post('/loads/:id/invoice/remind', canBill, billingController.remind);
+loadsRouter.get('/approvals', billingController.approvals);
+loadsRouter.post('/approvals/:id/approve', billingController.approve);
+loadsRouter.post('/approvals/:id/reject', billingController.reject);
+
+// Home (spec C2)
+loadsRouter.get('/home', loadController.home);

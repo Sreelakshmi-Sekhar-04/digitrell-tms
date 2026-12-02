@@ -1,0 +1,82 @@
+// Mirrors backend/src/constants/master.constants.ts. Keep the two in step.
+import type { AddressForm, CarrierForm, LaneForm, MasterTabId, UserForm } from '@/types/master.types';
+
+export const TRUCK_TYPES = ['14ft', '17ft', '19ft', '20ft SXL', '22ft', '24ft', '32ft SXL', '32ft MXL'] as const;
+
+export const ADDRESS_KIND_LABELS: Record<string, string> = { PICKUP: 'Pickup', DROP: 'Drop', BOTH: 'Pickup and drop' };
+
+export const AWARD_RULE_LABELS: Record<string, string> = {
+  ASK: 'Ask me',
+  AUTO_LOWEST: 'Lowest within budget, automatic',
+};
+
+export const ROLE_OPTIONS = [
+  { value: 'BOOKING_EXECUTIVE', label: 'Booking executive', help: 'Creates bookings, tracks trips. Cannot approve.' },
+  { value: 'APPROVER', label: 'Approver', help: 'Approves awards, fixes and claims up to a limit.' },
+  { value: 'ACCOUNTS_PAYABLE', label: 'Accounts payable', help: 'Approves and pays invoices up to a limit.' },
+  { value: 'LOGISTICS_HEAD', label: 'Logistics head', help: 'Everything above, plus users, lanes and policies.' },
+] as const;
+
+export const ROLES_WITH_LIMIT = ['LOGISTICS_HEAD', 'APPROVER', 'ACCOUNTS_PAYABLE'];
+
+export const LANGUAGE_LABELS: Record<string, string> = {
+  en: 'English',
+  hi: 'Hindi',
+  ta: 'Tamil',
+  te: 'Telugu',
+  kn: 'Kannada',
+  ml: 'Malayalam',
+  mr: 'Marathi',
+};
+
+export const EMPTY_USER_FORM: UserForm = {
+  name: '',
+  phone: '',
+  email: '',
+  role: '',
+  approvalLimit: '',
+  language: 'en',
+};
+
+/** Master data tabs, in the order they are set up: carriers, their rates, the lanes they are approved on, then addresses and people. */
+export const MASTER_TABS: { id: MasterTabId; label: string; add: string }[] = [
+  { id: 'carriers', label: 'Carriers', add: 'carrier' },
+  { id: 'rate-cards', label: 'Rate cards', add: 'rate card' },
+  { id: 'lanes', label: 'Lanes', add: 'lane' },
+  { id: 'addresses', label: 'Addresses', add: 'address' },
+  { id: 'users', label: 'Users and roles', add: 'user' },
+];
+
+export const EMPTY_ADDRESS_FORM: AddressForm = {
+  name: '',
+  city: '',
+  line1: '',
+  kind: '',
+  contactName: '',
+  contactPhone: '',
+  hours: '',
+};
+export const EMPTY_CARRIER_FORM: CarrierForm = {
+  name: '',
+  phone: '',
+  contactName: '',
+  contactPhone: '',
+  email: '',
+  city: '',
+  address: '',
+  gstin: '',
+  pan: '',
+  notes: '',
+  isActive: true,
+  freightPoNumber: '',
+  priority: 'NORMAL',
+  internalNote: '',
+};
+export const EMPTY_LANE_FORM: LaneForm = {
+  origin: '',
+  destination: '',
+  truckType: '',
+  awardRule: 'ASK',
+  carrierIds: [],
+  isActive: true,
+};

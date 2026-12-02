@@ -1,9 +1,8 @@
 import { Router } from 'express';
-import { prisma } from '../../lib/prisma';
-import { asyncHandler } from '../../lib/errors';
-import { fleetRouter } from './fleet.routes';
-import { setupRouter } from './setup.routes';
-import { loadsRouter } from './loads.routes';
+import * as carrierController from './carrier.controller';
+import { fleetRouter } from './fleet/fleet.routes';
+import { loadsRouter } from './loads/load.routes';
+import { setupRouter } from './setup/setup.routes';
 
 /**
  * Carrier desk API (`/api/carrier`). Mounted behind requireAuth + requireCarrier, and every query is
@@ -12,15 +11,7 @@ import { loadsRouter } from './loads.routes';
  */
 export const carrierRouter = Router();
 
-carrierRouter.get(
-  '/me',
-  asyncHandler(async (req, res) => {
-    const u = req.user!;
-    const company = await prisma.company.findUniqueOrThrow({ where: { id: u.companyId }, select: { id: true, name: true, phone: true, status: true } });
-    res.json({ user: u, company });
-  }),
-);
-
+carrierRouter.get('/me', carrierController.me);
 
 // Phase 2: trucks and drivers; rate cards, company profile, policies, users.
 carrierRouter.use(fleetRouter);

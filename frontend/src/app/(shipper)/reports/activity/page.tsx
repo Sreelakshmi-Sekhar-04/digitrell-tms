@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { download } from '@/lib/api';
-import { useApi } from '@/lib/useApi';
-import { dateTimeIST } from '@/lib/trips';
+import { useApi } from '@/hooks/useApi';
+import { dateTimeIST } from '@/utils/date.utils';
 import { Button } from '@/components/ui/Button';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
 import { useToast } from '@/components/ui/Toast';
@@ -49,15 +49,37 @@ export default function ActivityPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <nav aria-label="Breadcrumb" className="text-[13px]"><Link href="/reports" className="font-semibold text-brand-dark hover:underline">← Reports</Link></nav>
+      <nav aria-label="Breadcrumb" className="text-[13px]">
+        <Link href="/reports" className="font-semibold text-brand-dark hover:underline">
+          ← Reports
+        </Link>
+      </nav>
       <PageHeader
         title="Activity log"
         subtitle="Every agent action and human decision, with who, when and why. Read-only: entries can't be edited or deleted."
-        actions={<Button variant="secondary" onClick={() => download(`/activity/export.csv?${new URLSearchParams({ q: debounced, who, type, days })}`, 'activity-log.csv').catch(() => toast({ tone: 'error', title: 'The export could not be prepared.' }))}>Export CSV</Button>}
+        actions={
+          <Button
+            variant="secondary"
+            onClick={() =>
+              download(
+                `/activity/export.csv?${new URLSearchParams({ q: debounced, who, type, days })}`,
+                'activity-log.csv',
+              ).catch(() => toast({ tone: 'error', title: 'The export could not be prepared.' }))
+            }
+          >
+            Export CSV
+          </Button>
+        }
       />
       <Card className="overflow-hidden">
         <div className="flex flex-wrap gap-2 border-b border-line px-4 py-3">
-          <input aria-label="Trip number" placeholder="Trip no., e.g. TR-24131" value={q} onChange={(e) => setQ(e.target.value)} className={`${sel} w-56`} />
+          <input
+            aria-label="Trip number"
+            placeholder="Shipment no., e.g. SH-24131"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            className={`${sel} w-56`}
+          />
           <select aria-label="Who" value={who} onChange={(e) => setWho(e.target.value)} className={sel}>
             <option value="all">Everyone</option>
             <option value="people">People only</option>
@@ -77,9 +99,20 @@ export default function ActivityPage() {
           </select>
         </div>
         {res.loading && !res.data ? (
-          <div className="p-5"><Skeleton /></div>
+          <div className="p-5">
+            <Skeleton />
+          </div>
         ) : res.error ? (
-          <EmptyState title="Couldn't load the log" action={<Button variant="secondary" onClick={res.reload}>Try again</Button>}>{res.error}</EmptyState>
+          <EmptyState
+            title="Couldn't load the log"
+            action={
+              <Button variant="secondary" onClick={res.reload}>
+                Try again
+              </Button>
+            }
+          >
+            {res.error}
+          </EmptyState>
         ) : !res.data?.entries.length ? (
           <EmptyState title="Nothing in this view">Try a longer period or clear the filters.</EmptyState>
         ) : (
@@ -88,19 +121,42 @@ export default function ActivityPage() {
               {res.data.entries.map((e) => (
                 <tr key={e.id}>
                   <td className={`${td} whitespace-nowrap`}>{dateTimeIST(e.at)}</td>
-                  <td className={td}>{e.isPerson ? e.who : <span className="rounded-md bg-line-faint px-2 py-0.5 text-xs font-semibold text-ink-soft">{e.who}</span>}</td>
+                  <td className={td}>
+                    {e.isPerson ? (
+                      e.who
+                    ) : (
+                      <span className="rounded-md bg-line-faint px-2 py-0.5 text-xs font-semibold text-ink-soft">
+                        {e.who}
+                      </span>
+                    )}
+                  </td>
                   <td className={td}>{e.text}</td>
-                  <td className={`${td} whitespace-nowrap`}>{e.record && e.tripId ? <Link href={`/trips/${e.tripId}`} className="font-semibold hover:underline">{e.record}</Link> : '—'}</td>
+                  <td className={`${td} whitespace-nowrap`}>
+                    {e.record && e.tripId ? (
+                      <Link href={`/trips/${e.tripId}`} className="font-semibold hover:underline">
+                        {e.record}
+                      </Link>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
                   <td className={`${td} text-ink-muted`}>{e.reason ?? ''}</td>
                 </tr>
               ))}
             </DataTable>
             <div className="flex items-center justify-between px-4 py-3 text-[13px] text-ink-muted">
-              <span>{res.data.total} entr{res.data.total === 1 ? 'y' : 'ies'}{pages > 1 ? ` · page ${page} of ${pages}` : ''}</span>
+              <span>
+                {res.data.total} entr{res.data.total === 1 ? 'y' : 'ies'}
+                {pages > 1 ? ` · page ${page} of ${pages}` : ''}
+              </span>
               {pages > 1 && (
                 <div className="flex gap-1.5">
-                  <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
-                  <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button>
+                  <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                    Previous
+                  </Button>
+                  <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+                    Next
+                  </Button>
                 </div>
               )}
             </div>

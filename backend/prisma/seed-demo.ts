@@ -13,13 +13,25 @@ import 'dotenv/config';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../src/lib/prisma';
 import { audit } from '../src/lib/audit';
-import { acceptOffer, declineOffer, expireOffers, offerCandidates, offerRows } from '../src/modules/trips/tender.service';
-import { acceptPod, approveInvoice, payInvoice, queryInvoice, raiseClaim } from '../src/modules/trips/billing.service';
-import { assignTruck } from '../src/modules/carrier/execution.service';
-import { issueLr } from '../src/modules/trips/lr.service';
-import { cancelTrip } from '../src/modules/trips/exceptions.service';
-import { markDelivered, recordEvent, reportProblem, uploadPod } from '../src/modules/carrier/onroad.service';
-import { sendInvoice } from '../src/modules/carrier/invoicing.service';
+import {
+  acceptOffer,
+  declineOffer,
+  expireOffers,
+  offerCandidates,
+  offerRows,
+} from '../src/modules/tender/tender.service';
+import {
+  acceptPod,
+  approveInvoice,
+  payInvoice,
+  queryInvoice,
+  raiseClaim,
+} from '../src/modules/billing/billing.service';
+import { assignTruck } from '../src/modules/carrier/execution/assignment.service';
+import { issueLr } from '../src/modules/documents/lr.service';
+import { cancelTrip } from '../src/modules/trips/exception.service';
+import { markDelivered, recordEvent, reportProblem, uploadPod } from '../src/modules/carrier/execution/on-road.service';
+import { sendInvoice } from '../src/modules/carrier/execution/invoice.service';
 
 const DEMO = 'DEMO-';
 const day = (n: number) => {
@@ -31,7 +43,9 @@ const hours = (n: number) => new Date(Date.now() + n * 3600_000);
 
 async function main() {
   // Re-running rebuilds the demo trips from scratch (only trips whose reference starts with DEMO-).
-  const old = (await prisma.trip.findMany({ where: { reference: { startsWith: DEMO } }, select: { id: true } })).map((t) => t.id);
+  const old = (await prisma.trip.findMany({ where: { reference: { startsWith: DEMO } }, select: { id: true } })).map(
+    (t) => t.id,
+  );
   if (old.length) {
     const tripId = { in: old };
     await prisma.$transaction([
@@ -61,37 +75,72 @@ async function main() {
   const chakan = await addr('Chakan Warehouse');
   const medchal = await addr('Medchal DC');
   const lane = async (origin: string, destination: string, truckType: string) =>
-    prisma.lane.findFirstOrThrow({ where: { shipperId: sunrise.id, origin, destination, truckType }, include: { carriers: true } });
+    prisma.lane.findFirstOrThrow({
+      where: { shipperId: sunrise.id, origin, destination, truckType },
+      include: { carriers: true },
+    });
   const chennaiBlr = await lane('Chennai', 'Bengaluru', '32ft MXL');
   const puneHyd = await lane('Pune', 'Hyderabad', '20ft SXL');
   // Contract rates come from the seed's rate cards. Kaveri's Chennai → Bengaluru line is lowered to ₹42,500 so Kaveri is
   // first in line on that lane (Deccan ₹43,800 next, then NorthStar ₹45,200). Bengaluru → Hyderabad has no
   // contract line, so booking it fails with NO_CONTRACT_RATE (not seeded).
   await prisma.rateCardLine.updateMany({
-    where: { origin: 'Chennai', destination: 'Bengaluru', truckType: '32ft MXL', rateCard: { shipperId: sunrise.id, carrierId: kaveri.id } },
+    where: {
+      origin: 'Chennai',
+      destination: 'Bengaluru',
+      truckType: '32ft MXL',
+      rateCard: { shipperId: sunrise.id, carrierId: kaveri.id },
+    },
     data: { rate: new Prisma.Decimal(42500) },
   });
   // Some carriers (Deccan) have no login in the seed; the offer only records who answered, so a placeholder id will do.
-  const userOf = async (companyId: string) => (await prisma.user.findFirst({ where: { companyId, isActive: true } })) ?? { id: 'demo-carrier-user' };
+  const userOf = async (companyId: string) =>
+    (await prisma.user.findFirst({ where: { companyId, isActive: true } })) ?? { id: 'demo-carrier-user' };
 
   let n = 0;
-  async function book(l: typeof chennaiBlr, pickup: typeof ambattur, drop: typeof hosur, o: { date: number; material: string; tonnes: number; closesIn?: number }) {
+  async function book(
+    l: typeof chennaiBlr,
+    pickup: typeof ambattur,
+    drop: typeof hosur,
+    o: { date: number; material: string; tonnes: number; closesIn?: number },
+  ) {
     // The offer list is built from the shipper's contract lines: cheapest first, only the first is offered.
     const closesIn = o.closesIn ?? 48;
-    const candidates = await offerCandidates(sunrise.id, pickup.city, drop.city, l.truckType, day(o.date).toISOString().slice(0, 10));
+    const candidates = await offerCandidates(
+      sunrise.id,
+      pickup.city,
+      drop.city,
+      l.truckType,
+      day(o.date).toISOString().slice(0, 10),
+    );
     if (!candidates.length) throw new Error(`No contract rate for ${pickup.city} → ${drop.city}, ${l.truckType}`);
     const { rows, respondBy } = offerRows(candidates, closesIn);
     n += 1;
     const t = await prisma.trip.create({
       data: {
-        shipperId: sunrise.id, laneId: l.id, pickupAddressId: pickup.id, dropAddressId: drop.id, pickupDate: day(o.date), truckType: l.truckType,
-        material: o.material, weightKg: new Prisma.Decimal(o.tonnes * 1000), reference: `${DEMO}${String(n).padStart(2, '0')}`,
-        receiverContact: '+919400000030', status: 'QUOTES_REQUESTED', quoteDeadline: respondBy, createdById: anita.id,
+        shipperId: sunrise.id,
+        laneId: l.id,
+        pickupAddressId: pickup.id,
+        dropAddressId: drop.id,
+        pickupDate: day(o.date),
+        truckType: l.truckType,
+        material: o.material,
+        weightKg: new Prisma.Decimal(o.tonnes * 1000),
+        reference: `${DEMO}${String(n).padStart(2, '0')}`,
+        receiverContact: '+919400000030',
+        status: 'QUOTES_REQUESTED',
+        quoteDeadline: respondBy,
+        createdById: anita.id,
         quotes: { create: rows },
       },
     });
     await audit(anita.id, 'BOOKED', { lane: `${pickup.city} → ${drop.city}`, channel: 'web' }, { tripId: t.id });
-    await audit('tender-agent', 'OFFER_SENT', { carrier: candidates[0].carrierName, amount: candidates[0].rate, sequence: 1, of: candidates.length }, { tripId: t.id });
+    await audit(
+      'tender-agent',
+      'OFFER_SENT',
+      { carrier: candidates[0].carrierName, amount: candidates[0].rate, sequence: 1, of: candidates.length },
+      { tripId: t.id },
+    );
     return t;
   }
   const kaveriUser = divya;
@@ -100,7 +149,10 @@ async function main() {
   const pass = (tripId: string, reason: string) => declineOffer(tripId, kaveri.id, kaveriUser.id, reason);
   /** The offer to this carrier ran out of time (the real expire job moves it on). */
   const lapse = async (tripId: string, carrierId: string) => {
-    await prisma.quote.updateMany({ where: { tripId, carrierId, status: 'REQUESTED' }, data: { respondBy: hours(-1) } });
+    await prisma.quote.updateMany({
+      where: { tripId, carrierId, status: 'REQUESTED' },
+      data: { respondBy: hours(-1) },
+    });
     await expireOffers();
   };
   const award = async (tripId: string, carrierId: string) => {
@@ -113,19 +165,52 @@ async function main() {
 
   // Extra Kaveri fleet for the assign flow (idempotent; the normal seed has the rest): free 32ft MXL and 20ft SXL trucks, one 32ft MXL with
   // an expired insurance paper (shows the compliance block), and drivers incl. one whose LGV licence does not fit a 32ft truck.
-  const fleetDocs = (insuranceDays: number) => ({ rcExpiry: day(1500), insuranceExpiry: day(insuranceDays), permitExpiry: day(300), fitnessExpiry: day(400), pucExpiry: day(120) });
+  const fleetDocs = (insuranceDays: number) => ({
+    rcExpiry: day(1500),
+    insuranceExpiry: day(insuranceDays),
+    permitExpiry: day(300),
+    fitnessExpiry: day(400),
+    pucExpiry: day(120),
+  });
   for (const t of [
     { number: 'TN09YY0042', truckType: '32ft MXL', capacityKg: 18000, make: 'Tata Prima 3530', ...fleetDocs(250) },
     { number: 'MH12QW9902', truckType: '20ft SXL', capacityKg: 9000, make: 'Eicher Pro 3012', ...fleetDocs(250) },
     { number: 'TN09ZZ0007', truckType: '32ft MXL', capacityKg: 18000, make: 'Ashok Leyland 3518', ...fleetDocs(-12) }, // insurance expired: Blocked
   ]) {
-    const row = { ...t, carrierId: kaveri.id, ownership: 'OWN', capacityKg: new Prisma.Decimal(t.capacityKg), isActive: true };
+    const row = {
+      ...t,
+      carrierId: kaveri.id,
+      ownership: 'OWN',
+      capacityKg: new Prisma.Decimal(t.capacityKg),
+      isActive: true,
+    };
     await prisma.truck.upsert({ where: { number: t.number }, update: row, create: row });
   }
   for (const d of [
-    { name: 'Anbu S', phone: '+919800000161', licenceNumber: 'TN0920170033333', licenceClass: 'HGV', licenceExpiry: day(700), language: 'ta' },
-    { name: 'Karthik R', phone: '+919800000162', licenceNumber: 'TN0920160044444', licenceClass: 'HGV', licenceExpiry: day(900), language: 'ta' },
-    { name: 'Dinesh M', phone: '+919800000163', licenceNumber: 'TN0920200055555', licenceClass: 'LGV', licenceExpiry: day(800), language: 'ta' }, // LGV: not for a 20ft or 32ft truck
+    {
+      name: 'Anbu S',
+      phone: '+919800000161',
+      licenceNumber: 'TN0920170033333',
+      licenceClass: 'HGV',
+      licenceExpiry: day(700),
+      language: 'ta',
+    },
+    {
+      name: 'Karthik R',
+      phone: '+919800000162',
+      licenceNumber: 'TN0920160044444',
+      licenceClass: 'HGV',
+      licenceExpiry: day(900),
+      language: 'ta',
+    },
+    {
+      name: 'Dinesh M',
+      phone: '+919800000163',
+      licenceNumber: 'TN0920200055555',
+      licenceClass: 'LGV',
+      licenceExpiry: day(800),
+      language: 'ta',
+    }, // LGV: not for a 20ft or 32ft truck
   ]) {
     const row = { carrierId: kaveri.id, isActive: true, ...d };
     await prisma.driver.upsert({ where: { phone: d.phone }, update: row, create: row });
@@ -137,29 +222,43 @@ async function main() {
   const assign = async (tripId: string, truckNo: string, driverName: string, override?: string) => {
     const truck = await truckOf(truckNo);
     const driver = await driverOf(driverName);
-    await assignTruck(tripId, kaveri.id, by, { truckId: truck.id, driverId: driver.id, pickupEta: hours(6), override: override ? { reason: override } : null });
+    await assignTruck(tripId, kaveri.id, by, {
+      truckId: truck.id,
+      driverId: driver.id,
+      pickupEta: hours(6),
+      override: override ? { reason: override } : null,
+    });
   };
   let eway = 0;
   const withLr = async (tripId: string, truckNo: string, driverName: string, ewb = true, override?: string) => {
     await assign(tripId, truckNo, driverName, override);
     eway += 1;
-    await issueLr(tripId, kaveri.id, by, { ewayBill: ewb ? `1810${String(44000000 + eway * 7919).slice(0, 8)}` : undefined });
+    await issueLr(tripId, kaveri.id, by, {
+      ewayBill: ewb ? `1810${String(44000000 + eway * 7919).slice(0, 8)}` : undefined,
+    });
   };
-  // Kaveri's staff work through the real carrier services (carrier/onroad.service.ts and invoicing.service.ts): the
+  // Kaveri's staff work through the real carrier services (carrier/execution/on-road.service.ts and invoice.service.ts): the
   // owner (Vijay) records the driver's steps and sends invoices; Suresh (Accounts) sends one above the invoice limit,
   // which waits for the owner's approval. The shipper's own steps use the shipper's services.
   const suresh = await prisma.user.findUniqueOrThrow({ where: { email: 'suresh@kaveri.test' } });
   const accountsBy = { id: suresh.id, name: suresh.name, roles: ['ACCOUNTS'] };
-  const lrOf = async (tripId: string) => (await prisma.document.findFirstOrThrow({ where: { tripId, kind: 'LR', isVoid: false } })).number!;
-  const step = (tripId: string, type: 'REACHED_PICKUP' | 'LOADED' | 'LOCATION' | 'REACHED_DROP', location: string | null = null, eta: Date | null = null) =>
-    recordEvent(tripId, kaveri.id, by, { type, location, eta });
+  const lrOf = async (tripId: string) =>
+    (await prisma.document.findFirstOrThrow({ where: { tripId, kind: 'LR', isVoid: false } })).number!;
+  const step = (
+    tripId: string,
+    type: 'REACHED_PICKUP' | 'LOADED' | 'LOCATION' | 'REACHED_DROP',
+    location: string | null = null,
+    eta: Date | null = null,
+  ) => recordEvent(tripId, kaveri.id, by, { type, location, eta });
   const toDrop = async (tripId: string) => {
     await step(tripId, 'REACHED_PICKUP');
     await step(tripId, 'LOADED', null, hours(20));
     await step(tripId, 'REACHED_DROP');
   };
-  const release = (tripId: string) => prisma.trip.update({ where: { id: tripId }, data: { truckId: null, driverId: null } });
-  const uploadSigned = async (tripId: string, remarks: string | null = null) => uploadPod(tripId, kaveri.id, by, { lrNumber: await lrOf(tripId), photoUrl: null, remarks });
+  const release = (tripId: string) =>
+    prisma.trip.update({ where: { id: tripId }, data: { truckId: null, driverId: null } });
+  const uploadSigned = async (tripId: string, remarks: string | null = null) =>
+    uploadPod(tripId, kaveri.id, by, { lrNumber: await lrOf(tripId), photoUrl: null, remarks });
   /** Delivered, POD uploaded (a clean POD is accepted by the shipper's rule). */
   const finish = async (tripId: string, qty: number) => {
     await toDrop(tripId);
@@ -184,14 +283,22 @@ async function main() {
   await withLr(t10.id, 'KA22TT5120', 'Murugan V');
   await finish(t10.id, 220);
   await invoice(t10.id);
-  await prisma.invoice.updateMany({ where: { tripId: t10.id, status: { not: 'REPLACED' } }, data: { dueDate: day(-2) } });
+  await prisma.invoice.updateMany({
+    where: { tripId: t10.id, status: { not: 'REPLACED' } },
+    data: { dueDate: day(-2) },
+  });
   // B2. Invoice queried by the shipper (detention it did not agree): send a corrected one.
   const t17 = await book(chennaiBlr, ambattur, hosur, { date: -7, material: 'Biscuits (packed cartons)', tonnes: 14 });
   await award(t17.id, kaveri.id);
   await withLr(t17.id, 'TN09BX4471', 'Ramesh K');
   await finish(t17.id, 218);
   await invoice(t17.id, by, 1500);
-  await queryInvoice(t17.id, sunrise.id, actor, 'Detention of ₹1,500 was not agreed and no delay is logged. Please resend without it.');
+  await queryInvoice(
+    t17.id,
+    sunrise.id,
+    actor,
+    'Detention of ₹1,500 was not agreed and no delay is logged. Please resend without it.',
+  );
   // C. Delivered, POD accepted: ready to invoice.
   const t9 = await book(puneHyd, chakan, medchal, { date: -4, material: 'Snacks', tonnes: 8 });
   await award(t9.id, kaveri.id);
@@ -208,11 +315,20 @@ async function main() {
   await award(t19.id, kaveri.id);
   await withLr(t19.id, 'KA22TT5120', 'Murugan V');
   await toDrop(t19.id);
-  await markDelivered(t19.id, kaveri.id, by, { goodQty: 214, damagedQty: 6, remarks: 'Six cartons crushed at the drop' });
+  await markDelivered(t19.id, kaveri.id, by, {
+    goodQty: 214,
+    damagedQty: 6,
+    remarks: 'Six cartons crushed at the drop',
+  });
   await uploadSigned(t19.id, 'Six cartons marked damaged on receipt');
   await release(t19.id);
   await acceptPod(t19.id, sunrise.id, actor);
-  await raiseClaim(t19.id, sunrise.id, actor, { kind: 'DAMAGE', qty: 6, unitValue: 450, description: 'Six cartons crushed on arrival, photos attached to the POD' });
+  await raiseClaim(t19.id, sunrise.id, actor, {
+    kind: 'DAMAGE',
+    qty: 6,
+    unitValue: 450,
+    description: 'Six cartons crushed on arrival, photos attached to the POD',
+  });
   // D. Delivered: waiting for the signed POD (this LR has no e-way bill number).
   const t13 = await book(chennaiBlr, ambattur, hosur, { date: -3, material: 'Biscuits (packed cartons)', tonnes: 14 });
   await award(t13.id, kaveri.id);
@@ -233,8 +349,16 @@ async function main() {
   const swapTruck = await truckOf('TN09YY0042');
   const swapDriver = await driverOf('Karthik R');
   await reportProblem(t8.id, kaveri.id, by, {
-    kind: 'BREAKDOWN', description: 'Clutch failure near Krishnagiri, 2 photos. Repair 18 h.',
-    proposal: { fix: 'SWAP', label: 'Swap to a free truck from Hosur', newEta: hours(11), extraCost: 3500, payer: 'SHIPPER', swap: { truckId: swapTruck.id, driverId: swapDriver.id, override: null } },
+    kind: 'BREAKDOWN',
+    description: 'Clutch failure near Krishnagiri, 2 photos. Repair 18 h.',
+    proposal: {
+      fix: 'SWAP',
+      label: 'Swap to a free truck from Hosur',
+      newEta: hours(11),
+      extraCost: 3500,
+      payer: 'SHIPPER',
+      swap: { truckId: swapTruck.id, driverId: swapDriver.id, override: null },
+    },
   });
   // F. In transit: MH 12 QW 8841 with Ramesh K.
   const t7 = await book(puneHyd, chakan, medchal, { date: -1, material: 'Snacks', tonnes: 8 });
@@ -288,4 +412,3 @@ main()
     process.exit(1);
   })
   .finally(() => prisma.$disconnect());
-

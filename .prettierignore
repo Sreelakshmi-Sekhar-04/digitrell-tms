@@ -1,0 +1,11 @@
+node_modules
+dist
+.next
+.next-*
+coverage
+uploads
+playwright-report
+test-results
+backend/prisma/migrations
+*.md
+package-lock.json

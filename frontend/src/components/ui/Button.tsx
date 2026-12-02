@@ -11,7 +11,10 @@ const variants: Record<Variant, string> = {
   danger: 'border-[#E9B8B8] bg-white text-tone-danger hover:bg-tone-danger-bg',
   ghost: 'border-transparent bg-transparent px-2.5 text-brand-dark hover:bg-brand-tint',
 };
-const sizes: Record<Size, string> = { md: 'min-h-[44px] px-[18px] text-sm', sm: 'min-h-[36px] px-3 text-[13px] rounded-lg' };
+const sizes: Record<Size, string> = {
+  md: 'min-h-[44px] px-[18px] text-sm',
+  sm: 'min-h-[36px] px-3 text-[13px] rounded-lg',
+};
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
@@ -33,7 +36,12 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       className={`${base} ${variants[variant]} ${sizes[size]} ${className}`}
       {...rest}
     >
-      {loading && <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" />}
+      {loading && (
+        <span
+          aria-hidden="true"
+          className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent"
+        />
+      )}
       {children}
     </button>
   );
