@@ -84,6 +84,10 @@ model ShipperCarrier {
   shipper      Company  @relation("ShipperCarriers", fields: [shipperId], references: [id])
   carrierId    String
   carrier      Company  @relation("CarrierShippers", fields: [carrierId], references: [id])
+  // Shipper-only extras (never sent to the carrier): freight PO, display priority (PREFERRED | NORMAL | BACKUP), internal note.
+  freightPoNumber String?
+  priority     String   @default("NORMAL")
+  internalNote String?
   contactName  String?
   contactPhone String?
   email        String?
@@ -150,6 +154,11 @@ model ShipperPolicy {
   paymentApprovalAbove Decimal  @default(50000) @db.Decimal(12, 2)
   quoteWindowHours     Int      @default(2)
   podRule              String   @default("DIGITAL") // DIGITAL | HARD_COPY | BOTH
+  // Free waiting time at plant / consignee before detention starts (hours).
+  freeWaitingHours     Int      @default(4)
+  // Informational: show "Hard copy required before payment" on the trip and invoice (not enforced yet).
+  hardCopyPodForPayment Boolean @default(false)
+  paymentTermsDays     Int      @default(30)
   autonomy             Json     // { tender, bidEvaluation, billing }: 0 suggest, 1 ask first, 2 act within limits
   updatedById          String?
   updatedAt            DateTime @updatedAt
@@ -344,6 +353,8 @@ model RateCardLine {
   rate            Decimal  @db.Decimal(12, 2)
   // Charged per day the truck waits beyond the free time (₹), if agreed.
   detentionPerDay Decimal? @db.Decimal(12, 2)
+  // Hours the truck may wait at plant / consignee before detention starts, if agreed.
+  freeHours       Int?
   transitDays     Int?
 
   @@unique([rateCardId, origin, destination, truckType])
@@ -383,8 +394,8 @@ model LrSeries {
 
 model Trip {
   id         String     @id @default(cuid())
-  // Human trip number, e.g. TR-24101, from a database sequence (never reused).
-  number     String     @unique @default(dbgenerated("'TR-' || nextval('trip_number_seq')"))
+  // Human shipment number, e.g. SH-24101, from a database sequence (never reused).
+  number     String     @unique @default(dbgenerated("'SH-' || nextval('trip_number_seq')"))
   shipperId  String
   shipper    Company    @relation("ShipperTrips", fields: [shipperId], references: [id])
   carrierId  String?
@@ -396,6 +407,9 @@ model Trip {
   dropAddressId   String?
   dropAddress     Address? @relation("TripDrop", fields: [dropAddressId], references: [id])
   pickupDate DateTime?
+  // When the truck must be at the plant (date and time), and the shipper's delivery order number.
+  reportingAt DateTime?
+  deliveryOrderNo String?
   material   String?
   weightKg   Decimal?   @db.Decimal(12, 2)
   truckType  String?

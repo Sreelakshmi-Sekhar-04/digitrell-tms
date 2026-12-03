@@ -8,7 +8,11 @@ export function DataTable({ headers, children, label }: { headers: ReactNode[]; 
         <thead>
           <tr>
             {headers.map((h, i) => (
-              <th key={i} scope="col" className="whitespace-nowrap border-b border-line bg-[#FAFBFB] px-3.5 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-ink-muted">
+              <th
+                key={i}
+                scope="col"
+                className="whitespace-nowrap border-b border-line bg-[#FAFBFB] px-3.5 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-ink-muted"
+              >
                 {h}
               </th>
             ))}

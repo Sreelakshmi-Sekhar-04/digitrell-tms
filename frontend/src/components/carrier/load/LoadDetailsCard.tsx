@@ -1,0 +1,66 @@
+import { prettyPhone, rupees, tonnes } from '@/utils/format.utils';
+import { dateShort, timeIST } from '@/utils/date.utils';
+import type { LoadDetail } from '@/types/carrier.types';
+import { Card } from '@/components/ui/Card';
+
+/** Pickup, drop, date, load and freight facts of a load. */
+export function LoadDetailsCard({ load: l }: { load: LoadDetail }) {
+  const x = l.execution;
+  return (
+    <Card className="p-5">
+      <h2 className="mb-3 text-base font-bold">Details</h2>
+      <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 text-sm">
+        <dt className="text-ink-muted">Pickup</dt>
+        <dd>
+          {l.pickup ? (
+            <>
+              {l.pickup.name}, {l.pickup.city}
+              <div className="text-xs text-ink-muted">{l.pickup.line1}</div>
+            </>
+          ) : (
+            '—'
+          )}
+        </dd>
+        <dt className="text-ink-muted">Drop</dt>
+        <dd>
+          {l.drop ? (
+            <>
+              {l.drop.name}, {l.drop.city}
+              {l.drop.line1 && <div className="text-xs text-ink-muted">{l.drop.line1}</div>}
+            </>
+          ) : (
+            '—'
+          )}
+        </dd>
+        <dt className="text-ink-muted">Pickup date</dt>
+        <dd>{dateShort(l.pickupDate)}</dd>
+        {l.reportingAt && (
+          <>
+            <dt className="text-ink-muted">Reporting time</dt>
+            <dd>
+              {dateShort(l.reportingAt)}, {timeIST(l.reportingAt)}
+            </dd>
+          </>
+        )}
+        <dt className="text-ink-muted">Load</dt>
+        <dd>
+          {tonnes(l.weightTonnes)} · {l.material}
+        </dd>
+        <dt className="text-ink-muted">Truck type</dt>
+        <dd>{l.truckType}</dd>
+        {x?.awardedAmount != null && (
+          <>
+            <dt className="text-ink-muted">Freight</dt>
+            <dd className="font-semibold">{rupees(x.awardedAmount)}</dd>
+          </>
+        )}
+        {x?.receiverContact && (
+          <>
+            <dt className="text-ink-muted">Receiver</dt>
+            <dd>{prettyPhone(x.receiverContact)}</dd>
+          </>
+        )}
+      </dl>
+    </Card>
+  );
+}

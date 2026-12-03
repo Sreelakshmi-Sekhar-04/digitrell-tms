@@ -1,0 +1,191 @@
+'use client';
+
+import { useState } from 'react';
+import { ApiError, api } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { formErrors } from '@/hooks/useApi';
+import { useToast } from '@/components/ui/Toast';
+import { prettyPhone } from '@/utils/format.utils';
+import { hasRole, licenceCovers } from '@/utils/carrier.utils';
+import { ERR_BOX, TRUCK_STATUS_UI } from '@/constants/carrier.constants';
+import type { LoadDetail } from '@/types/carrier.types';
+import { Button } from '@/components/ui/Button';
+import { Chip } from '@/components/ui/Chip';
+import { SelectField, TextField } from '@/components/ui/Field';
+
+/** Won / Truck assigned: pick truck and driver. Compliance blocks need an owner override with a reason. */
+export function AssignForm({ load, onDone, changing }: { load: LoadDetail; onDone: () => void; changing?: boolean }) {
+  const { user } = useAuth();
+  const toast = useToast();
+  const x = load.execution!;
+  const opts = x.assignment!;
+  const isOwner = hasRole(user, 'OWNER');
+  const canAssign = hasRole(user, 'OWNER', 'TRAFFIC_MANAGER');
+  const [truckId, setTruckId] = useState(x.truckId ?? '');
+  const [driverId, setDriverId] = useState(x.driverId ?? '');
+  const [reason, setReason] = useState('');
+  const [blockedMsg, setBlockedMsg] = useState('');
+  const [error, setError] = useState('');
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  const truck = opts.trucks.find((t) => t.id === truckId);
+  const driver = opts.drivers.find((d) => d.id === driverId);
+  // Only trucks and drivers that can take this load right now: right truck type, documents valid, not on
+  // another trip; drivers free with a valid licence whose class covers the chosen truck. The truck and
+  // driver already on this load always stay in the list so a change can be undone.
+  const readyTrucks = opts.trucks.filter(
+    (t) => t.id === x.truckId || (t.matchesType && (t.status === 'READY' || t.status === 'EXPIRING')),
+  );
+  const readyDrivers = opts.drivers.filter(
+    (d) => d.id === x.driverId || (d.status === 'FREE' && (!truck || licenceCovers(d.licenceClass, truck))),
+  );
+  const flagged = [
+    truck?.status === 'BLOCKED' ? `${truck.number}: ${truck.note}` : '',
+    driver?.status === 'BLOCKED' ? `${driver.name}: ${driver.note}` : '',
+  ]
+    .filter(Boolean)
+    .join('; ');
+  const issue = blockedMsg || (flagged ? `Cannot assign without an override: ${flagged}.` : '');
+
+  const pickTruck = (id: string) => {
+    setTruckId(id);
+    setBlockedMsg('');
+    const t = opts.trucks.find((o) => o.id === id);
+    const usual = t?.usualDriverId ? opts.drivers.find((d) => d.id === t.usualDriverId) : undefined;
+    const cur = opts.drivers.find((d) => d.id === driverId);
+    // A chosen driver whose licence doesn't cover the new truck is cleared.
+    if (cur && t && cur.id !== x.driverId && !licenceCovers(cur.licenceClass, t)) setDriverId('');
+    if (
+      usual &&
+      usual.status === 'FREE' &&
+      t &&
+      licenceCovers(usual.licenceClass, t) &&
+      (!driverId || (cur && !licenceCovers(cur.licenceClass, t)))
+    )
+      setDriverId(usual.id);
+  };
+
+  const submit = async () => {
+    setBusy(true);
+    setError('');
+    setFields({});
+    try {
+      await api(`/carrier/loads/${load.id}/assign`, {
+        method: 'POST',
+        json: { truckId, driverId, override: issue && isOwner ? { reason } : undefined },
+      });
+      toast({
+        tone: 'success',
+        title: changing ? 'Truck and driver changed.' : 'Truck and driver assigned.',
+        text: 'Next: issue the LR.',
+      });
+      onDone();
+    } catch (err) {
+      if (err instanceof ApiError && err.body.code === 'COMPLIANCE_BLOCKED') setBlockedMsg(err.body.message);
+      else {
+        const f = formErrors(err);
+        setFields(f.fields);
+        setError(f.message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!canAssign)
+    return <p className="text-sm text-ink-muted">Only the owner or traffic manager can assign a truck and driver.</p>;
+  return (
+    <div>
+      {error && (
+        <p role="alert" className={ERR_BOX}>
+          {error}
+        </p>
+      )}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <SelectField
+          label="Truck"
+          required
+          value={truckId}
+          error={fields.truckId}
+          onChange={(e) => pickTruck(e.target.value)}
+        >
+          <option value="">
+            {readyTrucks.length ? 'Select a truck' : `No ${load.truckType ?? ''} truck is ready`}
+          </option>
+          {readyTrucks.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.number} · {t.truckType}
+              {t.status === 'EXPIRING' ? ` · ${t.note}` : ''}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label="Driver"
+          required
+          value={driverId}
+          error={fields.driverId}
+          onChange={(e) => {
+            setDriverId(e.target.value);
+            setBlockedMsg('');
+          }}
+        >
+          <option value="">
+            {readyDrivers.length
+              ? 'Select a driver'
+              : truck
+                ? `No free driver can drive a ${truck.truckType}`
+                : 'No driver is free'}
+          </option>
+          {readyDrivers.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name} · {d.licenceClass ?? 'no licence'}
+            </option>
+          ))}
+        </SelectField>
+        <div className="text-sm">
+          <div className="text-xs text-ink-muted">Driver phone</div>
+          <div className="mt-1 font-semibold">{driver ? prettyPhone(driver.phone) : '—'}</div>
+          {truck && (
+            <div className="mt-1 text-xs text-ink-muted">
+              <Chip tone={TRUCK_STATUS_UI[truck.status].tone}>{TRUCK_STATUS_UI[truck.status].label}</Chip>{' '}
+              {truck.status === 'READY' ? 'All documents valid' : truck.note}
+            </div>
+          )}
+        </div>
+      </div>
+      {issue && (
+        <div
+          role="alert"
+          className="mt-3 rounded-xl border border-[#E9B8B8] bg-tone-danger-bg p-3 text-sm text-[#7A1616]"
+        >
+          <div className="font-semibold">{issue}</div>
+          {isOwner ? (
+            <div className="mt-2 max-w-md text-ink">
+              <TextField
+                label={`Owner override (${user?.name}) – reason`}
+                required
+                value={reason}
+                error={fields.override}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="e.g. Insurance renewal paid; papers arrive today"
+              />
+              <p className="mt-1 text-xs text-ink-muted">Your name and this reason are recorded in the audit log.</p>
+            </div>
+          ) : (
+            <p className="mt-1">Ask the owner to assign this truck and driver with an override, or pick another.</p>
+          )}
+        </div>
+      )}
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <Button
+          loading={busy}
+          disabled={!truckId || !driverId || (!!issue && (!isOwner || !reason.trim()))}
+          onClick={submit}
+        >
+          {issue ? 'Assign with owner override' : changing ? 'Change truck and driver' : 'Assign truck and driver'}
+        </Button>
+      </div>
+    </div>
+  );
+}

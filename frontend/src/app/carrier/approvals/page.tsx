@@ -1,7 +1,7 @@
 'use client';
 
-import { useApi } from '@/lib/useApi';
-import { type CarrierApproval } from '@/lib/carrier';
+import { useApi } from '@/hooks/useApi';
+import type { CarrierApproval } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
 import { ApprovalCard } from '@/components/carrier/ApprovalCard';
@@ -13,19 +13,33 @@ export default function CarrierApprovalsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader
-        title="Approvals"
-        subtitle="Decisions waiting for the owner appear here."
-      />
+      <PageHeader title="Approvals" subtitle="Decisions waiting for the owner appear here." />
       {res.loading && !res.data ? (
         <Skeleton />
       ) : res.error ? (
-        <Card><EmptyState title="Couldn't load approvals" action={<Button variant="secondary" onClick={res.reload}>Try again</Button>}>{res.error}</EmptyState></Card>
+        <Card>
+          <EmptyState
+            title="Couldn't load approvals"
+            action={
+              <Button variant="secondary" onClick={res.reload}>
+                Try again
+              </Button>
+            }
+          >
+            {res.error}
+          </EmptyState>
+        </Card>
       ) : items.length === 0 ? (
-        <Card><EmptyState title="Nothing waiting for you">Invoices above your limit appear here when someone else prepares them.</EmptyState></Card>
+        <Card>
+          <EmptyState title="Nothing waiting for you">
+            Invoices above your limit appear here when someone else prepares them.
+          </EmptyState>
+        </Card>
       ) : (
         <div className="flex flex-col gap-3">
-          {items.map((a) => <ApprovalCard key={a.id} a={a} onDecided={res.reload} />)}
+          {items.map((a) => (
+            <ApprovalCard key={a.id} a={a} onDecided={res.reload} />
+          ))}
         </div>
       )}
     </div>

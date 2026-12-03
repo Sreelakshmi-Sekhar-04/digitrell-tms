@@ -17,7 +17,7 @@ modules exist. See `docs/shipper/FINAL_REPORT.md`.
 |---|---|
 | `backend/` | Express + TypeScript + Prisma API |
 | `backend/src/modules/` | One folder per module (auth, masters, users, policies, trips, approvals, insights, activity, integration) |
-| `backend/src/shared/` | Shared contracts: trip statuses, master lists |
+| `backend/src/constants/` | Shared contracts: trip statuses, master lists (layout: `docs/CODE-STRUCTURE.md`) |
 | `backend/prisma/demo/` | Demo company with 31 trips in every stage (`npm run demo:load`) |
 | `backend/prisma/` | Schema, migrations and seed |
 | `frontend/` | Next.js 14 + Tailwind web app |
@@ -77,6 +77,6 @@ database is never touched. They use the Chrome installed on the machine.
 ## Working rules
 
 - One module per branch: `feature/<module>-<short-task>`. Merge to `main` through a PR only.
-- Changes to `prisma/schema.prisma` or `src/shared/` need review by the lead.
+- Changes to `prisma/schema.prisma` or `src/constants/` need review by the lead.
 - Money and numbering logic (LR series, invoices, balances) must have tests.
 - AI is used only to read messages; amounts and award rules are plain code.

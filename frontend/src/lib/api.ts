@@ -9,20 +9,35 @@ export interface ApiErrorBody {
 
 /** Error thrown for any non-2xx response or network failure. */
 export class ApiError extends Error {
-  constructor(public status: number, public body: ApiErrorBody) {
+  constructor(
+    public status: number,
+    public body: ApiErrorBody,
+  ) {
     super(body.message);
   }
 }
 
 export const tokenStore = {
   get: () => {
-    try { return window.localStorage.getItem(TOKEN_KEY); } catch { return null; }
+    try {
+      return window.localStorage.getItem(TOKEN_KEY);
+    } catch {
+      return null;
+    }
   },
   set: (t: string) => {
-    try { window.localStorage.setItem(TOKEN_KEY, t); } catch { /* private mode: session lasts this tab */ }
+    try {
+      window.localStorage.setItem(TOKEN_KEY, t);
+    } catch {
+      /* private mode: session lasts this tab */
+    }
   },
   clear: () => {
-    try { window.localStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
+    try {
+      window.localStorage.removeItem(TOKEN_KEY);
+    } catch {
+      /* ignore */
+    }
   },
 };
 
@@ -44,7 +59,10 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new ApiError(res.status, data?.error ?? { code: 'HTTP_' + res.status, message: 'Something went wrong. Please try again.' });
+    throw new ApiError(
+      res.status,
+      data?.error ?? { code: 'HTTP_' + res.status, message: 'Something went wrong. Please try again.' },
+    );
   }
   return data as T;
 }
@@ -53,7 +71,11 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
 export async function download(path: string, filename: string) {
   const token = tokenStore.get();
   const res = await fetch(`${API_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-  if (!res.ok) throw new ApiError(res.status, { code: 'HTTP_' + res.status, message: 'The export could not be prepared. Please try again.' });
+  if (!res.ok)
+    throw new ApiError(res.status, {
+      code: 'HTTP_' + res.status,
+      message: 'The export could not be prepared. Please try again.',
+    });
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement('a');
   a.href = url;
@@ -80,7 +102,11 @@ export async function downloadPost(path: string, json: unknown, filename: string
   } catch {
     throw new ApiError(0, { code: 'NETWORK', message: "Can't reach DigitRell. Check your connection and try again." });
   }
-  if (!res.ok) throw new ApiError(res.status, { code: 'HTTP_' + res.status, message: 'The file could not be prepared. Please try again.' });
+  if (!res.ok)
+    throw new ApiError(res.status, {
+      code: 'HTTP_' + res.status,
+      message: 'The file could not be prepared. Please try again.',
+    });
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement('a');
   a.href = url;

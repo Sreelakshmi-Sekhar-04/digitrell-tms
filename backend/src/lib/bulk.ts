@@ -1,9 +1,10 @@
 import express, { Router, type Request, type Response } from 'express';
 import ExcelJS from 'exceljs';
-import { HttpError, asyncHandler, badRequest } from './errors';
+import { HttpError, badRequest } from '../errors/http-error';
+import { asyncHandler } from '../utils/async-handler';
 import { audit } from './audit';
-import { requireRole } from '../middleware/auth';
-import type { AuthUser } from '../middleware/auth';
+import { requireRole } from '../middleware/auth.middleware';
+import type { AuthUser } from '../types/auth.types';
 
 /**
  * Bulk upload, shared by every creation screen (carriers, rate cards, lanes, addresses, bookings).
@@ -86,7 +87,11 @@ export interface RowResult {
 
 // ---------- reading files ----------
 
-const norm = (s: string) => s.toLowerCase().replace(/\(.*?\)|\*/g, '').replace(/[^a-z0-9]/g, '');
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/\(.*?\)|\*/g, '')
+    .replace(/[^a-z0-9]/g, '');
 
 /** Spreadsheet cell → text. Dates become YYYY-MM-DD; formulas give their result. */
 function cellText(v: ExcelJS.CellValue): string {
@@ -115,24 +120,37 @@ export function parseCsv(text: string): string[][] {
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
     if (quoted) {
-      if (c === '"' && src[i + 1] === '"') { field += '"'; i++; }
-      else if (c === '"') quoted = false;
+      if (c === '"' && src[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (c === '"') quoted = false;
       else field += c;
     } else if (c === '"' && field === '') quoted = true;
-    else if (c === sep) { row.push(field); field = ''; }
-    else if (c === '\n' || c === '\r') {
+    else if (c === sep) {
+      row.push(field);
+      field = '';
+    } else if (c === '\n' || c === '\r') {
       if (c === '\r' && src[i + 1] === '\n') i++;
-      row.push(field); rows.push(row); row = []; field = '';
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
     } else field += c;
   }
-  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  if (field !== '' || row.length) {
+    row.push(field);
+    rows.push(row);
+  }
   return rows;
 }
 
 async function readGrid(buf: Buffer): Promise<string[][]> {
   if (!buf.length) throw badRequest('The file is empty.');
   // .xlsx is a zip ("PK"); the old binary .xls starts with D0 CF 11 E0.
-  if (buf[0] === 0xd0 && buf[1] === 0xcf) throw badRequest('This is an old .xls file. In Excel, use File → Save As → Excel Workbook (.xlsx), or CSV, and upload that.');
+  if (buf[0] === 0xd0 && buf[1] === 0xcf)
+    throw badRequest(
+      'This is an old .xls file. In Excel, use File → Save As → Excel Workbook (.xlsx), or CSV, and upload that.',
+    );
   if (buf[0] === 0x50 && buf[1] === 0x4b) {
     const wb = new ExcelJS.Workbook();
     try {
@@ -141,7 +159,9 @@ async function readGrid(buf: Buffer): Promise<string[][]> {
       throw badRequest("This Excel file couldn't be read. Save it again as .xlsx or CSV and upload it.");
     }
     // The first sheet holds the data (the template's Instructions and Lists sheets come after it).
-    const ws = wb.worksheets.find((w) => w.state !== 'hidden' && !['Instructions', 'Lists', 'Choices'].includes(w.name)) ?? wb.worksheets[0];
+    const ws =
+      wb.worksheets.find((w) => w.state !== 'hidden' && !['Instructions', 'Lists', 'Choices'].includes(w.name)) ??
+      wb.worksheets[0];
     if (!ws) throw badRequest('The Excel file has no sheets.');
     const grid: string[][] = [];
     ws.eachRow({ includeEmpty: true }, (r, n) => {
@@ -159,7 +179,8 @@ async function readGrid(buf: Buffer): Promise<string[][]> {
 export async function readRows(buf: Buffer, columns: BulkColumn[]) {
   const grid = await readGrid(buf);
   const headerAt = grid.findIndex((r) => r.some((c) => c !== ''));
-  if (headerAt < 0) throw badRequest('The file has no rows. Add the column headings from the template and one row per record.');
+  if (headerAt < 0)
+    throw badRequest('The file has no rows. Add the column headings from the template and one row per record.');
   const heading = grid[headerAt];
   const index = new Map<string, number>();
   heading.forEach((h, i) => {
@@ -168,7 +189,11 @@ export async function readRows(buf: Buffer, columns: BulkColumn[]) {
   });
   const missing = columns.filter((c) => c.required && !index.has(c.key)).map((c) => c.header);
   if (missing.length) {
-    throw new HttpError(400, 'BAD_TEMPLATE', `The file is missing ${missing.length > 1 ? 'these columns' : 'a column'}: ${missing.join(', ')}. Download the template and keep its headings.`);
+    throw new HttpError(
+      400,
+      'BAD_TEMPLATE',
+      `The file is missing ${missing.length > 1 ? 'these columns' : 'a column'}: ${missing.join(', ')}. Download the template and keep its headings.`,
+    );
   }
   const rows: { row: number; values: Record<string, string> }[] = [];
   for (let i = headerAt + 1; i < grid.length; i++) {
@@ -177,8 +202,10 @@ export async function readRows(buf: Buffer, columns: BulkColumn[]) {
     if (Object.values(values).every((v) => v === '')) continue; // blank line
     rows.push({ row: i + 1, values });
   }
-  if (!rows.length) throw badRequest('The file has the headings but no records. Add one row per record below the headings.');
-  if (rows.length > MAX_ROWS) throw badRequest(`The file has ${rows.length} records. Upload at most ${MAX_ROWS} at a time.`);
+  if (!rows.length)
+    throw badRequest('The file has the headings but no records. Add one row per record below the headings.');
+  if (rows.length > MAX_ROWS)
+    throw badRequest(`The file has ${rows.length} records. Upload at most ${MAX_ROWS} at a time.`);
   return rows;
 }
 
@@ -187,26 +214,40 @@ export async function readRows(buf: Buffer, columns: BulkColumn[]) {
 /** Runs the spec's checks and refuses a second row with the same key in one file. */
 async function checkFile<D>(spec: BulkSpec<D>, buf: Buffer, ctx: BulkContext) {
   const rows = await readRows(buf, spec.columns);
-  const checked = await spec.check(rows.map((r) => r.values), ctx);
+  const checked = await spec.check(
+    rows.map((r) => r.values),
+    ctx,
+  );
   const firstByKey = new Map<string, number>();
   checked.forEach((c, i) => {
     if (!c.key || c.status === 'INVALID') return;
     const k = c.key.toLowerCase();
     const first = firstByKey.get(k);
     if (first !== undefined) {
-      checked[i] = { ...c, status: 'INVALID', errors: { ...c.errors, [spec.columns[0].key]: `Same ${spec.noun} as row ${first}. Keep one of them.` } };
+      checked[i] = {
+        ...c,
+        status: 'INVALID',
+        errors: { ...c.errors, [spec.columns[0].key]: `Same ${spec.noun} as row ${first}. Keep one of them.` },
+      };
     } else firstByKey.set(k, rows[i].row);
   });
   return rows.map((r, i) => ({ ...r, checked: checked[i] }));
 }
 
-function toResult(spec: BulkSpec, r: { row: number; values: Record<string, string> }, c: Checked, status?: RowResult['status']): RowResult {
+function toResult(
+  spec: BulkSpec,
+  r: { row: number; values: Record<string, string> },
+  c: Checked,
+  status?: RowResult['status'],
+): RowResult {
   const header = (k: string) => spec.columns.find((col) => col.key === k)?.header ?? (k === '_row' ? 'Row' : k);
   return {
     row: r.row,
     values: r.values,
     status: status ?? (Object.keys(c.errors).length ? 'INVALID' : c.status),
-    errors: Object.entries(c.errors).filter(([, m]) => m).map(([field, message]) => ({ field, column: header(field), message })),
+    errors: Object.entries(c.errors)
+      .filter(([, m]) => m)
+      .map(([field, message]) => ({ field, column: header(field), message })),
     note: c.note,
   };
 }
@@ -217,14 +258,21 @@ const countBy = (rows: RowResult[]) =>
 // ---------- files out ----------
 
 const STATUS_TEXT: Record<RowResult['status'], string> = {
-  NEW: 'Ready to add', UPDATE: 'Ready to update', DUPLICATE: 'Already exists, skipped', INVALID: 'Needs fixing',
-  CREATED: 'Added', UPDATED: 'Updated', FAILED: 'Not imported',
+  NEW: 'Ready to add',
+  UPDATE: 'Ready to update',
+  DUPLICATE: 'Already exists, skipped',
+  INVALID: 'Needs fixing',
+  CREATED: 'Added',
+  UPDATED: 'Updated',
+  FAILED: 'Not imported',
 };
 
 function csv(rows: (string | number)[][]) {
   const esc = (v: string | number) => {
     const s = String(v ?? '');
-    return /[",\r\n]/.test(s) || /^[=+\-@]/.test(s) ? `"${(/^[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""')}"` : s;
+    return /[",\r\n]/.test(s) || /^[=+\-@]/.test(s)
+      ? `"${(/^[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""')}"`
+      : s;
   };
   return '﻿' + rows.map((r) => r.map(esc).join(',')).join('\r\n') + '\r\n';
 }
@@ -239,12 +287,18 @@ async function templateXlsx(spec: BulkSpec, lists: Record<string, string[]>) {
   const choices = optionCols.length ? wb.addWorksheet('Choices', { state: 'hidden' }) : null;
   optionCols.forEach((c, j) => {
     choices!.getCell(1, j + 1).value = c.header;
-    c.options!.forEach((o, k) => { choices!.getCell(k + 2, j + 1).value = o; });
+    c.options!.forEach((o, k) => {
+      choices!.getCell(k + 2, j + 1).value = o;
+    });
   });
   const head = ws.getRow(1);
   head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
   spec.columns.forEach((c, i) => {
-    head.getCell(i + 1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: c.required ? 'FF0F5C5C' : 'FF5B6B78' } };
+    head.getCell(i + 1).fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: c.required ? 'FF0F5C5C' : 'FF5B6B78' },
+    };
     head.getCell(i + 1).note = `${c.required ? 'Required. ' : 'Optional. '}${c.help}`;
     if (c.options?.length) {
       // Drop-down of the allowed values on 500 data rows.
@@ -253,20 +307,39 @@ async function templateXlsx(spec: BulkSpec, lists: Record<string, string[]>) {
       const range = `Choices!$${src}$2:$${src}$${c.options.length + 1}`;
       for (let r = 2; r <= MAX_ROWS + 1; r++) {
         ws.getCell(`${col}${r}`).dataValidation = {
-          type: 'list', allowBlank: !c.required, formulae: [range],
-          showErrorMessage: true, errorTitle: c.header, error: `Choose one of: ${c.options.join(', ')}`,
+          type: 'list',
+          allowBlank: !c.required,
+          formulae: [range],
+          showErrorMessage: true,
+          errorTitle: c.header,
+          error: `Choose one of: ${c.options.join(', ')}`,
         };
       }
     }
   });
 
   const info = wb.addWorksheet('Instructions');
-  info.columns = [{ header: 'Column', width: 26 }, { header: 'Required', width: 10 }, { header: 'Example', width: 30 }, { header: 'What to enter', width: 80 }];
+  info.columns = [
+    { header: 'Column', width: 26 },
+    { header: 'Required', width: 10 },
+    { header: 'Example', width: 30 },
+    { header: 'What to enter', width: 80 },
+  ];
   info.getRow(1).font = { bold: true };
-  for (const c of spec.columns) info.addRow([c.header, c.required ? 'Yes' : 'No', c.example, c.help + (c.options ? ` Allowed: ${c.options.join(', ')}.` : '')]);
+  for (const c of spec.columns)
+    info.addRow([
+      c.header,
+      c.required ? 'Yes' : 'No',
+      c.example,
+      c.help + (c.options ? ` Allowed: ${c.options.join(', ')}.` : ''),
+    ]);
   info.addRow([]);
-  info.addRow([`Enter one ${spec.noun} per row on the "${spec.title}" sheet, below the headings. Keep the headings as they are.`]);
-  info.addRow([`Up to ${MAX_ROWS} rows per file. Rows that already exist are skipped, so uploading the same file twice creates nothing new.`]);
+  info.addRow([
+    `Enter one ${spec.noun} per row on the "${spec.title}" sheet, below the headings. Keep the headings as they are.`,
+  ]);
+  info.addRow([
+    `Up to ${MAX_ROWS} rows per file. Rows that already exist are skipped, so uploading the same file twice creates nothing new.`,
+  ]);
 
   const listNames = Object.keys(lists);
   if (listNames.length) {
@@ -299,7 +372,10 @@ const problems = (r: RowResult) => r.errors.map((e) => `${e.column}: ${e.message
 
 function send(res: Response, name: string, format: string, body: Buffer | string) {
   const xlsx = format !== 'csv';
-  res.setHeader('Content-Type', xlsx ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv; charset=utf-8');
+  res.setHeader(
+    'Content-Type',
+    xlsx ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv; charset=utf-8',
+  );
   res.setHeader('Content-Disposition', `attachment; filename="${name}.${xlsx ? 'xlsx' : 'csv'}"`);
   res.send(body);
 }
@@ -362,7 +438,12 @@ export function bulkRouter<D>(spec: BulkSpec<D>) {
         }
       }
       const counts = countBy(out);
-      const summary = { created: counts.CREATED ?? 0, updated: counts.UPDATED ?? 0, skipped: counts.DUPLICATE ?? 0, failed: (counts.INVALID ?? 0) + (counts.FAILED ?? 0) };
+      const summary = {
+        created: counts.CREATED ?? 0,
+        updated: counts.UPDATED ?? 0,
+        skipped: counts.DUPLICATE ?? 0,
+        failed: (counts.INVALID ?? 0) + (counts.FAILED ?? 0),
+      };
       await audit(ctx.user.id, 'BULK_IMPORT', { kind: spec.kind, rows: out.length, ...summary });
       res.json({ kind: spec.kind, total: out.length, summary, rows: out });
     }),
@@ -377,15 +458,27 @@ export function bulkRouter<D>(spec: BulkSpec<D>) {
         row: Number(x.row) || 0,
         values: Object.fromEntries(spec.columns.map((c) => [c.key, String(x.values?.[c.key] ?? '')])),
         status: (x.status in STATUS_TEXT ? x.status : 'INVALID') as RowResult['status'],
-        errors: Array.isArray(x.errors) ? x.errors.map((e) => ({ field: String(e.field), column: String(e.column), message: String(e.message) })) : [],
+        errors: Array.isArray(x.errors)
+          ? x.errors.map((e) => ({ field: String(e.field), column: String(e.column), message: String(e.message) }))
+          : [],
       }));
       const format = req.query.format === 'csv' ? 'csv' : 'xlsx';
       const name = `digitrell-${spec.kind}-problems`;
       if (format === 'csv') {
-        return send(res, name, 'csv', csv([
-          [...spec.columns.map((c) => c.header), 'Row in your file', 'Status', 'Problems'],
-          ...clean.map((x) => [...spec.columns.map((c) => x.values[c.key]), x.row, STATUS_TEXT[x.status], problems(x)]),
-        ]));
+        return send(
+          res,
+          name,
+          'csv',
+          csv([
+            [...spec.columns.map((c) => c.header), 'Row in your file', 'Status', 'Problems'],
+            ...clean.map((x) => [
+              ...spec.columns.map((c) => x.values[c.key]),
+              x.row,
+              STATUS_TEXT[x.status],
+              problems(x),
+            ]),
+          ]),
+        );
       }
       send(res, name, 'xlsx', await reportXlsx(spec as BulkSpec, clean));
     }),
@@ -418,4 +511,8 @@ export const byName = <T extends { name: string }>(items: T[]) => {
 };
 
 /** Splits "A; B, C" lists (carrier names in one cell). */
-export const splitList = (s: string) => s.split(/[;,\n]/).map((x) => x.trim()).filter(Boolean);
+export const splitList = (s: string) =>
+  s
+    .split(/[;,\n]/)
+    .map((x) => x.trim())
+    .filter(Boolean);

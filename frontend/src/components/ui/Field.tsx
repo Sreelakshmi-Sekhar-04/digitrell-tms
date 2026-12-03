@@ -19,14 +19,23 @@ function FieldShell({ label, required, optional, help, error, id, children }: Fi
       <label htmlFor={id} className="mb-1.5 block text-[13px] font-semibold text-ink-soft">
         {label}
         {/* Required is announced by the input's `required`; the asterisk is visual only. */}
-        {required && <span aria-hidden="true" className="text-attention"> *</span>}
+        {required && (
+          <span aria-hidden="true" className="text-attention">
+            {' '}
+            *
+          </span>
+        )}
         {optional && <span className="font-normal text-ink-muted"> (optional)</span>}
       </label>
       {children}
       {error ? (
-        <p id={`${id}-err`} role="alert" className="mt-1.5 text-xs font-semibold text-tone-danger">{error}</p>
+        <p id={`${id}-err`} role="alert" className="mt-1.5 text-xs font-semibold text-tone-danger">
+          {error}
+        </p>
       ) : help ? (
-        <p id={`${id}-help`} className="mt-1.5 text-xs text-ink-muted">{help}</p>
+        <p id={`${id}-help`} className="mt-1.5 text-xs text-ink-muted">
+          {help}
+        </p>
       ) : null}
     </div>
   );

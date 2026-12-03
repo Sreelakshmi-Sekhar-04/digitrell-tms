@@ -35,9 +35,22 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex flex-col items-center gap-2 px-4 md:bottom-6 md:items-end md:pr-6">
         {toasts.map((t) => (
-          <div key={t.id} role="status" className={`pointer-events-auto flex w-full max-w-md items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm shadow-float ${toneClass[t.tone]}`}>
-            <span><strong>{t.title}</strong>{t.text ? ` ${t.text}` : ''}</span>
-            <button type="button" onClick={() => dismiss(t.id)} className="min-h-[28px] rounded-md px-2 text-xs font-semibold hover:bg-black/5">Dismiss</button>
+          <div
+            key={t.id}
+            role="status"
+            className={`pointer-events-auto flex w-full max-w-md items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm shadow-float ${toneClass[t.tone]}`}
+          >
+            <span>
+              <strong>{t.title}</strong>
+              {t.text ? ` ${t.text}` : ''}
+            </span>
+            <button
+              type="button"
+              onClick={() => dismiss(t.id)}
+              className="min-h-[28px] rounded-md px-2 text-xs font-semibold hover:bg-black/5"
+            >
+              Dismiss
+            </button>
           </div>
         ))}
       </div>

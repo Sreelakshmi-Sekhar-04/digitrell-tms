@@ -63,12 +63,24 @@ function RowsTable({ rows, columns }: { rows: BulkRow[]; columns: string[] }) {
       {rows.map((r) => (
         <tr key={r.row}>
           <td className={`${td} tabular text-ink-muted`}>{r.row}</td>
-          {columns.map((c) => <td key={c} className={td}>{r.values[c] || <span className="text-ink-muted">-</span>}</td>)}
-          <td className={td}><Chip tone={STATUS_UI[r.status].tone}>{STATUS_UI[r.status].label}</Chip></td>
+          {columns.map((c) => (
+            <td key={c} className={td}>
+              {r.values[c] || <span className="text-ink-muted">-</span>}
+            </td>
+          ))}
+          <td className={td}>
+            <Chip tone={STATUS_UI[r.status].tone}>{STATUS_UI[r.status].label}</Chip>
+          </td>
           <td className={`${td} min-w-[220px] text-[13px]`}>
-            {r.errors.length
-              ? r.errors.map((e, i) => <div key={i} className="text-tone-danger">{e.column}: {e.message}</div>)
-              : <span className="text-ink-muted">{r.note ?? ''}</span>}
+            {r.errors.length ? (
+              r.errors.map((e, i) => (
+                <div key={i} className="text-tone-danger">
+                  {e.column}: {e.message}
+                </div>
+              ))
+            ) : (
+              <span className="text-ink-muted">{r.note ?? ''}</span>
+            )}
           </td>
         </tr>
       ))}
@@ -89,10 +101,16 @@ export function BulkUpload({ open, onClose, base, title, noun, columns, onImport
 
   useEffect(() => {
     if (open) return;
-    setFile(null); setCheck(null); setResult(null); setError(null); setBusy(null); setOnlyBad(false);
+    setFile(null);
+    setCheck(null);
+    setResult(null);
+    setError(null);
+    setBusy(null);
+    setOnlyBad(false);
   }, [open]);
 
-  const fail = (err: unknown) => setError(err instanceof ApiError ? err.body.message : 'Something went wrong. Please try again.');
+  const fail = (err: unknown) =>
+    setError(err instanceof ApiError ? err.body.message : 'Something went wrong. Please try again.');
 
   const choose = async (f: File | undefined) => {
     if (!f) return;
@@ -124,21 +142,39 @@ export function BulkUpload({ open, onClose, base, title, noun, columns, onImport
   const run = async (kind: 'report' | 'import', fn: () => Promise<void>) => {
     setError(null);
     setBusy(kind);
-    try { await fn(); } catch (err) { fail(err); } finally { setBusy(null); }
+    try {
+      await fn();
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(null);
+    }
   };
 
-  const importRows = () => run('import', async () => {
-    if (!file) return;
-    const res = await upload<ImportResult>(`${base}/import`, file);
-    setResult(res);
-    onImported(res);
-  });
-  const report = (rows: BulkRow[]) => run('report', () => downloadPost(`${base}/report?format=xlsx`, { rows }, `digitrell-${noun}-problems.xlsx`));
+  const importRows = () =>
+    run('import', async () => {
+      if (!file) return;
+      const res = await upload<ImportResult>(`${base}/import`, file);
+      setResult(res);
+      onImported(res);
+    });
+  const report = (rows: BulkRow[]) =>
+    run('report', () => downloadPost(`${base}/report?format=xlsx`, { rows }, `digitrell-${noun}-problems.xlsx`));
   const template = async (format: 'xlsx' | 'csv') => {
     setError(null);
-    try { await download(`${base}/template?format=${format}`, `digitrell-${noun}-template.${format}`); } catch (err) { fail(err); }
+    try {
+      await download(`${base}/template?format=${format}`, `digitrell-${noun}-template.${format}`);
+    } catch (err) {
+      fail(err);
+    }
   };
-  const again = () => { setFile(null); setCheck(null); setResult(null); setError(null); setOnlyBad(false); };
+  const again = () => {
+    setFile(null);
+    setCheck(null);
+    setResult(null);
+    setError(null);
+    setOnlyBad(false);
+  };
 
   const ready = (check?.counts.NEW ?? 0) + (check?.counts.UPDATE ?? 0);
   const invalid = check?.rows.filter(bad) ?? [];
@@ -149,9 +185,22 @@ export function BulkUpload({ open, onClose, base, title, noun, columns, onImport
   if (stage === 'preview') {
     footer = (
       <>
-        <Button onClick={importRows} loading={busy === 'import'} disabled={ready === 0 || busyAny}>Import {plural(ready, 'row')}</Button>
-        {invalid.length > 0 && <Button variant="secondary" onClick={() => report(invalid)} loading={busy === 'report'} disabled={busyAny}>Download problems</Button>}
-        <Button variant="secondary" onClick={() => input.current?.click()} loading={busy === 'check'} disabled={busyAny}>Choose a corrected file</Button>
+        <Button onClick={importRows} loading={busy === 'import'} disabled={ready === 0 || busyAny}>
+          Import {plural(ready, 'row')}
+        </Button>
+        {invalid.length > 0 && (
+          <Button variant="secondary" onClick={() => report(invalid)} loading={busy === 'report'} disabled={busyAny}>
+            Download problems
+          </Button>
+        )}
+        <Button
+          variant="secondary"
+          onClick={() => input.current?.click()}
+          loading={busy === 'check'}
+          disabled={busyAny}
+        >
+          Choose a corrected file
+        </Button>
       </>
     );
   } else if (stage === 'done' && result) {
@@ -160,8 +209,19 @@ export function BulkUpload({ open, onClose, base, title, noun, columns, onImport
       <>
         <Button onClick={onClose}>Done</Button>
         {doneAction}
-        {notImported.length > 0 && <Button variant="secondary" onClick={() => report(notImported)} loading={busy === 'report'} disabled={busyAny}>Download rows not imported</Button>}
-        <Button variant="secondary" onClick={again}>Upload another file</Button>
+        {notImported.length > 0 && (
+          <Button
+            variant="secondary"
+            onClick={() => report(notImported)}
+            loading={busy === 'report'}
+            disabled={busyAny}
+          >
+            Download rows not imported
+          </Button>
+        )}
+        <Button variant="secondary" onClick={again}>
+          Upload another file
+        </Button>
       </>
     );
   }
@@ -181,29 +241,53 @@ export function BulkUpload({ open, onClose, base, title, noun, columns, onImport
         aria-label={stage === 'pick' ? undefined : 'Choose a file'}
       />
 
-      {error && <div role="alert" className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm text-[#7A1616]"><strong>{error}</strong></div>}
+      {error && (
+        <div
+          role="alert"
+          className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm text-[#7A1616]"
+        >
+          <strong>{error}</strong>
+        </div>
+      )}
 
       {stage === 'pick' && (
         <>
           <div className="text-sm text-ink-soft">
-            <p>Add many {nouns(noun)} at once from a spreadsheet. Download the template, fill in one {noun} per row, then choose the file. We check it first and save nothing until you say so.</p>
+            <p>
+              Add many {nouns(noun)} at once from a spreadsheet. Download the template, fill in one {noun} per row, then
+              choose the file. We check it first and save nothing until you say so.
+            </p>
             <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="font-semibold">Download template:</span>
-              <button type="button" onClick={() => template('xlsx')} className="font-semibold text-brand underline">Excel</button>
+              <button type="button" onClick={() => template('xlsx')} className="font-semibold text-brand underline">
+                Excel
+              </button>
               <span aria-hidden="true">·</span>
-              <button type="button" onClick={() => template('csv')} className="font-semibold text-brand underline">CSV</button>
+              <button type="button" onClick={() => template('csv')} className="font-semibold text-brand underline">
+                CSV
+              </button>
             </p>
           </div>
           <div
-            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
             onDragLeave={() => setDragging(false)}
             onDrop={onDrop}
             className={`flex flex-col items-center gap-2 rounded-xl border-2 border-dashed px-4 py-10 text-center ${dragging ? 'border-brand bg-brand-soft' : 'border-line-strong'}`}
           >
-            <label htmlFor="bulk-file" className="inline-flex min-h-[44px] cursor-pointer items-center rounded-btn bg-brand px-[18px] text-sm font-semibold text-white">
+            <label
+              htmlFor="bulk-file"
+              className="inline-flex min-h-[44px] cursor-pointer items-center rounded-btn bg-brand px-[18px] text-sm font-semibold text-white"
+            >
               Choose a file
             </label>
-            <p className="text-[13px] text-ink-muted" role="status">{busy === 'check' ? 'Checking your file...' : 'or drop an Excel (.xlsx) or CSV file here. Up to 500 rows.'}</p>
+            <p className="text-[13px] text-ink-muted" role="status">
+              {busy === 'check'
+                ? 'Checking your file...'
+                : 'or drop an Excel (.xlsx) or CSV file here. Up to 500 rows.'}
+            </p>
           </div>
         </>
       )}
@@ -211,18 +295,29 @@ export function BulkUpload({ open, onClose, base, title, noun, columns, onImport
       {stage === 'preview' && check && (
         <>
           <div role="status" className="flex flex-col gap-3">
-            <p className="text-sm text-ink-soft">{file?.name}: {plural(check.total, 'row')} checked. Nothing has been saved yet.</p>
+            <p className="text-sm text-ink-soft">
+              {file?.name}: {plural(check.total, 'row')} checked. Nothing has been saved yet.
+            </p>
             <div className="flex flex-wrap gap-2">
               <Chip tone="success">Ready to add: {check.counts.NEW ?? 0}</Chip>
               <Chip tone="progress">Ready to update: {check.counts.UPDATE ?? 0}</Chip>
               <Chip tone="neutral">Already exist, skipped: {check.counts.DUPLICATE ?? 0}</Chip>
               <Chip tone="danger">Need fixing: {check.counts.INVALID ?? 0}</Chip>
             </div>
-            {invalid.length > 0 && <p className="text-sm text-ink-muted">Rows that need fixing are left out. Fix them in your file and choose it again, or import the rest now.</p>}
+            {invalid.length > 0 && (
+              <p className="text-sm text-ink-muted">
+                Rows that need fixing are left out. Fix them in your file and choose it again, or import the rest now.
+              </p>
+            )}
           </div>
           {invalid.length > 0 && (
             <label className="flex min-h-[44px] items-center gap-2 text-sm">
-              <input type="checkbox" checked={onlyBad} onChange={(e) => setOnlyBad(e.target.checked)} className="h-4 w-4" />
+              <input
+                type="checkbox"
+                checked={onlyBad}
+                onChange={(e) => setOnlyBad(e.target.checked)}
+                className="h-4 w-4"
+              />
               Only rows that need fixing
             </label>
           )}

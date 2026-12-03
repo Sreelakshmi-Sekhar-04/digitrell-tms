@@ -2,46 +2,41 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
-import { formErrors, useApi } from '@/lib/useApi';
-import { prettyPhone } from '@/lib/masters';
+import { formErrors, useApi } from '@/hooks/useApi';
+import { prettyPhone } from '@/utils/format.utils';
+import { carrierToForm } from '@/utils/master.utils';
+import { EMPTY_CARRIER_FORM } from '@/constants/master.constants';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { EmptyState, Skeleton } from '@/components/ui/Card';
 import { Drawer } from '@/components/ui/Drawer';
 import { TextField } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
-import { DataTable, td } from './Table';
-import type { Carrier } from './types';
-
-type Form = {
-  name: string; phone: string; contactName: string; contactPhone: string; email: string;
-  city: string; address: string; gstin: string; pan: string; notes: string; isActive: boolean;
-};
-const EMPTY: Form = { name: '', phone: '', contactName: '', contactPhone: '', email: '', city: '', address: '', gstin: '', pan: '', notes: '', isActive: true };
-const fromCarrier = (c: Carrier): Form => ({
-  name: c.name, phone: c.phone ? prettyPhone(c.phone) : '', contactName: c.contactName ?? '', contactPhone: c.contactPhone ? prettyPhone(c.contactPhone) : '',
-  email: c.email ?? '', city: c.city ?? '', address: c.address ?? '', gstin: c.gstin ?? '', pan: c.pan ?? '', notes: c.notes ?? '', isActive: c.isActive,
-});
-
-function carrierStatus(c: Carrier) {
-  if (!c.isActive) return <Chip tone="neutral">Not in use</Chip>;
-  if (c.status === 'INVITED') return <Chip tone="action">Invited</Chip>;
-  return <Chip tone="success">On DigitRell</Chip>;
-}
+import { DataTable, td } from '@/components/masters/Table';
+import { CarrierStatusChip } from '@/components/masters/CarrierStatusChip';
+import type { Carrier, CarrierForm } from '@/types/master.types';
 
 /** Carrier master: the carriers this shipper works with, their contacts, and a link to each rate card. */
-export function CarriersTab({ canManage, addSignal, onOpenRateCard }: { canManage: boolean; addSignal: number; onOpenRateCard: (carrierId: string) => void }) {
+export function CarriersTab({
+  canManage,
+  addSignal,
+  onOpenRateCard,
+}: {
+  canManage: boolean;
+  addSignal: number;
+  onOpenRateCard: (carrierId: string) => void;
+}) {
   const list = useApi<{ carriers: Carrier[] }>('/carriers');
   const toast = useToast();
   const [editing, setEditing] = useState<Carrier | 'new' | null>(null);
-  const [form, setForm] = useState<Form>(EMPTY);
-  const [initial, setInitial] = useState<Form>(EMPTY);
+  const [form, setForm] = useState<CarrierForm>(EMPTY_CARRIER_FORM);
+  const [initial, setInitial] = useState<CarrierForm>(EMPTY_CARRIER_FORM);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const open = (c: Carrier | 'new') => {
-    const f = c === 'new' ? EMPTY : fromCarrier(c);
+    const f = c === 'new' ? EMPTY_CARRIER_FORM : carrierToForm(c);
     setForm(f);
     setInitial(f);
     setErrors({});
@@ -54,7 +49,7 @@ export function CarriersTab({ canManage, addSignal, onOpenRateCard }: { canManag
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addSignal]);
 
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => {
+  const set = <K extends keyof CarrierForm>(k: K, v: CarrierForm[K]) => {
     setForm((f) => ({ ...f, [k]: v }));
     setErrors((e) => ({ ...e, [k]: '' }));
   };
@@ -67,15 +62,25 @@ export function CarriersTab({ canManage, addSignal, onOpenRateCard }: { canManag
     setBusy(true);
     setFormError('');
     // Send only what changed when editing, so a locked name or mobile is never sent back.
-    const body: Record<string, unknown> = editing === 'new'
-      ? form
-      : Object.fromEntries(Object.entries(form).filter(([k, v]) => v !== initial[k as keyof Form]));
+    const body: Record<string, unknown> =
+      editing === 'new'
+        ? form
+        : Object.fromEntries(Object.entries(form).filter(([k, v]) => v !== initial[k as keyof CarrierForm]));
     try {
       const isNew = editing === 'new';
-      const res = await api<{ carrier: Carrier; alreadyOnDigitRell?: boolean }>(isNew ? '/carriers' : `/carriers/${current!.id}`, { method: isNew ? 'POST' : 'PATCH', json: body });
+      const res = await api<{ carrier: Carrier; alreadyOnDigitRell?: boolean }>(
+        isNew ? '/carriers' : `/carriers/${current!.id}`,
+        { method: isNew ? 'POST' : 'PATCH', json: body },
+      );
       toast(
         isNew
-          ? { tone: 'success', title: `${res.carrier.name} added.`, text: res.alreadyOnDigitRell ? 'They are already on DigitRell. Add their rate card and approve them on lanes.' : 'Next: add their rate card and approve them on lanes.' }
+          ? {
+              tone: 'success',
+              title: `${res.carrier.name} added.`,
+              text: res.alreadyOnDigitRell
+                ? 'They are already on DigitRell. Add their rate card and approve them on lanes.'
+                : 'Next: add their rate card and approve them on lanes.',
+            }
           : { tone: 'success', title: 'Carrier saved.' },
       );
       setEditing(null);
@@ -89,18 +94,41 @@ export function CarriersTab({ canManage, addSignal, onOpenRateCard }: { canManag
     }
   };
 
-  if (list.loading && !list.data) return <div className="p-5"><Skeleton /></div>;
-  if (list.error) return <EmptyState title="Couldn't load carriers" action={<Button variant="secondary" onClick={list.reload}>Try again</Button>}>{list.error}</EmptyState>;
+  if (list.loading && !list.data)
+    return (
+      <div className="p-5">
+        <Skeleton />
+      </div>
+    );
+  if (list.error)
+    return (
+      <EmptyState
+        title="Couldn't load carriers"
+        action={
+          <Button variant="secondary" onClick={list.reload}>
+            Try again
+          </Button>
+        }
+      >
+        {list.error}
+      </EmptyState>
+    );
   const rows = list.data?.carriers ?? [];
 
   return (
     <>
       {rows.length === 0 ? (
-        <EmptyState title="No carriers yet" action={canManage ? <Button onClick={() => open('new')}>Add your first carrier</Button> : undefined}>
+        <EmptyState
+          title="No carriers yet"
+          action={canManage ? <Button onClick={() => open('new')}>Add your first carrier</Button> : undefined}
+        >
           Add the transport companies you work with. Then give each one a rate card and approve them on your lanes.
         </EmptyState>
       ) : (
-        <DataTable label="Carriers" headers={['Carrier', 'Contact', 'City', 'GSTIN', 'Lanes', 'Rate card', 'Status', '']}>
+        <DataTable
+          label="Carriers"
+          headers={['Carrier', 'Contact', 'City', 'GSTIN', 'Lanes', 'Rate card', 'Status', '']}
+        >
           {rows.map((c) => (
             <tr key={c.id} className={c.isActive ? '' : 'text-ink-muted'}>
               <td className={td}>
@@ -111,20 +139,48 @@ export function CarriersTab({ canManage, addSignal, onOpenRateCard }: { canManag
                 {c.contactName || c.contactPhone ? (
                   <>
                     <span className="block">{c.contactName ?? '—'}</span>
-                    {c.contactPhone && <span className="block text-xs text-ink-muted">{prettyPhone(c.contactPhone)}</span>}
+                    {c.contactPhone && (
+                      <span className="block text-xs text-ink-muted">{prettyPhone(c.contactPhone)}</span>
+                    )}
                   </>
-                ) : <span className="text-ink-muted">—</span>}
+                ) : (
+                  <span className="text-ink-muted">—</span>
+                )}
               </td>
               <td className={td}>{c.city ?? <span className="text-ink-muted">—</span>}</td>
               <td className={`${td} tabular text-[13px]`}>{c.gstin ?? <span className="text-ink-muted">—</span>}</td>
               <td className={`${td} tabular`}>{c.approvedLanes}</td>
               <td className={td}>
-                <button type="button" onClick={() => onOpenRateCard(c.id)} className="text-left font-semibold text-brand underline-offset-2 hover:underline" aria-label={`Rate card for ${c.name}`}>
-                  {c.rateCard ? `${c.rateCard.rates} rate${c.rateCard.rates === 1 ? '' : 's'}` : canManage ? 'Add rate card' : 'None'}
+                <button
+                  type="button"
+                  onClick={() => onOpenRateCard(c.id)}
+                  className="text-left font-semibold text-brand underline-offset-2 hover:underline"
+                  aria-label={`Rate card for ${c.name}`}
+                >
+                  {c.rateCard
+                    ? `${c.rateCard.rates} rate${c.rateCard.rates === 1 ? '' : 's'}`
+                    : canManage
+                      ? 'Add rate card'
+                      : 'None'}
                 </button>
+                {c.rateCard?.expiringSoon && c.rateCard.daysToExpiry != null && (
+                  <span className="mt-1 block">
+                    <Chip tone="action">
+                      Ends in {c.rateCard.daysToExpiry} day{c.rateCard.daysToExpiry === 1 ? '' : 's'}
+                    </Chip>
+                  </span>
+                )}
               </td>
-              <td className={td}>{carrierStatus(c)}</td>
-              <td className={`${td} text-right`}>{canManage && <Button size="sm" variant="ghost" onClick={() => open(c)} aria-label={`Edit ${c.name}`}>Edit</Button>}</td>
+              <td className={td}>
+                <CarrierStatusChip c={c} />
+              </td>
+              <td className={`${td} text-right`}>
+                {canManage && (
+                  <Button size="sm" variant="ghost" onClick={() => open(c)} aria-label={`Edit ${c.name}`}>
+                    Edit
+                  </Button>
+                )}
+              </td>
             </tr>
           ))}
         </DataTable>
@@ -133,14 +189,37 @@ export function CarriersTab({ canManage, addSignal, onOpenRateCard }: { canManag
       <Drawer
         open={editing !== null}
         title={editing === 'new' ? 'Add carrier' : 'Edit carrier'}
-        subtitle={editing === 'new' ? 'If the carrier is already on DigitRell, it is added to your list as is.' : 'Contact details and notes here are yours; other shippers don’t see them.'}
+        subtitle={
+          editing === 'new'
+            ? 'If the carrier is already on DigitRell, it is added to your list as is.'
+            : 'Contact details and notes here are yours; other shippers don’t see them.'
+        }
         dirty={dirty}
         onClose={() => setEditing(null)}
         onSubmit={save}
-        footer={<Button type="submit" loading={busy}>{editing === 'new' ? 'Save carrier' : 'Save changes'}</Button>}
+        footer={
+          <Button type="submit" loading={busy}>
+            {editing === 'new' ? 'Save carrier' : 'Save changes'}
+          </Button>
+        }
       >
-        {formError && <p role="alert" className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]">{formError}</p>}
-        <TextField label="Carrier company name" required value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} disabled={identityLocked} placeholder="e.g. Kaveri Roadlines" />
+        {formError && (
+          <p
+            role="alert"
+            className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]"
+          >
+            {formError}
+          </p>
+        )}
+        <TextField
+          label="Carrier company name"
+          required
+          value={form.name}
+          onChange={(e) => set('name', e.target.value)}
+          error={errors.name}
+          disabled={identityLocked}
+          placeholder="e.g. Kaveri Roadlines"
+        />
         <TextField
           label="Owner's mobile"
           required
@@ -150,27 +229,112 @@ export function CarriersTab({ canManage, addSignal, onOpenRateCard }: { canManag
           error={errors.phone}
           disabled={identityLocked}
           placeholder="98765 43210"
-          help={identityLocked ? 'Set by the carrier on DigitRell.' : 'Quote requests and trip updates go to this number.'}
+          help={
+            identityLocked ? 'Set by the carrier on DigitRell.' : 'Quote requests and trip updates go to this number.'
+          }
         />
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <TextField label="Contact person" optional value={form.contactName} onChange={(e) => set('contactName', e.target.value)} error={errors.contactName} placeholder="Who you deal with" />
-          <TextField label="Contact mobile" optional inputMode="tel" value={form.contactPhone} onChange={(e) => set('contactPhone', e.target.value)} error={errors.contactPhone} placeholder="98765 43210" />
-          <TextField label="Email" optional type="email" value={form.email} onChange={(e) => set('email', e.target.value)} error={errors.email} placeholder="ops@carrier.com" />
-          <TextField label="City" optional value={form.city} onChange={(e) => set('city', e.target.value)} error={errors.city} placeholder="e.g. Chennai" />
+          <TextField
+            label="Contact person"
+            optional
+            value={form.contactName}
+            onChange={(e) => set('contactName', e.target.value)}
+            error={errors.contactName}
+            placeholder="Who you deal with"
+          />
+          <TextField
+            label="Contact mobile"
+            optional
+            inputMode="tel"
+            value={form.contactPhone}
+            onChange={(e) => set('contactPhone', e.target.value)}
+            error={errors.contactPhone}
+            placeholder="98765 43210"
+          />
+          <TextField
+            label="Email"
+            optional
+            type="email"
+            value={form.email}
+            onChange={(e) => set('email', e.target.value)}
+            error={errors.email}
+            placeholder="ops@carrier.com"
+          />
+          <TextField
+            label="City"
+            optional
+            value={form.city}
+            onChange={(e) => set('city', e.target.value)}
+            error={errors.city}
+            placeholder="e.g. Chennai"
+          />
         </div>
-        <TextField label="Office address" optional value={form.address} onChange={(e) => set('address', e.target.value)} error={errors.address} />
+        <TextField
+          label="Office address"
+          optional
+          value={form.address}
+          onChange={(e) => set('address', e.target.value)}
+          error={errors.address}
+        />
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <TextField label="GSTIN" optional value={form.gstin} onChange={(e) => set('gstin', e.target.value.toUpperCase())} error={errors.gstin} placeholder="33AABCK1234F1Z5" maxLength={15} help="Checked against their invoices." />
-          <TextField label="PAN" optional value={form.pan} onChange={(e) => set('pan', e.target.value.toUpperCase())} error={errors.pan} placeholder="AABCK1234F" maxLength={10} />
+          <TextField
+            label="GSTIN"
+            optional
+            value={form.gstin}
+            onChange={(e) => set('gstin', e.target.value.toUpperCase())}
+            error={errors.gstin}
+            placeholder="33AABCK1234F1Z5"
+            maxLength={15}
+            help="Checked against their invoices."
+          />
+          <TextField
+            label="PAN"
+            optional
+            value={form.pan}
+            onChange={(e) => set('pan', e.target.value.toUpperCase())}
+            error={errors.pan}
+            placeholder="AABCK1234F"
+            maxLength={10}
+          />
         </div>
-        <TextField label="Notes" optional value={form.notes} onChange={(e) => set('notes', e.target.value)} error={errors.notes} placeholder="e.g. Good on south lanes; slow with PODs" />
+        <TextField
+          label="Internal note"
+          optional
+          value={form.internalNote}
+          onChange={(e) => set('internalNote', e.target.value)}
+          error={errors.internalNote}
+          placeholder="Only your team sees this"
+          help="Never shown to the carrier."
+        />
+        <TextField
+          label="Notes"
+          optional
+          value={form.notes}
+          onChange={(e) => set('notes', e.target.value)}
+          error={errors.notes}
+          placeholder="e.g. Good on south lanes; slow with PODs"
+        />
         {editing !== 'new' && (
           <div>
             <label className="flex min-h-[44px] items-center gap-3 text-sm">
-              <input type="checkbox" checked={form.isActive} onChange={(e) => set('isActive', e.target.checked)} className="h-[18px] w-[18px] accent-brand" />
-              <span><strong>Carrier in use</strong><span className="block text-[13px] text-ink-muted">Untick to stop approving them on lanes. Past trips are kept.</span></span>
+              <input
+                type="checkbox"
+                checked={form.isActive}
+                onChange={(e) => set('isActive', e.target.checked)}
+                className="h-[18px] w-[18px] accent-brand"
+              />
+              <span>
+                <strong>Carrier in use</strong>
+                <span className="block text-[13px] text-ink-muted">
+                  Untick to stop approving them on lanes. Past trips are kept.
+                </span>
+              </span>
             </label>
-            {errors.isActive && <p role="alert" className="mt-1.5 text-xs font-semibold text-tone-danger">{errors.isActive}</p>}
+            {errors.isActive && (
+              <p role="alert" className="mt-1.5 text-xs font-semibold text-tone-danger">
+                {errors.isActive}
+              </p>
+            )}
           </div>
         )}
       </Drawer>
