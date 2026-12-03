@@ -41,6 +41,15 @@ export const tokenStore = {
   },
 };
 
+/** One place that turns a non-2xx response into an ApiError (401 included), shared by `api` and `apiStream`. */
+async function errorFrom(res: Response): Promise<ApiError> {
+  const data = await res.json().catch(() => null);
+  return new ApiError(
+    res.status,
+    data?.error ?? { code: 'HTTP_' + res.status, message: 'Something went wrong. Please try again.' },
+  );
+}
+
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const headers = new Headers(init.headers);
   const token = tokenStore.get();
@@ -57,14 +66,8 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
     throw new ApiError(0, { code: 'NETWORK', message: "Can't reach DigitRell. Check your connection and try again." });
   }
   if (res.status === 204) return undefined as T;
-  const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    throw new ApiError(
-      res.status,
-      data?.error ?? { code: 'HTTP_' + res.status, message: 'Something went wrong. Please try again.' },
-    );
-  }
-  return data as T;
+  if (!res.ok) throw await errorFrom(res);
+  return (await res.json().catch(() => null)) as T;
 }
 
 /** Downloads a file from the API (e.g. a CSV export) with the session token. */
@@ -115,4 +118,23 @@ export async function downloadPost(path: string, json: unknown, filename: string
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+/**
+ * POSTs JSON and returns the raw response so the caller can read a text/event-stream body.
+ * Errors before streaming starts are parsed exactly like `api`; pass an AbortSignal to cancel.
+ */
+export async function apiStream(path: string, json: unknown, signal?: AbortSignal): Promise<Response> {
+  const headers = new Headers({ 'Content-Type': 'application/json', Accept: 'text/event-stream' });
+  const token = tokenStore.get();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, { method: 'POST', headers, body: JSON.stringify(json), signal });
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    throw new ApiError(0, { code: 'NETWORK', message: "Can't reach DigitRell. Check your connection and try again." });
+  }
+  if (!res.ok) throw await errorFrom(res);
+  return res;
 }

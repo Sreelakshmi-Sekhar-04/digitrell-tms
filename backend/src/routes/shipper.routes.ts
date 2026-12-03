@@ -18,6 +18,7 @@ import { lanesBulk } from '../modules/masters/lane.bulk';
 import { rateCardsBulk } from '../modules/masters/rate-card.bulk';
 import { bookingsBulk } from '../modules/trips/booking.bulk';
 import { activityRouter } from '../modules/activity/activity.routes';
+import { assistantRouter } from '../modules/assistant/assistant.routes';
 
 /**
  * Shipper module: signed-in users of a shipper company only, always scoped to their company.
@@ -46,3 +47,4 @@ shipperRoutes.use('/approvals', shipper, approvalsRouter);
 shipperRoutes.use('/insights', shipper, insightsRouter);
 shipperRoutes.use('/activity', shipper, activityRouter);
 shipperRoutes.use('/profile', shipper, profileRouter);
+shipperRoutes.use('/assistant', shipper, assistantRouter);

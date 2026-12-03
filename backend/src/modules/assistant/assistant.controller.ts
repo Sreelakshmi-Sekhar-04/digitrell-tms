@@ -1,0 +1,79 @@
+import type { Request } from 'express';
+import { asyncHandler } from '../../utils/async-handler';
+import { bodyOf, companyOf, userOf } from '../../utils/request.utils';
+import * as assistantActions from './assistant.actions';
+import * as assistantService from './assistant.service';
+import { MODEL_ERROR_MESSAGE } from './assistant.constants';
+import { parseSendMessage } from './assistant.validation';
+
+const contextOf = (req: Request) => ({ companyId: companyOf(req), user: userOf(req) });
+
+export const send = asyncHandler(async (req, res) => {
+  const { message, conversationId } = parseSendMessage(bodyOf(req));
+  res.json(await assistantService.sendMessage(contextOf(req), { message, conversationId }));
+});
+
+/**
+ * Same turn as `send`, but as Server-Sent Events. Validation, limits and "not configured" errors are
+ * thrown before any header is written, so they reach the error middleware as normal JSON.
+ */
+export const stream = asyncHandler(async (req, res) => {
+  const { message, conversationId } = parseSendMessage(bodyOf(req));
+  const turn = await assistantService.startTurn(contextOf(req), { message, conversationId });
+
+  // The request body is already read, so `req` close is not a disconnect; the response closing early is.
+  let gone = false;
+  const abort = new AbortController();
+  res.on('close', () => {
+    if (res.writableEnded) return;
+    gone = true;
+    abort.abort();
+  });
+
+  res.status(200).set({
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.flushHeaders();
+  const send = (event: string, data: unknown) => {
+    if (!gone)
+      res.write(`event: ${event}
+data: ${JSON.stringify(data)}
+
+`);
+  };
+
+  send('conversation', { conversationId: turn.conversationId });
+  try {
+    const result = await turn.run({
+      tool: (name, label) => send('tool', { name, label }),
+      action: (action) => send('action', action),
+      delta: (text) => send('delta', { text }),
+      closed: () => gone,
+      signal: abort.signal,
+    });
+    send('done', { reply: result.reply, toolsUsed: result.toolsUsed, trips: result.trips, action: result.action });
+  } catch (e) {
+    console.error('assistant stream failed', e);
+    send('error', { code: 'ASSISTANT_MODEL_ERROR', message: MODEL_ERROR_MESSAGE });
+  }
+  res.end();
+});
+
+export const conversations = asyncHandler(async (req, res) => {
+  res.json(await assistantService.listConversations(contextOf(req)));
+});
+
+export const conversation = asyncHandler(async (req, res) => {
+  res.json(await assistantService.getConversation(contextOf(req), req.params.id));
+});
+
+export const confirmAction = asyncHandler(async (req, res) => {
+  res.json(await assistantActions.confirmAction(contextOf(req), req.params.id));
+});
+
+export const cancelAction = asyncHandler(async (req, res) => {
+  res.json(await assistantActions.cancelAction(contextOf(req), req.params.id));
+});
