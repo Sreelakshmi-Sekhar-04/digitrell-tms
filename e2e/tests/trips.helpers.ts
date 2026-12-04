@@ -37,6 +37,12 @@ export async function book(client: Client, r: Awaited<ReturnType<typeof refs>>, 
 export const PUNE = (r: Awaited<ReturnType<typeof refs>>) => ({ pickupAddressId: r.chakan, dropAddressId: r.medchal, truckType: '20ft SXL', material: 'Spices (packed)', weightTonnes: 9 });
 export const bookPune = (client: Client, r: Awaited<ReturnType<typeof refs>>, over: Record<string, unknown> = {}) => book(client, r, { ...PUNE(r), ...over });
 
+/** Books a trip as Anita (Sunrise Foods) so a number from another company than the demo company exists, whatever ran before. */
+export async function otherCompanyTripNumber(request: APIRequestContext) {
+  const anita = await asUser(request, USERS.shipperHead);
+  return (await book(anita, await refs(anita))).number;
+}
+
 const KEY = { 'x-integration-key': 'dev-integration-key' };
 
 /** Plays the carrier module for the carrier that holds the offer: accepts, or passes (optional reason). The price is the contract rate. */

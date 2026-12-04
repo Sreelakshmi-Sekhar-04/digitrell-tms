@@ -115,17 +115,16 @@ export async function previewBooking(companyId: string, body: Record<string, unk
 /** A validated booking (from readBooking). */
 export type ReadBooking = Awaited<ReturnType<typeof readBooking>>;
 
-/**
- * Creates the trip with its ordered offers, writes both audit entries and tells the first carrier.
- * Shared by the booking form and bulk upload.
- */
-export async function createTrip(b: ReadBooking, user: { id: string; companyId: string }, channel = 'web') {
-  const companyId = user.companyId;
-  const userId = user.id;
+/** Inserts the trip with its ordered offers. `db` lets a caller do this inside its own transaction. */
+export async function insertTrip(
+  b: ReadBooking,
+  user: { id: string; companyId: string },
+  db: Prisma.TransactionClient = prisma,
+) {
   const { rows, respondBy } = offerRows(b.candidates, b.respondHours);
-  const trip = await prisma.trip.create({
+  return db.trip.create({
     data: {
-      shipperId: companyId,
+      shipperId: user.companyId,
       laneId: b.lane?.id ?? null,
       pickupAddressId: b.pickup.id,
       dropAddressId: b.drop.id,
@@ -140,12 +139,27 @@ export async function createTrip(b: ReadBooking, user: { id: string; companyId: 
       deliveryOrderNo: b.deliveryOrderNo,
       status: 'QUOTES_REQUESTED',
       quoteDeadline: respondBy,
-      createdById: userId,
+      createdById: user.id,
       quotes: { create: rows },
     },
   });
+}
+
+/** After the trip exists: both audit entries and the first carrier's notification. */
+export async function recordNewTrip(
+  trip: { id: string },
+  b: ReadBooking,
+  userId: string,
+  channel = 'web',
+  auditExtra: Record<string, string> = {},
+) {
   const first = b.candidates[0];
-  await audit(userId, 'BOOKED', { lane: `${b.pickup.city} → ${b.drop.city}`, channel }, { tripId: trip.id });
+  await audit(
+    userId,
+    'BOOKED',
+    { lane: `${b.pickup.city} → ${b.drop.city}`, channel, ...auditExtra },
+    { tripId: trip.id },
+  );
   await audit(
     'tender-agent',
     'OFFER_SENT',
@@ -153,7 +167,16 @@ export async function createTrip(b: ReadBooking, user: { id: string; companyId: 
     { tripId: trip.id },
   );
   await notifyOfferToCarrier(trip.id, first.carrierId);
-  return { trip, first };
+}
+
+/**
+ * Creates the trip with its ordered offers, writes both audit entries and tells the first carrier.
+ * Shared by the booking form and bulk upload.
+ */
+export async function createTrip(b: ReadBooking, user: { id: string; companyId: string }, channel = 'web') {
+  const trip = await insertTrip(b, user);
+  await recordNewTrip(trip, b, user.id, channel);
+  return { trip, first: b.candidates[0] };
 }
 
 /** Creates the booking and offers the load to the carrier with the lowest contract rate. */

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '@/lib/auth';
 import { homeFor } from '@/utils/auth.utils';
 import { ROLE_LABELS } from '@/constants/auth.constants';
@@ -11,6 +11,7 @@ import { CARRIER_NAV, SHIPPER_NAV } from '@/constants/nav.constants';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
 import { NotificationBell } from '@/components/trips/NotificationBell';
+import { AssistantPanel } from '@/components/assistant/AssistantPanel';
 
 function initials(name: string) {
   return name
@@ -37,6 +38,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [approvals, setApprovals] = useState(0);
   const [search, setSearch] = useState('');
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const assistantBtn = useRef<HTMLButtonElement>(null);
 
   useEffect(() => setMoreOpen(false), [pathname]);
 
@@ -131,6 +134,31 @@ export function AppShell({ children }: { children: ReactNode }) {
           </label>
         </form>
         <div className="flex items-center gap-3">
+          {/* The chat assistant is a shipper-desk feature. */}
+          {!isCarrier && (
+            <button
+              ref={assistantBtn}
+              type="button"
+              onClick={() => setAssistantOpen(true)}
+              aria-haspopup="dialog"
+              aria-expanded={assistantOpen}
+              data-testid="assistant-open"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-btn border border-line-strong bg-white px-3 text-[13px] font-semibold text-brand-dark hover:bg-brand-tint"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                aria-hidden="true"
+              >
+                <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
+              </svg>
+              Ask assistant
+            </button>
+          )}
           <NotificationBell carrier={isCarrier} />
           <span
             aria-hidden="true"
@@ -249,6 +277,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             Sign out
           </button>
         </div>
+      )}
+      {!isCarrier && (
+        <AssistantPanel
+          open={assistantOpen}
+          onClose={() => setAssistantOpen(false)}
+          returnFocusRef={assistantBtn}
+        />
       )}
     </div>
   );

@@ -1,0 +1,29 @@
+export const ASSISTANT_MAX_MESSAGE = 2000;
+/** The character counter appears from this length. */
+export const ASSISTANT_COUNTER_FROM = 1800;
+
+export const ASSISTANT_STARTERS = [
+  'Book a truck',
+  "What's waiting for my approval?",
+  'Show trips on the road',
+  'Where is my latest trip?',
+  'Which invoices are due this week?',
+];
+
+export const ASSISTANT_ERROR_TEXT: Record<string, { message: string; retryable: boolean }> = {
+  ASSISTANT_NOT_CONFIGURED: {
+    message: 'The assistant is not switched on for your company yet. Please ask your administrator.',
+    retryable: false,
+  },
+  ASSISTANT_RATE_LIMITED: {
+    message: "You're asking a little too fast. Wait a few seconds and send it again.",
+    retryable: true,
+  },
+  ASSISTANT_DAILY_QUOTA: {
+    message: "You've reached today's assistant limit. It resets tomorrow.",
+    retryable: false,
+  },
+  NETWORK: { message: "Can't reach DigitRell. Check your connection and try again.", retryable: true },
+};
+
+export const ASSISTANT_GENERIC_ERROR = 'The assistant could not answer just now. Please try again.';
