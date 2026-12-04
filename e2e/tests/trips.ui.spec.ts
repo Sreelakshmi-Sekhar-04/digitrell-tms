@@ -70,13 +70,15 @@ test.describe('Book a shipment', () => {
     await field(page, 'Material name').fill('Snacks');
   await field(page, 'Qty').fill('10');
   await page.getByLabel(/^Unit/).first().selectOption('Cartons');
-    // Neither mode can be used: Contract is disabled with a pointer to Broadcast, and nobody can be asked to quote either.
-    await expect(page.getByRole('radio', { name: /^Contract/ })).toBeDisabled();
-    await expect(page.getByText('No contract carriers available for this route. Please use Broadcast.')).toBeVisible();
-    await expect(page.getByRole('radio', { name: /^Broadcast/ })).toBeDisabled();
-    await expect(page.getByText('No carriers can be asked for this route yet.')).toBeVisible();
+    // Nobody serves this route either way: both methods stay selectable and each says what to do next.
     await page.getByRole('button', { name: 'Review and confirm' }).click();
     await expect(page.getByText('Choose how to find a carrier.')).toBeVisible();
+    await page.getByRole('radio', { name: /^Contract/ }).check();
+    await expect(page.getByText('No contract carriers for this route yet.')).toBeVisible();
+    await page.getByRole('radio', { name: /^Broadcast/ }).check();
+    await expect(page.getByText('No trucks available for this route yet.')).toBeVisible();
+    await page.getByRole('button', { name: 'Review and confirm' }).click();
+    await expect(page.getByText('No trucks available for this route yet. Use Contract or change the route.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toHaveCount(0);
     await expect(field(page, 'Material name')).toHaveValue('Snacks');
   });
