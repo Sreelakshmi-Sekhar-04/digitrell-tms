@@ -1,9 +1,10 @@
-import { prisma } from '../../../lib/prisma';
 import { Validator } from '../../../validation/validator';
-import { findTripIdByNumber, getTripDetail, listTrips } from '../../trips/trip.service';
+import { getTripDetail, listTrips } from '../../trips/trip.service';
 import { listApprovals } from '../../approvals/approval.service';
 import { MAX_LIST_ITEMS } from '../assistant.constants';
 import { BOOKING_TOOLS } from './booking.tools';
+import { BILLING_TOOLS } from './billing.tools';
+import { peopleNames, tripIdByNumber } from './tool.helpers';
 import type { Tool, ToolContext } from '../assistant.types';
 import { toApprovalList, toQuoteList, toTripBrief, toTripSearchResult } from '../assistant.mapper';
 
@@ -14,29 +15,11 @@ const NUMBER_ARG = {
   required: ['number'],
 };
 
-async function tripIdByNumber(companyId: string, raw: unknown): Promise<string> {
-  const v = new Validator({ number: raw });
-  const number = v.text('number', 'the trip number', { required: true, max: 40 });
-  v.done();
-  return findTripIdByNumber(companyId, number!);
-}
-
 async function tripOf(ctx: ToolContext, args: Record<string, unknown>) {
   const id = await tripIdByNumber(ctx.companyId, args.number);
   const trip = (await getTripDetail(ctx.companyId, ctx.user.role, id)).trip;
   ctx.trips?.set(trip.number, trip.id);
   return trip;
-}
-
-/**
- * Names to hide from the model: users of the shipper's company and of the carrier companies it works
- * with (plus any carrier on this trip). Loaded by company id; only used to redact, never returned.
- */
-async function peopleNames(companyId: string, extraCarrierIds: string[] = []): Promise<string[]> {
-  const links = await prisma.shipperCarrier.findMany({ where: { shipperId: companyId }, select: { carrierId: true } });
-  const companyIds = [...new Set([companyId, ...links.map((l) => l.carrierId), ...extraCarrierIds])];
-  const users = await prisma.user.findMany({ where: { companyId: { in: companyIds } }, select: { name: true } });
-  return users.map((u) => u.name);
 }
 
 export const SHIPPER_TOOLS: Tool[] = [
@@ -105,4 +88,5 @@ export const SHIPPER_TOOLS: Tool[] = [
     },
   },
   ...BOOKING_TOOLS,
+  ...BILLING_TOOLS,
 ];

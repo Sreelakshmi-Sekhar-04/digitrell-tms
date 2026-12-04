@@ -10,12 +10,36 @@ export type ActionStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED';
 
 export interface AssistantAction {
   id: string;
-  kind: 'CREATE_BOOKING';
+  kind: string;
   title: string;
   lines: { label: string; value: string }[];
   status: ActionStatus;
   expiresAt: string;
-  result?: { tripId: string; tripNumber: string } | null;
+  confirmLabel?: string;
+  danger?: boolean;
+  /** Booking cards also keep the new trip. */
+  tripId?: string;
+  tripNumber?: string;
+  result?: { message?: string; href?: string; tripId?: string; tripNumber?: string } | null;
+}
+
+export interface AttachmentRef {
+  id: string;
+  name: string;
+  size: number;
+  mimeType: string;
+}
+
+/** A file in the composer: uploading, ready or failed. */
+export interface PendingAttachment {
+  key: string;
+  name: string;
+  size: number;
+  mimeType: string;
+  status: 'uploading' | 'ready' | 'error';
+  progress: number;
+  id?: string;
+  error?: string;
 }
 
 export interface AssistantMessageRecord {
@@ -38,6 +62,8 @@ export interface ConversationDetailResponse {
 export interface TripRef {
   number: string;
   id: string;
+  /** Server-built link: shipper /trips/{id}, carrier /carrier/loads/{id}. */
+  href?: string;
 }
 
 /** Events of POST /messages/stream. */
@@ -63,6 +89,7 @@ export interface ChatMessage {
   content: string;
   status: 'streaming' | 'done' | 'stopped' | 'error';
   trips: TripRef[];
+  attachments?: AttachmentRef[];
   action?: AssistantAction | null;
   error?: ChatError;
 }

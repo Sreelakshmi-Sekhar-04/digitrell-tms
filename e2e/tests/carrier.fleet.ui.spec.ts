@@ -104,7 +104,7 @@ test.describe('Fleet and rates: drivers', () => {
     await drawer.getByRole('textbox', { name: 'Name' }).fill(name);
     await drawer.getByRole('textbox', { name: 'Mobile (WhatsApp)' }).fill(mobileDigits());
     await drawer.getByRole('textbox', { name: 'Licence number' }).fill(`TN09${String(Math.floor(Math.random() * 1e11)).padStart(11, '0')}`);
-    await drawer.getByText('HGMV', { exact: true }).click();
+    await drawer.getByText('HGV', { exact: true }).click();
     await drawer.getByLabel('Licence valid to').fill(day(800));
     await drawer.getByRole('textbox', { name: 'UPI ID for advances' }).fill('first@okaxis');
     await drawer.getByRole('button', { name: 'Save driver' }).click();

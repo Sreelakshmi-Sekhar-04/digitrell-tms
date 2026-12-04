@@ -82,6 +82,9 @@ async function ownAction(ctx: ToolContext, id: string) {
   return a;
 }
 
+/** Thrown inside the confirm transaction when the card no longer holds; rolls the claim back. */
+class StaleSignal extends Error {}
+
 const done = () => new HttpError(409, 'ACTION_ALREADY_DONE', 'This action was already confirmed or cancelled.');
 const expired = () =>
   new HttpError(409, 'ACTION_EXPIRED', 'This request expired. Ask the assistant to prepare it again.');
@@ -103,8 +106,30 @@ export async function confirmAction(ctx: ToolContext, id: string) {
   if (!def) throw notFound('That action no longer exists.');
   const { [OFFER_KEY]: offer, ...payload } = a.payload as Record<string, unknown>;
 
-  // The same rules as the screen, run again now: what the user saw may have changed.
-  if (def.stale && (await def.stale(ctx, payload, typeof offer === 'string' ? offer : undefined))) {
+  // The stale check runs inside the claiming transaction, reading through it, so what it compares is what
+  // the action then acts on. A stale card rolls the claim back and is cancelled outside.
+  const offerArg = typeof offer === 'string' ? offer : undefined;
+  let outcome: Awaited<ReturnType<typeof def.confirm>>;
+  try {
+    outcome = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.assistantAction.updateMany({
+        where: { id, status: 'PENDING', expiresAt: { gt: new Date() } },
+        data: { status: 'CONFIRMED' },
+      });
+      if (claimed.count !== 1) {
+        const now = await tx.assistantAction.findUnique({ where: { id } });
+        throw now?.status === 'PENDING' || now?.status === 'EXPIRED' ? expired() : done();
+      }
+      if (def.stale && (await def.stale(ctx, payload, offerArg, tx))) throw new StaleSignal();
+      const out = await def.confirm(tx, ctx, payload);
+      await tx.assistantAction.update({ where: { id }, data: { resultRef: out.result as Prisma.InputJsonValue } });
+      await tx.assistantMessage.create({
+        data: { conversationId: a.conversationId, role: 'assistant', content: `${out.result.message}.` },
+      });
+      return out;
+    });
+  } catch (e) {
+    if (!(e instanceof StaleSignal)) throw e;
     await prisma.assistantAction.updateMany({ where: { id, status: 'PENDING' }, data: { status: 'CANCELLED' } });
     throw new HttpError(
       409,
@@ -112,23 +137,6 @@ export async function confirmAction(ctx: ToolContext, id: string) {
       'This changed since it was prepared; ask the assistant to prepare it again.',
     );
   }
-
-  const outcome = await prisma.$transaction(async (tx) => {
-    const claimed = await tx.assistantAction.updateMany({
-      where: { id, status: 'PENDING', expiresAt: { gt: new Date() } },
-      data: { status: 'CONFIRMED' },
-    });
-    if (claimed.count !== 1) {
-      const now = await tx.assistantAction.findUnique({ where: { id } });
-      throw now?.status === 'PENDING' || now?.status === 'EXPIRED' ? expired() : done();
-    }
-    const out = await def.confirm(tx, ctx, payload);
-    await tx.assistantAction.update({ where: { id }, data: { resultRef: out.result as Prisma.InputJsonValue } });
-    await tx.assistantMessage.create({
-      data: { conversationId: a.conversationId, role: 'assistant', content: `${out.result.message}.` },
-    });
-    return out;
-  });
   // The change is committed and never undone: a failure here is logged, not reverted.
   try {
     await outcome.afterCommit?.({ actionId: id, conversationId: a.conversationId });

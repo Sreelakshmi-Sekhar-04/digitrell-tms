@@ -1,4 +1,5 @@
 import type { Prisma, CarrierRate } from '@prisma/client';
+import type { Db } from '../../trips/trip.tx';
 import { prisma } from '../../../lib/prisma';
 import { HttpError, notFound } from '../../../errors/http-error';
 import { formatTruckNumber } from '../../../utils/carrier.utils';
@@ -25,8 +26,8 @@ import type { ExtrasMap } from './load.types';
  * Trips this carrier has been offered (offeredAt set; QUEUED offers are invisible) or won, most recent
  * first. Only this carrier's own offered quote is returned: other carriers' quotes never leave here.
  */
-export async function myTrips(carrierId: string, where: Prisma.TripWhereInput = {}, take?: number) {
-  const trips = await prisma.trip.findMany({
+export async function myTrips(carrierId: string, where: Prisma.TripWhereInput = {}, take?: number, db: Db = prisma) {
+  const trips = await db.trip.findMany({
     where: { AND: [where, { OR: [{ carrierId }, { quotes: { some: { carrierId, offeredAt: { not: null } } } }] }] },
     include: { ...tripInclude, shipper: { select: { id: true, name: true } } },
     orderBy: { createdAt: 'desc' },
@@ -49,10 +50,10 @@ export async function loadFor(id: string, carrierId: string) {
 }
 
 /** One batched lookup for a list of trips (two queries, however many trips). */
-export async function loadExtras(tripIds: string[]): Promise<ExtrasMap> {
-  const flags = await trackFlags(tripIds);
+export async function loadExtras(tripIds: string[], db: Db = prisma): Promise<ExtrasMap> {
+  const flags = await trackFlags(tripIds, db);
   const approvals = tripIds.length
-    ? await prisma.approval.findMany({
+    ? await db.approval.findMany({
         where: { tripId: { in: tripIds }, kind: 'CARRIER_INVOICE' },
         orderBy: { createdAt: 'desc' },
         select: { tripId: true, status: true },

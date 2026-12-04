@@ -1,5 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import * as assistantController from './assistant.controller';
+import { attachmentHandlers } from './attachments';
 
 /**
  * The chat assistant for both workspaces. One router; the toolset and system prompt come from the signed-in
@@ -10,6 +11,8 @@ const assistantRouter = Router();
 
 assistantRouter.post('/messages', assistantController.send);
 assistantRouter.post('/messages/stream', assistantController.stream);
+/** A file to attach to the next message (POD photo): multipart field `file`, 201 { id, name, size, mimeType }. */
+assistantRouter.post('/attachments', ...attachmentHandlers);
 assistantRouter.get('/conversations', assistantController.conversations);
 assistantRouter.get('/conversations/:id', assistantController.conversation);
 /** The user's decision on something the assistant prepared (for example a booking). */

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefO
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { useAssistantChat } from '@/hooks/useAssistantChat';
+import { useAssistantAttachments } from '@/hooks/useAssistantAttachments';
 import { Composer } from './Composer';
 import { ConversationList } from './ConversationList';
 import { MessageList } from './MessageList';
@@ -13,16 +14,19 @@ interface Props {
   onClose: () => void;
   /** Focus returns here when the panel closes. */
   returnFocusRef: RefObject<HTMLElement>;
+  /** Carrier or shipper desk: picks the starter questions. */
+  carrier?: boolean;
 }
 
 const FOCUSABLE = 'button:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
 /**
- * Shipper chat assistant: side panel on desktop and tablet, full screen on phone.
+ * Chat assistant for both desks: side panel on desktop and tablet, full screen on phone.
  * Stays mounted while closed so a reply in progress and the open chat are kept; unmounting aborts the stream.
  */
-export function AssistantPanel({ open, onClose, returnFocusRef }: Props) {
+export function AssistantPanel({ open, onClose, returnFocusRef, carrier = false }: Props) {
   const chat = useAssistantChat();
+  const attach = useAssistantAttachments();
   const toast = useToast();
   const [view, setView] = useState<'chat' | 'history'>('chat');
   const [draft, setDraft] = useState('');
@@ -46,12 +50,14 @@ export function AssistantPanel({ open, onClose, returnFocusRef }: Props) {
   const submit = useCallback(
     async (text: string) => {
       const t = text.trim();
-      if (!t || chat.streaming) return;
+      if (!t || chat.streaming || attach.uploading || attach.hasFailed) return;
+      const files = attach.readyRefs.map(({ id, name, size, mimeType }) => ({ id, name, size, mimeType }));
       setView('chat');
       setDraft('');
-      await chat.send(t);
+      attach.clear();
+      await chat.send(t, files);
     },
-    [chat],
+    [chat, attach],
   );
 
   const retry = () => {
@@ -95,6 +101,7 @@ export function AssistantPanel({ open, onClose, returnFocusRef }: Props) {
 
   const startNew = () => {
     chat.newChat();
+    attach.clear();
     setDraft('');
     setView('chat');
     setFocusKey((k) => k + 1);
@@ -161,6 +168,7 @@ export function AssistantPanel({ open, onClose, returnFocusRef }: Props) {
               messages={chat.messages}
               statusLine={chat.statusLine}
               streaming={chat.streaming}
+              carrier={carrier}
               onStarter={(q) => void submit(q)}
               onRetry={retry}
               onNavigate={onClose}
@@ -174,6 +182,10 @@ export function AssistantPanel({ open, onClose, returnFocusRef }: Props) {
               onSend={() => void submit(draft)}
               onStop={chat.stop}
               focusKey={focusKey}
+              attachments={attach.items}
+              attachProblems={attach.problems}
+              onAttach={attach.add}
+              onRemoveAttachment={attach.remove}
             />
           </>
         )}

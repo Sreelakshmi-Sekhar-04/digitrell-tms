@@ -1,20 +1,20 @@
 import { prisma } from '../../../lib/prisma';
-import { audit } from '../../../lib/audit';
 import { HttpError, badRequest, forbidden, notFound } from '../../../errors/http-error';
 import { formatTruckNumber } from '../../../utils/carrier.utils';
 import { loadTrip } from '../../tender/tender.service';
 import { storage } from '../../../lib/storage';
 import { STORED_POD_PHOTO } from '../../documents/pod-photo.service';
-import { claimResponse, delivered, podReceived, trackingEvent } from '../../billing/billing.service';
+import { claimResponseTx, deliveredTx, podReceivedTx, trackingEventTx } from '../../billing/billing.service';
 import { type TRACKING_EVENTS } from '../../../constants/trip.constants';
 import {
-  proposeFix,
-  reportException,
-  resolveException,
+  proposeFixTx,
+  reportExceptionTx,
+  resolveExceptionTx,
   type EXCEPTION_KINDS,
   type Proposal,
 } from '../../trips/exception.service';
 import type { Actor } from '../../../types/auth.types';
+import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../../trips/trip.tx';
 import { busyIds, complianceIssues } from './assignment.service';
 
 /**
@@ -27,17 +27,17 @@ import { busyIds, complianceIssues } from './assignment.service';
 type EventType = (typeof TRACKING_EVENTS)[number];
 const wrongState = (code: string, m: string) => new HttpError(409, code, m);
 
-async function ownTrip(tripId: string, carrierId: string) {
-  const trip = await loadTrip(tripId);
+async function ownTrip(tripId: string, carrierId: string, db: Db = prisma) {
+  const trip = await loadTrip(tripId, undefined, db);
   if (trip.carrierId !== carrierId)
     throw notFound('That load no longer exists, or it is not assigned to your company.');
   return trip;
 }
 
 /** Which driver steps are already recorded (from the audit log; there is no separate event table). */
-export async function trackFlags(tripIds: string[]) {
+export async function trackFlags(tripIds: string[], db: Db = prisma) {
   const rows = tripIds.length
-    ? await prisma.auditLog.findMany({
+    ? await db.auditLog.findMany({
         where: { tripId: { in: tripIds }, action: { in: ['TRACK_REACHED_PICKUP', 'TRACK_REACHED_DROP'] } },
         select: { tripId: true, action: true },
       })
@@ -83,14 +83,12 @@ export async function eventTimeline(tripId: string) {
   });
 }
 
-export async function recordEvent(
-  tripId: string,
-  carrierId: string,
-  by: Actor,
-  d: { type: EventType; location: string | null; eta: Date | null },
-) {
-  const trip = await ownTrip(tripId, carrierId);
-  const flags = (await trackFlags([trip.id])).get(trip.id) ?? { pickup: false, drop: false };
+export type EventInput = { type: EventType; location: string | null; eta: Date | null };
+
+/** The checks of a driver step (order, needed location or ETA), with nothing written. */
+export async function planEvent(tripId: string, carrierId: string, d: EventInput, db: Db = prisma) {
+  const trip = await ownTrip(tripId, carrierId, db);
+  const flags = (await trackFlags([trip.id], db)).get(trip.id) ?? { pickup: false, drop: false };
   let location = d.location;
   if (d.type === 'REACHED_PICKUP') {
     if (flags.pickup) throw wrongState('ALREADY_RECORDED', 'Reached pickup is already recorded.');
@@ -109,28 +107,55 @@ export async function recordEvent(
     location = location ?? trip.dropAddress?.name ?? null;
   }
   const eta = d.eta ?? (d.type === 'LOADED' ? trip.eta : null);
-  await trackingEvent(trip.id, d.type, location, eta, by.id);
-  if (d.type === 'LOADED' && !trip.promisedEta && !d.eta && trip.eta)
-    await prisma.trip.update({ where: { id: trip.id }, data: { promisedEta: trip.eta } });
+  return { trip, location, eta };
 }
 
-export async function markDelivered(
+export async function recordEventTx(
+  db: Db,
   tripId: string,
   carrierId: string,
   by: Actor,
-  d: { goodQty: number; damagedQty: number; remarks: string | null },
-) {
-  const trip = await ownTrip(tripId, carrierId);
+  d: EventInput,
+): Promise<After> {
+  const { trip, location, eta } = await planEvent(tripId, carrierId, d, db);
+  const after = await trackingEventTx(db, trip.id, d.type, location, eta, by.id);
+  if (d.type === 'LOADED' && !trip.promisedEta && !d.eta && trip.eta)
+    await db.trip.update({ where: { id: trip.id }, data: { promisedEta: trip.eta } });
+  return after;
+}
+
+export const recordEvent = (tripId: string, carrierId: string, by: Actor, d: EventInput) =>
+  inTx((db) => recordEventTx(db, tripId, carrierId, by, d));
+
+export type DeliveredInput = { goodQty: number; damagedQty: number; remarks: string | null };
+
+/** The checks of the delivery (reached drop, units entered), with nothing written. */
+export async function checkDelivered(tripId: string, carrierId: string, d: DeliveredInput, db: Db = prisma) {
+  const trip = await ownTrip(tripId, carrierId, db);
   if (trip.status === 'IN_TRANSIT') {
-    const flags = (await trackFlags([trip.id])).get(trip.id);
+    const flags = (await trackFlags([trip.id], db)).get(trip.id);
     if (!flags?.drop) throw wrongState('OUT_OF_ORDER', 'Record “Reached drop” before delivery.');
   }
   if (d.goodQty + d.damagedQty <= 0)
     throw badRequest('Enter the units received.', {
       goodQty: 'Enter the units received in good order, or the damaged ones.',
     });
-  await delivered(trip.id, d, by.id);
+  return trip;
 }
+
+export async function markDeliveredTx(
+  db: Db,
+  tripId: string,
+  carrierId: string,
+  by: Actor,
+  d: DeliveredInput,
+): Promise<After> {
+  const trip = await checkDelivered(tripId, carrierId, d, db);
+  return deliveredTx(db, trip.id, d, by.id);
+}
+
+export const markDelivered = (tripId: string, carrierId: string, by: Actor, d: DeliveredInput) =>
+  inTx((db) => markDeliveredTx(db, tripId, carrierId, by, d));
 
 // ---------- problems on the road ----------
 
@@ -150,16 +175,19 @@ async function swapTarget(
   by: Actor,
   s: NonNullable<ProposalInput['swap']>,
   recorded = false,
+  db: Db = prisma,
+  /** When given, the override audit is queued here to run after commit instead of being written now. */
+  deferred?: After[],
 ) {
   const [truck, driver] = await Promise.all([
-    prisma.truck.findFirst({ where: { id: s.truckId, carrierId } }),
-    prisma.driver.findFirst({ where: { id: s.driverId, carrierId } }),
+    db.truck.findFirst({ where: { id: s.truckId, carrierId } }),
+    db.driver.findFirst({ where: { id: s.driverId, carrierId } }),
   ]);
   if (!truck) throw badRequest('Pick one of your trucks.', { truckId: 'Pick one of your trucks.' });
   if (!driver) throw badRequest('Pick one of your drivers.', { driverId: 'Pick one of your drivers.' });
   if (!truck.isActive) throw badRequest('That truck is deactivated.', { truckId: 'That truck is deactivated.' });
   if (!driver.isActive) throw badRequest('That driver is deactivated.', { driverId: 'That driver is deactivated.' });
-  const busy = await busyIds(carrierId, trip.id);
+  const busy = await busyIds(carrierId, trip.id, db);
   if (busy.truck.has(truck.id))
     throw new HttpError(
       409,
@@ -180,13 +208,17 @@ async function swapTarget(
       );
     if (!recorded && !by.roles.includes('OWNER')) throw forbidden('Only the owner can override a compliance block.');
     override = { reason: s.override.reason, by: by.name };
-    if (!recorded)
-      await audit(
-        by.id,
-        'ASSIGNMENT_OVERRIDE',
-        { owner: by.name, truck: formatTruckNumber(truck.number), driver: driver.name, issues, swap: true },
-        { tripId: trip.id, reason: s.override.reason },
-      );
+    if (!recorded) {
+      const write = (meta?: AuditMeta) =>
+        auditWith(meta)(
+          by.id,
+          'ASSIGNMENT_OVERRIDE',
+          { owner: by.name, truck: formatTruckNumber(truck.number), driver: driver.name, issues, swap: true },
+          { tripId: trip.id, reason: s.override!.reason },
+        ).then(() => undefined);
+      if (deferred) deferred.push(write);
+      else await write();
+    }
   }
   return {
     truckId: truck.id,
@@ -203,6 +235,8 @@ async function toProposal(
   carrierId: string,
   by: Actor,
   p: ProposalInput,
+  db: Db = prisma,
+  deferred?: After[],
 ): Promise<Proposal> {
   const out: Proposal = {
     fix: p.fix,
@@ -217,42 +251,81 @@ async function toProposal(
         'swap.truckId': 'Pick the truck to swap to.',
         'swap.driverId': 'Pick the driver.',
       });
-    out.swap = await swapTarget(trip, carrierId, by, p.swap);
+    out.swap = await swapTarget(trip, carrierId, by, p.swap, false, db, deferred);
   }
   return out;
 }
 
+/** Checks a proposed fix (a swap passes the assignment rules, without an override) and returns it; nothing is written. */
+export async function previewProposal(tripId: string, carrierId: string, by: Actor, p: ProposalInput) {
+  return toProposal(await ownTrip(tripId, carrierId), carrierId, by, p);
+}
+
+/** Runs queued audits after commit, with the assistant's meta when there is one. */
+const runAll =
+  (list: After[]): After =>
+  async (meta) => {
+    for (const f of list) await f(meta);
+  };
+
 /** Report a problem on the road. A plain delay with no cost to the shipper is a notice; anything else puts the trip on hold. */
+export async function reportProblemTx(
+  db: Db,
+  tripId: string,
+  carrierId: string,
+  by: Actor,
+  d: { kind: (typeof EXCEPTION_KINDS)[number]; description: string; proposal: ProposalInput | null },
+): Promise<{ exceptionId: string; after: After }> {
+  const trip = await ownTrip(tripId, carrierId, db);
+  const queued: After[] = [];
+  const proposal = d.proposal ? await toProposal(trip, carrierId, by, d.proposal, db, queued) : null;
+  const r = await reportExceptionTx(db, trip.id, d.kind, d.description, proposal, by.id);
+  return { exceptionId: r.exceptionId, after: runAll([...queued, r.after]) };
+}
+
 export async function reportProblem(
   tripId: string,
   carrierId: string,
   by: Actor,
   d: { kind: (typeof EXCEPTION_KINDS)[number]; description: string; proposal: ProposalInput | null },
 ) {
-  const trip = await ownTrip(tripId, carrierId);
-  const proposal = d.proposal ? await toProposal(trip, carrierId, by, d.proposal) : null;
-  await reportException(trip.id, d.kind, d.description, proposal, by.id);
-  const ex = await prisma.tripException.findFirst({ where: { tripId: trip.id }, orderBy: { createdAt: 'desc' } });
-  return ex!.id;
+  return (await inTxValue((db) => reportProblemTx(db, tripId, carrierId, by, d))).exceptionId;
 }
 
-async function ownException(exceptionId: string, carrierId: string) {
-  const ex = await prisma.tripException.findUnique({ where: { id: exceptionId } });
+async function ownException(exceptionId: string, carrierId: string, db: Db = prisma) {
+  const ex = await db.tripException.findUnique({ where: { id: exceptionId } });
   if (!ex) throw notFound('No such problem.');
-  const trip = await ownTrip(ex.tripId, carrierId);
+  const trip = await ownTrip(ex.tripId, carrierId, db);
   return { ex, trip };
 }
 
 /** Propose (or re-propose after a rejection) the fix. Costs charged to the shipper wait for the shipper's decision. */
-export async function proposeCarrierFix(exceptionId: string, carrierId: string, by: Actor, p: ProposalInput) {
-  const { ex, trip } = await ownException(exceptionId, carrierId);
-  const proposal = await toProposal(trip, carrierId, by, p);
-  await proposeFix(ex.id, proposal, by.id);
+export async function proposeCarrierFixTx(
+  db: Db,
+  exceptionId: string,
+  carrierId: string,
+  by: Actor,
+  p: ProposalInput,
+): Promise<After> {
+  const { ex, trip } = await ownException(exceptionId, carrierId, db);
+  const queued: After[] = [];
+  const proposal = await toProposal(trip, carrierId, by, p, db, queued);
+  queued.push(await proposeFixTx(db, ex.id, proposal, by.id));
+  return runAll(queued);
 }
 
+export const proposeCarrierFix = (exceptionId: string, carrierId: string, by: Actor, p: ProposalInput) =>
+  inTx((db) => proposeCarrierFixTx(db, exceptionId, carrierId, by, p));
+
 /** The fix is done: back on the road. After a swap the trip moves to the new truck and driver, checked again first. */
-export async function resumeTrip(exceptionId: string, carrierId: string, by: Actor, d: { newEta: Date | null }) {
-  const { ex, trip } = await ownException(exceptionId, carrierId);
+export async function resumeTripTx(
+  db: Db,
+  exceptionId: string,
+  carrierId: string,
+  by: Actor,
+  d: { newEta: Date | null },
+): Promise<After> {
+  const { ex, trip } = await ownException(exceptionId, carrierId, db);
   const p = ex.proposal as unknown as Proposal | null;
   if (!['OPEN', 'APPROVED'].includes(ex.status)) {
     throw wrongState(
@@ -278,12 +351,13 @@ export async function resumeTrip(exceptionId: string, carrierId: string, by: Act
         override: p.swap.override ? { reason: p.swap.override.reason } : null,
       },
       true,
+      db,
     );
     truckNumber = p.swap.truckNumber;
   }
-  await resolveException(ex.id, { newEta: d.newEta, truckNumber }, by.id);
+  const after = await resolveExceptionTx(db, ex.id, { newEta: d.newEta, truckNumber }, by.id);
   if (p.fix === 'SWAP' && p.swap) {
-    await prisma.trip.update({
+    await db.trip.update({
       where: { id: trip.id },
       data: {
         truckId: p.swap.truckId,
@@ -293,68 +367,86 @@ export async function resumeTrip(exceptionId: string, carrierId: string, by: Act
       },
     });
   }
+  return after;
 }
+
+export const resumeTrip = (exceptionId: string, carrierId: string, by: Actor, d: { newEta: Date | null }) =>
+  inTx((db) => resumeTripTx(db, exceptionId, carrierId, by, d));
 
 // ---------- POD and claims ----------
 
 /** The signed POD: the LR number as printed on the signed copy (checked against the LR) and an optional link to the photo. */
-export async function uploadPod(
-  tripId: string,
-  carrierId: string,
-  by: Actor,
-  d: {
-    lrNumber: string;
-    photoUrl: string | null;
-    remarks: string | null;
-    photo?: { data: Buffer; ext: string; mimeType: string; fileName: string };
-  },
-) {
-  const trip = await ownTrip(tripId, carrierId);
+export type PodInput = {
+  lrNumber: string;
+  photoUrl: string | null;
+  remarks: string | null;
+  photo?: { data: Buffer; ext: string; mimeType: string; fileName: string };
+};
+
+/** The checks of a POD upload (delivered, none yet) and whether the LR number matches, with nothing written. */
+export async function checkPod(tripId: string, carrierId: string, lrNumber: string, db: Db = prisma) {
+  const trip = await ownTrip(tripId, carrierId, db);
   if (trip.status !== 'DELIVERED') throw wrongState('WRONG_STATE', 'A POD can be uploaded once the load is delivered.');
   if (trip.documents.some((x) => x.kind === 'POD' && !x.isVoid))
     throw wrongState('DUPLICATE', 'The POD is already uploaded and with the shipper.');
   const lr = trip.documents.find((x) => x.kind === 'LR' && !x.isVoid);
   const matched =
-    !!lr?.number && lr.number.replace(/\s+/g, '').toLowerCase() === d.lrNumber.replace(/\s+/g, '').toLowerCase();
-  if (!d.photo) {
-    await podReceived(trip.id, { qrMatched: matched, remarks: d.remarks, photoUrl: d.photoUrl }, by.id);
-    return;
-  }
+    !!lr?.number && lr.number.replace(/\s+/g, '').toLowerCase() === lrNumber.replace(/\s+/g, '').toLowerCase();
+  return { trip, matched };
+}
+
+export async function uploadPodTx(db: Db, tripId: string, carrierId: string, by: Actor, d: PodInput): Promise<After> {
+  const { trip, matched } = await checkPod(tripId, carrierId, d.lrNumber, db);
+  if (!d.photo)
+    return podReceivedTx(db, trip.id, { qrMatched: matched, remarks: d.remarks, photoUrl: d.photoUrl }, by.id);
   // The photo is stored first; if the POD itself is refused the stored file is removed again.
   const key = await storage.save(d.photo.data, d.photo.ext);
   try {
-    await podReceived(trip.id, { qrMatched: matched, remarks: d.remarks, photoUrl: STORED_POD_PHOTO }, by.id);
+    const after = await podReceivedTx(
+      db,
+      trip.id,
+      { qrMatched: matched, remarks: d.remarks, photoUrl: STORED_POD_PHOTO },
+      by.id,
+    );
+    await db.fileUpload.create({
+      data: {
+        companyId: carrierId,
+        ownerType: 'TRIP_POD',
+        ownerId: trip.id,
+        docKey: 'POD',
+        fileName: d.photo.fileName.slice(0, 120),
+        mimeType: d.photo.mimeType,
+        size: d.photo.data.length,
+        storageKey: key,
+        uploadedById: by.id,
+      },
+    });
+    return after;
   } catch (err) {
     await storage.delete(key);
     throw err;
   }
-  await prisma.fileUpload.create({
-    data: {
-      companyId: carrierId,
-      ownerType: 'TRIP_POD',
-      ownerId: trip.id,
-      docKey: 'POD',
-      fileName: d.photo.fileName.slice(0, 120),
-      mimeType: d.photo.mimeType,
-      size: d.photo.data.length,
-      storageKey: key,
-      uploadedById: by.id,
-    },
-  });
 }
 
-export async function respondClaim(
+export const uploadPod = (tripId: string, carrierId: string, by: Actor, d: PodInput) =>
+  inTx((db) => uploadPodTx(db, tripId, carrierId, by, d));
+
+export async function respondClaimTx(
+  db: Db,
   claimId: string,
   carrierId: string,
   by: Actor,
   accept: boolean,
   note: string | null,
-) {
-  const claim = await prisma.claim.findFirst({ where: { id: claimId, trip: { carrierId } } });
+): Promise<After> {
+  const claim = await db.claim.findFirst({ where: { id: claimId, trip: { carrierId } } });
   if (!claim) throw notFound('That claim no longer exists.');
   if (!accept && !note)
     throw badRequest('Say why you dispute it.', {
       note: 'Say why you dispute this claim, so the shipper can review it.',
     });
-  await claimResponse(claim.id, accept, note, by.id);
+  return claimResponseTx(db, claim.id, accept, note, by.id);
 }
+
+export const respondClaim = (claimId: string, carrierId: string, by: Actor, accept: boolean, note: string | null) =>
+  inTx((db) => respondClaimTx(db, claimId, carrierId, by, accept, note));

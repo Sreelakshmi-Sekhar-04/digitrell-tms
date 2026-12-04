@@ -49,7 +49,7 @@ export const createBookingAction: ActionDefinition = {
     const addresses = await prisma.address.findMany({ where: { companyId: ctx.companyId, isActive: true } });
     const problems: Record<string, unknown>[] = [];
     const resolve = (field: 'pickup' | 'drop', text: string, bad: string) => {
-      if (!text) return problems.push({ field, problem: `Ask the user for the ${field} address.` }), undefined;
+      if (!text) return (problems.push({ field, problem: `Ask the user for the ${field} address.` }), undefined);
       const { address, options } = matchAddress(
         addresses.filter((a) => a.kind !== bad),
         text,

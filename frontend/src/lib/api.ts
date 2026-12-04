@@ -138,3 +138,41 @@ export async function apiStream(path: string, json: unknown, signal?: AbortSigna
   if (!res.ok) throw await errorFrom(res);
   return res;
 }
+
+/** Uploads one file as multipart `file` with progress (fetch cannot report upload progress). */
+export function uploadFile<T>(
+  path: string,
+  file: File,
+  onProgress?: (pct: number) => void,
+): { promise: Promise<T>; abort: () => void } {
+  const xhr = new XMLHttpRequest();
+  const promise = new Promise<T>((resolve, reject) => {
+    xhr.open('POST', `${API_URL}${path}`);
+    const token = tokenStore.get();
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(Math.round((e.loaded / e.total) * 100));
+    xhr.onerror = () =>
+      reject(new ApiError(0, { code: 'NETWORK', message: "Can't reach DigitRell. Check your connection and try again." }));
+    xhr.onabort = () => reject(new DOMException('aborted', 'AbortError'));
+    xhr.onload = () => {
+      let data: any = null;
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {
+        /* not JSON */
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data as T);
+      else
+        reject(
+          new ApiError(
+            xhr.status,
+            data?.error ?? { code: 'HTTP_' + xhr.status, message: 'Something went wrong. Please try again.' },
+          ),
+        );
+    };
+    const form = new FormData();
+    form.append('file', file);
+    xhr.send(form);
+  });
+  return { promise, abort: () => xhr.abort() };
+}

@@ -29,6 +29,14 @@ export interface ActionView {
   result?: ActionResult;
 }
 
+/** A file the user attached to this message (see attachments.ts). Bytes and id stay server-side. */
+export interface AttachmentRef {
+  id: string;
+  name: string;
+  size: number;
+  mimeType: string;
+}
+
 /** Who is asking: always taken from the signed-in request, never from model arguments. */
 export interface ToolContext {
   companyId: string;
@@ -37,6 +45,8 @@ export interface ToolContext {
   trips?: Map<string, string>;
   /** The conversation this turn belongs to (actions are stored against it). */
   conversationId?: string;
+  /** Files attached to this message, in the order sent. */
+  attachments?: AttachmentRef[];
   /** Set by a prepare_<kind> tool: the card to show the user. */
   prepared?: { action: ActionView | null };
 }
@@ -90,5 +100,11 @@ export interface ActionDefinition {
   /** Runs inside the one transaction that claims the action. Throw HttpError to refuse (the claim rolls back). */
   confirm(tx: Prisma.TransactionClient, ctx: ToolContext, payload: Record<string, unknown>): Promise<ConfirmOutcome>;
   /** True when what the user saw no longer holds (the action is then cancelled with 409 ACTION_STALE). */
-  stale?(ctx: ToolContext, payload: Record<string, unknown>, offerSnapshot?: string): Promise<boolean>;
+  stale?(
+    ctx: ToolContext,
+    payload: Record<string, unknown>,
+    offerSnapshot?: string,
+    /** The confirm transaction: read through it so the check and the action see the same rows. */
+    db?: Prisma.TransactionClient,
+  ): Promise<boolean>;
 }

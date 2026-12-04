@@ -134,31 +134,28 @@ export function AppShell({ children }: { children: ReactNode }) {
           </label>
         </form>
         <div className="flex items-center gap-3">
-          {/* The chat assistant is a shipper-desk feature. */}
-          {!isCarrier && (
-            <button
-              ref={assistantBtn}
-              type="button"
-              onClick={() => setAssistantOpen(true)}
-              aria-haspopup="dialog"
-              aria-expanded={assistantOpen}
-              data-testid="assistant-open"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-btn border border-line-strong bg-white px-3 text-[13px] font-semibold text-brand-dark hover:bg-brand-tint"
+          <button
+            ref={assistantBtn}
+            type="button"
+            onClick={() => setAssistantOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={assistantOpen}
+            data-testid="assistant-open"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-btn border border-line-strong bg-white px-3 text-[13px] font-semibold text-brand-dark hover:bg-brand-tint"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                aria-hidden="true"
-              >
-                <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
-              </svg>
-              Ask assistant
-            </button>
-          )}
+              <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
+            </svg>
+            Ask assistant
+          </button>
           <NotificationBell carrier={isCarrier} />
           <span
             aria-hidden="true"
@@ -278,13 +275,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
       )}
-      {!isCarrier && (
-        <AssistantPanel
-          open={assistantOpen}
-          onClose={() => setAssistantOpen(false)}
-          returnFocusRef={assistantBtn}
-        />
-      )}
+      <AssistantPanel
+        open={assistantOpen}
+        onClose={() => setAssistantOpen(false)}
+        returnFocusRef={assistantBtn}
+        carrier={isCarrier}
+      />
     </div>
   );
 }

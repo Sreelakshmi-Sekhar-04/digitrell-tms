@@ -11,6 +11,7 @@ import { loadTrip, type TripFull } from '../tender/tender.service';
 import { notifyCarrier } from '../notifications/notification.service';
 import { TRACKING_EVENTS } from '../../constants/trip.constants';
 import { issueLr } from '../documents/lr.service';
+import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../trips/trip.tx';
 
 /*
  * Trip execution, POD, claims and billing for the shipper (BRD §4.8–4.11, §6 "POD and billing").
@@ -130,21 +131,22 @@ export async function truckConfirmed(
 }
 
 /** Driver status buttons and location (BRD §4.8). LOADED moves the trip to In transit. */
-export async function trackingEvent(
+export async function trackingEventTx(
+  db: Db,
   tripId: string,
   type: (typeof TRACKING_EVENTS)[number],
   location: string | null,
   eta: Date | null,
   by = 'tracking-agent',
-) {
-  const trip = await loadTrip(tripId);
+): Promise<After> {
+  const trip = await loadTrip(tripId, undefined, db);
   const allowed = type === 'REACHED_PICKUP' || type === 'LOADED' ? ['READY_FOR_PICKUP'] : ['IN_TRANSIT'];
   if (!allowed.includes(trip.status))
     throw conflict(
       'WRONG_STATE',
       `“${type}” doesn't fit a trip that is ${trip.status.toLowerCase().replace(/_/g, ' ')}.`,
     );
-  await prisma.trip.update({
+  await db.trip.update({
     where: { id: trip.id },
     data: {
       status: type === 'LOADED' ? 'IN_TRANSIT' : undefined,
@@ -154,18 +156,29 @@ export async function trackingEvent(
       promisedEta: type === 'LOADED' && eta && !trip.promisedEta ? eta : undefined,
     },
   });
-  await audit(by, `TRACK_${type}`, { location, eta }, { tripId: trip.id });
+  return async (meta) => {
+    await auditWith(meta)(by, `TRACK_${type}`, { location, eta }, { tripId: trip.id });
+  };
 }
 
+export const trackingEvent = (
+  tripId: string,
+  type: (typeof TRACKING_EVENTS)[number],
+  location: string | null,
+  eta: Date | null,
+  by?: string,
+) => inTx((db) => trackingEventTx(db, tripId, type, location, eta, by));
+
 /** Receiver confirms with the delivery code: quantities received in good order and damaged. */
-export async function delivered(
+export async function deliveredTx(
+  db: Db,
   tripId: string,
   d: { goodQty: number; damagedQty: number; remarks: string | null },
   by = 'pod-agent',
-) {
-  const trip = await loadTrip(tripId);
+): Promise<After> {
+  const trip = await loadTrip(tripId, undefined, db);
   if (trip.status !== 'IN_TRANSIT') throw conflict('WRONG_STATE', 'Only a trip in transit can be delivered.');
-  await prisma.trip.update({
+  await db.trip.update({
     where: { id: trip.id },
     data: {
       status: 'DELIVERED',
@@ -176,71 +189,96 @@ export async function delivered(
       lastUpdateAt: new Date(),
     },
   });
-  await audit(
-    by,
-    'DELIVERED',
-    { goodQty: d.goodQty, damagedQty: d.damagedQty, remarks: d.remarks },
-    { tripId: trip.id },
-  );
+  return async (meta) => {
+    await auditWith(meta)(
+      by,
+      'DELIVERED',
+      { goodQty: d.goodQty, damagedQty: d.damagedQty, remarks: d.remarks },
+      { tripId: trip.id },
+    );
+  };
 }
+
+export const delivered = (tripId: string, d: Parameters<typeof deliveredTx>[2], by?: string) =>
+  inTx((db) => deliveredTx(db, tripId, d, by));
 
 /**
  * Driver sends the signed-LR photo. The POD agent checks the QR matches the LR. A clean, matching
  * POD is accepted by rule; a POD with remarks or no QR match waits for a person (BRD §4.10).
  */
-export async function podReceived(
+export async function podReceivedTx(
+  db: Db,
   tripId: string,
   d: { qrMatched: boolean; remarks: string | null; photoUrl: string | null },
   by = 'pod-agent',
-) {
-  const trip = await loadTrip(tripId);
+): Promise<After> {
+  const trip = await loadTrip(tripId, undefined, db);
   if (trip.status !== 'DELIVERED') throw conflict('WRONG_STATE', 'A POD can only be added after delivery.');
   const lr = trip.documents.find((x) => x.kind === 'LR' && !x.isVoid);
-  await prisma.document.create({
+  await db.document.create({
     data: { tripId: trip.id, kind: 'POD', number: lr?.number ?? null, fileUrl: d.photoUrl },
   });
   const clean = d.qrMatched && !d.remarks && (trip.damagedQty ?? 0) === 0;
-  await audit(by, 'POD_RECEIVED', { qrMatched: d.qrMatched, remarks: d.remarks, clean }, { tripId: trip.id });
-  if (clean) {
-    await prisma.trip.update({ where: { id: trip.id }, data: { status: 'POD_RECEIVED', podAcceptedAt: new Date() } });
-    await audit('pod-agent', 'POD_ACCEPTED', { by: 'rule: clean POD, QR matched' }, { tripId: trip.id });
-    await notifyCarrier(trip.carrierId, {
-      kind: 'POD_ACCEPTED',
-      tripId: trip.id,
-      title: `POD accepted for ${trip.number}`,
-      body: 'You can raise the invoice.',
-    });
-  }
+  if (clean)
+    await db.trip.update({ where: { id: trip.id }, data: { status: 'POD_RECEIVED', podAcceptedAt: new Date() } });
+  return async (meta) => {
+    const audit = auditWith(meta);
+    await audit(by, 'POD_RECEIVED', { qrMatched: d.qrMatched, remarks: d.remarks, clean }, { tripId: trip.id });
+    if (clean) {
+      await audit('pod-agent', 'POD_ACCEPTED', { by: 'rule: clean POD, QR matched' }, { tripId: trip.id });
+      await notifyCarrier(trip.carrierId, {
+        kind: 'POD_ACCEPTED',
+        tripId: trip.id,
+        title: `POD accepted for ${trip.number}`,
+        body: 'You can raise the invoice.',
+      });
+    }
+  };
 }
 
+export const podReceived = (tripId: string, d: Parameters<typeof podReceivedTx>[2], by?: string) =>
+  inTx((db) => podReceivedTx(db, tripId, d, by));
+
 /** Carrier accepts or disputes a claim. */
-export async function claimResponse(claimId: string, accept: boolean, note: string | null, by = 'carrier') {
-  const claim = await prisma.claim.findUnique({ where: { id: claimId } });
+export async function claimResponseTx(
+  db: Db,
+  claimId: string,
+  accept: boolean,
+  note: string | null,
+  by = 'carrier',
+): Promise<After> {
+  const claim = await db.claim.findUnique({ where: { id: claimId } });
   if (!claim) throw new HttpError(404, 'NOT_FOUND', 'No such claim.');
   if (claim.status !== 'RAISED') throw conflict('DECIDED', 'This claim has already been answered or withdrawn.');
-  await prisma.claim.update({
+  await db.claim.update({
     where: { id: claim.id },
     data: { status: accept ? 'ACCEPTED' : 'DISPUTED', carrierNote: note, respondedAt: new Date() },
   });
-  await audit(
-    by,
-    accept ? 'CLAIM_ACCEPTED' : 'CLAIM_DISPUTED',
-    { claim: claim.number, amount: toNumber(claim.amount), note },
-    { tripId: claim.tripId },
-  );
+  return async (meta) => {
+    await auditWith(meta)(
+      by,
+      accept ? 'CLAIM_ACCEPTED' : 'CLAIM_DISPUTED',
+      { claim: claim.number, amount: toNumber(claim.amount), note },
+      { tripId: claim.tripId },
+    );
+  };
 }
+
+export const claimResponse = (claimId: string, accept: boolean, note: string | null, by?: string) =>
+  inTx((db) => claimResponseTx(db, claimId, accept, note, by));
 
 /**
  * Carrier raises an invoice. Refused until the shipper's POD rule allows billing (BRD §6). The billing
  * agent checks it; within the payment limit and with Billing allowed to act, a clean invoice is
  * approved by rule, otherwise it goes to the approvals inbox.
  */
-export async function invoiceRaised(
+export async function invoiceRaisedTx(
+  db: Db,
   tripId: string,
   d: { number: string; freight: number; detention: number; claimDeduction: number; dueDate: Date | null },
   by?: string,
-) {
-  const trip = await loadTrip(tripId);
+): Promise<After> {
+  const trip = await loadTrip(tripId, undefined, db);
   if (!['POD_RECEIVED', 'INVOICED'].includes(trip.status))
     throw conflict('WRONG_STATE', 'Invoices come after the POD.');
   const policy = await getPolicy(trip.shipperId);
@@ -252,36 +290,40 @@ export async function invoiceRaised(
     throw conflict('DUPLICATE', `Invoice ${open.number} is already ${open.status.toLowerCase()}.`);
 
   const total = Math.round((d.freight + d.detention - d.claimDeduction) * 100) / 100;
-  const inv = await prisma.$transaction(async (tx) => {
-    if (open) await tx.invoice.update({ where: { id: open.id }, data: { status: 'REPLACED' } });
-    const created = await tx.invoice.create({
-      data: {
-        number: d.number,
-        tripId: trip.id,
-        carrierId: trip.carrierId!,
-        freight: new Prisma.Decimal(d.freight),
-        detention: new Prisma.Decimal(d.detention),
-        claimDeduction: new Prisma.Decimal(d.claimDeduction),
-        total: new Prisma.Decimal(total),
-        dueDate: d.dueDate ?? new Date(Date.now() + 15 * DAY_MS),
-      },
-    });
-    await tx.trip.update({ where: { id: trip.id }, data: { status: 'INVOICED' } });
-    return created;
+  if (open) await db.invoice.update({ where: { id: open.id }, data: { status: 'REPLACED' } });
+  const inv = await db.invoice.create({
+    data: {
+      number: d.number,
+      tripId: trip.id,
+      carrierId: trip.carrierId!,
+      freight: new Prisma.Decimal(d.freight),
+      detention: new Prisma.Decimal(d.detention),
+      claimDeduction: new Prisma.Decimal(d.claimDeduction),
+      total: new Prisma.Decimal(total),
+      dueDate: d.dueDate ?? new Date(Date.now() + 15 * DAY_MS),
+    },
   });
-  await audit(
-    by ?? `carrier:${trip.carrierId}`,
-    'INVOICE_RECEIVED',
-    { invoice: inv.number, total },
-    { tripId: trip.id },
-  );
+  await db.trip.update({ where: { id: trip.id }, data: { status: 'INVOICED' } });
 
-  const fresh = await loadTrip(trip.id);
+  const fresh = await loadTrip(trip.id, undefined, db);
   const checks = invoiceChecks(fresh, inv);
   const autonomy = { ...DEFAULT_AUTONOMY, ...(policy.autonomy as Partial<Autonomy>) };
   const threshold = toNumber(policy.paymentApprovalAbove)!;
-  if (autonomy.billing === 2 && total <= threshold && checks.every((c) => c.ok)) {
-    await prisma.invoice.update({ where: { id: inv.id }, data: { status: 'APPROVED', approvedAt: new Date() } });
+  const byRule = autonomy.billing === 2 && total <= threshold && checks.every((c) => c.ok);
+  if (byRule) await db.invoice.update({ where: { id: inv.id }, data: { status: 'APPROVED', approvedAt: new Date() } });
+  else
+    await db.approval.create({
+      data: { tripId: trip.id, companyId: trip.shipperId, kind: 'PAYMENT', payload: { invoiceId: inv.id } },
+    });
+  return async (meta) => {
+    const audit = auditWith(meta);
+    await audit(
+      by ?? `carrier:${trip.carrierId}`,
+      'INVOICE_RECEIVED',
+      { invoice: inv.number, total },
+      { tripId: trip.id },
+    );
+    if (!byRule) return;
     await audit(
       'billing-agent',
       'INVOICE_APPROVED',
@@ -293,57 +335,64 @@ export async function invoiceRaised(
       tripId: trip.id,
       title: `Invoice ${inv.number} approved for ${trip.number} (${inr(total)})`,
     });
-  } else {
-    await prisma.approval.create({
-      data: { tripId: trip.id, companyId: trip.shipperId, kind: 'PAYMENT', payload: { invoiceId: inv.id } },
-    });
-  }
+  };
 }
+
+export const invoiceRaised = (tripId: string, d: Parameters<typeof invoiceRaisedTx>[2], by?: string) =>
+  inTx((db) => invoiceRaisedTx(db, tripId, d, by));
 
 // ---------- shipper side ----------
 
-async function assertLimit(actor: Actor, amount: number, what: string) {
-  const u = await prisma.user.findUniqueOrThrow({ where: { id: actor.id } });
+async function assertLimit(db: Db, actor: Actor, amount: number, what: string) {
+  const u = await db.user.findUniqueOrThrow({ where: { id: actor.id } });
   const limit = toNumber(u.approvalLimit);
   if (limit == null) throw forbidden(`Your role can't ${what}. Your accounts team or logistics head will get it.`);
   if (amount > limit) throw forbidden(`${inr(amount)} is above your approval limit of ${inr(limit)}.`);
 }
 
 /** Shipper accepts a POD that needed review (remarks, damage, or no QR match). */
-export async function acceptPod(tripId: string, shipperId: string, actor: Actor) {
-  const trip = await loadTrip(tripId, shipperId);
+export async function acceptPodTx(db: Db, tripId: string, shipperId: string, actor: Actor): Promise<After> {
+  const trip = await loadTrip(tripId, shipperId, db);
   if (trip.status !== 'DELIVERED') throw conflict('WRONG_STATE', 'There is no POD waiting for review.');
   if (!trip.documents.some((d) => d.kind === 'POD'))
     throw conflict('NO_POD', 'The driver has not sent the POD photo yet.');
-  await prisma.trip.update({
+  await db.trip.update({
     where: { id: trip.id },
     data: { status: 'POD_RECEIVED', podAcceptedAt: new Date(), podAcceptedById: actor.id },
   });
-  await audit(
-    actor.id,
-    'POD_ACCEPTED',
-    { claims: trip.claims.filter((c) => c.status === 'RAISED').length },
-    { tripId: trip.id },
-  );
-  await notifyCarrier(trip.carrierId, {
-    kind: 'POD_ACCEPTED',
-    tripId: trip.id,
-    title: `POD accepted for ${trip.number}`,
-    body: 'You can raise the invoice.',
-  });
+  return async (meta) => {
+    const audit = auditWith(meta);
+    await audit(
+      actor.id,
+      'POD_ACCEPTED',
+      { claims: trip.claims.filter((c) => c.status === 'RAISED').length },
+      { tripId: trip.id },
+    );
+    await notifyCarrier(trip.carrierId, {
+      kind: 'POD_ACCEPTED',
+      tripId: trip.id,
+      title: `POD accepted for ${trip.number}`,
+      body: 'You can raise the invoice.',
+    });
+  };
 }
 
-export async function raiseClaim(
-  tripId: string,
-  shipperId: string,
-  actor: Actor,
-  d: { kind: string; qty: number; unitValue: number; description: string },
-) {
-  const trip = await loadTrip(tripId, shipperId);
+export const acceptPod = (tripId: string, shipperId: string, actor: Actor) =>
+  inTx((db) => acceptPodTx(db, tripId, shipperId, actor));
+
+type ClaimInput = { kind: string; qty: number; unitValue: number; description: string };
+
+/** The stage rule for raising a claim; checked on its own when a claim is only being prepared (no number is drawn). */
+export function assertClaimStage(trip: TripFull) {
   if (!['DELIVERED', 'POD_RECEIVED'].includes(trip.status))
     throw conflict('WRONG_STATE', 'Claims are raised after delivery and before the invoice.');
+}
+
+export async function raiseClaimTx(db: Db, tripId: string, shipperId: string, actor: Actor, d: ClaimInput) {
+  const trip = await loadTrip(tripId, shipperId, db);
+  assertClaimStage(trip);
   const amount = Math.round(d.qty * d.unitValue * 100) / 100;
-  const claim = await prisma.claim.create({
+  const claim = await db.claim.create({
     data: {
       tripId: trip.id,
       kind: d.kind,
@@ -356,77 +405,100 @@ export async function raiseClaim(
       status: 'RAISED',
     },
   });
-  // The carrier's timeline shows CLAIM_RAISED, so a claim held for the Head only appears there once released.
-  if (claim.status === 'RAISED') {
-    await audit(actor.id, 'CLAIM_RAISED', { claim: claim.number, amount, qty: d.qty }, { tripId: trip.id });
-    await notifyCarrier(trip.carrierId, {
-      kind: 'CLAIM_RAISED',
-      tripId: trip.id,
-      title: `Claim ${claim.number} raised on ${trip.number}: ${inr(amount)}`,
-      body: 'Accept or dispute it before invoicing.',
-    });
-  }
   if (claim.status === 'AWAITING_HEAD') {
-    await prisma.approval.create({
+    await db.approval.create({
       data: { tripId: trip.id, companyId: shipperId, kind: 'CLAIM', payload: { claimId: claim.id } },
     });
-    await audit(actor.id, 'CLAIM_HEAD_APPROVAL', { claim: claim.number, amount }, { tripId: trip.id });
   }
-  return claim;
+  return {
+    claim,
+    after: async (meta?: AuditMeta) => {
+      const audit = auditWith(meta);
+      // The carrier's timeline shows CLAIM_RAISED, so a claim held for the Head only appears there once released.
+      if (claim.status === 'RAISED') {
+        await audit(actor.id, 'CLAIM_RAISED', { claim: claim.number, amount, qty: d.qty }, { tripId: trip.id });
+        await notifyCarrier(trip.carrierId, {
+          kind: 'CLAIM_RAISED',
+          tripId: trip.id,
+          title: `Claim ${claim.number} raised on ${trip.number}: ${inr(amount)}`,
+          body: 'Accept or dispute it before invoicing.',
+        });
+      }
+      if (claim.status === 'AWAITING_HEAD')
+        await audit(actor.id, 'CLAIM_HEAD_APPROVAL', { claim: claim.number, amount }, { tripId: trip.id });
+    },
+  };
+}
+
+export async function raiseClaim(tripId: string, shipperId: string, actor: Actor, d: ClaimInput) {
+  return (await inTxValue((db) => raiseClaimTx(db, tripId, shipperId, actor, d))).claim;
 }
 
 /** Head – Logistics decides a claim raised by someone else: approved claims go to the carrier, others stay with the shipper. */
-export async function decideClaimByHead(
+export async function decideClaimByHeadTx(
+  db: Db,
   approvalId: string,
   shipperId: string,
   actor: Actor,
   approve: boolean,
   reason: string | null,
-) {
+): Promise<After> {
   if (actor.role !== 'LOGISTICS_HEAD')
     throw forbidden('Only the Head – Logistics can approve a claim before it goes to the carrier.');
-  const a = await prisma.approval.findFirst({ where: { id: approvalId, companyId: shipperId, kind: 'CLAIM' } });
+  const a = await db.approval.findFirst({ where: { id: approvalId, companyId: shipperId, kind: 'CLAIM' } });
   const claimId = (a?.payload as { claimId?: string } | null)?.claimId;
-  const claim = claimId ? await prisma.claim.findFirst({ where: { id: claimId, trip: { shipperId } } }) : null;
+  const claim = claimId ? await db.claim.findFirst({ where: { id: claimId, trip: { shipperId } } }) : null;
   if (!a || !claim) throw new HttpError(404, 'NOT_FOUND', 'That claim no longer exists.');
   if (a.status !== 'PENDING' || claim.status !== 'AWAITING_HEAD')
     throw conflict('DECIDED', 'This claim has already been decided or withdrawn.');
   const amount = toNumber(claim.amount)!;
-  await prisma.$transaction([
-    prisma.claim.update({ where: { id: claim.id }, data: { status: approve ? 'RAISED' : 'HEAD_REJECTED' } }),
-    prisma.approval.update({
-      where: { id: a.id },
-      data: { status: approve ? 'APPROVED' : 'REJECTED', approverId: actor.id, reason, decidedAt: new Date() },
-    }),
-  ]);
-  if (approve) {
-    await audit(actor.id, 'CLAIM_HEAD_APPROVED', { claim: claim.number, amount }, { tripId: claim.tripId });
-    await audit(
-      claim.raisedById,
-      'CLAIM_RAISED',
-      { claim: claim.number, amount, qty: claim.qty },
-      { tripId: claim.tripId },
-    );
-    const ct = await prisma.trip.findUnique({ where: { id: claim.tripId }, select: { number: true, carrierId: true } });
-    await notifyCarrier(ct?.carrierId, {
-      kind: 'CLAIM_RAISED',
-      tripId: claim.tripId,
-      title: `Claim ${claim.number} raised on ${ct?.number}: ${inr(amount)}`,
-      body: 'Accept or dispute it before invoicing.',
-    });
-  } else {
-    await audit(actor.id, 'CLAIM_HEAD_REJECTED', { claim: claim.number, amount, reason }, { tripId: claim.tripId });
-  }
+  await db.claim.update({ where: { id: claim.id }, data: { status: approve ? 'RAISED' : 'HEAD_REJECTED' } });
+  await db.approval.update({
+    where: { id: a.id },
+    data: { status: approve ? 'APPROVED' : 'REJECTED', approverId: actor.id, reason, decidedAt: new Date() },
+  });
+  return async (meta) => {
+    const audit = auditWith(meta);
+    if (approve) {
+      await audit(actor.id, 'CLAIM_HEAD_APPROVED', { claim: claim.number, amount }, { tripId: claim.tripId });
+      await audit(
+        claim.raisedById,
+        'CLAIM_RAISED',
+        { claim: claim.number, amount, qty: claim.qty },
+        { tripId: claim.tripId },
+      );
+      const ct = await prisma.trip.findUnique({
+        where: { id: claim.tripId },
+        select: { number: true, carrierId: true },
+      });
+      await notifyCarrier(ct?.carrierId, {
+        kind: 'CLAIM_RAISED',
+        tripId: claim.tripId,
+        title: `Claim ${claim.number} raised on ${ct?.number}: ${inr(amount)}`,
+        body: 'Accept or dispute it before invoicing.',
+      });
+    } else {
+      await audit(actor.id, 'CLAIM_HEAD_REJECTED', { claim: claim.number, amount, reason }, { tripId: claim.tripId });
+    }
+  };
 }
 
-export async function withdrawClaim(claimId: string, shipperId: string, actor: Actor) {
-  const claim = await prisma.claim.findFirst({ where: { id: claimId, trip: { shipperId } } });
+export const decideClaimByHead = (
+  approvalId: string,
+  shipperId: string,
+  actor: Actor,
+  approve: boolean,
+  reason: string | null,
+) => inTx((db) => decideClaimByHeadTx(db, approvalId, shipperId, actor, approve, reason));
+
+export async function withdrawClaimTx(db: Db, claimId: string, shipperId: string, actor: Actor): Promise<After> {
+  const claim = await db.claim.findFirst({ where: { id: claimId, trip: { shipperId } } });
   if (!claim) throw new HttpError(404, 'NOT_FOUND', 'That claim no longer exists.');
   if (!['RAISED', 'DISPUTED', 'AWAITING_HEAD'].includes(claim.status))
     throw conflict('DECIDED', 'An accepted claim stays on the invoice.');
-  await prisma.claim.update({ where: { id: claim.id }, data: { status: 'WITHDRAWN' } });
+  await db.claim.update({ where: { id: claim.id }, data: { status: 'WITHDRAWN' } });
   if (claim.status === 'AWAITING_HEAD') {
-    await prisma.approval.updateMany({
+    await db.approval.updateMany({
       where: {
         kind: 'CLAIM',
         status: 'PENDING',
@@ -436,77 +508,117 @@ export async function withdrawClaim(claimId: string, shipperId: string, actor: A
       data: { status: 'REJECTED', reason: 'Withdrawn by the raiser', decidedAt: new Date() },
     });
   }
-  await audit(actor.id, 'CLAIM_WITHDRAWN', { claim: claim.number }, { tripId: claim.tripId });
+  return async (meta) => {
+    const audit = auditWith(meta);
+    await audit(actor.id, 'CLAIM_WITHDRAWN', { claim: claim.number }, { tripId: claim.tripId });
+  };
 }
 
-export async function markHardCopy(tripId: string, shipperId: string, actor: Actor) {
-  const trip = await loadTrip(tripId, shipperId);
+export const withdrawClaim = (claimId: string, shipperId: string, actor: Actor) =>
+  inTx((db) => withdrawClaimTx(db, claimId, shipperId, actor));
+
+export async function markHardCopyTx(db: Db, tripId: string, shipperId: string, actor: Actor): Promise<After> {
+  const trip = await loadTrip(tripId, shipperId, db);
   if (!trip.podAcceptedAt) throw conflict('WRONG_STATE', 'Accept the POD photo first.');
   if (trip.podHardCopyAt) throw conflict('DUPLICATE', 'The hard copy is already marked as received.');
-  await prisma.trip.update({ where: { id: trip.id }, data: { podHardCopyAt: new Date() } });
-  await audit(actor.id, 'POD_HARD_COPY_RECEIVED', {}, { tripId: trip.id });
+  await db.trip.update({ where: { id: trip.id }, data: { podHardCopyAt: new Date() } });
+  return async (meta) => {
+    const audit = auditWith(meta);
+    await audit(actor.id, 'POD_HARD_COPY_RECEIVED', {}, { tripId: trip.id });
+  };
 }
 
-export async function approveInvoice(tripId: string, shipperId: string, actor: Actor) {
-  const trip = await loadTrip(tripId, shipperId);
+export const markHardCopy = (tripId: string, shipperId: string, actor: Actor) =>
+  inTx((db) => markHardCopyTx(db, tripId, shipperId, actor));
+
+/**
+ * Moves an invoice from the status the caller saw to the next one in a single conditional update, so two callers
+ * at once (screen and chat, or two tabs) cannot both decide it: the second finds nothing to move and gets a 409.
+ */
+async function moveInvoice(db: Db, id: string, from: string, data: Prisma.InvoiceUpdateManyMutationInput) {
+  const r = await db.invoice.updateMany({ where: { id, status: from }, data });
+  if (r.count !== 1)
+    throw conflict('WRONG_STATE', 'This invoice was just changed by someone else. Reload and check it.');
+}
+
+export async function approveInvoiceTx(db: Db, tripId: string, shipperId: string, actor: Actor): Promise<After> {
+  const trip = await loadTrip(tripId, shipperId, db);
   const inv = currentInvoice(trip);
   if (!inv || inv.status !== 'RECEIVED') throw conflict('WRONG_STATE', 'There is no invoice waiting for approval.');
   const total = toNumber(inv.total)!;
-  await assertLimit(actor, total, 'approve payments');
+  await assertLimit(db, actor, total, 'approve payments');
   const now = new Date();
-  await prisma.$transaction([
-    prisma.invoice.update({
-      where: { id: inv.id },
-      data: { status: 'APPROVED', approvedById: actor.id, approvedAt: now },
-    }),
-    prisma.approval.updateMany({
-      where: { tripId: trip.id, kind: 'PAYMENT', status: 'PENDING' },
-      data: { status: 'APPROVED', approverId: actor.id, decidedAt: now },
-    }),
-  ]);
+  await moveInvoice(db, inv.id, 'RECEIVED', { status: 'APPROVED', approvedById: actor.id, approvedAt: now });
+  await db.approval.updateMany({
+    where: { tripId: trip.id, kind: 'PAYMENT', status: 'PENDING' },
+    data: { status: 'APPROVED', approverId: actor.id, decidedAt: now },
+  });
   const failed = invoiceChecks(trip, inv)
     .filter((c) => !c.ok)
     .map((c) => c.label);
-  await audit(
-    actor.id,
-    'INVOICE_APPROVED',
-    { invoice: inv.number, total, overriddenChecks: failed },
-    { tripId: trip.id },
-  );
-  await notifyCarrier(trip.carrierId, {
-    kind: 'INVOICE_APPROVED',
-    tripId: trip.id,
-    title: `Invoice ${inv.number} approved for ${trip.number} (${inr(total)})`,
-  });
+  return async (meta) => {
+    const audit = auditWith(meta);
+    await audit(
+      actor.id,
+      'INVOICE_APPROVED',
+      { invoice: inv.number, total, overriddenChecks: failed },
+      { tripId: trip.id },
+    );
+    await notifyCarrier(trip.carrierId, {
+      kind: 'INVOICE_APPROVED',
+      tripId: trip.id,
+      title: `Invoice ${inv.number} approved for ${trip.number} (${inr(total)})`,
+    });
+  };
 }
 
-export async function queryInvoice(tripId: string, shipperId: string, actor: Actor, reason: string) {
-  const trip = await loadTrip(tripId, shipperId);
+export const approveInvoice = (tripId: string, shipperId: string, actor: Actor) =>
+  inTx((db) => approveInvoiceTx(db, tripId, shipperId, actor));
+
+export async function queryInvoiceTx(
+  db: Db,
+  tripId: string,
+  shipperId: string,
+  actor: Actor,
+  reason: string,
+): Promise<After> {
+  const trip = await loadTrip(tripId, shipperId, db);
   const inv = currentInvoice(trip);
   if (!inv || !['RECEIVED', 'APPROVED'].includes(inv.status))
     throw conflict('WRONG_STATE', 'There is no open invoice to query.');
-  await prisma.$transaction([
-    prisma.invoice.update({ where: { id: inv.id }, data: { status: 'QUERIED', queryReason: reason } }),
-    prisma.approval.updateMany({
-      where: { tripId: trip.id, kind: 'PAYMENT', status: 'PENDING' },
-      data: { status: 'REJECTED', approverId: actor.id, reason, decidedAt: new Date() },
-    }),
-  ]);
-  await audit(actor.id, 'INVOICE_QUERIED', { invoice: inv.number }, { tripId: trip.id, reason });
-  await notifyCarrier(trip.carrierId, {
-    kind: 'INVOICE_QUERIED',
-    tripId: trip.id,
-    title: `Invoice ${inv.number} queried on ${trip.number}`,
-    body: reason,
+  await moveInvoice(db, inv.id, inv.status, { status: 'QUERIED', queryReason: reason });
+  await db.approval.updateMany({
+    where: { tripId: trip.id, kind: 'PAYMENT', status: 'PENDING' },
+    data: { status: 'REJECTED', approverId: actor.id, reason, decidedAt: new Date() },
   });
+  return async (meta) => {
+    const audit = auditWith(meta);
+    await audit(actor.id, 'INVOICE_QUERIED', { invoice: inv.number }, { tripId: trip.id, reason });
+    await notifyCarrier(trip.carrierId, {
+      kind: 'INVOICE_QUERIED',
+      tripId: trip.id,
+      title: `Invoice ${inv.number} queried on ${trip.number}`,
+      body: reason,
+    });
+  };
 }
+
+export const queryInvoice = (tripId: string, shipperId: string, actor: Actor, reason: string) =>
+  inTx((db) => queryInvoiceTx(db, tripId, shipperId, actor, reason));
 
 /**
  * Records the payment (Release 1: the shipper pays by UPI or bank transfer and records the reference
  * here; a real payment link is an open question, plan §7.7). Closes the trip.
  */
-export async function payInvoice(tripId: string, shipperId: string, actor: Actor, mode: string, reference: string) {
-  const trip = await loadTrip(tripId, shipperId);
+export async function payInvoiceTx(
+  db: Db,
+  tripId: string,
+  shipperId: string,
+  actor: Actor,
+  mode: string,
+  reference: string,
+): Promise<After> {
+  const trip = await loadTrip(tripId, shipperId, db);
   const inv = currentInvoice(trip);
   if (!inv || inv.status !== 'APPROVED') throw conflict('WRONG_STATE', 'Approve the invoice before paying it.');
   const policy = await getPolicy(shipperId);
@@ -516,21 +628,22 @@ export async function payInvoice(tripId: string, shipperId: string, actor: Actor
       'Your POD rule needs the original LR before payment. Mark the hard copy as received first.',
     );
   const total = toNumber(inv.total)!;
-  await assertLimit(actor, total, 'record payments');
+  await assertLimit(db, actor, total, 'record payments');
   const now = new Date();
-  await prisma.$transaction([
-    prisma.invoice.update({
-      where: { id: inv.id },
-      data: { status: 'PAID', paidAt: now, paymentMode: mode, paymentRef: reference },
-    }),
-    prisma.trip.update({ where: { id: trip.id }, data: { status: 'CLOSED', closedAt: now } }),
-  ]);
-  await audit(actor.id, 'INVOICE_PAID', { invoice: inv.number, total, mode, reference }, { tripId: trip.id });
-  await notifyCarrier(trip.carrierId, {
-    kind: 'INVOICE_PAID',
-    tripId: trip.id,
-    title: `Invoice ${inv.number} paid for ${trip.number} (${inr(total)})`,
-    body: `${mode}, ref ${reference}`,
-  });
-  await audit('coordinator', 'TRIP_CLOSED', {}, { tripId: trip.id });
+  await moveInvoice(db, inv.id, 'APPROVED', { status: 'PAID', paidAt: now, paymentMode: mode, paymentRef: reference });
+  await db.trip.update({ where: { id: trip.id }, data: { status: 'CLOSED', closedAt: now } });
+  return async (meta) => {
+    const audit = auditWith(meta);
+    await audit(actor.id, 'INVOICE_PAID', { invoice: inv.number, total, mode, reference }, { tripId: trip.id });
+    await notifyCarrier(trip.carrierId, {
+      kind: 'INVOICE_PAID',
+      tripId: trip.id,
+      title: `Invoice ${inv.number} paid for ${trip.number} (${inr(total)})`,
+      body: `${mode}, ref ${reference}`,
+    });
+    await audit('coordinator', 'TRIP_CLOSED', {}, { tripId: trip.id });
+  };
 }
+
+export const payInvoice = (tripId: string, shipperId: string, actor: Actor, mode: string, reference: string) =>
+  inTx((db) => payInvoiceTx(db, tripId, shipperId, actor, mode, reference));

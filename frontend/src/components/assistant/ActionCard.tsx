@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { ApiError, api } from '@/lib/api';
+import { safeHref } from '@/utils/assistant.utils';
 import { Button } from '@/components/ui/Button';
 import type { ActionStatus, AssistantAction } from '@/types/assistant.types';
 
@@ -13,12 +14,14 @@ interface Props {
   onNavigate: () => void;
 }
 
-const EXPIRED_TEXT = 'This booking request expired — ask again.';
+const EXPIRED_TEXT = 'This request expired — ask the assistant again.';
+const DANGER_TEXT = 'This cannot be undone.';
 
 /** Confirm card under an assistant message: all values are shown as plain text. */
 export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
   const [busy, setBusy] = useState<'confirm' | 'cancel' | null>(null);
-  const [error, setError] = useState<{ message: string; retry: 'confirm' | 'cancel'; detail?: string[] } | null>(null);
+  // `detail` set means "no retry": the person has to change something or ask again.
+  const [error, setError] = useState<{ message: string; retry?: 'confirm' | 'cancel'; detail?: string[] } | null>(null);
 
   const expiredByClock = action.status === 'PENDING' && Date.parse(action.expiresAt) <= Date.now();
   const status: ActionStatus = expiredByClock ? 'EXPIRED' : action.status;
@@ -37,15 +40,16 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         if (e.body.code === 'ACTION_EXPIRED') onPatch(action.id, { status: 'EXPIRED' });
+        else if (e.body.code === 'ACTION_STALE') setError({ message: e.body.message, detail: [] });
         else onRefresh();
       } else if (e instanceof ApiError && e.status === 400) {
         setError({
           message: 'Ask the assistant to change these details.',
           retry: kind,
-          detail: e.body.fields ? Object.values(e.body.fields) : [e.body.message],
+          detail: e.body.fields ? Object.values(e.body.fields) : e.body.message ? [e.body.message] : [],
         });
       } else if (e instanceof ApiError && e.status === 403) {
-        setError({ message: "You don't have permission to do this.", retry: kind });
+        setError({ message: e.body.message || "You don't have permission to do this.", detail: [] });
       } else {
         setError({ message: "That didn't go through. Please try again.", retry: kind });
       }
@@ -55,6 +59,9 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
   }
 
   const detailOnly = error?.detail !== undefined;
+  const tripId = action.result?.tripId ?? action.tripId;
+  const tripNumber = action.result?.tripNumber ?? action.tripNumber;
+  const resultHref = safeHref(action.result?.href) ?? (tripId ? `/trips/${encodeURIComponent(tripId)}` : null);
 
   return (
     <section
@@ -75,15 +82,21 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
 
       {pending && (
         <>
+          {action.danger && (
+            <p data-testid="assistant-action-warning" className="mt-2 text-[13px] font-semibold text-tone-danger">
+              {DANGER_TEXT}
+            </p>
+          )}
           <p className="mt-2 text-[13px] text-ink-muted">Confirm within 15 min</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <Button
+              className={action.danger ? '!bg-tone-danger hover:opacity-90' : ''}
               data-testid="assistant-action-confirm"
               loading={busy === 'confirm'}
               disabled={busy !== null}
               onClick={() => void run('confirm')}
             >
-              Confirm booking
+              {action.confirmLabel || 'Confirm'}
             </Button>
             <Button
               variant="secondary"
@@ -101,29 +114,31 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
       <div aria-live="polite" role="status" className="mt-2 text-[13px] empty:hidden">
         {status === 'CONFIRMED' && (
           <div className="flex flex-wrap items-center gap-2">
-            {action.result ? (
-              <>
-                <span className="font-semibold text-tone-success">
-                  Booked{' '}
+            <span className="font-semibold text-tone-success" data-testid="assistant-action-result">
+              {action.result?.message ?? (tripNumber ? 'Booked' : 'Done')}
+              {!action.result?.message && tripNumber && (
+                <>
+                  {' '}
                   <Link
-                    href={`/trips/${action.result.tripId}`}
+                    href={resultHref ?? '#'}
                     onClick={onNavigate}
                     data-testid="assistant-action-result-link"
                     className="underline"
                   >
-                    {action.result.tripNumber}
+                    {tripNumber}
                   </Link>
-                </span>
-                <Link
-                  href={`/trips/${action.result.tripId}`}
-                  onClick={onNavigate}
-                  className="inline-flex min-h-[44px] items-center justify-center rounded-btn border border-line-strong bg-white px-[18px] text-sm font-semibold hover:bg-[#F1F5F4]"
-                >
-                  View trip
-                </Link>
-              </>
-            ) : (
-              <span className="font-semibold text-tone-success">Booked</span>
+                </>
+              )}
+            </span>
+            {resultHref && (
+              <Link
+                href={resultHref}
+                onClick={onNavigate}
+                data-testid={action.result?.message ? 'assistant-action-result-link' : undefined}
+                className="inline-flex min-h-[44px] items-center justify-center rounded-btn border border-line-strong bg-white px-[18px] text-sm font-semibold hover:bg-[#F1F5F4]"
+              >
+                {action.kind === 'CREATE_BOOKING' ? 'View trip' : 'View'}
+              </Link>
             )}
           </div>
         )}
@@ -138,7 +153,7 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
           className="mt-2 rounded-btn bg-tone-danger-bg px-3 py-2 text-[13px] text-tone-danger"
         >
           <p>{error.message}</p>
-          {error.detail && (
+          {error.detail && error.detail.length > 0 && (
             <ul className="mt-1 list-disc pl-4">
               {error.detail.map((d, i) => (
                 <li key={i}>{d}</li>
@@ -146,7 +161,7 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
             </ul>
           )}
           {!detailOnly && (
-            <Button variant="secondary" className="mt-2" onClick={() => void run(error.retry)}>
+            <Button variant="secondary" className="mt-2" onClick={() => void run(error.retry ?? 'confirm')}>
               Try again
             </Button>
           )}

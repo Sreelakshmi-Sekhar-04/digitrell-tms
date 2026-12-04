@@ -79,6 +79,28 @@ function bookingReply(data: Obj): string {
   ].join('\n');
 }
 
+/** Any other action's prepare_ tool: the card is ready, or what the user must fix or know. */
+function actionReply(data: Obj): string {
+  if (data.prepared === true) {
+    const lines = ((data.summary as Obj[]) ?? []).map((l) => `${l.label}: ${l.value}`);
+    return ['Ready. Check the card and press the confirm button.', ...lines.map((l) => `• ${l}`)].join('\n');
+  }
+  const problems = (data.problems as Obj[]) ?? [];
+  if (problems.length) {
+    const lines = problems.map((p) => {
+      const options = ((p.options as Obj[]) ?? [])
+        .map((o) => `${o.reference ?? o.name} ${o.summary ?? ''}`.trim())
+        .join('; ');
+      return `${p.problem}${options ? ` Options: ${options}` : ''}`;
+    });
+    return ['I need a bit more:', ...lines.map((l) => `• ${l}`)].join('\n');
+  }
+  const fields = Object.entries((data.fields as Obj) ?? {}).map(([k, m]) => `${k}: ${m}`);
+  return ["I couldn't prepare that:", ...(fields.length ? fields : [String(data.error)]).map((l) => `• ${l}`)].join(
+    '\n',
+  );
+}
+
 /** Turns a tool's JSON result into a short readable reply. `number` is the trip number the user asked about. */
 export function formatToolReply(toolName: string, content: string, number: string): string {
   let data: Obj;
@@ -88,6 +110,7 @@ export function formatToolReply(toolName: string, content: string, number: strin
     return "Sorry, I couldn't get that: the lookup returned something unreadable.";
   }
   if (toolName === 'prepare_booking') return bookingReply(data);
+  if (toolName.startsWith('prepare_')) return actionReply(data);
   if (has(data.error)) {
     if (/not found|^No trip/i.test(String(data.error)) && number) return `No trip ${number} found in your company.`;
     return `Sorry, I couldn't get that: ${data.error}`;
@@ -101,6 +124,21 @@ export function formatToolReply(toolName: string, content: string, number: strin
       if (n === 0) return 'No saved addresses found.';
       const lines = items.map((a) => `${a.name} · ${a.city}${has(a.type) ? ` (${a.type})` : ''}`);
       return list(`${n} saved ${plural(n, 'address', 'addresses')}:`, lines, n);
+    }
+    case 'get_invoice': {
+      const inv = data.invoice as Obj | null;
+      if (!inv) return `No invoice yet for ${data.trip ?? number}.`;
+      return [
+        `Invoice ${inv.number} on ${data.trip}: ${inv.status}`,
+        `Total: ${inr(Number(inv.total))}`,
+        ...((inv.checks as Obj[]) ?? []).map((c) => `• ${c.check}: ${c.ok ? 'ok' : c.detail}`),
+      ].join('\n');
+    }
+    case 'list_claims': {
+      const items = (data.claims as Obj[]) ?? [];
+      if (!items.length) return `No claims on ${data.trip ?? number}.`;
+      const lines = items.map((c) => `${c.number} — ${inr(Number(c.amount))} · ${c.status}`);
+      return list(`${items.length} ${plural(items.length, 'claim', 'claims')} on ${data.trip}:`, lines, items.length);
     }
     case 'list_approvals': {
       const items = (data.approvals as Obj[]) ?? [];
