@@ -43,8 +43,6 @@ export function toolLabel(name: string, rawArgs: string): string {
       return 'Checking approvals';
     case 'list_addresses':
       return 'Checking your saved addresses';
-    case 'prepare_booking':
-      return 'Preparing the booking';
     default:
       return 'Looking that up';
   }
@@ -67,4 +65,3 @@ export const REDACT_PATTERNS: { re: RegExp; mask: string }[] = [
 
 /** A prepared action (for example a booking) can be confirmed for this long. */
 export const ACTION_TTL_MS = 15 * 60 * 1000;
-export const ACTION_TITLES: Record<string, string> = { CREATE_BOOKING: 'New booking' };

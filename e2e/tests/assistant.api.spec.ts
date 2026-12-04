@@ -16,10 +16,31 @@ test.describe('Shipper chat assistant (API)', () => {
     expect((await request.get(`${API_URL}/assistant/conversations`)).status()).toBe(401);
   });
 
-  test('a carrier user is refused', async ({ request }) => {
+  test('a carrier user can chat: 200, no business tools used', async ({ request }) => {
     const vijay = await asUser(request, USERS.carrier);
-    expect((await vijay.post('/assistant/messages', { message: 'hi' })).status()).toBe(403);
-    expect((await vijay.get('/assistant/conversations')).status()).toBe(403);
+    const res = await vijay.post('/assistant/messages', { message: 'hi' });
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(body.conversationId).toBeTruthy();
+    expect(body.toolsUsed).toEqual([]);
+    expect(body.trips).toEqual([]);
+    expect(body.action ?? null).toBeNull();
+    expect(body.reply.length).toBeGreaterThan(0);
+    expect((await vijay.get('/assistant/conversations')).status()).toBe(200);
+  });
+
+  test('a carrier user cannot see or continue shipper conversations, and a shipper cannot see theirs', async ({ request }) => {
+    const lakshmi = await asUser(request, USERS.demoHead);
+    const vijay = await asUser(request, USERS.carrier);
+    const shipperChat = (await (await lakshmi.post('/assistant/messages', { message: 'Any approvals waiting?' })).json()).conversationId;
+    const carrierChat = (await (await vijay.post('/assistant/messages', { message: 'hello' })).json()).conversationId;
+
+    expect((await vijay.get(`/assistant/conversations/${shipperChat}`)).status()).toBe(404);
+    expect((await vijay.post('/assistant/messages', { conversationId: shipperChat, message: 'hi' })).status()).toBe(404);
+    const { conversations } = await (await vijay.get('/assistant/conversations')).json();
+    expect(conversations.map((c: { id: string }) => c.id)).not.toContain(shipperChat);
+    expect(conversations.map((c: { id: string }) => c.id)).toContain(carrierChat);
+    expect((await lakshmi.get(`/assistant/conversations/${carrierChat}`)).status()).toBe(404);
   });
 
   test('a trip number is looked up with get_trip and returns that trip', async ({ request }) => {
@@ -154,7 +175,7 @@ test.describe('Shipper chat assistant (API)', () => {
     const done = events[events.length - 1]!;
     expect(done.event).toBe('done');
     expect(done.data.toolsUsed).toContain('get_trip');
-    expect(done.data.trips).toContainEqual({ number: asked.number, id: asked.id });
+    expect(done.data.trips).toContainEqual({ number: asked.number, id: asked.id, href: `/trips/${asked.id}` });
     expect(deltas.map((d) => d.data.text).join('')).toBe(done.data.reply);
     expect(events.some((e) => e.event === 'error')).toBe(false);
 
@@ -176,10 +197,11 @@ test.describe('Shipper chat assistant (API)', () => {
     expect(done.data.reply).not.toContain('Sunrise');
   });
 
-  test('the stream endpoint refuses like /messages: 401, 403, 400 as JSON before any event', async ({ request }) => {
+  test('the stream endpoint refuses like /messages: 401, 400 as JSON before any event', async ({ request }) => {
     expect((await request.post(`${API_URL}/assistant/messages/stream`, { data: { message: 'hi' } })).status()).toBe(401);
     const vijay = await asUser(request, USERS.carrier);
-    expect((await vijay.post('/assistant/messages/stream', { message: 'hi' })).status()).toBe(403);
+    // A carrier user is served by the carrier assistant now (200 event stream), not refused.
+    expect((await vijay.post('/assistant/messages/stream', { message: 'hi' })).status()).toBe(200);
 
     const lakshmi = await asUser(request, USERS.demoHead);
     for (const message of ['', '   ', 'x'.repeat(2001)]) {
@@ -300,11 +322,11 @@ test.describe('Shipper chat assistant: book a truck (API)', () => {
     await lakshmi.post(`/assistant/actions/${action.id}/cancel`);
   });
 
-  test('an unknown action id is a 404, and a carrier user is refused', async ({ request }) => {
+  test('an unknown action id is a 404, for shipper and carrier users alike', async ({ request }) => {
     const lakshmi = await asUser(request, USERS.demoHead);
     expect((await lakshmi.post('/assistant/actions/does-not-exist/confirm')).status()).toBe(404);
     const vijay = await asUser(request, USERS.carrier);
-    expect((await vijay.post('/assistant/actions/does-not-exist/confirm')).status()).toBe(403);
+    expect((await vijay.post('/assistant/actions/does-not-exist/confirm')).status()).toBe(404);
   });
 
   const invalid: [string, Record<string, string>, RegExp][] = [

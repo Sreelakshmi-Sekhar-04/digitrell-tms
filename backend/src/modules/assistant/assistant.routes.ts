@@ -1,8 +1,12 @@
-import { Router } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import * as assistantController from './assistant.controller';
 
-/** The shipper chat assistant (answers from the shipper's own data; prepares bookings the user confirms). */
-export const assistantRouter = Router();
+/**
+ * The chat assistant for both workspaces. One router; the toolset and system prompt come from the signed-in
+ * user's company type (assistant.toolsets.ts). It is mounted twice (shipper.routes.ts and carrier.routes.ts)
+ * at /api/assistant behind requireAuth, and each mount only serves its own company type.
+ */
+const assistantRouter = Router();
 
 assistantRouter.post('/messages', assistantController.send);
 assistantRouter.post('/messages/stream', assistantController.stream);
@@ -11,3 +15,10 @@ assistantRouter.get('/conversations/:id', assistantController.conversation);
 /** The user's decision on something the assistant prepared (for example a booking). */
 assistantRouter.post('/actions/:id/confirm', assistantController.confirmAction);
 assistantRouter.post('/actions/:id/cancel', assistantController.cancelAction);
+
+/** Serves the assistant to one company type and lets every other request fall through to the next module. */
+const assistantFor = (type: 'SHIPPER' | 'CARRIER') => (req: Request, res: Response, next: NextFunction) =>
+  req.user?.companyType === type ? assistantRouter(req, res, next) : next();
+
+export const shipperAssistant = assistantFor('SHIPPER');
+export const carrierAssistant = assistantFor('CARRIER');

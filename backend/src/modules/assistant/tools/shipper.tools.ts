@@ -1,26 +1,11 @@
 import { prisma } from '../../../lib/prisma';
-import { HttpError } from '../../../errors/http-error';
 import { Validator } from '../../../validation/validator';
-import type { AuthUser } from '../../../types/auth.types';
 import { findTripIdByNumber, getTripDetail, listTrips } from '../../trips/trip.service';
 import { listApprovals } from '../../approvals/approval.service';
-import type { ToolSpec } from '../llm/chat-model';
 import { MAX_LIST_ITEMS } from '../assistant.constants';
 import { BOOKING_TOOLS } from './booking.tools';
-import type { ActionView } from '../assistant.actions';
-import { toApprovalList, toQuoteList, toToolText, toTripBrief, toTripSearchResult } from '../assistant.mapper';
-
-/** Who is asking: always taken from the signed-in request, never from model arguments. */
-export interface ToolContext {
-  companyId: string;
-  user: AuthUser;
-  /** Trips the tools resolved this turn (number to id), so the chat can link them. Ids never go to the model. */
-  trips?: Map<string, string>;
-  /** The conversation this turn belongs to (actions are stored against it). */
-  conversationId?: string;
-  /** Set by prepare_booking: the card to show the user. */
-  prepared?: { action: ActionView | null };
-}
+import type { Tool, ToolContext } from '../assistant.types';
+import { toApprovalList, toQuoteList, toTripBrief, toTripSearchResult } from '../assistant.mapper';
 
 const TABS = ['all', 'action', 'transit', 'delivered', 'closed'] as const;
 const NUMBER_ARG = {
@@ -28,11 +13,6 @@ const NUMBER_ARG = {
   properties: { number: { type: 'string', description: 'Trip (shipment) number as shown in the app, e.g. SH-1042' } },
   required: ['number'],
 };
-
-export interface Tool {
-  spec: ToolSpec;
-  run: (ctx: ToolContext, args: Record<string, unknown>) => Promise<unknown>;
-}
 
 async function tripIdByNumber(companyId: string, raw: unknown): Promise<string> {
   const v = new Validator({ number: raw });
@@ -59,7 +39,7 @@ async function peopleNames(companyId: string, extraCarrierIds: string[] = []): P
   return users.map((u) => u.name);
 }
 
-const TOOLS: Tool[] = [
+export const SHIPPER_TOOLS: Tool[] = [
   {
     spec: {
       name: 'search_trips',
@@ -126,26 +106,3 @@ const TOOLS: Tool[] = [
   },
   ...BOOKING_TOOLS,
 ];
-
-export const TOOL_SPECS: ToolSpec[] = TOOLS.map((t) => t.spec);
-
-/** Runs one tool call; bad arguments or an HttpError become an error result for the model. */
-export async function runTool(ctx: ToolContext, name: string, rawArgs: string): Promise<string> {
-  const tool = TOOLS.find((t) => t.spec.name === name);
-  if (!tool) return toToolText({ error: `Unknown tool ${name}.` });
-  let args: Record<string, unknown>;
-  try {
-    const parsed: unknown = rawArgs.trim() ? JSON.parse(rawArgs) : {};
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object');
-    args = parsed as Record<string, unknown>;
-  } catch {
-    return toToolText({ error: 'Arguments must be a JSON object.' });
-  }
-  try {
-    return toToolText(await tool.run(ctx, args));
-  } catch (e) {
-    if (e instanceof HttpError) return toToolText({ error: e.message, fields: e.fields });
-    console.error('assistant tool failed', name, e);
-    return toToolText({ error: 'The lookup failed. Try again later.' });
-  }
-}
