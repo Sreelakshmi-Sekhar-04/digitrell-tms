@@ -1,5 +1,6 @@
 import { Validator } from '../../validation/validator';
-import { TRUCK_TYPES, PACKAGE_UNITS, DIMENSION_UNITS } from '../../constants/master.constants';
+import { PACKAGE_UNITS, DIMENSION_UNITS } from '../../constants/master.constants';
+import { bodyTypeNames, truckTypeNames } from '../masters/vehicle-type.service';
 import { DAY_MS } from '../../constants/time.constants';
 import { istToday } from '../../utils/date.utils';
 import { MAX_DIMENSION, MAX_MATERIALS, MAX_MATERIAL_NAME, MAX_PACKAGE_QTY, MIN_PACKAGE_QTY } from './trip.constants';
@@ -22,7 +23,8 @@ export function parseBookingFields(v: Validator, body: Record<string, unknown>, 
   const pickupAddressId = v.text('pickupAddressId', 'the pickup address', { required: true });
   const dropAddressId = v.text('dropAddressId', 'the drop address', { required: true });
   const pickupDate = v.text('pickupDate', 'the pickup date', { required: true });
-  const truckType = v.oneOf('truckType', 'truck type', TRUCK_TYPES);
+  const truckType = v.oneOf('truckType', 'truck type', truckTypeNames());
+  const bodyType = v.oneOf('bodyType', 'body type', bodyTypeNames(), { required: false });
   const oversized = readFlag(body.oversized);
   const materials = parseMaterials(v, body, oversized);
   const weightRaw = body.weightTonnes;
@@ -40,6 +42,7 @@ export function parseBookingFields(v: Validator, body: Record<string, unknown>, 
     dropAddressId,
     pickupDate,
     truckType,
+    bodyType,
     materials,
     oversized,
     weight,

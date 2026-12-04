@@ -112,6 +112,7 @@ export function tripSummary(t: TripFull, podRule = 'DIGITAL') {
     oversized: t.oversized,
     weightTonnes: t.weightKg != null ? toNumber(t.weightKg)! / 1000 : null,
     truckType: t.truckType,
+    bodyType: t.bodyType,
     pickupDate: isoDate(t.pickupDate),
     reportingAt: t.reportingAt,
     deliveryOrderNo: t.deliveryOrderNo,

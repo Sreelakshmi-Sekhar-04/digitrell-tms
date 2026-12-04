@@ -4,7 +4,7 @@ import { conflict } from '../../errors/http-error';
 import { toNumber } from '../../utils/number.utils';
 import { audit } from '../../lib/audit';
 import { type BulkSpec, type Checked, byName, fieldsOf } from '../../lib/bulk';
-import { TRUCK_TYPES } from '../../constants/master.constants';
+import { truckTypeNames } from './vehicle-type.service';
 import { assertListed } from './rate-card.service';
 import { parseRateCard as readCard } from './rate-card.validation';
 
@@ -33,7 +33,7 @@ function isoDate(s: string) {
 }
 
 /** "17FT" -> "17ft": the sheet is not case-sensitive about truck types. */
-const canonTruck = (s: string) => TRUCK_TYPES.find((t) => t.toLowerCase() === norm(s)) ?? s.trim();
+const canonTruck = (s: string) => truckTypeNames().find((t) => t.toLowerCase() === norm(s)) ?? s.trim();
 
 const money = (n: number | null) => (n == null ? 'none' : rupees(n));
 
@@ -65,7 +65,9 @@ export const rateCardsBulk: BulkSpec<RateData> = {
       required: true,
       example: '17ft',
       help: 'Choose from the list.',
-      options: TRUCK_TYPES,
+      get options() {
+        return truckTypeNames();
+      },
     },
     {
       key: 'rate',

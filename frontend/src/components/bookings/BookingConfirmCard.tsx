@@ -134,6 +134,7 @@ export function BookingConfirmCard({ form, preview, pickup, drop, busy, onConfir
           </ul>
           <span className="block">
             {weightLabel(form)} · {form.truckType}
+            {form.bodyType ? ` · ${form.bodyType} body` : ''}
             {form.oversized ? ' · Oversized' : ''}
           </span>
         </dd>

@@ -1,6 +1,6 @@
 // Shared lists used by the API and (copied) by the web app. Change only with lead review.
 
-export const TRUCK_TYPES = ['14ft', '17ft', '19ft', '20ft SXL', '22ft', '24ft', '32ft SXL', '32ft MXL'] as const;
+// Truck types and body types are master data in the database (TruckType, BodyType): see modules/masters/vehicle-type.service.ts.
 
 export const ADDRESS_KINDS = ['PICKUP', 'DROP', 'BOTH'] as const;
 

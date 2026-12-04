@@ -136,6 +136,8 @@ export interface LoadSummary {
   oversized: boolean;
   weightTonnes: number | null;
   truckType: string | null;
+  /** Body type the shipper asked for, if any. */
+  bodyType?: string | null;
   amount: number | null;
   respondBy: string | null;
   panel: LoadPanel;

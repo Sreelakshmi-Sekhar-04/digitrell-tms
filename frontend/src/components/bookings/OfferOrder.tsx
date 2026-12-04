@@ -1,24 +1,57 @@
+import Link from 'next/link';
 import { rupees } from '@/utils/format.utils';
 import { RadioCards } from '@/components/ui/Choice';
 import { SelectField } from '@/components/ui/Field';
 import { Chip } from '@/components/ui/Chip';
 import type { BookingForm, LaneInfo, SourcingMode } from '@/types/booking.types';
 
-const NO_CONTRACT = 'No contract carriers available for this route. Please use Broadcast.';
+/** Empty-state lines, shared with the booking page's own check before review. */
+export const NO_CONTRACT_CARRIERS = 'No contract carriers for this route yet.';
+export const NO_TRUCKS = 'No trucks available for this route yet.';
 const WINDOWS = ['2', '4', '8', '12', '24', '48'];
 
 interface Props {
-  info: LaneInfo;
+  /** Carriers for the chosen route; null until pickup, drop, truck type and date are chosen (or while loading). */
+  info: LaneInfo | null;
   form: BookingForm;
   errors: Record<string, string>;
   set: <K extends keyof BookingForm>(k: K, v: BookingForm[K]) => void;
+  /** The logistics head can add rate cards and lane carriers, so the empty state links there. */
+  canEditMasters?: boolean;
+  /** The carriers for a newly chosen route are loading. */
+  loading?: boolean;
 }
 
-/** "How to find a carrier": Contract (pick carriers at their contract rate) or Broadcast (ask everyone to quote). */
-export function OfferOrder({ info, form, errors, set }: Props) {
-  const { contract, broadcast, noContractRate } = info;
-  const noBroadcast = broadcast.count === 0;
+const linkCls = 'font-semibold text-brand-dark underline';
+
+/** The panel under a method that has nobody for this route: what is missing and what to do next. */
+function NoCarriers({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div role="status" className="rounded-xl border border-dashed border-line-strong bg-white px-4 py-3.5 text-sm">
+      <p className="font-semibold">{title}</p>
+      <div className="mt-1 text-ink-muted">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * "How to find a carrier": Contract (pick carriers at their contract rate) or Broadcast (ask everyone to quote).
+ * Both methods are always shown and selectable; a method with nobody for this route shows an empty state
+ * with the next step instead of being hidden or disabled.
+ */
+export function OfferOrder({ info, form, errors, set, canEditMasters, loading }: Props) {
+  const ready = !!info?.ready;
+  const carriers = info?.contract.carriers ?? [];
+  const broadcast = info?.broadcast ?? { count: 0, contractCount: 0, notJoined: 0 };
+  const noContract = ready && carriers.length === 0;
+  const noBroadcast = ready && broadcast.count === 0;
   const mode = form.sourcingMode;
+  const route = info?.route ? `${info.route.origin} → ${info.route.destination}, ${info.route.truckType}` : '';
+  const switchTo = (m: SourcingMode, label: string) => (
+    <button type="button" className={linkCls} onClick={() => set('sourcingMode', m)}>
+      {label}
+    </button>
+  );
   const toggle = (id: string) =>
     set(
       'carrierIds',
@@ -37,28 +70,73 @@ export function OfferOrder({ info, form, errors, set }: Props) {
           {
             value: 'CONTRACT',
             label: 'Contract',
-            help: noContractRate
-              ? NO_CONTRACT
-              : 'Offer the shipment at the contract rate to the carriers you tick. The first to accept gets it.',
-            disabled: !!noContractRate,
+            help: 'Offer the shipment at the contract rate to the carriers you tick. The first to accept gets it.',
           },
           {
             value: 'BROADCAST',
             label: 'Broadcast',
-            help: noBroadcast
-              ? 'No carriers can be asked for this route yet.'
-              : 'Ask every eligible carrier for a price, compare the quotes and award one.',
-            disabled: noBroadcast,
+            help: 'Ask every eligible carrier for a price, compare the quotes and award one.',
           },
         ]}
       />
 
-      {mode === 'CONTRACT' && !noContractRate && (
+      {mode && !ready && (
+        <p role="status" className="rounded-xl bg-brand-soft px-4 py-3.5 text-sm text-ink-muted">
+          {loading
+            ? 'Finding carriers for this route…'
+            : 'Choose the pickup, drop, truck type and pickup date to see the carriers for this route.'}
+        </p>
+      )}
+
+      {mode === 'CONTRACT' && noContract && (
+        <NoCarriers title={NO_CONTRACT_CARRIERS}>
+          No carrier has a valid contract rate for {route}.{' '}
+          {!noBroadcast && <>{switchTo('BROADCAST', 'Use Broadcast')} to ask carriers for a price, or change</>}
+          {noBroadcast && <>Change</>} the pickup, drop or truck type.
+          {canEditMasters ? (
+            <>
+              {' '}
+              To offer contract rates here, add a rate card in{' '}
+              <Link href="/masters?tab=rate-cards" className={linkCls}>
+                Master data › Rate cards
+              </Link>
+              .
+            </>
+          ) : (
+            <> Your logistics head can add a rate card for this route.</>
+          )}
+        </NoCarriers>
+      )}
+
+      {mode === 'BROADCAST' && noBroadcast && (
+        <NoCarriers title={NO_TRUCKS}>
+          No carrier can be asked to quote for {route}
+          {broadcast.notJoined > 0
+            ? ` (${broadcast.notJoined} approved carriers have not joined DigitRell yet)`
+            : ''}.{' '}
+          {!noContract && <>{switchTo('CONTRACT', 'Use Contract')} to offer it at the contract rate, or change</>}
+          {noContract && <>Change</>} the pickup, drop or truck type.
+          {canEditMasters ? (
+            <>
+              {' '}
+              To reach more carriers, approve them for this lane in{' '}
+              <Link href="/masters?tab=lanes" className={linkCls}>
+                Master data › Lanes
+              </Link>
+              .
+            </>
+          ) : (
+            <> Your logistics head can approve carriers for this lane.</>
+          )}
+        </NoCarriers>
+      )}
+
+      {mode === 'CONTRACT' && ready && !noContract && (
         <fieldset className="rounded-xl bg-brand-soft px-4 py-3.5 text-sm">
           <legend className="sr-only">Carriers on contract for this route</legend>
           <p className="mb-2 text-[13px] font-semibold text-ink-soft">Tick the carriers to offer this shipment to</p>
           <ul className="flex flex-col gap-1.5">
-            {contract.carriers.map((c) => {
+            {carriers.map((c) => {
               const id = `carrier-${c.id}`;
               return (
                 <li key={c.id}>
@@ -110,7 +188,7 @@ export function OfferOrder({ info, form, errors, set }: Props) {
         </fieldset>
       )}
 
-      {mode === 'BROADCAST' && !noBroadcast && (
+      {mode === 'BROADCAST' && ready && !noBroadcast && (
         <div className="rounded-xl bg-brand-soft px-4 py-3.5 text-sm">
           <p className="font-semibold">
             This request will be sent to {broadcast.count} carrier{broadcast.count > 1 ? 's' : ''}

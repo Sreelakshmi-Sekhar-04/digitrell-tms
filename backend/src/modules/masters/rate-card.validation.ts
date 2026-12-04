@@ -1,5 +1,5 @@
 import { Validator } from '../../validation/validator';
-import { TRUCK_TYPES } from '../../constants/master.constants';
+import { truckTypeNames } from './vehicle-type.service';
 import { cityCase } from './master.utils';
 
 export interface RateLineInput {
@@ -36,7 +36,7 @@ export function parseRateCard(body: Record<string, unknown>) {
     const lv = new Validator(line ?? {});
     const origin = lv.text('origin', 'the pickup city', { required: true, max: 60 });
     const destination = lv.text('destination', 'the drop city', { required: true, max: 60 });
-    const truckType = lv.oneOf('truckType', 'truck type', TRUCK_TYPES);
+    const truckType = lv.oneOf('truckType', 'truck type', truckTypeNames());
     const rate = lv.money('rate', 'the freight per shipment', { required: true });
     const detentionPerDay = lv.money('detentionPerDay', 'the detention per day');
     const freeHours =

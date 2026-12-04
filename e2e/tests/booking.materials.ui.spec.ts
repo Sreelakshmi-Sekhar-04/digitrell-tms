@@ -13,7 +13,7 @@ test.describe('Booking form: materials', () => {
     await field(page, 'Drop').selectOption({ label: 'Hosur Plant, Bengaluru' });
     await field(page, 'Weight').fill('12');
     await field(page, 'Reporting time').fill(reportAt());
-    await page.getByText('32ft MXL', { exact: true }).click();
+    await page.getByText('32 ft MXL', { exact: true }).click();
 
     await field(page, 'Material name').fill('Machine frames');
     await field(page, 'Qty').fill('4');
