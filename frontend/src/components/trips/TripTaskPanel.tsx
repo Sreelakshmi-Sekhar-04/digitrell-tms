@@ -12,12 +12,13 @@ import { OnHoldPanel } from '@/components/trips/panels/OnHoldPanel';
 import { CancelledPanel, DelayNote } from '@/components/trips/panels/CancelledPanel';
 import type { TripPanelProps } from '@/types/trip.types';
 
-/** The one panel that matches the trip's current status. */
+/** The one panel that matches the shipment's current status. */
 export function TripTaskPanel({ trip, onChanged }: TripPanelProps) {
   if (trip.status === 'AWARDED') return <AwardedPanel trip={trip} />;
   if (trip.status === 'QUOTES_REQUESTED' && trip.noCarrierAccepted)
     return <NoCarrierPanel trip={trip} onChanged={onChanged} />;
-  if (trip.status === 'QUOTES_REQUESTED') return <OfferPanel trip={trip} onChanged={onChanged} />;
+  if (trip.status === 'QUOTES_REQUESTED' || (trip.status === 'QUOTES_RECEIVED' && trip.sourcingMode))
+    return <OfferPanel trip={trip} onChanged={onChanged} />;
   if (trip.status === 'TRUCK_CONFIRMED') return <WaitingForLr trip={trip} />;
   if (trip.status === 'READY_FOR_PICKUP') return <ReadyPanel trip={trip} onChanged={onChanged} />;
   if (trip.status === 'IN_TRANSIT')

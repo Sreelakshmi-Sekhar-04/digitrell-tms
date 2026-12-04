@@ -1,6 +1,6 @@
 import { asyncHandler } from '../../utils/async-handler';
 import { bodyOf, companyOf, userOf } from '../../utils/request.utils';
-import { loadTrip, sendAgain } from '../tender/tender.service';
+import { awardQuote, broadcastNow, loadTrip, sendAgain } from '../tender/tender.service';
 import {
   acceptPod,
   approveInvoice,
@@ -16,7 +16,9 @@ import { cancelTrip, decideFix, editBooking, extendDeadline } from './exception.
 import * as tripService from './trip.service';
 import { roleActorOf } from './trip.utils';
 import {
+  parseAward,
   parseBookingEdit,
+  parseBroadcast,
   parseCancel,
   parseClaim,
   parseExtend,
@@ -86,6 +88,21 @@ export const payInvoiceOn = asyncHandler(async (req, res) => {
 export const sendAgainOn = asyncHandler(async (req, res) => {
   const { id, name } = userOf(req);
   res.json({ ok: true, ...(await sendAgain(req.params.id, companyOf(req), { id, name })) });
+});
+
+/** Closed with no winner: ask every eligible carrier for a quote by a new deadline. */
+export const broadcastOn = asyncHandler(async (req, res) => {
+  const { id, name } = userOf(req);
+  const r = await broadcastNow(req.params.id, companyOf(req), { id, name }, parseBroadcast(bodyOf(req)));
+  res.json({ ok: true, ...r });
+});
+
+/** Award a carrier's quote (the amount is the one on the quote). */
+export const awardOn = asyncHandler(async (req, res) => {
+  const { id, name } = userOf(req);
+  const { quoteId, reason } = parseAward(bodyOf(req));
+  // { pending: false, carrier, amount } when awarded, { pending: true, approvalId } when it needs approval.
+  res.json({ ok: true, ...(await awardQuote(req.params.id, companyOf(req), { id, name }, quoteId, reason)) });
 });
 
 export const cancel = asyncHandler(async (req, res) => {

@@ -11,6 +11,8 @@
 | 7 Integration and final validation | `feature/shipper-phase-7-integration` | Merged | [#7](https://github.com/Sreelakshmi-Sekhar-04/digitrell-tms/pull/7) | 148 / 148 passed, twice (full suite) |
 | WhatsApp bot removed, demo data | `feature/remove-whatsapp-bot-demo-data` | In review | [#8](https://github.com/Sreelakshmi-Sekhar-04/digitrell-tms/pull/8) | 171 / 171 passed, twice (full suite) |
 
+Postponed: shipper-issued LR. The LR stays carrier-generated.
+
 Open business questions: see `IMPLEMENTATION_PLAN.md` §7.
 
 Final report: `FINAL_REPORT.md`. API reference: `API.md`. Screenshots: `screenshots/`.

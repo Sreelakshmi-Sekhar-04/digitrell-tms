@@ -16,3 +16,12 @@ export type ShipperRole = (typeof SHIPPER_ROLES)[number];
 export const ROLES_WITH_LIMIT: readonly ShipperRole[] = ['LOGISTICS_HEAD', 'APPROVER', 'ACCOUNTS_PAYABLE'];
 
 export const LANGUAGES = ['en', 'hi', 'ta', 'te', 'kn', 'ml', 'mr'] as const;
+
+/** How packages are counted on a booking (one unit per material line). */
+export const PACKAGE_UNITS = [
+  'Cartons', 'Boxes', 'Cases', 'Bags', 'Sacks', 'Pallets', 'Drums',
+  'Barrels', 'Bundles', 'Pieces', 'Rolls', 'Reels', 'Crates', 'Coils',
+] as const;
+
+/** Units a package's length, width and height can be given in. */
+export const DIMENSION_UNITS = ['cm', 'm', 'ft'] as const;

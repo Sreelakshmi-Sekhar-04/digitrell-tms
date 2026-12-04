@@ -13,7 +13,7 @@ test.describe('Demo data on screen', () => {
     await expect(page.getByRole('heading', { name: 'Needs your decision' })).toBeVisible();
     await expect(page.getByText('Nothing waiting for you')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Set up in five steps' })).toHaveCount(0);
-    const active = page.getByRole('table', { name: 'Active trips' });
+    const active = page.getByRole('table', { name: 'Active shipments' });
     await expect(active.getByRole('row')).not.toHaveCount(1);
     for (const t of dash.activeTrips.slice(0, 3)) await expect(active.getByText(t.number)).toBeVisible();
   });
@@ -22,15 +22,15 @@ test.describe('Demo data on screen', () => {
     const lakshmi = await asUser(request, USERS.demoHead);
     // The list opens on "Booked in: last 30 days"; compare with the same filter.
     const { counts } = await (await lakshmi.get('/trips?days=30')).json();
-    await loginUi(page, USERS.demoHead, '/trips');
-    const tabs = page.getByRole('tablist', { name: 'Trip status' });
+    await loginUi(page, USERS.demoHead, '/shipments');
+    const tabs = page.getByRole('tablist', { name: 'Shipment status' });
     await expect(tabs.getByRole('tab', { name: /^All/ })).toContainText(String(counts.all));
     await expect(tabs.getByRole('tab', { name: /^Closed/ })).toContainText(String(counts.closed));
     await tabs.getByRole('tab', { name: /^In transit/ }).click();
-    const table = page.getByRole('table', { name: 'Trips' });
+    const table = page.getByRole('table', { name: 'Shipments' });
     await expect(table.getByRole('row')).toHaveCount(counts.transit + 1);
 
-    await page.goto('/trips?q=PO-VAF-10471&days=all');
+    await page.goto('/shipments?q=PO-VAF-10471&days=all');
     await expect(table.getByRole('row')).toHaveCount(2);
     await expect(table.getByRole('row').nth(1)).toContainText('Thirumala Roadways');
     await expect(table.getByRole('row').nth(1)).toContainText('Closed');
@@ -55,7 +55,7 @@ test.describe('Demo data on screen', () => {
     for (const lane of ['Chennai → Bengaluru', 'Chennai → Hyderabad', 'Mumbai → Pune', 'Bengaluru → Coimbatore']) {
       await expect(page.getByText(lane).first()).toBeVisible();
     }
-    const card = page.getByRole('table', { name: 'Carrier scorecard' });
+    const card = page.getByRole('table', { name: 'Carrier scorecard', exact: true });
     for (const c of ['Thirumala Roadways', 'Godavari Freight Lines', 'Nilgiri Logistics', 'Shivam Transport Co', 'Konkan Cargo Movers']) {
       await expect(card.getByRole('row', { name: new RegExp(c) })).toBeVisible();
     }
@@ -64,13 +64,13 @@ test.describe('Demo data on screen', () => {
   test('a closed trip shows its full history: claim, deduction and payment', async ({ page, request }) => {
     const lakshmi = await asUser(request, USERS.demoHead);
     const [trip] = (await (await lakshmi.get('/trips?q=PO-VAF-10471')).json()).trips;
-    await loginUi(page, USERS.demoHead, `/trips/${trip.id}`);
+    await loginUi(page, USERS.demoHead, `/shipments/${trip.id}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bengaluru → Coimbatore');
     const body = page.locator('main');
     await expect(body).toContainText(trip.number);
     await expect(body.getByText(/CL-\d+/).first()).toBeVisible();
     await expect(body.getByText('Booked on the web').first()).toBeVisible();
-    await expect(body.getByText('Trip closed').first()).toBeVisible();
+    await expect(body.getByText('Shipment closed').first()).toBeVisible();
   });
 
   test('accounts approves a waiting demo invoice and records the payment; the trip closes', async ({ page, request }) => {
@@ -84,10 +84,10 @@ test.describe('Demo data on screen', () => {
     await row.getByRole('button', { name: 'Approve' }).click();
     await expect(page.getByRole('status').filter({ hasText: `Invoice ${trip.invoice.number} approved.` })).toBeVisible();
 
-    await page.goto(`/trips/${trip.id}`);
+    await page.goto(`/shipments/${trip.id}`);
     await field(page, 'UPI reference').fill('UPI 600213457788');
     await page.getByRole('button', { name: `Record payment ₹${trip.invoice.total.toLocaleString('en-IN')}` }).click();
-    await expect(page.getByText(/by UPI, reference UPI 600213457788\. Trip closed\./)).toBeVisible();
+    await expect(page.getByText(/by UPI, reference UPI 600213457788\. Shipment closed\./)).toBeVisible();
   });
 });
 
@@ -96,7 +96,7 @@ test.describe('Demo data on a phone', () => {
     test.skip(test.info().project.name !== 'ui', 'runs in the desktop project at phone width');
     await page.setViewportSize({ width: 390, height: 844 });
     await loginUi(page, USERS.demoHead);
-    for (const path of ['/', '/trips', '/approvals']) {
+    for (const path of ['/', '/shipments', '/approvals']) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

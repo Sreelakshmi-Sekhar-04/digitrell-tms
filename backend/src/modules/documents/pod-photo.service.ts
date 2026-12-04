@@ -19,7 +19,7 @@ export async function sendPodPhoto(res: Response, tripId: string) {
     where: { ownerType: 'TRIP_POD', ownerId: tripId, docKey: 'POD', replacedAt: null },
     orderBy: { createdAt: 'desc' },
   });
-  if (!f) throw notFound('No POD photo has been uploaded for this load.');
+  if (!f) throw notFound('No POD photo has been uploaded for this shipment.');
   const data = await storage.read(f.storageKey).catch(() => null);
   if (!data) throw notFound('The POD photo could not be found.');
   res.setHeader('Content-Type', f.mimeType);

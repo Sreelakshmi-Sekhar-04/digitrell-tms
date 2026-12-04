@@ -30,7 +30,7 @@ const wrongState = (code: string, m: string) => new HttpError(409, code, m);
 async function ownTrip(tripId: string, carrierId: string) {
   const trip = await loadTrip(tripId);
   if (trip.carrierId !== carrierId)
-    throw notFound('That load no longer exists, or it is not assigned to your company.');
+    throw notFound('That shipment no longer exists, or it is not assigned to your company.');
   return trip;
 }
 
@@ -310,7 +310,7 @@ export async function uploadPod(
   },
 ) {
   const trip = await ownTrip(tripId, carrierId);
-  if (trip.status !== 'DELIVERED') throw wrongState('WRONG_STATE', 'A POD can be uploaded once the load is delivered.');
+  if (trip.status !== 'DELIVERED') throw wrongState('WRONG_STATE', 'A POD can be uploaded once the shipment is delivered.');
   if (trip.documents.some((x) => x.kind === 'POD' && !x.isVoid))
     throw wrongState('DUPLICATE', 'The POD is already uploaded and with the shipper.');
   const lr = trip.documents.find((x) => x.kind === 'LR' && !x.isVoid);

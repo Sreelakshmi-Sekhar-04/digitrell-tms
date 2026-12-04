@@ -147,7 +147,7 @@ export function PodReviewPanel({ trip, onChanged }: TripPanelProps) {
                 'accept',
                 `/trips/${trip.id}/pod/accept`,
                 {},
-                { title: 'POD accepted.', text: 'The carrier can now invoice this trip.' },
+                { title: 'POD accepted.', text: 'The carrier can now invoice this shipment.' },
               )
             }
           >

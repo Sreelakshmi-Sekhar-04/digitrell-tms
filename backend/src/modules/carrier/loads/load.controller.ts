@@ -1,9 +1,10 @@
 import { asyncHandler } from '../../../utils/async-handler';
 import { bodyOf, companyOf, userOf } from '../../../utils/request.utils';
+import { acceptContractRate, submitQuote } from '../../tender/carrier-quote.service';
 import { acceptOffer, declineOffer } from '../../tender/tender.service';
 import { getHome } from './home.service';
 import * as loadService from './load.service';
-import { parseDecline } from './load.validation';
+import { parseDecline, parseQuote } from './load.validation';
 
 export const list = asyncHandler(async (req, res) => {
   res.json(await loadService.listLoads(companyOf(req), String(req.query.group ?? 'all'), String(req.query.q ?? '')));
@@ -13,14 +14,25 @@ export const detail = asyncHandler(async (req, res) => {
   res.json(await loadService.getLoadDetail(companyOf(req), req.params.id));
 });
 
-/** Accept the offer at the contract rate. No body: the amount is never taken from the request. */
+/**
+ * Accept at the contract rate. No body: the amount is never taken from the request. On a BROADCAST trip the
+ * acceptance is a quote at that rate (the shipper still awards); otherwise it awards at once.
+ */
 export const accept = asyncHandler(async (req, res) => {
   const carrierId = companyOf(req);
-  await loadService.loadFor(req.params.id, carrierId);
-  await acceptOffer(req.params.id, carrierId, userOf(req).id);
+  const t = await loadService.loadFor(req.params.id, carrierId);
+  if (t.sourcingMode === 'BROADCAST') await acceptContractRate(req.params.id, carrierId, userOf(req).id);
+  else await acceptOffer(req.params.id, carrierId, userOf(req).id);
   res.json({ ok: true });
 });
 
+/** Price a broadcast quote request (carriers without a contract rate; contract carriers accept theirs). */
+export const quote = asyncHandler(async (req, res) => {
+  const carrierId = companyOf(req);
+  await loadService.loadFor(req.params.id, carrierId);
+  await submitQuote(req.params.id, carrierId, userOf(req).id, parseQuote(bodyOf(req)));
+  res.json({ ok: true });
+});
 /** Pass on the offer (optional reason); the shipper's list moves on to the next carrier. */
 export const decline = asyncHandler(async (req, res) => {
   const carrierId = companyOf(req);

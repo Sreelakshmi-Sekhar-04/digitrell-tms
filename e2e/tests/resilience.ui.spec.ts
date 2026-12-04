@@ -8,12 +8,12 @@ test.describe('When the network or server fails', () => {
     await loginUi(page, USERS.shipperHead);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.route('**/api/trips?**', (route) => route.abort());
-    await page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('link', { name: /^Trips/ }).click();
-    await expect(page.getByRole('heading', { name: "Couldn't load trips" })).toBeVisible();
+    await page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('link', { name: /^Shipments/ }).click();
+    await expect(page.getByRole('heading', { name: "Couldn't load shipments" })).toBeVisible();
     await expect(page.getByText("Can't reach DigitRell. Check your connection and try again.")).toBeVisible();
     await page.unroute('**/api/trips?**');
     await page.getByRole('button', { name: 'Try again' }).click();
-    await expect(page.getByRole('table', { name: 'Trips' })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Shipments' })).toBeVisible();
   });
 
   test('a server error while saving keeps what was typed', async ({ page }) => {

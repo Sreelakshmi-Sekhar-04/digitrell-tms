@@ -7,7 +7,7 @@ test.describe('Trips on a phone (390 × 844)', () => {
     const r = await refs(anita);
     const trip = await book(anita, r);
     await carrierAccepts(request, trip.number, r.deccan);
-    await loginUi(page, USERS.shipperHead, `/trips/${trip.id}`);
+    await loginUi(page, USERS.shipperHead, `/shipments/${trip.id}`);
     await expect(page.getByRole('heading', { name: 'Accepted by Deccan Freight Carriers at ₹43,800 (contract rate)' })).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
@@ -15,7 +15,7 @@ test.describe('Trips on a phone (390 × 844)', () => {
   });
 
   test('new booking form fits the screen', async ({ page }) => {
-    await loginUi(page, USERS.shipperHead, '/bookings/new');
+    await loginUi(page, USERS.shipperHead, '/shipments/new');
     await expect(page.getByRole('button', { name: 'Review and confirm' })).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);

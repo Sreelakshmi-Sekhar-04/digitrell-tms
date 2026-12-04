@@ -38,14 +38,14 @@ export function CancelDialog({
       actions={
         <>
           <Button variant="secondary" onClick={onClose} data-autofocus>
-            Keep booking
+            Keep shipment
           </Button>
           <Button
             className="!border-transparent !bg-tone-danger !text-white hover:!bg-[#7A1616]"
             onClick={submit}
             loading={busy}
           >
-            Cancel booking
+            Cancel shipment
           </Button>
         </>
       }

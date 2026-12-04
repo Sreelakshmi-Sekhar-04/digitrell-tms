@@ -101,6 +101,7 @@ export type LoadGroup = 'action' | 'transit' | 'delivered' | 'closed' | 'waiting
 export type LoadPanel =
   | 'offer'
   | 'accepted'
+  | 'quoted'
   | 'closedRequest'
   | 'won'
   | 'assigned'
@@ -113,6 +114,13 @@ export type LoadPanel =
   | 'closed'
   | 'cancelled';
 
+export interface LoadMaterial {
+  name: string;
+  packageQty: number;
+  packageUnit: string;
+  dimensions: { length: number; width: number; height: number; unit: string } | null;
+}
+
 export interface LoadSummary {
   id: string;
   number: string;
@@ -123,6 +131,9 @@ export interface LoadSummary {
   /** When the truck must be at the plant (read-only for the carrier). */
   reportingAt?: string | null;
   material: string | null;
+  /** One line per cargo item; empty on older shipments (use `material`). */
+  materials: LoadMaterial[];
+  oversized: boolean;
   weightTonnes: number | null;
   truckType: string | null;
   amount: number | null;
@@ -135,10 +146,16 @@ export interface LoadSummary {
   stage: number;
 }
 
-/** Carrier approvals inbox row: today only invoices above the limit (kind INVOICE); the owner approves or rejects. */
+/** Carrier approvals inbox row: an invoice above the limit (owner) or a driver advance above the limit (owner or accounts, never the maker). */
 export interface CarrierApproval {
   id: string;
-  kind?: 'INVOICE';
+  kind?: 'INVOICE' | 'DRIVER_ADVANCE';
+  /** Advance rows only. */
+  driverName?: string;
+  purpose?: string;
+  mode?: string;
+  madeBy?: string;
+  ownRequest?: boolean;
   amount?: number;
   kindLabel: string;
   tripId: string | null;
@@ -201,8 +218,8 @@ export interface InvoiceDraft {
 export interface LoadDetail extends LoadSummary {
   pickup: { name: string; city: string; line1: string } | null;
   drop: { name: string; city: string; line1: string | null } | null;
-  /** Contract-rate offer: fixed amount, nothing to type. Present only while the offer awaits an answer. */
-  offer: { amount: number | null; respondBy: string | null; freeTrucks: string[] } | null;
+  /** Present while the offer awaits an answer, or after a quote that can still be revised. */
+  offer: LoadOffer | null;
   execution: {
     awardedAmount: number | null;
     awardedAt: string | null;
@@ -304,6 +321,8 @@ export interface CarrierPolicy {
   bandPct: number;
   marginFloorPct: number;
   invoiceApprovalAbove: number;
+  maxAdvancePct: number;
+  advanceApprovalAbove: number;
   backupApproverId: string | null;
   autonomy: Record<PolicyAgent, number>;
   approvers: { id: string; name: string; roles: string[] }[];
@@ -312,6 +331,8 @@ export type PolicyForm = {
   bandPct: string;
   marginFloorPct: string;
   invoiceApprovalAbove: string;
+  maxAdvancePct: string;
+  advanceApprovalAbove: string;
   backupApproverId: string;
   autonomy: Record<PolicyAgent, number>;
 };
@@ -370,4 +391,75 @@ export interface DocPick {
   id: string;
   file: File;
   paper: string;
+}
+
+/** Offer block on the load page (sourcing modes). WATERFALL = older one-by-one offers. */
+export interface LoadOffer {
+  amount: number | null;
+  respondBy: string | null;
+  freeTrucks: string[];
+  mode: 'CONTRACT' | 'BROADCAST' | 'WATERFALL';
+  action: 'ACCEPT_OR_PASS' | 'QUOTE';
+  contractRate: number | null;
+  myQuote: {
+    amount: number | null;
+    includes: string | null;
+    truckTypeOffered: string | null;
+    canPickupAt: string | null;
+    validUntil: string | null;
+    transitDays: number | null;
+    note: string | null;
+    quotedAt: string | null;
+  } | null;
+}
+
+// ---------- Driver advances (carrier only) ----------
+
+export type AdvancePurpose = 'DIESEL' | 'TOLL' | 'FOOD' | 'LOADING' | 'OTHER';
+export type AdvanceMode = 'UPI' | 'CASH';
+export type AdvanceStatus = 'PENDING_APPROVAL' | 'PAID' | 'CANCELLED' | 'REJECTED';
+
+export interface AdvanceRow {
+  id: string;
+  kind: 'ADVANCE' | 'REVERSAL';
+  amount: number;
+  purpose: AdvancePurpose;
+  mode: string;
+  upiIdUsed: string | null;
+  reference: string | null;
+  note: string | null;
+  status: AdvanceStatus;
+  createdBy: string | null;
+  approvedBy: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  reversesId: string | null;
+  cancelReason: string | null;
+  rejectReason: string | null;
+  canCancel: boolean;
+  canReverse: boolean;
+}
+
+/** GET /carrier/loads/:id/money */
+export interface TripMoney {
+  freight: number;
+  detention: number;
+  claimDeduction: number;
+  invoiceAmount: number;
+  advanceCap: number;
+  advancePct: number | null;
+  advancesPaid: number;
+  advancesPending: number;
+  available: number;
+  expenses: number | null;
+  driverBalance: number | null;
+  margin: number | null;
+  approvalAbove: number | null;
+  /** Pending plus paid advances so far; adding the new amount tells the form whether approval is needed. */
+  approvalBase: number;
+  ownerBypass: boolean;
+  advances: AdvanceRow[];
+  driver: { id: string; name: string; upiId: string | null; upiVerified: boolean } | null;
+  canGive: boolean;
+  reasonCannotGive: string | null;
 }

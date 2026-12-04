@@ -230,7 +230,7 @@ export function CarriersTab({
           disabled={identityLocked}
           placeholder="98765 43210"
           help={
-            identityLocked ? 'Set by the carrier on DigitRell.' : 'Quote requests and trip updates go to this number.'
+            identityLocked ? 'Set by the carrier on DigitRell.' : 'Quote requests and shipment updates go to this number.'
           }
         />
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
@@ -326,7 +326,7 @@ export function CarriersTab({
               <span>
                 <strong>Carrier in use</strong>
                 <span className="block text-[13px] text-ink-muted">
-                  Untick to stop approving them on lanes. Past trips are kept.
+                  Untick to stop approving them on lanes. Past shipments are kept.
                 </span>
               </span>
             </label>

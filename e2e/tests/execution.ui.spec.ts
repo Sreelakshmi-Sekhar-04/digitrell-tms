@@ -11,7 +11,7 @@ test.describe('Trip execution on the trip page', () => {
     const r = await refs(anita);
     const trip = await awardedTrip(request, anita, r);
     await integration.truck(request, trip.number);
-    await loginUi(page, USERS.shipperHead, `/trips/${trip.id}`);
+    await loginUi(page, USERS.shipperHead, `/shipments/${trip.id}`);
     await expect(page.getByRole('heading', { name: 'Truck confirmed · reporting for pickup' })).toBeVisible();
     await expect(page.getByText('Murugan V · +91 97900 00008').first()).toBeVisible();
     await expect(page.getByText(`KR-${trip.number.slice(3)}`).first()).toBeVisible();
@@ -35,7 +35,7 @@ test.describe('Trip execution on the trip page', () => {
     await setPolicy(anita);
     const trip = await deliveredTrip(request, anita, r, 2);
     await integration.pod(request, trip.number, { remarks: '2 ctn damaged' });
-    await loginUi(page, USERS.shipperHead, `/trips/${trip.id}`);
+    await loginUi(page, USERS.shipperHead, `/shipments/${trip.id}`);
     await expect(page.getByRole('heading', { name: 'Delivered · POD needs a look' })).toBeVisible();
     await expect(page.getByText('Receiver confirmed 218 good, 2 damaged.')).toBeVisible();
     await expect(field(page, 'Units')).toHaveValue('2');
@@ -61,7 +61,7 @@ test.describe('Trip execution on the trip page', () => {
     const trip = await deliveredTrip(request, anita, r);
     await integration.pod(request, trip.number);
     await integration.invoice(request, trip.number, { number: 'INV-U1', freight: 43800 });
-    await loginUi(page, USERS.shipperHead, `/trips/${trip.id}`);
+    await loginUi(page, USERS.shipperHead, `/shipments/${trip.id}`);
     await expect(page.getByRole('heading', { name: 'Invoice INV-U1 · ₹43,800' })).toBeVisible();
     const checks = page.getByRole('list', { name: 'Checks' });
     await expect(checks).toContainText('Freight: Matches the award');
@@ -74,7 +74,7 @@ test.describe('Trip execution on the trip page', () => {
     await page.getByText('Bank transfer', { exact: true }).click();
     await field(page, 'Bank (UTR) reference').fill('UTR20261125001');
     await page.getByRole('button', { name: 'Record payment ₹43,800' }).click();
-    await expect(page.getByText(/Paid .* by bank transfer, reference UTR20261125001\. Trip closed\./)).toBeVisible();
+    await expect(page.getByText(/Paid .* by bank transfer, reference UTR20261125001\. Shipment closed\./)).toBeVisible();
     await expect(page.getByRole('heading', { level: 1 }).locator('..').getByText('Closed', { exact: true })).toBeVisible();
     await expect(page.locator('[aria-current="step"]')).toHaveCount(0); // every stage done
   });
@@ -94,7 +94,7 @@ test.describe('Trip execution on the trip page', () => {
     await field(page, 'What is wrong with invoice INV-U2?').fill('Freight should be ₹43,800');
     await page.getByRole('button', { name: 'Send query' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Invoice INV-U2 queried.' })).toBeVisible();
-    await page.goto(`/trips/${trip.id}`);
+    await page.goto(`/shipments/${trip.id}`);
     await expect(page.getByText('You queried this invoice: “Freight should be ₹43,800”.')).toBeVisible();
   });
 
@@ -106,7 +106,7 @@ test.describe('Trip execution on the trip page', () => {
     await integration.pod(request, trip.number);
     await integration.invoice(request, trip.number, { number: 'INV-U3', freight: 43800 });
     await anita.post(`/trips/${trip.id}/invoice/approve`);
-    await loginUi(page, USERS.shipperHead, `/trips/${trip.id}`);
+    await loginUi(page, USERS.shipperHead, `/shipments/${trip.id}`);
     await expect(page.getByText('Your POD rule needs the original LR before payment.')).toBeVisible();
     await expect(page.getByRole('button', { name: /^Record payment/ })).toHaveCount(0);
     await page.getByRole('button', { name: 'Mark hard copy received' }).click();
@@ -121,7 +121,7 @@ test.describe('Trip execution on the trip page', () => {
     const trip = await deliveredTrip(request, anita, r);
     await integration.pod(request, trip.number);
     await integration.invoice(request, trip.number, { number: 'INV-U4', freight: 43800 });
-    await loginUi(page, USERS.shipperExec, `/trips/${trip.id}`);
+    await loginUi(page, USERS.shipperExec, `/shipments/${trip.id}`);
     await expect(page.getByText("Your role can't approve or record payments.")).toBeVisible();
     await expect(page.getByRole('button', { name: 'Approve ₹43,800' })).toBeDisabled();
   });

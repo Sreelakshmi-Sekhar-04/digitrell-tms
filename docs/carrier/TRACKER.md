@@ -16,5 +16,5 @@ Open business questions: see `IMPLEMENTATION_PLAN.md` §7.
 
 ## Flow alignment, Phase A (carrier side), branch `feature/contract-rate-offers`
 
-Built (not committed, not yet type-checked against the shipper services, which land in parallel): C1 spot quote request and C1A allocation or award on the carrier load page (`components/carrier/AllocationPanels.tsx`), loads list labels, Home "Needs your OK" cards, hard document block on truck assignment (owner override removed), demo loads for every state. Access: spot quotes Owner only (Traffic Manager views); accept or decline Owner or Traffic Manager; assign truck Traffic Manager only.
+Built (not committed, not yet type-checked against the shipper services, which land in parallel): C1 spot quote request and C1A allocation or award on the carrier shipment page (`components/carrier/AllocationPanels.tsx`), loads list labels, Home "Needs your OK" cards, hard document block on truck assignment (owner override removed), demo loads for every state. Access: spot quotes Owner only (Traffic Manager views); accept or decline Owner or Traffic Manager; assign truck Traffic Manager only.
 Open: Phase B onwards (carrier LR, reported, gate-out, bills, advances) not started. Swap truck (`onroad.service.ts`) still allows an owner override for expired papers; spec section 6 names only assignment.

@@ -6,6 +6,8 @@ type Client = Awaited<ReturnType<typeof asUser>>;
 
 /** Tomorrow in India, YYYY-MM-DD. */
 export const tomorrow = () => new Date(Date.now() + 5.5 * 3600_000 + 86400_000).toISOString().slice(0, 10);
+/** Reporting time the booking form requires: tomorrow 09:00 India time. */
+export const reportAt = () => `${tomorrow()}T09:00`;
 
 /** Ids of seeded addresses and carriers, looked up once per test. */
 export async function refs(client: Client) {
@@ -26,15 +28,15 @@ export async function refs(client: Client) {
  */
 export async function book(client: Client, r: Awaited<ReturnType<typeof refs>>, over: Record<string, unknown> = {}) {
   const res = await client.post('/bookings', {
-    pickupAddressId: r.ambattur, dropAddressId: r.hosur, pickupDate: tomorrow(), truckType: '32ft MXL',
-    material: 'Biscuits (packed cartons)', weightTonnes: 14, ...over,
+    pickupAddressId: r.ambattur, dropAddressId: r.hosur, pickupDate: tomorrow(), reportingAt: reportAt(), truckType: '32ft MXL',
+    materials: [{ name: 'Biscuits (packed cartons)', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 14, ...over,
   });
   expect(res.status(), await res.text()).toBe(201);
   return (await res.json()).trip as { id: string; number: string; quoteDeadline: string; carriersInLine: number; offeredTo: { id: string; name: string; rate: number } };
 }
 
 /** Pune → Hyderabad, 20ft SXL: Kaveri is offered first at ₹38,500, then NorthStar at ₹39,000 (both have portal users). */
-export const PUNE = (r: Awaited<ReturnType<typeof refs>>) => ({ pickupAddressId: r.chakan, dropAddressId: r.medchal, truckType: '20ft SXL', material: 'Spices (packed)', weightTonnes: 9 });
+export const PUNE = (r: Awaited<ReturnType<typeof refs>>) => ({ pickupAddressId: r.chakan, dropAddressId: r.medchal, truckType: '20ft SXL', materials: [{ name: 'Spices (packed)', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 9 });
 export const bookPune = (client: Client, r: Awaited<ReturnType<typeof refs>>, over: Record<string, unknown> = {}) => book(client, r, { ...PUNE(r), ...over });
 
 const KEY = { 'x-integration-key': 'dev-integration-key' };
@@ -133,5 +135,65 @@ export async function ownLane(client: Client, carriers = 1) {
     const put = await client.put(`/rate-cards/${made[i].id}`, { lines: [{ origin: 'Madurai', destination: city, truckType: '17ft', rate: rates[i], transitDays: 1 }] });
     expect(put.status(), await put.text()).toBe(201);
   }
-  return { lane, carriers: made, rates, spare: made[carriers], booking: { pickupAddressId: from.id, dropAddressId: to.id, truckType: '17ft', material: 'Rice bags', weightTonnes: 7 } };
+  return { lane, carriers: made, rates, spare: made[carriers], booking: { pickupAddressId: from.id, dropAddressId: to.id, truckType: '17ft', materials: [{ name: 'Rice bags', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 7 } };
+}
+
+// ---------- Sourcing modes: CONTRACT and BROADCAST ----------
+
+/** Books Chennai → Bengaluru (or `over`) in a sourcing mode and returns the created trip. CONTRACT needs `carrierIds`. */
+export async function bookMode(client: Client, r: Awaited<ReturnType<typeof refs>>, mode: 'CONTRACT' | 'BROADCAST', over: Record<string, unknown> = {}) {
+  const res = await client.post('/bookings', {
+    pickupAddressId: r.ambattur, dropAddressId: r.hosur, pickupDate: tomorrow(), reportingAt: reportAt(), truckType: '32ft MXL',
+    materials: [{ name: 'Biscuits (packed cartons)', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 14, sourcingMode: mode, ...over,
+  });
+  expect(res.status(), await res.text()).toBe(201);
+  return (await res.json()).trip as { id: string; number: string; sourcingMode: string; quoteDeadline: string; offeredTo?: { id: string; name: string; rate: number }[]; carriersInvited?: number; notJoined?: number };
+}
+export const bookPuneMode = (client: Client, r: Awaited<ReturnType<typeof refs>>, mode: 'CONTRACT' | 'BROADCAST', over: Record<string, unknown> = {}) =>
+  bookMode(client, r, mode, { ...PUNE(r), ...over });
+
+type RateLine = { origin: string; destination: string; truckType: string; rate: number; transitDays?: number };
+
+/**
+ * Adds one contract line to a seeded carrier's rate card without losing its other lines and returns a function that
+ * puts the card back exactly as it was. Always call the returned function in a `finally`.
+ */
+export async function addContractLine(client: Client, carrierId: string, line: RateLine) {
+  const card = (await (await client.get(`/rate-cards/${carrierId}`)).json()).rateCard as null | {
+    validFrom: string | null; validTo: string | null; notes: string | null; lines: (RateLine & { detentionPerDay: number | null; freeHours: number | null })[];
+  };
+  const keep = (card?.lines ?? []).map((l) => ({ origin: l.origin, destination: l.destination, truckType: l.truckType, rate: l.rate, detentionPerDay: l.detentionPerDay, freeHours: l.freeHours, transitDays: l.transitDays }));
+  const head = { validFrom: card?.validFrom ?? undefined, validTo: card?.validTo ?? undefined, notes: card?.notes ?? undefined };
+  const put = await client.put(`/rate-cards/${carrierId}`, { ...head, lines: [...keep, line] });
+  expect([200, 201], await put.text()).toContain(put.status());
+  return async () => {
+    if (card) await client.put(`/rate-cards/${carrierId}`, { ...head, lines: keep });
+    else await client.delete(`/rate-cards/${carrierId}`);
+  };
+}
+
+/**
+ * A lane of its own (fresh pickup and drop city, 17ft) whose lane carriers are the given seeded carriers.
+ * `contract` gives some of them a contract rate on it (their rate card is restored by `restore()`);
+ * the rest are lane carriers without a rate (they quote). Seeded carriers are ACTIVE, which the new modes require.
+ */
+export async function sourcingLane(client: Client, opts: { laneCarriers: string[]; contract?: { carrierId: string; rate: number }[]; origin?: string; pickupCity?: string }) {
+  const tag = Math.random().toString(36).slice(2, 6);
+  const origin = opts.origin ?? 'Madurai';
+  const city = `Karur ${tag}`;
+  const from = (await (await client.post('/addresses', { name: `Src Hub ${tag}`, city: opts.pickupCity ?? origin, line1: 'Kappalur SIDCO', kind: 'PICKUP' })).json()).address;
+  const to = (await (await client.post('/addresses', { name: `Src DC ${tag}`, city, line1: 'Thanthonimalai', kind: 'DROP' })).json()).address;
+  const laneRes = await client.post('/lanes', { origin, destination: city, truckType: '17ft', carrierIds: opts.laneCarriers });
+  expect(laneRes.status(), await laneRes.text()).toBe(201);
+  const lane = (await laneRes.json()).lane;
+  const undo: (() => Promise<void>)[] = [];
+  for (const c of opts.contract ?? []) undo.push(await addContractLine(client, c.carrierId, { origin, destination: city, truckType: '17ft', rate: c.rate, transitDays: 1 }));
+  return {
+    lane, city, from, to, tag,
+    booking: { pickupAddressId: from.id, dropAddressId: to.id, truckType: '17ft', materials: [{ name: 'Rice bags', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 7 },
+    query: () => new URLSearchParams({ pickupAddressId: from.id, dropAddressId: to.id, truckType: '17ft', pickupDate: tomorrow() }),
+    book: (mode: 'CONTRACT' | 'BROADCAST', over: Record<string, unknown> = {}) =>
+      client.post('/bookings', { ...{ pickupAddressId: from.id, dropAddressId: to.id, truckType: '17ft', materials: [{ name: 'Rice bags', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 7 }, pickupDate: tomorrow(), reportingAt: reportAt(), sourcingMode: mode, ...over }),
+    restore: async () => { for (const u of undo.reverse()) await u(); },
+  };
 }

@@ -69,10 +69,10 @@ export const rateCardsBulk: BulkSpec<RateData> = {
     },
     {
       key: 'rate',
-      header: 'Freight per trip (₹)',
+      header: 'Freight per shipment (₹)',
       required: true,
       example: '46000',
-      help: 'Agreed freight for one trip, in rupees.',
+      help: 'Agreed freight for one shipment, in rupees.',
     },
     {
       key: 'detentionPerDay',

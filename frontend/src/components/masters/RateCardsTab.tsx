@@ -166,7 +166,7 @@ export function RateCardsTab({
 
   const remove = async () => {
     if (editing === 'new' || !editing) return;
-    if (!window.confirm(`Delete ${editing.carrier.name}'s rate card? Past trips are not affected.`)) return;
+    if (!window.confirm(`Delete ${editing.carrier.name}'s rate card? Past shipments are not affected.`)) return;
     setBusy(true);
     try {
       await api(`/rate-cards/${editing.carrier.id}`, { method: 'DELETE' });
@@ -220,7 +220,7 @@ export function RateCardsTab({
           }
         >
           A rate card holds the freight a carrier has agreed with you for each lane and truck type. When you book, the
-          load is offered to the carrier with the lowest valid rate first, at that rate.
+          shipment is offered to the carrier with the lowest valid rate first, at that rate.
         </EmptyState>
       ) : (
         <RateCardsTable cards={allCards} canManage={canManage} onOpen={open} />
@@ -256,7 +256,7 @@ export function RateCardsTab({
               ? `Rate card: ${carrierName ?? ''}`
               : `${carrierName ?? ''} rates`
         }
-        subtitle="Freight per trip agreed with this carrier. Shown as a reference when booking; quotes are never priced from it automatically."
+        subtitle="Freight per shipment agreed with this carrier. Shown as a reference when booking; quotes are never priced from it automatically."
         dirty={canManage && rateCardSnapshot(form) !== initial}
         onClose={() => setEditing(null)}
         onSubmit={canManage ? save : (e) => e.preventDefault()}

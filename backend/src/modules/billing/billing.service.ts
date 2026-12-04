@@ -70,7 +70,7 @@ export function invoiceChecks(trip: TripFull, inv: Invoice): Check[] {
     {
       label: 'Detention',
       ok: detention === 0,
-      detail: detention === 0 ? 'None billed' : `${inr(detention)} billed; no delay is logged on this trip`,
+      detail: detention === 0 ? 'None billed' : `${inr(detention)} billed; no delay is logged on this shipment`,
     },
     {
       label: 'Claims',
@@ -142,7 +142,7 @@ export async function trackingEvent(
   if (!allowed.includes(trip.status))
     throw conflict(
       'WRONG_STATE',
-      `“${type}” doesn't fit a trip that is ${trip.status.toLowerCase().replace(/_/g, ' ')}.`,
+      `“${type}” doesn't fit a shipment that is ${trip.status.toLowerCase().replace(/_/g, ' ')}.`,
     );
   await prisma.trip.update({
     where: { id: trip.id },
@@ -164,7 +164,7 @@ export async function delivered(
   by = 'pod-agent',
 ) {
   const trip = await loadTrip(tripId);
-  if (trip.status !== 'IN_TRANSIT') throw conflict('WRONG_STATE', 'Only a trip in transit can be delivered.');
+  if (trip.status !== 'IN_TRANSIT') throw conflict('WRONG_STATE', 'Only a shipment in transit can be delivered.');
   await prisma.trip.update({
     where: { id: trip.id },
     data: {
@@ -246,7 +246,7 @@ export async function invoiceRaised(
   const policy = await getPolicy(trip.shipperId);
   const pod = podState(trip, policy.podRule);
   if (!pod.readyToBill)
-    throw conflict('POD_RULE', 'The shipper needs the original LR before this trip can be invoiced.');
+    throw conflict('POD_RULE', 'The shipper needs the original LR before this shipment can be invoiced.');
   const open = currentInvoice(trip);
   if (open && open.status !== 'QUERIED')
     throw conflict('DUPLICATE', `Invoice ${open.number} is already ${open.status.toLowerCase()}.`);

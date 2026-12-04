@@ -317,7 +317,7 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
             <span>
               <strong>Lane in use</strong>
               <span className="block text-[13px] text-ink-muted">
-                Untick to stop booking on this lane. Past trips are kept.
+                Untick to stop booking on this lane. Past shipments are kept.
               </span>
             </span>
           </label>

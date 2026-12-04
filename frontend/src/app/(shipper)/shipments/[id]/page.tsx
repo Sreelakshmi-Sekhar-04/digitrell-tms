@@ -14,6 +14,7 @@ import { TripStepper } from '@/components/trips/TripStepper';
 import { TripTaskPanel } from '@/components/trips/TripTaskPanel';
 import { TripDetailsCard } from '@/components/trips/TripDetailsCard';
 import { TripActivityCard } from '@/components/trips/TripActivityCard';
+import { materialLines } from '@/utils/booking.utils';
 
 export default function TripPage({ params }: { params: { id: string } }) {
   const res = useApi<{ trip: TripDetail }>(`/trips/${params.id}`);
@@ -24,10 +25,10 @@ export default function TripPage({ params }: { params: { id: string } }) {
     return (
       <Card>
         <EmptyState
-          title="Trip not found"
+          title="Shipment not found"
           action={
-            <Link href="/trips" className="underline">
-              Back to trips
+            <Link href="/shipments" className="underline">
+              Back to shipments
             </Link>
           }
         >
@@ -40,8 +41,8 @@ export default function TripPage({ params }: { params: { id: string } }) {
   return (
     <div className="flex flex-col gap-5">
       <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[13px] text-ink-muted">
-        <Link href="/trips" className="font-semibold text-brand-dark hover:underline">
-          ← Trips
+        <Link href="/shipments" className="font-semibold text-brand-dark hover:underline">
+          ← Shipments
         </Link>
         <span aria-hidden="true">/</span>
         <span className="font-semibold text-ink">{trip.number}</span>
@@ -55,9 +56,14 @@ export default function TripPage({ params }: { params: { id: string } }) {
             <TripStatusChip status={trip.status} />
           </div>
           <p className="mt-1.5 text-sm text-ink-muted">
-            {trip.number} · {trip.material} · {trip.truckType} · {tonnes(trip.weightTonnes)} · Pickup{' '}
-            {dateShort(trip.pickupDate)}
+            {trip.number} · {trip.truckType} · {tonnes(trip.weightTonnes)} · Pickup {dateShort(trip.pickupDate)}
           </p>
+          <ul className="mt-1 text-sm text-ink-muted" aria-label="Materials">
+            {materialLines(trip).map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+            {trip.oversized && <li className="font-semibold text-ink">Oversized / dimension-sensitive cargo</li>}
+          </ul>
         </div>
         <TripActions trip={trip} onChanged={res.reload} />
       </div>

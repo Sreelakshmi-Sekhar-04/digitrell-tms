@@ -68,7 +68,7 @@ export function RateLinesEditor({ lines, errors, canManage, onChange, onRemove, 
                 ))}
               </SelectField>
               <TextField
-                label="Freight per trip (₹)"
+                label="Freight per shipment (₹)"
                 required
                 inputMode="numeric"
                 value={l.rate}

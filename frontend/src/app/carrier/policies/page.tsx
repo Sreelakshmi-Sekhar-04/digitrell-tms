@@ -63,6 +63,8 @@ export default function CarrierPoliciesPage() {
           bandPct: form.bandPct,
           marginFloorPct: form.marginFloorPct,
           invoiceApprovalAbove: fromRupeeInput(form.invoiceApprovalAbove),
+          maxAdvancePct: form.maxAdvancePct,
+          advanceApprovalAbove: fromRupeeInput(form.advanceApprovalAbove),
           backupApproverId: form.backupApproverId || null,
           autonomy: form.autonomy,
         },
@@ -175,6 +177,26 @@ export default function CarrierPoliciesPage() {
             onChange={(e) => setForm({ ...form, invoiceApprovalAbove: toRupeeInput(e.target.value) })}
             error={errors.invoiceApprovalAbove}
             help="Smaller invoices go when the shipper's POD rule is met."
+          />
+          <TextField
+            label="Most you can advance a driver (% of agreed amount)"
+            required
+            inputMode="decimal"
+            disabled={!canEdit}
+            value={form.maxAdvancePct}
+            onChange={(e) => setForm({ ...form, maxAdvancePct: e.target.value.replace(/[^d.]/g, '') })}
+            error={errors.maxAdvancePct}
+            help="Between 1 and 100. All advances on one shipment together stay under this share of the amount you agreed."
+          />
+          <TextField
+            label="Driver advances need approval above (₹)"
+            required
+            inputMode="numeric"
+            disabled={!canEdit}
+            value={form.advanceApprovalAbove}
+            onChange={(e) => setForm({ ...form, advanceApprovalAbove: toRupeeInput(e.target.value) })}
+            error={errors.advanceApprovalAbove}
+            help="Counted across the shipment, so splitting an advance does not avoid it. The owner's own advances never wait. Use 0 to send every advance for approval."
           />
           <SelectField
             label="Backup approver"

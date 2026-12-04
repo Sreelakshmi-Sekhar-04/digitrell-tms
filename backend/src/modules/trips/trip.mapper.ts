@@ -5,6 +5,8 @@ import { type TripFull } from '../tender/tender.service';
 import { acceptedClaims, currentInvoice, invoiceChecks, podState } from '../billing/billing.service';
 import type { AuditLog } from '@prisma/client';
 import { ACTION_TEXT, AGENTS, GROUPS, OFFER_LABEL, REASON_SHOWN_FOR } from './trip.constants';
+import { toMaterialDtos } from './material.mapper';
+import { recommendationScore } from '../tender/sourcing.service';
 
 const fmtTime = (d: Date) =>
   d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: IST_TIME_ZONE });
@@ -13,7 +15,7 @@ const fmtTime = (d: Date) =>
 export const noQuotes = (t: TripFull) => t.status === 'QUOTES_REQUESTED' && !!t.quotesClosedAt;
 
 export function groupOf(t: TripFull): keyof typeof GROUPS | 'waiting' {
-  if (noQuotes(t)) return 'action';
+  if (noQuotes(t) || t.status === 'QUOTES_RECEIVED') return 'action';
   for (const [g, statuses] of Object.entries(GROUPS))
     if ((statuses as readonly string[]).includes(t.status)) return g as keyof typeof GROUPS;
   return 'waiting';
@@ -37,6 +39,8 @@ export const openException = (t: TripFull) =>
 /** The one-line "Next step" column. */
 export function nextStep(t: TripFull, podRule = 'DIGITAL'): string {
   const offered = t.quotes.find((q) => q.status === 'REQUESTED');
+  const open = t.quotes.filter((q) => q.status === 'REQUESTED');
+  const quoted = t.quotes.filter((q) => q.status === 'QUOTED').length;
 
   const inv = currentInvoice(t);
   switch (t.status) {
@@ -66,11 +70,23 @@ export function nextStep(t: TripFull, podRule = 'DIGITAL'): string {
     }
     case 'CLOSED':
       return t.closedAt ? `Paid ${fmtDate(t.closedAt)}` : 'Closed';
+    case 'QUOTES_RECEIVED':
+      if (t.approvals.length) return 'Award pending approval';
+      return `${quoted} ${quoted === 1 ? 'quote' : 'quotes'} received: compare and award`;
     case 'QUOTES_REQUESTED':
+      if (t.sourcingMode === 'CONTRACT') {
+        if (t.quotesClosedAt) return 'No carrier accepted: broadcast now or cancel';
+        return `Offered to ${open.length} ${open.length === 1 ? 'carrier' : 'carriers'} at contract rates; first to accept wins`;
+      }
+      if (t.sourcingMode === 'BROADCAST') {
+        if (t.approvals.length) return 'Award pending approval';
+        if (t.quotesClosedAt) return 'No quotes received: broadcast again or cancel';
+        return `${quoted} of ${t.quotes.length} carriers quoted; window closes ${t.quoteDeadline ? fmtTime(t.quoteDeadline) : 'soon'}`;
+      }
       if (t.quotesClosedAt) return 'No carrier accepted: send again or cancel';
       return offered
         ? `Offered to ${offered.carrier.name} at ₹${Number(offered.amount).toLocaleString('en-IN')}; answer by ${offered.respondBy ? fmtTime(offered.respondBy) : 'soon'}`
-        : 'Offering the load';
+        : 'Offering the shipment';
     case 'AWARDED':
       return 'Carrier assigning truck';
     case 'TRUCK_CONFIRMED':
@@ -87,10 +103,13 @@ export function tripSummary(t: TripFull, podRule = 'DIGITAL') {
     id: t.id,
     number: t.number,
     status: t.status,
+    sourcingMode: t.sourcingMode,
     group: groupOf(t),
     origin: t.pickupAddress?.city ?? t.lane?.origin ?? null,
     destination: t.dropAddress?.city ?? t.lane?.destination ?? null,
     material: t.material,
+    materials: toMaterialDtos(t.materials),
+    oversized: t.oversized,
     weightTonnes: t.weightKg != null ? toNumber(t.weightKg)! / 1000 : null,
     truckType: t.truckType,
     pickupDate: isoDate(t.pickupDate),
@@ -101,6 +120,21 @@ export function tripSummary(t: TripFull, podRule = 'DIGITAL') {
     nextStep: nextStep(t, podRule),
     createdAt: t.createdAt,
   };
+}
+
+const PRICED = ['QUOTED', 'AWARDED', 'ACCEPTED', 'LOST'];
+
+/** Lowest price among answered quotes: the base of the price part of the score. */
+function lowestQuoted(t: TripFull): number | null {
+  const prices = t.quotes.filter((q) => PRICED.includes(q.status) && q.amount != null).map((q) => toNumber(q.amount)!);
+  return prices.length ? Math.min(...prices) : null;
+}
+
+/** Same recommendation score as the booking form's contract list; only answered quotes have one. */
+function quoteScore(q: TripFull['quotes'][number], lowest: number | null): number | null {
+  if (lowest == null || q.amount == null || !PRICED.includes(q.status)) return null;
+  const p = q.carrier.performance;
+  return Math.round(recommendationScore(toNumber(q.amount)!, lowest, p?.onTimePct ?? null, p?.acceptPct ?? null) * 10) / 10;
 }
 
 export function tripDetail(
@@ -115,6 +149,7 @@ export function tripDetail(
   },
 ) {
   const inv = currentInvoice(t);
+  const lowestPrice = lowestQuoted(t);
   return {
     ...tripSummary(t, policy.podRule),
     truck: t.truckNumber ? { number: t.truckNumber, driverName: t.driverName, driverPhone: t.driverPhone } : null,
@@ -208,6 +243,7 @@ export function tripDetail(
     receiverContact: t.receiverContact,
     reference: t.reference,
     notes: t.notes,
+    ...(t.budget != null ? { budget: toNumber(t.budget) } : {}),
     quoteDeadline: t.quoteDeadline,
     quotesClosedAt: t.quotesClosedAt,
     noQuotes: noQuotes(t),
@@ -228,8 +264,46 @@ export function tripDetail(
       answeredAt: q.quotedAt,
       declineReason: q.declineReason,
       isWinner: q.isWinner,
+      isContract: q.rateCardLineId != null,
+      includes: q.includes,
+      truckTypeOffered: q.truckTypeOffered,
+      canPickupAt: q.canPickupAt,
+      validUntil: q.validUntil,
+      transitDays: q.transitDays,
+      note: q.note,
+      overBudget: t.budget != null && q.amount != null && toNumber(q.amount)! > toNumber(t.budget)!,
+      onTimePct: q.carrier.performance?.onTimePct ?? null,
+      acceptPct: q.carrier.performance?.acceptPct ?? null,
+      score: quoteScore(q, lowestPrice),
     })),
     activity,
+  };
+}
+
+/**
+ * What the shipper may do about sourcing on this trip: broadcast now (a CONTRACT trip closed with no
+ * winner, or a BROADCAST trip closed with no prices) and award a QUOTED row (BROADCAST, quotes in).
+ */
+export function sourcingActions(t: TripFull) {
+  const closedOpen = t.status === 'QUOTES_REQUESTED' && !!t.quotesClosedAt && !t.carrierId && !t.cancelledAt;
+  const live = ['QUOTES_REQUESTED', 'QUOTES_RECEIVED'].includes(t.status) && !t.carrierId && !t.cancelledAt;
+  return {
+    // Pickup date cannot change once offers are tied to a sourcing mode: cancel and rebook.
+    dateLocked: t.sourcingMode != null,
+    /** An award waiting for approval: shown instead of the Award buttons. */
+    awardPending: ((): { approvalId: string; quoteId: string; carrier: string | null; amount: number | null } | null => {
+      const ap = t.approvals[0];
+      if (!ap) return null;
+      const p = ap.payload as { quoteId: string; amount?: number };
+      return {
+        approvalId: ap.id,
+        quoteId: p.quoteId,
+        carrier: t.quotes.find((x) => x.id === p.quoteId)?.carrier.name ?? null,
+        amount: p.amount ?? null,
+      };
+    })(),
+    canBroadcast: t.sourcingMode != null && closedOpen,
+    canAward: t.sourcingMode === 'BROADCAST' && live && t.approvals.length === 0 && t.quotes.some((q) => q.status === 'QUOTED'),
   };
 }
 

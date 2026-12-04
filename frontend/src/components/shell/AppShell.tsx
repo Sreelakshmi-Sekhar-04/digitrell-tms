@@ -105,7 +105,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           onSubmit={(e) => {
             e.preventDefault();
             const q = search.trim();
-            router.push(q ? `/trips?q=${encodeURIComponent(q)}&days=all` : '/trips');
+            router.push(q ? `/shipments?q=${encodeURIComponent(q)}&days=all` : '/shipments');
           }}
         >
           <label className="flex min-h-[40px] w-full items-center gap-2 rounded-btn border border-line-strong bg-[#FAFBFB] px-3 md:w-[300px]">
@@ -122,10 +122,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               <path d="M20 20l-3.5-3.5" />
             </svg>
             <input
-              aria-label="Search all trips"
+              aria-label="Search all shipments"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search trip, city, carrier, ref."
+              placeholder="Search shipment, city, carrier, ref."
               className="w-full bg-transparent text-sm outline-none"
             />
           </label>

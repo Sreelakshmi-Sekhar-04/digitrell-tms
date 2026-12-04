@@ -45,7 +45,7 @@ export async function notifyCarrier(
   }
 }
 
-/** "New load offer SH-x: Kochi → Bengaluru, 19ft, ₹50,000 — reply by 12:32" for the carrier whose offer is open on this trip. */
+/** "New quote request SH-x: Kochi → Bengaluru, 19ft, ₹50,000 — reply by 12:32" for the carrier whose offer is open on this trip. */
 export async function notifyOfferToCarrier(
   tripId: string,
   carrierId: string,
@@ -71,7 +71,7 @@ export async function notifyOfferToCarrier(
     await notifyCarrier(
       carrierId,
       kind === 'LOAD_OFFER'
-        ? { kind, tripId, title: `New load offer ${t.number}: ${lane}, ${tail}` }
+        ? { kind, tripId, title: `New quote request ${t.number}: ${lane}, ${tail}` }
         : { kind, tripId, title: `More time to answer ${t.number}: ${lane}${by ? ` — reply by ${by}` : ''}` },
     );
   } catch {
@@ -81,7 +81,7 @@ export async function notifyOfferToCarrier(
 
 /** Trip number for a notification title. */
 export async function tripNumber(tripId: string) {
-  return (await prisma.trip.findUnique({ where: { id: tripId }, select: { number: true } }))?.number ?? 'the load';
+  return (await prisma.trip.findUnique({ where: { id: tripId }, select: { number: true } }))?.number ?? 'the shipment';
 }
 
 /** The bell: the user's 30 latest notifications and how many are unread. */

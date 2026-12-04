@@ -15,7 +15,7 @@ export const POD_RULE_LABEL: Record<string, string> = {
   BOTH: 'Photo to bill, hard copy before payment',
 };
 
-/** The 7 stages on the trip progress bar; each BRD status maps to one. */
+/** the 7 stages on the shipment progress bar; each BRD status maps to one. */
 export const STAGES = [
   'Booked',
   'Offer',

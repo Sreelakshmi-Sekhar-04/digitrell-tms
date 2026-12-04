@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { API_URL } from '../test-env';
 import { USERS, asUser } from './helpers';
-import { book, refs, tomorrow } from './trips.helpers';
+import { book, refs, tomorrow, reportAt } from './trips.helpers';
 
 // The offer flow itself (who is offered first, pass, expiry, accept, approve, reject) is in offers.api.spec.ts.
 test.describe('Booking API', () => {
@@ -10,7 +10,7 @@ test.describe('Booking API', () => {
     const r = await refs(anita);
     const first = await book(anita, r);
     const second = await book(anita, r);
-    expect(first.number).toMatch(/^TR-\d{5}$/);
+    expect(first.number).toMatch(/^SH-\d{5}$/);
     expect(Number(second.number.slice(3))).toBe(Number(first.number.slice(3)) + 1); // sequential, never reused
 
     const { trip } = await (await anita.get(`/trips/${first.id}`)).json();
@@ -30,14 +30,14 @@ test.describe('Booking API', () => {
     const anita = await asUser(request, USERS.shipperHead);
     const r = await refs(anita);
     const empty = await (await anita.post('/bookings', {})).json();
-    expect(Object.keys(empty.error.fields).sort()).toEqual(['dropAddressId', 'material', 'pickupAddressId', 'pickupDate', 'truckType', 'weightTonnes']);
+    expect(Object.keys(empty.error.fields).sort()).toEqual(['dropAddressId', 'materials', 'pickupAddressId', 'pickupDate', 'reportingAt', 'truckType', 'weightTonnes']);
 
-    const bad = await (await anita.post('/bookings', { pickupAddressId: r.ambattur, dropAddressId: r.ambattur, pickupDate: '2020-01-01', truckType: '32ft MXL', material: 'x', weightTonnes: 80 })).json();
+    const bad = await (await anita.post('/bookings', { pickupAddressId: r.ambattur, dropAddressId: r.ambattur, pickupDate: '2020-01-01', truckType: '32ft MXL', materials: [{ name: 'x', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 80 })).json();
     expect(bad.error.fields.pickupDate).toBe('Pickup date cannot be in the past.');
     expect(bad.error.fields.weightTonnes).toContain('between 0.1 and 60');
     expect(bad.error.fields.dropAddressId).toBeTruthy(); // Ambattur is pickup-only
 
-    const wrongKind = await (await anita.post('/bookings', { pickupAddressId: r.medchal, dropAddressId: r.hosur, pickupDate: tomorrow(), truckType: '32ft MXL', material: 'x', weightTonnes: 5 })).json();
+    const wrongKind = await (await anita.post('/bookings', { pickupAddressId: r.medchal, dropAddressId: r.hosur, pickupDate: tomorrow(), reportingAt: reportAt(), truckType: '32ft MXL', materials: [{ name: 'x', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 5 })).json();
     expect(wrongKind.error.fields.pickupAddressId).toBe('Choose a saved pickup address.');
   });
 

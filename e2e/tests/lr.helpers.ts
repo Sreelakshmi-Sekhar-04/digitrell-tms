@@ -4,7 +4,7 @@ import { awardedTrip, refs } from './trips.helpers';
 
 type Client = Awaited<ReturnType<typeof asUser>>;
 
-// Shipper-issued LR: an awarded trip with a truck assigned by the carrier.
+// Carrier-issued LR: an awarded trip with a truck assigned by the carrier.
 
 const isoDay = (n: number) => {
   const d = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
@@ -21,7 +21,7 @@ export async function freshFleet(request: APIRequestContext) {
     rcExpiry: isoDay(900), insuranceExpiry: isoDay(300), permitExpiry: isoDay(300), fitnessExpiry: isoDay(300), pucExpiry: isoDay(100),
   });
   expect(tRes.status(), await tRes.text()).toBe(201);
-  const dRes = await vijay.post('/carrier/drivers', { name: `Lr Driver ${rnd(4)}`, phone: `+9197${rnd(8)}`, licenceNumber: `TN09${rnd(11)}`, licenceClass: 'HGMV', licenceExpiry: isoDay(700) });
+  const dRes = await vijay.post('/carrier/drivers', { name: `Lr Driver ${rnd(4)}`, phone: `+9197${rnd(8)}`, licenceNumber: `TN09${rnd(11)}`, licenceClass: 'HGV', licenceExpiry: isoDay(700) });
   expect(dRes.status(), await dRes.text()).toBe(201);
   return { truck: (await tRes.json()).truck as { id: string; number: string }, driver: (await dRes.json()).driver as { id: string; name: string } };
 }
@@ -38,10 +38,11 @@ export async function assignedTrip(request: APIRequestContext, client: Client, r
 
 export const PRIYA = { email: 'priya@sunrisefoods.test', password: 'Shipper@123' }; // Sunrise approver
 
-/** Assigned trip whose LR the shipper has issued: READY_FOR_PICKUP. */
+/** Assigned trip whose LR the carrier has issued: READY_FOR_PICKUP. */
 export async function readyTrip(request: APIRequestContext, client: Client, r: Awaited<ReturnType<typeof refs>>) {
   const trip = await assignedTrip(request, client, r);
-  const res = await client.post(`/trips/${trip.id}/lr`, {});
+  const vijay = await asUser(request, USERS.carrier);
+  const res = await vijay.post(`/carrier/loads/${trip.id}/lr`, {});
   expect(res.status(), await res.text()).toBe(200);
   return { ...trip, lrNumber: (await res.json()).lrNumber as string };
 }

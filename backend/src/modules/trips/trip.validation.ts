@@ -2,6 +2,7 @@ import { Validator } from '../../validation/validator';
 import { DAY_MS } from '../../constants/time.constants';
 import { istToday } from '../../utils/date.utils';
 import { MAX_DAYS_AHEAD } from './booking.constants';
+import { parseMaterials, readFlag } from './booking.validation';
 import { CANCEL_REASONS, type BookingEdit } from './exception.service';
 
 export interface TripListQuery {
@@ -76,8 +77,8 @@ export function parseBookingEdit(body: Record<string, unknown>): BookingEdit {
     if (!Number.isFinite(w) || w <= 0 || w > 60) v.fail('weightTonnes', 'Weight must be between 0.1 and 60 tonnes.');
     else edit.weightTonnes = w;
   }
-  if (v.has('material'))
-    edit.material = v.text('material', 'what is being moved', { required: true, max: 80 }) ?? undefined;
+  if (v.has('oversized')) edit.oversized = readFlag(body.oversized);
+  if (v.has('materials')) edit.materials = parseMaterials(v, body, edit.oversized ?? false);
   if (v.has('receiverContact')) edit.receiverContact = v.text('receiverContact', 'the receiver contact', { max: 80 });
   if (v.has('reference')) edit.reference = v.text('reference', 'your reference', { max: 40 });
   if (v.has('notes')) edit.notes = v.text('notes', 'notes', { max: 200 });
@@ -97,4 +98,21 @@ export function parseFixRejection(body: Record<string, unknown>) {
   const reason = v.text('reason', 'why', { max: 200 });
   v.done();
   return reason;
+}
+
+/** Broadcast now: optional quote window in hours. */
+export function parseBroadcast(body: Record<string, unknown>): number | undefined {
+  const v = new Validator(body);
+  const hours = body.hours == null || body.hours === '' ? undefined : (v.int('hours', 'the quote window in hours', 1, 72) ?? undefined);
+  v.done();
+  return hours;
+}
+
+/** Award a quote: which quote, and an optional reason for the audit trail. */
+export function parseAward(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const quoteId = v.text('quoteId', 'the quote to award', { required: true });
+  const reason = v.text('reason', 'the reason', { max: 200 });
+  v.done();
+  return { quoteId: quoteId!, reason };
 }

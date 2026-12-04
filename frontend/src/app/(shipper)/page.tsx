@@ -49,7 +49,7 @@ export default function HomePage() {
   };
 
   const subtitle = !d
-    ? 'Your decisions, active trips and month at a glance.'
+    ? 'Your decisions, active shipments and month at a glance.'
     : d.firstTime
       ? 'Welcome to DigitRell. Finish setup, then book your first truck.'
       : d.approvalsCount
@@ -68,17 +68,17 @@ export default function HomePage() {
         <div className="flex flex-wrap gap-2.5">
           {d && !d.firstTime && (
             <Link
-              href="/bookings/new?repeat=last"
+              href="/shipments/new?repeat=last"
               className="inline-flex min-h-[44px] items-center rounded-btn border border-line-strong bg-white px-[18px] text-sm font-semibold hover:bg-[#F1F5F4]"
             >
-              Repeat last booking
+              Repeat last shipment
             </Link>
           )}
           <Link
-            href="/bookings/new"
+            href="/shipments/new"
             className="inline-flex min-h-[44px] items-center rounded-btn bg-brand px-[18px] text-sm font-semibold text-white hover:bg-brand-dark"
           >
-            + New booking
+            + Book a shipment
           </Link>
         </div>
       </div>

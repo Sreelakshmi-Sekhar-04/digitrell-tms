@@ -17,16 +17,16 @@ test.describe('Carrier login and access', () => {
     await page.getByRole('textbox', { name: 'Password', exact: true }).fill(USERS.carrierTraffic.password);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/\/carrier\/fleet$/);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Fleet and rates');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Carrier management');
   });
 
   test('a shipper "next" link is ignored for a carrier, who lands on the carrier Home', async ({ page }) => {
-    await loginUi(page, USERS.carrier, '/trips');
+    await loginUi(page, USERS.carrier, '/shipments');
     await expect(page).toHaveURL(/\/carrier$/);
   });
 
   test('a carrier "next" link is ignored for a shipper, who lands on the shipper Home', async ({ page }) => {
-    await loginUi(page, USERS.shipperHead, '/carrier/loads');
+    await loginUi(page, USERS.shipperHead, '/carrier/shipments');
     await expect(page).toHaveURL(/localhost:\d+\/$/);
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Anita');
   });
@@ -36,7 +36,7 @@ test.describe('Carrier login and access', () => {
     await expect(page.getByTestId('user-name')).toHaveText('Anita Rao');
     await page.goto('/carrier/policies');
     await expect(page).toHaveURL(/localhost:\d+\/$/);
-    await expect(page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('link', { name: 'Loads' })).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('link', { name: 'Carrier management' })).toHaveCount(0);
   });
 
   test('carrier session survives a reload and sign out protects the screens again', async ({ page }) => {
@@ -47,8 +47,8 @@ test.describe('Carrier login and access', () => {
     await expect(page.getByText('Accounts', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/login/);
-    await page.goto('/carrier/loads');
-    await expect(page).toHaveURL(/\/login\?next=%2Fcarrier%2Floads/);
+    await page.goto('/carrier/shipments');
+    await expect(page).toHaveURL(/\/login\?next=%2Fcarrier%2Fshipments/);
   });
 
   test('a deactivated carrier user sees the login error', async ({ page }) => {
@@ -71,9 +71,9 @@ test.describe('Carrier app shell and navigation', () => {
   test('every menu item opens its screen and is marked current', async ({ page }) => {
     const nav = page.getByRole('navigation', { name: 'Main', exact: true });
     const expected: Record<string, { url: RegExp; heading: string | RegExp }> = {
-      Loads: { url: /\/carrier\/loads$/, heading: 'Loads' },
+      Shipments: { url: /\/carrier\/shipments$/, heading: 'Shipments' },
       Approvals: { url: /\/carrier\/approvals$/, heading: 'Approvals' },
-      'Fleet and rates': { url: /\/carrier\/fleet$/, heading: 'Fleet and rates' },
+      'Carrier management': { url: /\/carrier\/fleet$/, heading: 'Carrier management' },
       Reports: { url: /\/carrier\/reports$/, heading: 'Reports' },
       Policies: { url: /\/carrier\/policies$/, heading: 'Policies' },
       Home: { url: /\/carrier$/, heading: /Good (morning|afternoon|evening), Vijay/ },

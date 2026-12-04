@@ -26,7 +26,7 @@ export function AssignedPanel({ load, onDone }: { load: LoadDetail; onDone: () =
   const can = hasRole(user, 'OWNER', 'TRAFFIC_MANAGER');
   const generate = async () =>
     setErrors(
-      await call('lr', { ewayBill: eway || undefined }, { title: 'LR issued.', text: 'The load is ready for pickup.' }),
+      await call('lr', { ewayBill: eway || undefined }, { title: 'LR issued.', text: 'The shipment is ready for pickup.' }),
     );
 
   return (

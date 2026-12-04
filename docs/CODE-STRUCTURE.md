@@ -2,6 +2,22 @@
 
 How DigitRell TMS code is organised. Follow this for every new file.
 
+## Glossary
+
+User-facing words and the code names behind them. Code names are unchanged for now.
+
+| Term (UI and docs) | Meaning | Code name |
+|---|---|---|
+| Shipment | The record, number `SH-…` | model `Trip`, module `trips`, API `/api/trips` |
+| Book (a shipment) | The create action, not a noun for the record | `bookings` API and screens |
+| Quote request | What carriers receive before award | status `QUOTES_REQUESTED` |
+| Cargo | The material and weight being moved (once sometimes called "load") | booking and cargo fields |
+| Trip | A truck's physical journey, as in "start trip". A future multi-truck split will give one shipment many trips | not modelled yet |
+
+UI routes: shipper `/shipments`, `/shipments/:id`, `/shipments/new`; carrier `/carrier/shipments`, `/carrier/shipments/:id`. The old `/trips`, `/bookings/new` and `/carrier/loads` redirect.
+
+The code-level rename (`Trip` to `Shipment`) is deferred to its own PR.
+
 ## Backend (`backend/src`)
 
 ```

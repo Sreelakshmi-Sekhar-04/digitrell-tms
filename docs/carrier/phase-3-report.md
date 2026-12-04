@@ -1,18 +1,18 @@
-# Carrier phase 3 report — Loads, quotes, approvals and Home
+# Carrier phase 3 report — Shipments, quotes, approvals and Home
 
 **Objective:** quote requests from shippers reach the carrier desk; the carrier quotes or passes;
-quotes outside the rate band go to the owner; the carrier sees every load it is part of, and Home
+quotes outside the rate band go to the owner; the carrier sees every shipment it is part of, and Home
 shows what needs attention (carrier spec C1, C2; flow steps 4–5, 8–9).
 
 ## Features implemented
 
-### Loads (`/carrier/loads`)
-- Every trip this carrier was asked to quote on, or won. Tabs **All / Needs action / In transit /
-  Delivered and billed / Closed** with counts, search by load, shipper or city. Needs action first.
+### Shipments (`/carrier/shipments`)
+- Every shipment this carrier was asked to quote on, or won. Tabs **All / Needs action / In transit /
+  Delivered and billed / Closed** with counts, search by shipment, shipper or city. Needs action first.
 - Status in the carrier's words: Quote requested · Waiting for owner · Quote sent · Won · Ready for pickup ·
   In transit · On hold · Delivered · POD received · Invoiced · Closed · Passed · Not awarded · Request closed · Cancelled.
 
-### Load page (`/carrier/loads/:id`)
+### Shipment page (`/carrier/shipments/:id`)
 - Same 7-stage progress bar as the shipper. Details, documents and an activity list.
 - **Quote request panel (design):** your rate card and band in rupees, *your own* average on the lane
   (last 30 days), trucks of that type free on the pickup date with valid documents, time left.
@@ -32,32 +32,32 @@ shows what needs attention (carrier spec C1, C2; flow steps 4–5, 8–9).
 ### Home (`/carrier`)
 - Stats: quote requests open (and when the first closes), trucks free tomorrow, unbilled after POD,
   average margin vs floor (from the rate card's trip cost).
-- **Needs your OK** cards (approve straight from Home), invoices waiting for payment, active loads.
+- **Needs your OK** cards (approve straight from Home), invoices waiting for payment, active shipments.
 
 ### What the carrier never sees (spec §3.2, enforced in the API)
-The shipper's budget, other carriers' names, quotes or scores, the winner of a load it lost, the drop
+The shipper's budget, other carriers' names, quotes or scores, the winner of a shipment it lost, the drop
 street address before it wins. Activity shows only events about this carrier.
 
 ## APIs
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /api/carrier/loads?group=&q=` | Loads with carrier status and counts |
-| `GET /api/carrier/loads/:id` | Load page: quote info (rate card, band, lane average, free trucks), execution, activity |
+| `GET /api/carrier/loads?group=&q=` | Shipments with carrier status and counts |
+| `GET /api/carrier/loads/:id` | Shipment page: quote info (rate card, band, lane average, free trucks), execution, activity |
 | `POST /api/carrier/loads/:id/quote` | Send a quote, or ask the owner (202) when outside the rules |
 | `POST /api/carrier/loads/:id/pass` | Pass, with a reason |
 | `GET /api/carrier/approvals` · `POST /approvals/:id/decide` | Quote approvals: APPROVE / CHANGE / REJECT |
-| `GET /api/carrier/home` | Stats, top decisions, active loads |
+| `GET /api/carrier/home` | Stats, top decisions, active shipments |
 
 Quotes go through the same `receiveQuote` service the integration stand-in uses, so the shipper's
 comparison, scoring and award work unchanged. No database migration in this phase.
 
 ## Demo data
 
-`npm run seed:demo` (in `backend`) books 12 trips as Sunrise Foods and moves them through the real
+`npm run seed:demo` (in `backend`) books 12 shipments as Sunrise Foods and moves them through the real
 services: 3 quote requests (one waiting for the owner, one on a lane with no rate card), a quote sent,
 won, ready for pickup, in transit, on hold (breakdown), POD received, invoiced, paid and one not awarded.
-Re-running rebuilds them. It is **not** part of the Playwright seed, so tests start from an empty trip list.
+Re-running rebuilds them. It is **not** part of the Playwright seed, so tests start from an empty shipment list.
 
 ## Tests
 
@@ -76,5 +76,5 @@ compares with the inbox count.
 - **Traffic manager may quote inside the band.** The spec gives quotes to the owner only, but the design
   shows a dispatcher's out-of-band quote going to the owner. Default: traffic manager quotes inside the
   band; outside it, the owner approves.
-- **Lane average** uses only this carrier's own recent trips, never other carriers' prices.
-- Lists show the most recent 300 loads.
+- **Lane average** uses only this carrier's own recent shipments, never other carriers' prices.
+- Lists show the most recent 300 shipments.

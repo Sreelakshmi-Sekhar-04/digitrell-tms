@@ -17,7 +17,7 @@ function ScorecardCard() {
     <Card className="overflow-hidden">
       <h2 className="px-5 pt-4 text-[17px] font-semibold">Carrier scorecard, last 90 days</h2>
       <p className="px-5 pb-3 text-[13px] text-ink-muted">
-        Worked out from your trips. Nobody can edit it. On time = delivered by the ETA given at loading; freight vs
+        Worked out from your shipments. Nobody can edit it. On time = delivered by the ETA given at loading; freight vs
         contract = awarded amount against the rate card.
       </p>
       {sc.loading && !sc.data ? (
@@ -40,7 +40,7 @@ function ScorecardCard() {
           label="Carrier scorecard, last 90 days"
           headers={[
             'Carrier',
-            'Trips placed',
+            'Shipments placed',
             'Offers passed / expired',
             'On time',
             'Avg POD time',
@@ -99,7 +99,7 @@ function SpendByLane({ rows }: { rows: InsightReport['byLane'] }) {
       <table className="w-full border-collapse text-sm" aria-label="Freight awarded by lane">
         <thead>
           <tr>
-            {['Lane', 'Trips', 'Awarded vs budget', 'Awarded', 'Budget'].map((h, i) => (
+            {['Lane', 'Shipments', 'Awarded vs budget', 'Awarded', 'Budget'].map((h, i) => (
               <th
                 key={h}
                 scope="col"
@@ -172,7 +172,7 @@ export default function ReportsPage() {
   const exportCsv = async () => {
     setExporting(true);
     try {
-      await download(`/insights/reports/trips.csv?period=${period}`, `trips-${period}.csv`);
+      await download(`/insights/reports/trips.csv?period=${period}`, `shipments-${period}.csv`);
     } catch {
       toast({ tone: 'error', title: 'The export could not be prepared. Please try again.' });
     } finally {
@@ -206,7 +206,7 @@ export default function ReportsPage() {
               <option value="90d">Last 90 days</option>
             </select>
             <Button variant="secondary" onClick={exportCsv} loading={exporting}>
-              Export trips (CSV)
+              Export shipments (CSV)
             </Button>
             <Link
               href="/reports/activity"
@@ -241,7 +241,7 @@ export default function ReportsPage() {
               note={
                 k.budget
                   ? `${Math.round((k.spend / k.budget) * 100)}% of ${rupees(k.budget)} budget`
-                  : 'No budgets set on bookings'
+                  : 'No budgets set on shipments'
               }
               warn={!!k.budget && k.spend > k.budget}
             />
@@ -258,7 +258,7 @@ export default function ReportsPage() {
               note="Delivery to accepted POD"
             />
             <Kpi
-              label="Trips"
+              label="Shipments"
               value={String(k.trips)}
               note={`${k.awarded} awarded · ${k.claims} claim${k.claims === 1 ? '' : 's'}${k.claimValue ? ` (${rupees(k.claimValue)})` : ''}`}
             />
@@ -274,7 +274,7 @@ export default function ReportsPage() {
             <Card className="overflow-hidden">
               <h2 className="px-5 pb-3 pt-4 text-[17px] font-semibold">Carrier scorecard</h2>
               {r.scorecard.length ? (
-                <DataTable label="Carrier scorecard" headers={['Carrier', 'Trips', 'On time', 'POD days', 'vs budget']}>
+                <DataTable label="Carrier scorecard" headers={['Carrier', 'Shipments', 'On time', 'POD days', 'vs budget']}>
                   {r.scorecard.map((c) => (
                     <tr key={c.carrier}>
                       <td className={`${td} font-semibold`}>{c.carrier}</td>

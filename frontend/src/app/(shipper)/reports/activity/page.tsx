@@ -74,7 +74,7 @@ export default function ActivityPage() {
       <Card className="overflow-hidden">
         <div className="flex flex-wrap gap-2 border-b border-line px-4 py-3">
           <input
-            aria-label="Trip number"
+            aria-label="Shipment number"
             placeholder="Shipment no., e.g. SH-24131"
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -133,7 +133,7 @@ export default function ActivityPage() {
                   <td className={td}>{e.text}</td>
                   <td className={`${td} whitespace-nowrap`}>
                     {e.record && e.tripId ? (
-                      <Link href={`/trips/${e.tripId}`} className="font-semibold hover:underline">
+                      <Link href={`/shipments/${e.tripId}`} className="font-semibold hover:underline">
                         {e.record}
                       </Link>
                     ) : (

@@ -1,3 +1,5 @@
+import type { MaterialLine } from '@/types/booking.types';
+
 export interface TripSummary {
   id: string;
   number: string;
@@ -5,7 +7,11 @@ export interface TripSummary {
   group: string;
   origin: string | null;
   destination: string | null;
+  /** Summary of the material names; old shipments have only this. */
   material: string | null;
+  /** One line per material, in booking order (empty on shipments booked before quantities were kept). */
+  materials?: MaterialLine[];
+  oversized?: boolean;
   weightTonnes: number | null;
   truckType: string | null;
   pickupDate: string | null;
@@ -43,6 +49,19 @@ export interface QuoteRow {
   answeredAt: string | null;
   declineReason: string | null;
   isWinner: boolean;
+  /** From a rate card: the carrier's fixed contract rate. */
+  isContract?: boolean;
+  includes?: string | null;
+  truckTypeOffered?: string | null;
+  canPickupAt?: string | null;
+  validUntil?: string | null;
+  transitDays?: number | null;
+  note?: string | null;
+  overBudget?: boolean;
+  onTimePct?: number | null;
+  acceptPct?: number | null;
+  /** Recommendation score of an answered quote (server-side). */
+  score?: number | null;
 }
 
 export interface TripDetail extends TripSummary {
@@ -57,6 +76,14 @@ export interface TripDetail extends TripSummary {
   noQuotes: boolean;
   awardedAt: string | null;
   noCarrierAccepted: boolean;
+  /** null = older one-by-one trips. */
+  sourcingMode?: 'CONTRACT' | 'BROADCAST' | null;
+  budget?: number;
+  canBroadcast?: boolean;
+  canAward?: boolean;
+  /** An award waiting for approval (above the chooser's approval limit); the trip stays open. */
+  awardPending?: { approvalId: string; quoteId: string; carrier: string | null; amount: number | null } | null;
+  dateLocked?: boolean;
   canApprove?: boolean;
   quotes: QuoteRow[];
   activity: { at: string; actor: string; action: string; text: string }[];

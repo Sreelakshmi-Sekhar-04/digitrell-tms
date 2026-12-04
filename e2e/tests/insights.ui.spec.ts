@@ -22,14 +22,14 @@ test.describe('Home dashboard', () => {
     await integration.invoice(request, billed.number, { number: `INV-H${Date.now() % 100000}`, freight: 43800 });
     await loginUi(page, USERS.shipperHead);
     await expect(page.getByText(/decisions? (is|are) waiting for you\./)).toBeVisible();
-    for (const tile of ['Trips booked', 'On time', 'Freight awarded', 'PODs to review']) await expect(page.getByText(tile, { exact: true })).toBeVisible();
-    await expect(page.getByRole('table', { name: 'Active trips' })).toBeVisible();
+    for (const tile of ['Shipments booked', 'On time', 'Freight awarded', 'PODs to review']) await expect(page.getByText(tile, { exact: true })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Active shipments' })).toBeVisible();
 
     const decisions = page.getByRole('heading', { name: 'Needs your decision' }).locator('..').locator('..');
     const badge = page.getByRole('navigation', { name: 'Main', exact: true }).getByTestId('approvals-badge');
     const before = Number(await badge.textContent());
-    const first = decisions.getByRole('listitem').first();
-    // The first line reads "<kind> · <ref>", e.g. "Carrier award · TR-24131" or "Payment · INV-0902".
+    const first = decisions.getByRole('listitem').filter({ has: page.getByTestId('approval-ref') }).first();
+    // The first line reads "<kind> · <ref>", e.g. "Carrier award · SH-24131" or "Payment · INV-0902".
     const ref = (await first.getByTestId('approval-ref').textContent())!;
     await first.getByRole('button', { name: 'Approve' }).click();
     await expect(page.getByRole('status').filter({ hasText: ref })).toBeVisible();
@@ -43,10 +43,10 @@ test.describe('Home dashboard', () => {
     }
   });
 
-  test('Repeat last booking fills the booking form', async ({ page }) => {
+  test('Repeat last shipment fills the booking form', async ({ page }) => {
     await loginUi(page, USERS.shipperHead);
-    await page.getByRole('link', { name: 'Repeat last booking' }).click();
-    await expect(page).toHaveURL(/\/bookings\/new\?repeat=last$/);
+    await page.getByRole('link', { name: 'Repeat last shipment' }).click();
+    await expect(page).toHaveURL(/\/shipments\/new\?repeat=last$/);
     await expect(page.getByLabel(/^Pickup( \*)?$/)).not.toHaveValue('');
     await expect(page.getByRole('radio', { name: '32ft MXL' })).toBeChecked();
   });
@@ -55,10 +55,10 @@ test.describe('Home dashboard', () => {
     const anita = await asUser(request, USERS.shipperHead);
     const trip = await book(anita, await refs(anita), { reference: 'HEADER-SEARCH' });
     await loginUi(page, USERS.shipperHead, '/policies');
-    await page.getByRole('textbox', { name: 'Search all trips' }).fill(trip.number);
+    await page.getByRole('textbox', { name: 'Search all shipments' }).fill(trip.number);
     await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(new RegExp(`/trips\\?q=${trip.number}`));
-    await expect(page.getByRole('textbox', { name: 'Search trips', exact: true })).toHaveValue(trip.number);
+    await expect(page).toHaveURL(new RegExp(`/shipments\\?q=${trip.number}`));
+    await expect(page.getByRole('textbox', { name: 'Search shipments', exact: true })).toHaveValue(trip.number);
     await expect(page.getByRole('row', { name: new RegExp(trip.number) })).toBeVisible();
     await expect(page.getByRole('row')).toHaveCount(2);
   });
@@ -67,12 +67,12 @@ test.describe('Home dashboard', () => {
 test.describe('Reports and activity log', () => {
   test('reports show KPIs, lane bars and scorecard; period changes; trips export downloads', async ({ page }) => {
     await loginUi(page, USERS.shipperHead, '/reports');
-    for (const k of ['Freight awarded', 'On-time delivery', 'Average POD time', 'Trips']) await expect(page.getByText(k, { exact: true }).first()).toBeVisible();
+    for (const k of ['Freight awarded', 'On-time delivery', 'Average POD time', 'Shipments']) await expect(page.getByText(k, { exact: true }).first()).toBeVisible();
     await expect(page.getByRole('table', { name: 'Freight awarded by lane' })).toBeVisible();
-    await expect(page.getByRole('table', { name: 'Carrier scorecard' })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Carrier scorecard', exact: true })).toBeVisible();
     const download = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Export trips (CSV)' }).click();
-    expect((await download).suggestedFilename()).toBe('trips-month.csv');
+    await page.getByRole('button', { name: 'Export shipments (CSV)' }).click();
+    expect((await download).suggestedFilename()).toBe('shipments-month.csv');
     await page.getByLabel('Period').selectOption('last-month');
     await expect(page.getByRole('heading', { name: 'No awards in this period' })).toBeVisible();
   });
@@ -85,7 +85,7 @@ test.describe('Reports and activity log', () => {
     await loginUi(page, USERS.shipperHead, '/reports');
     await page.getByRole('link', { name: 'Activity log' }).click();
     await expect(page.getByRole('heading', { name: 'Activity log', level: 1 })).toBeVisible();
-    await page.getByRole('textbox', { name: 'Trip number' }).fill(trip.number);
+    await page.getByRole('textbox', { name: 'Shipment number' }).fill(trip.number);
     const rows = page.getByRole('table', { name: 'Activity' }).getByRole('row');
     await expect(rows.filter({ hasText: 'Offered to Deccan Freight Carriers at ₹43,800' })).toHaveCount(1);
     await expect(rows.filter({ hasText: /Deccan Freight Carriers (accepted|was awarded)|Awarded to Deccan Freight Carriers/ }).first()).toBeVisible();

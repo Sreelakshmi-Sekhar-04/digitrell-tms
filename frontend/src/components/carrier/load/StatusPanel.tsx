@@ -24,6 +24,15 @@ export function StatusPanel({ load, onDone }: { load: LoadDetail; onDone: () => 
           You accepted. Waiting for the shipper’s approval.
         </InfoPanel>
       );
+    case 'quoted':
+      return (
+        <InfoPanel
+          title={`Quote sent · ${amt(load.amount)}`}
+          chip={{ label: 'Quote sent', tone: 'progress' }}
+        >
+          Quote sent, waiting for the shipper. You will see here if you are selected.
+        </InfoPanel>
+      );
     case 'closedRequest':
       return (
         <InfoPanel title={load.label} chip={{ label: load.label, tone: 'neutral' }}>
@@ -33,7 +42,7 @@ export function StatusPanel({ load, onDone }: { load: LoadDetail; onDone: () => 
     case 'cancelled':
       return (
         <InfoPanel title="Cancelled by the shipper" chip={{ label: 'Cancelled', tone: 'neutral' }}>
-          Nothing more is needed from you on this load.
+          Nothing more is needed from you on this shipment.
         </InfoPanel>
       );
     case 'won':
@@ -41,7 +50,7 @@ export function StatusPanel({ load, onDone }: { load: LoadDetail; onDone: () => 
         <Card className="p-5">
           <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-lg font-bold">You won this load · {amt(x?.awardedAmount)}</h2>
+              <h2 className="text-lg font-bold">You won this shipment · {amt(x?.awardedAmount)}</h2>
               <p className="mt-1 text-sm text-ink-muted">
                 Next: assign a truck and driver. Only {load.truckType} trucks with valid documents, and free drivers
                 whose licence covers the truck, are listed.

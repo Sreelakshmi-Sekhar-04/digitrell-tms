@@ -1,13 +1,16 @@
 import Link from 'next/link';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { istDate, nowIstLocal } from '@/utils/date.utils';
-import type { BookingForm } from '@/types/booking.types';
+import { WEIGHT_PLACEHOLDER, WEIGHT_UNITS } from '@/constants/booking.constants';
+import type { BookingForm, WeightUnit } from '@/types/booking.types';
 import type { Address } from '@/types/master.types';
 
 export interface SectionProps {
   form: BookingForm;
   errors: Record<string, string>;
-  set: (k: keyof BookingForm, v: string) => void;
+  set: <K extends keyof BookingForm>(k: K, v: BookingForm[K]) => void;
+  /** Drops the field errors whose key matches (the materials rows are keyed `materials.<row>.<field>`). */
+  clearErrors: (match: (key: string) => boolean) => void;
 }
 
 /** Pickup, drop, pickup date, reporting time and weight. */
@@ -67,7 +70,7 @@ export function RouteSection({
       />
       <TextField
         label="Reporting time"
-        optional
+        required
         type="datetime-local"
         min={nowIstLocal()}
         value={form.reportingAt}
@@ -76,13 +79,27 @@ export function RouteSection({
         help="When the truck must be at the plant."
       />
       <TextField
-        label="Weight (tonnes)"
+        label="Weight"
         required
         inputMode="decimal"
-        placeholder="e.g. 14"
-        value={form.weightTonnes}
-        onChange={(e) => set('weightTonnes', e.target.value.replace(/[^\d.,]/g, ''))}
-        error={errors.weightTonnes}
+        placeholder={WEIGHT_PLACEHOLDER[form.weightUnit]}
+        value={form.weight}
+        onChange={(e) => set('weight', e.target.value.replace(/[^\d.,]/g, ''))}
+        error={errors.weight}
+        trailing={
+          <select
+            aria-label="Weight unit"
+            value={form.weightUnit}
+            onChange={(e) => set('weightUnit', e.target.value as WeightUnit)}
+            className="h-9 rounded-md border-0 bg-transparent pr-1 text-sm font-semibold text-ink-soft focus:outline focus:outline-2 focus:outline-brand"
+          >
+            {WEIGHT_UNITS.map((u) => (
+              <option key={u.value} value={u.value}>
+                {u.label}
+              </option>
+            ))}
+          </select>
+        }
       />
     </div>
   );

@@ -54,7 +54,7 @@ export async function updateDriver(
   await assertUniqueDriverPhone(data.phone, existing.id);
   const busy = await busyTrips(carrierId);
   if (data.isActive === false && busy.driver.has(existing.id)) {
-    throw badRequest(`This driver is on ${busy.driver.get(existing.id)}. Deactivate them after the trip.`);
+    throw badRequest(`This driver is on ${busy.driver.get(existing.id)}. Deactivate them after the shipment.`);
   }
 
   // UPI: the first ID is saved directly (unverified). Changing an existing ID waits for a second

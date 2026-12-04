@@ -13,6 +13,11 @@ enum CompanyType {
   CARRIER
 }
 
+enum SourcingMode {
+  CONTRACT
+  BROADCAST
+}
+
 enum TripStatus {
   REQUEST_RECEIVED
   BOOKED
@@ -174,6 +179,10 @@ model CarrierPolicy {
   marginFloorPct       Decimal  @default(8) @db.Decimal(5, 2)
   // Invoices to shippers above this amount need the owner's approval.
   invoiceApprovalAbove Decimal  @default(25000) @db.Decimal(12, 2)
+  // Driver advances: most a trip's advances may total, as a share of the contract amount, and the
+  // running total above which anyone but the owner needs the owner or accounts to approve.
+  maxAdvancePct        Decimal  @default(60) @db.Decimal(5, 2)
+  advanceApprovalAbove Decimal  @default(15000) @db.Decimal(12, 2)
   // Gets reminders when the owner hasn't answered an approval in time.
   backupApproverId     String?
   autonomy             Json     // { quote, truckAssignment, documents, billing }: 0 suggest, 1 ask first, 2 act within limits
@@ -320,6 +329,8 @@ model Driver {
   isActive      Boolean   @default(true)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @default(now()) @updatedAt
+  advances      DriverAdvance[]
+  settlements   DriverSettlement[]
 
   @@index([carrierId])
 }
@@ -410,7 +421,10 @@ model Trip {
   // When the truck must be at the plant (date and time), and the shipper's delivery order number.
   reportingAt DateTime?
   deliveryOrderNo String?
+  // Summary of the material names ("Biscuits, Cooking oil"), rewritten by the service on every write.
   material   String?
+  oversized  Boolean    @default(false)
+  materials  TripMaterial[]
   weightKg   Decimal?   @db.Decimal(12, 2)
   truckType  String?
   truckId    String?
@@ -420,6 +434,9 @@ model Trip {
   notes      String?
   // Freight budget for this trip (₹), entered at booking. Quotes above it are flagged; auto-award never exceeds it.
   budget     Decimal?   @db.Decimal(12, 2)
+  // CONTRACT: ticked carriers get their contract rate, first to accept wins. BROADCAST: carriers quote, shipper awards.
+  // Null = one-by-one waterfall (older trips, bulk upload).
+  sourcingMode SourcingMode?
   status     TripStatus @default(REQUEST_RECEIVED)
   quoteDeadline DateTime?
   // Set when every carrier replied or the deadline passed; awards are made after this or earlier by choice.
@@ -457,12 +474,32 @@ model Trip {
   approvals  Approval[]
   claims     Claim[]
   invoices   Invoice[]
+  driverAdvances    DriverAdvance[]
+  driverSettlements DriverSettlement[]
   exceptions TripException[]
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
 
   @@index([shipperId, status])
   @@index([shipperId, createdAt])
+}
+
+// One cargo line on a trip: what, how many packages, and optional per-package dimensions.
+model TripMaterial {
+  id          String   @id @default(cuid())
+  tripId      String
+  trip        Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  position    Int
+  name        String
+  packageQty  Int
+  packageUnit String
+  length      Decimal? @db.Decimal(8, 2)
+  width       Decimal? @db.Decimal(8, 2)
+  height      Decimal? @db.Decimal(8, 2)
+  dimUnit     String?
+  createdAt   DateTime @default(now())
+
+  @@unique([tripId, position])
 }
 
 // One row per carrier asked to quote on a trip (BRD §4.2–4.4).
@@ -486,6 +523,13 @@ model Quote {
   rateCardLineId String?
   respondedById  String?
   declineReason  String?
+  // Carrier-entered quote details (broadcast). A contract quote is the row with rateCardLineId set.
+  includes         String?
+  truckTypeOffered String?
+  canPickupAt      DateTime?
+  validUntil       DateTime?
+  transitDays      Int?
+  note             String?
   createdAt DateTime @default(now())
 
   @@unique([tripId, carrierId])
@@ -617,3 +661,84 @@ model Notification {
   @@index([companyId, createdAt])
 }
 
+
+// Cash or UPI the carrier gives the assigned driver for a trip (diesel, toll, food). Carrier-only: the shipper never sees it.
+// kind ADVANCE | REVERSAL (a reversal repeats the full amount and points at the advance it undoes; never deleted).
+// status PENDING_APPROVAL | PAID | CANCELLED | REJECTED. Values live in constants/carrier.constants.ts.
+model DriverAdvance {
+  id            String            @id @default(cuid())
+  carrierId     String
+  tripId        String
+  trip          Trip              @relation(fields: [tripId], references: [id])
+  driverId      String
+  driver        Driver            @relation(fields: [driverId], references: [id])
+  kind          String            @default("ADVANCE")
+  reversesId    String?           @unique
+  amount        Decimal           @db.Decimal(12, 2)
+  purpose       String            // DIESEL | TOLL | FOOD | LOADING | OTHER
+  mode          String            // UPI | CASH | CARRY_FORWARD (reserved)
+  upiIdUsed     String?
+  reference     String?
+  note          String?
+  status        String
+  approvalId    String?
+  createdById   String
+  approvedById  String?
+  paidAt        DateTime?
+  cancelledById String?
+  cancelReason  String?
+  rejectReason  String?
+  settlementId  String?
+  settlement    DriverSettlement? @relation(fields: [settlementId], references: [id])
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([tripId])
+  @@index([carrierId, status])
+  @@index([driverId])
+}
+
+// The end-of-trip account with the driver: balance = advances - expenses (negative: the carrier owes the driver).
+model DriverSettlement {
+  id           String          @id @default(cuid())
+  carrierId    String
+  tripId       String
+  trip         Trip            @relation(fields: [tripId], references: [id])
+  driverId     String
+  driver       Driver          @relation(fields: [driverId], references: [id])
+  advanceTotal Decimal         @default(0) @db.Decimal(12, 2)
+  expenseTotal Decimal         @default(0) @db.Decimal(12, 2)
+  balance      Decimal         @default(0) @db.Decimal(12, 2)
+  // DRIVER_RETURNS | CARRIER_PAYS | CARRY_FORWARD | NIL
+  direction    String          @default("NIL")
+  // DRAFT | SETTLED
+  status       String          @default("DRAFT")
+  balanceMode  String?         // UPI | CASH
+  balanceRef   String?
+  settledById  String?
+  settledAt    DateTime?
+  note         String?
+  advances     DriverAdvance[]
+  expenses     DriverExpense[]
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@unique([tripId, driverId])
+}
+
+model DriverExpense {
+  id            String           @id @default(cuid())
+  settlementId  String
+  settlement    DriverSettlement @relation(fields: [settlementId], references: [id])
+  tripId        String
+  // DIESEL | TOLL | FOOD | LOADING | REPAIR | OTHER
+  type          String
+  amount        Decimal          @db.Decimal(12, 2)
+  note          String?
+  // FileUpload with ownerType DRIVER_EXPENSE.
+  receiptFileId String?
+  createdById   String
+  createdAt     DateTime         @default(now())
+
+  @@index([settlementId])
+}

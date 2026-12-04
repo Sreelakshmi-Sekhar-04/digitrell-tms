@@ -159,7 +159,7 @@ export async function dashboard(shipperId: string) {
     { id: 'lanes', title: 'Add your lanes', done: laneCount > 0 },
     { id: 'carriers', title: 'Approve carriers', done: lanesWithCarriers > 0 },
     { id: 'limits', title: 'Check approval limits', done: !!policy.updatedById },
-    { id: 'booking', title: 'Book a truck', done: tripCount > 0 },
+    { id: 'booking', title: 'Book a shipment', done: tripCount > 0 },
   ];
   return {
     firstTime: tripCount === 0,
@@ -190,7 +190,7 @@ export async function tripsCsv(shipperId: string, periodKey: string) {
   const d = (x: Date | null) => (x ? istDateTime(x) : '');
   const rows: (string | number | null)[][] = [
     [
-      'Trip',
+      'Shipment',
       'Booked (IST)',
       'From',
       'To',
@@ -227,5 +227,5 @@ export async function tripsCsv(shipperId: string, periodKey: string) {
       ];
     }),
   ];
-  return { filename: `trips-${p.key}.csv`, rows };
+  return { filename: `shipments-${p.key}.csv`, rows };
 }
