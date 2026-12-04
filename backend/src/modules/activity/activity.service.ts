@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
+import { CARRIER_PRIVATE_ACTIONS } from '../../constants/carrier.constants';
 import { DAY_MS } from '../../constants/time.constants';
 import { istDateTime } from '../../utils/date.utils';
 import { ACTION_GROUPS, PAGE } from './activity.constants';
@@ -31,6 +32,7 @@ export async function listActivity(companyId: string, q: Record<string, unknown>
     AND: [
       scope,
       { action: { not: 'LOGIN' } },
+      { action: { notIn: CARRIER_PRIVATE_ACTIONS } },
       { createdAt: { gte: new Date(Date.now() - days * DAY_MS) } },
       ...(ACTION_GROUPS[type] ? [{ action: { in: ACTION_GROUPS[type] } }] : []),
       ...(who === 'people'

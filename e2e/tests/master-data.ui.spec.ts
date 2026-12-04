@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { NAV, USERS, asUser, expect, loginUi, test, uniq } from './helpers';
-import { carrierAccepts } from './trips.helpers';
+import { carrierAccepts, reportAt } from './trips.helpers';
 
 /** A field by its visible label, ignoring the "*" / "(optional)" suffix. */
 const field = (scope: Page | ReturnType<Page['getByRole']>, label: string) =>
@@ -9,10 +9,10 @@ const drawer = (page: Page) => page.getByRole('dialog');
 const mainNav = (page: Page) => page.getByRole('navigation', { name: 'Main', exact: true });
 
 test.describe('Navigation', () => {
-  test('one "Master data" menu holds carriers, rate cards, lanes, addresses and users; New booking is not in the menu', async ({ page }) => {
+  test('one "Master data" menu holds carriers, rate cards, lanes, addresses and users; Book a shipment is not in the menu', async ({ page }) => {
     await loginUi(page, USERS.shipperHead);
     await expect(mainNav(page).getByRole('link')).toHaveText(NAV.map((n) => new RegExp(`^${n}`)));
-    await expect(mainNav(page).getByRole('link', { name: /New booking/ })).toHaveCount(0);
+    await expect(mainNav(page).getByRole('link', { name: /Book a shipment/ })).toHaveCount(0);
     await expect(mainNav(page).getByRole('link', { name: /Carriers and lanes/ })).toHaveCount(0);
 
     await mainNav(page).getByRole('link', { name: 'Master data' }).click();
@@ -25,16 +25,16 @@ test.describe('Navigation', () => {
       await expect(page.getByRole('button', { name: button })).toBeVisible();
     }
 
-    // New booking still starts from Trips, and the menu keeps Trips highlighted on the booking page.
-    await mainNav(page).getByRole('link', { name: /^Trips/ }).click();
-    await page.getByRole('link', { name: '+ New booking' }).click();
-    await expect(page).toHaveURL(/\/bookings\/new$/);
-    await expect(page.getByRole('heading', { name: 'New booking', level: 1 })).toBeVisible();
-    await expect(mainNav(page).getByRole('link', { name: /^Trips/ })).toHaveAttribute('aria-current', 'page');
+    // Book a shipment still starts from Trips, and the menu keeps Trips highlighted on the booking page.
+    await mainNav(page).getByRole('link', { name: /^Shipments/ }).click();
+    await page.getByRole('link', { name: '+ Book a shipment' }).click();
+    await expect(page).toHaveURL(/\/shipments\/new$/);
+    await expect(page.getByRole('heading', { name: 'Book a shipment', level: 1 })).toBeVisible();
+    await expect(mainNav(page).getByRole('link', { name: /^Shipments/ })).toHaveAttribute('aria-current', 'page');
   });
 });
 
-test('master data to booking: carrier → rate card → lane → booking offered at the contract rate', async ({ page, request }) => {
+test('master data to booking: carrier → rate card → lane → booking asks the active lane carrier for a quote', async ({ page, request }) => {
   test.setTimeout(240_000);
   const tag = uniq();
   const carrierName = `Pandian Roadlines ${tag}`;
@@ -78,19 +78,19 @@ test('master data to booking: carrier → rate card → lane → booking offered
   await expect(field(drawer(page), 'Carrier')).toHaveValue(/.+/);
   await drawer(page).getByRole('button', { name: 'Save rate card' }).click();
   await expect(drawer(page).getByText('Enter the pickup city.')).toBeVisible();
-  await expect(drawer(page).getByText('Enter the freight per trip.')).toBeVisible();
+  await expect(drawer(page).getByText('Enter the freight per shipment.')).toBeVisible();
   const rate1 = drawer(page).getByRole('listitem', { name: 'Rate 1' });
   await field(rate1, 'Pickup city').fill('Madurai');
   await field(rate1, 'Drop city').fill(dropCity);
   await field(rate1, 'Truck type').selectOption('17ft');
-  await field(rate1, 'Freight per trip (₹)').fill('18500');
-  await expect(field(rate1, 'Freight per trip (₹)')).toHaveValue('18,500');
+  await field(rate1, 'Freight per shipment (₹)').fill('18500');
+  await expect(field(rate1, 'Freight per shipment (₹)')).toHaveValue('18,500');
   await drawer(page).getByRole('button', { name: '+ Add another rate' }).click();
   const rate2 = drawer(page).getByRole('listitem', { name: 'Rate 2' });
   await field(rate2, 'Pickup city').fill('Madurai');
   await field(rate2, 'Drop city').fill('Trichy');
   await field(rate2, 'Truck type').selectOption('14ft');
-  await field(rate2, 'Freight per trip (₹)').fill('9000');
+  await field(rate2, 'Freight per shipment (₹)').fill('9000');
   await field(rate2, 'Transit days').fill('1');
   await drawer(page).getByRole('button', { name: 'Save rate card' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Rate card saved.' })).toBeVisible();
@@ -103,8 +103,8 @@ test('master data to booking: carrier → rate card → lane → booking offered
   // Rates are listed by lane, so Madurai → Tirunelveli comes before Madurai → Trichy.
   const tirunelveli = drawer(page).getByRole('listitem', { name: 'Rate 1' });
   await expect(field(tirunelveli, 'Drop city')).toHaveValue(dropCity);
-  await expect(field(tirunelveli, 'Freight per trip (₹)')).toHaveValue('18,500');
-  await field(tirunelveli, 'Freight per trip (₹)').fill('19000');
+  await expect(field(tirunelveli, 'Freight per shipment (₹)')).toHaveValue('18,500');
+  await field(tirunelveli, 'Freight per shipment (₹)').fill('19000');
   await field(tirunelveli, 'Detention per day (₹)').fill('800');
   await drawer(page).getByRole('button', { name: 'Save rate card' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Rate card updated.' })).toBeVisible();
@@ -127,40 +127,43 @@ test('master data to booking: carrier → rate card → lane → booking offered
   await page.getByRole('tab', { name: 'Carriers' }).click();
   await expect(page.getByRole('row', { name: new RegExp(carrierName) })).toContainText('2 rates');
 
-  // 4. New booking (from Trips): no price to type; the rate card decides who is offered the load.
-  await mainNav(page).getByRole('link', { name: /^Trips/ }).click();
-  await page.getByRole('link', { name: '+ New booking' }).click();
+  // 4. Book a shipment (from Trips): no price to type; the rate card decides who is offered the load.
+  await mainNav(page).getByRole('link', { name: /^Shipments/ }).click();
+  await page.getByRole('link', { name: '+ Book a shipment' }).click();
   await page.getByRole('button', { name: 'Clear' }).click();
   await field(page, 'Pickup').selectOption({ label: `${pickup.name}, Madurai` });
   await field(page, 'Drop').selectOption({ label: `${drop.name}, ${dropCity}` });
-  await field(page, 'Weight (tonnes)').fill('6');
+  await field(page, 'Weight').fill('6');
+  await field(page, 'Reporting time').fill(reportAt());
   await page.getByText('17ft', { exact: true }).click();
-  await field(page, 'Material').fill('Cotton yarn bales');
-  await expect(page.getByLabel(/Budget/)).toHaveCount(0);
-  const onContract = page.getByRole('region', { name: 'Carriers on contract for this lane' });
-  await expect(onContract).toContainText(carrierName);
-  await expect(onContract).toContainText('Offered first');
-  await expect(onContract).toContainText('₹19,000');
-  await expect(onContract).not.toContainText('Kaveri Roadlines'); // on the lane, but no contract rate for it
+    await field(page, 'Material name').fill('Cotton yarn bales');
+  await field(page, 'Qty').fill('10');
+  await page.getByLabel(/^Unit/).first().selectOption('Cartons');
+  // The new carrier has not joined DigitRell yet, so it cannot be offered a contract load: Contract is disabled with a
+  // pointer to Broadcast. Broadcast reaches Kaveri (an active lane carrier) and counts the invited one as not joined.
+  await expect(page.getByRole('radio', { name: /^Contract/ })).toBeDisabled();
+  await expect(page.getByText('No contract carriers available for this route. Please use Broadcast.')).toBeVisible();
+  await page.getByRole('radio', { name: /^Broadcast/ }).check();
+  await expect(page.getByText('This request will be sent to 1 carrier')).toBeVisible();
+  await expect(page.getByText('1 not yet joined DigitRell.')).toBeVisible();
   await page.getByRole('button', { name: 'Review and confirm' }).click();
   await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
-  await expect(page.getByText(`${carrierName} at ₹19,000 (contract rate)`)).toBeVisible();
-  await expect(page.getByText('No other carrier on contract for this lane.')).toBeVisible();
-  await page.getByRole('button', { name: 'Confirm and offer the load' }).click();
-  await expect(page.getByRole('heading', { name: `Offered to ${carrierName}` })).toBeVisible();
+  await expect(page.getByText('1 carriers')).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm and request quotes' }).click();
+  await expect(page).toHaveURL(new RegExp('/shipments/(?!new)[a-z0-9]+$'), { timeout: 60_000 });
   const tripId = page.url().split('/').pop()!;
 
-  // 5. The booking belongs to the lane and only the carrier with the contract rate was offered it, at that rate.
+  // 5. The booking belongs to the lane and only Kaveri (active, on the lane) was asked; the invited carrier was not.
   const { trip } = await (await anita.get(`/trips/${tripId}`)).json();
-  expect(trip).toMatchObject({ origin: 'Madurai', destination: dropCity, truckType: '17ft', status: 'QUOTES_REQUESTED' });
-  expect(trip).not.toHaveProperty('budget');
-  expect(trip.quotes.map((q: { carrier: string; status: string; amount: number }) => [q.carrier, q.status, q.amount])).toEqual([[carrierName, 'REQUESTED', 19000]]);
+  expect(trip).toMatchObject({ origin: 'Madurai', destination: dropCity, truckType: '17ft', status: 'QUOTES_REQUESTED', sourcingMode: 'BROADCAST' });
+  expect(trip.quotes.map((q: { carrier: string; status: string; amount: number | null }) => [q.carrier, q.status, q.amount])).toEqual([['Kaveri Roadlines', 'REQUESTED', null]]);
   const lane = (await (await anita.get('/lanes')).json()).lanes.find((l: { destination: string }) => l.destination === dropCity);
   expect((await (await anita.get(`/trips?laneId=${lane.id}`)).json()).trips.map((t: { id: string }) => t.id)).toEqual([tripId]);
 
-  // The carrier accepts; the load is awarded at once at the contract rate.
-  expect((await carrierAccepts(request, trip.number, trip.quotes[0].carrierId)).status()).toBe(200);
+  // Kaveri quotes; the shipper sees it on the trip.
+  const vijay = await asUser(request, USERS.carrier);
+  expect((await vijay.post(`/carrier/loads/${tripId}/quote`, { amount: 19200 })).status()).toBe(200);
   await page.reload();
-  await expect(page.getByRole('heading', { name: `Accepted by ${carrierName} at ₹19,000 (contract rate)` })).toBeVisible();
-  expect((await (await anita.get(`/trips/${tripId}`)).json()).trip).toMatchObject({ status: 'AWARDED', carrier: carrierName, amount: 19000 });
+  await expect(page.getByText('1 quote received')).toBeVisible();
+  expect((await (await anita.get(`/trips/${tripId}`)).json()).trip.quotes[0]).toMatchObject({ status: 'QUOTED', amount: 19200 });
 });

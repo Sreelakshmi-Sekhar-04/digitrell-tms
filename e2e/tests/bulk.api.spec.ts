@@ -21,7 +21,7 @@ test.describe('Bulk upload: templates', () => {
     ['rate-cards', 'Rate cards', HEAD.rateCards],
     ['lanes', 'Lanes', HEAD.lanes],
     ['addresses', 'Addresses', HEAD.addresses],
-    ['bookings', 'Bookings', HEAD.bookings],
+    ['bookings', 'Shipments', HEAD.bookings],
   ];
   for (const [kind, title, heads] of screens) {
     test(`${kind}: xlsx template has data sheet headings and Instructions; csv has headings`, async ({ request }) => {
@@ -200,7 +200,7 @@ test.describe('Bulk upload: rate cards', () => {
     expect(cols(row(2))).toEqual(['Carrier']);
     expect(row(2).errors[0].message).toContain('not in your carrier list');
     expect(cols(row(3))).toEqual(['Truck type']);
-    expect(cols(row(4))).toEqual(['Freight per trip (₹)']);
+    expect(cols(row(4))).toEqual(['Freight per shipment (₹)']);
     expect(cols(row(5))).toEqual(['Truck type']);
     expect(row(6).status).toBe('INVALID');
     expect(cols(row(7))).toEqual(['Valid from']);
@@ -323,7 +323,7 @@ test.describe('Bulk upload: bookings', () => {
     const trips = async (q: string) => ((await (await head.get(`/trips?q=${encodeURIComponent(q)}`)).json()).trips as any[]);
 
     const d1 = tomorrow();
-    const x = await xlsxFile(HEAD.bookings, [[`PO-${t}-1`, pick, drop, d1, '17ft', 'Rice bags', 7, 'Ravi 9876543210', 'Call first']]);
+    const x = await xlsxFile(HEAD.bookings, [[`PO-${t}-1`, pick, drop, d1, '17ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7, 'Ravi 9876543210', 'Call first']]);
     const chk = await check(head, 'bookings', x);
     expect(chk.counts).toEqual({ NEW: 1 });
     // Offered at the contract rates, cheapest carrier first (ownLane: ₹19,000, then ₹19,500).
@@ -339,8 +339,8 @@ test.describe('Bulk upload: bookings', () => {
     // csv with DD-MM-YYYY and DD/MM/YYYY dates
     const [y, mo, da] = d1.split('-');
     const csv = csvFile(HEAD.bookings, [
-      [`PO-${t}-2`, pick, drop, `${da}-${mo}-${y}`, '17ft', 'Rice bags', 7],
-      [`PO-${t}-3`, pick, drop, `${da}/${mo}/${y}`, '17ft', 'Rice bags', 7],
+      [`PO-${t}-2`, pick, drop, `${da}-${mo}-${y}`, '17ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7],
+      [`PO-${t}-3`, pick, drop, `${da}/${mo}/${y}`, '17ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7],
     ]);
     expect((await imp(head, 'bookings', csv)).summary.created).toBe(2);
     // repeat: all duplicates, no extra trips
@@ -349,24 +349,24 @@ test.describe('Bulk upload: bookings', () => {
     expect(await trips(`PO-${t}`)).toHaveLength(3);
 
     // Without a reference: key is the full booking details
-    const noRef = csvFile(HEAD.bookings, [['', pick, drop, d1, '17ft', `Salt ${t}`, 5]]);
+    const noRef = csvFile(HEAD.bookings, [['', pick, drop, d1, '17ft', `Salt ${t}`, 10, 'Cartons', '', '', '', '', 'No', 5]]);
     expect((await imp(head, 'bookings', noRef)).summary.created).toBe(1);
     expect((await imp(head, 'bookings', noRef)).summary.skipped).toBe(1);
 
     // Mixed invalid
     const mixed = csvFile(HEAD.bookings, [
-      [`PO-${t}-4`, pick, drop, days(2), '17ft', 'Tea', 3], // 2 ok
-      [`PO-${t}-5`, `Nowhere ${t}`, drop, d1, '17ft', 'Tea', 3], // 3 unknown pickup
-      [`PO-${t}-6`, pick, `Nowhere ${t}`, d1, '17ft', 'Tea', 3], // 4 unknown drop
-      [`PO-${t}-7`, pick, drop, d1, '20ft SXL', 'Tea', 3], // 5 no contract rate for this truck type
-      [`PO-${t}-8`, pick, drop, days(-1), '17ft', 'Tea', 3], // 6 past
-      [`PO-${t}-9`, pick, drop, days(90), '17ft', 'Tea', 3], // 7 too far
-      [`PO-${t}-10`, pick, drop, 'soon', '17ft', 'Tea', 3], // 8 bad date
-      [`PO-${t}-11`, pick, drop, d1, '17ft', 'Tea', 'heavy'], // 9 weight
-      [`PO-${t}-12`, pick, drop, d1, '17ft', 'Tea', 100], // 10 weight range
-      [`PO-${t}-13`, pick, drop, d1, '99ft', 'Tea', 3], // 11 truck
-      [`PO-${t}-14`, pick, drop, d1, '17ft', '', 3], // 12 material
-      [`PO-${t}-4`, pick, drop, d1, '17ft', 'Tea', 3], // 13 same ref as row 2
+      [`PO-${t}-4`, pick, drop, days(2), '17ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 2 ok
+      [`PO-${t}-5`, `Nowhere ${t}`, drop, d1, '17ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 3 unknown pickup
+      [`PO-${t}-6`, pick, `Nowhere ${t}`, d1, '17ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 4 unknown drop
+      [`PO-${t}-7`, pick, drop, d1, '20ft SXL', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 5 no contract rate for this truck type
+      [`PO-${t}-8`, pick, drop, days(-1), '17ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 6 past
+      [`PO-${t}-9`, pick, drop, days(90), '17ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 7 too far
+      [`PO-${t}-10`, pick, drop, 'soon', '17ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 8 bad date
+      [`PO-${t}-11`, pick, drop, d1, '17ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 'heavy'], // 9 weight
+      [`PO-${t}-12`, pick, drop, d1, '17ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 100], // 10 weight range
+      [`PO-${t}-13`, pick, drop, d1, '99ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 11 truck
+      [`PO-${t}-14`, pick, drop, d1, '17ft', '', 10, 'Cartons', '', '', '', '', 'No', 3], // 12 material
+      [`PO-${t}-4`, pick, drop, d1, '17ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 13 same ref as row 2
     ]);
     const m = await check(head, 'bookings', mixed);
     const row = (n: number) => m.rows.find((rr) => rr.row === n)!;
@@ -383,7 +383,7 @@ test.describe('Bulk upload: bookings', () => {
     expect(cols(row(10))).toContain('Weight (tonnes)');
     expect(cols(row(11))).toContain('Truck type');
     expect(cols(row(12))).toContain('Material');
-    expect(row(13).errors[0].message).toContain('Same booking as row 2');
+    expect(row(13).errors[0].message).toContain('Same shipment as row 2');
     const done = await imp(head, 'bookings', mixed);
     expect(done.summary).toEqual({ created: 1, updated: 0, skipped: 0, failed: 11 });
     expect(await trips(`PO-${t}-4`)).toHaveLength(1);
@@ -414,7 +414,7 @@ test.describe('Bulk upload: permissions', () => {
       expect((await exec.get(`/${kind}/bulk/template?format=csv`)).status(), `${kind} template`).toBe(200);
     }
     expect((await exec.upload('/addresses/bulk/check', csvFile(HEAD.addresses, [[`Exec ${uniq()}`, 'Salem', 'Plot', 'Drop']]))).status()).toBe(200);
-    expect((await exec.upload('/bookings/bulk/check', csvFile(HEAD.bookings, [['', 'Ambattur DC', 'Hosur Plant', tomorrow(), '32ft MXL', 'Tea', 3, 20000]]))).status()).toBe(200);
+    expect((await exec.upload('/bookings/bulk/check', csvFile(HEAD.bookings, [['', 'Ambattur DC', 'Hosur Plant', tomorrow(), '32ft MXL', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3, 20000]]))).status()).toBe(200);
   });
 
   test("another shipper's carrier list is separate, and anonymous calls are refused", async ({ request }) => {

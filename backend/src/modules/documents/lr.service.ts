@@ -53,7 +53,7 @@ export async function issueLr(
         }
       : by;
   const trip = await loadTrip(tripId);
-  if (trip.carrierId !== carrierCompanyId) throw new HttpError(404, 'NOT_FOUND', 'Load not found.');
+  if (trip.carrierId !== carrierCompanyId) throw new HttpError(404, 'NOT_FOUND', 'Shipment not found.');
   const { replaces } = o;
   if (replaces ? !(LR_EDITABLE as readonly string[]).includes(trip.status) : trip.status !== 'TRUCK_CONFIRMED') {
     throw wrongState(
@@ -62,7 +62,7 @@ export async function issueLr(
         : 'The LR can be issued once a truck and driver are assigned.',
     );
   }
-  if (!replaces && activeOf(trip.documents, 'LR')) throw wrongState('An LR is already issued for this load.');
+  if (!replaces && activeOf(trip.documents, 'LR')) throw wrongState('An LR is already issued for this shipment.');
   const eway = o.ewayBill ?? null;
   const lrNumber = await prisma.$transaction(async (tx) => {
     const number = o.number ?? (await nextLrNumber(tx, carrierCompanyId));
@@ -112,11 +112,23 @@ export async function reissueLr(
   o: { reason: string; ewayBill?: string | null },
 ) {
   const trip = await loadTrip(tripId);
-  if (trip.carrierId !== carrierCompanyId) throw new HttpError(404, 'NOT_FOUND', 'Load not found.');
+  if (trip.carrierId !== carrierCompanyId) throw new HttpError(404, 'NOT_FOUND', 'Shipment not found.');
   const cur = activeOf(trip.documents, 'LR');
   if (!cur) throw wrongState('There is no LR to void.');
   return issueLr(tripId, carrierCompanyId, by, { ewayBill: o.ewayBill, replaces: { id: cur.id, reason: o.reason } });
 }
+
+/** One line per material, e.g. "Biscuits – 500 Cartons (40×30×30 cm)"; old trips fall back to the material text. */
+const materialLines = (trip: Awaited<ReturnType<typeof loadTrip>>) => {
+  if (!trip.materials.length) return esc(trip.material ?? '—');
+  const lines = trip.materials.map((m) => {
+    const dims = m.dimUnit
+      ? ` (${[m.length, m.width, m.height].map((d) => Number(String(d))).join('×')} ${m.dimUnit})`
+      : '';
+    return esc(`${m.name} – ${m.packageQty.toLocaleString('en-IN')} ${m.packageUnit}${dims}`);
+  });
+  return `<div style="overflow-wrap:anywhere">${lines.join('<br>')}</div>${trip.oversized ? '<div class="note">Oversized cargo</div>' : ''}`;
+};
 
 const esc = (s: unknown) =>
   String(s ?? '').replace(
@@ -128,7 +140,7 @@ const esc = (s: unknown) =>
 export async function lrHtml(tripId: string) {
   const trip = await loadTrip(tripId);
   const lr = activeOf(trip.documents, 'LR') ?? [...trip.documents].reverse().find((x) => x.kind === 'LR');
-  if (!lr) throw new HttpError(404, 'NOT_FOUND', 'No LR has been issued for this load yet.');
+  if (!lr) throw new HttpError(404, 'NOT_FOUND', 'No LR has been issued for this shipment yet.');
   const eway = activeOf(trip.documents, 'EWAY_BILL');
   const date = lr.createdAt.toLocaleDateString('en-IN', {
     day: 'numeric',
@@ -150,9 +162,9 @@ h1{font-size:18px;margin:0}.g{display:grid;grid-template-columns:1fr 1fr;gap:10p
 <div style="text-align:right"><div style="font-size:20px;font-weight:700">${esc(lr.number)}</div><div>Date ${esc(date)}</div>${lr.isVoid ? '<div class="void">VOID</div>' : ''}</div></header>
 <div class="g">
 ${cell('Consignor (pickup)', addr(trip.pickupAddress))}${cell('Consignee (drop)', addr(trip.dropAddress))}
-${cell('Carrier', esc(trip.carrier?.name))}${cell('Trip', esc(trip.number))}
+${cell('Carrier', esc(trip.carrier?.name))}${cell('Shipment', esc(trip.number))}
 ${cell('Truck', esc(trip.truckNumber ?? '—'))}${cell('Driver', `${esc(trip.driverName ?? '—')}${trip.driverPhone ? ' · ' + esc(trip.driverPhone) : ''}`)}
-${cell('Material', esc(trip.material ?? '—'))}${cell('Weight', esc(weight))}
+${cell('Material', materialLines(trip))}${cell('Weight', esc(weight))}
 ${cell('Reference', esc(trip.reference ?? '—'))}${cell('E-way bill', esc(eway?.number ?? 'To follow'))}
 </div>
 ${lr.isVoid ? `<p class="note">Voided: ${esc(lr.voidReason)}</p>` : ''}

@@ -89,7 +89,7 @@ export function DecisionsCard({ d, role, limit, busy, onApprove }: Props) {
                     Approve
                   </Button>
                   <Link
-                    href={`/trips/${a.tripId}`}
+                    href={`/shipments/${a.tripId}`}
                     className="inline-flex min-h-[36px] items-center rounded-lg border border-line-strong px-3 text-[13px] font-semibold hover:bg-[#F1F5F4]"
                   >
                     Review

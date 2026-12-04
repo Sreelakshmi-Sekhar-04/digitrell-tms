@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { USERS, asUser } from './helpers';
-import { book, bookPune, carrierAccepts, carrierPasses, expireQuotes, ownLane, refs, tomorrow } from './trips.helpers';
+import { book, bookPune, carrierAccepts, carrierPasses, expireQuotes, ownLane, refs, tomorrow, reportAt } from './trips.helpers';
 
 type Q = { carrier: string; carrierId: string; status: string; statusLabel: string; amount: number; sequence: number; offeredAt: string | null; isWinner: boolean; declineReason: string | null };
 const byCarrier = (quotes: Q[]) => Object.fromEntries(quotes.map((q) => [q.carrier, q.status]));
@@ -14,11 +14,13 @@ test.describe('Contract-rate offers: who is offered first', () => {
     const q = new URLSearchParams({ pickupAddressId: r.ambattur, dropAddressId: r.hosur, truckType: '32ft MXL', pickupDate: tomorrow() });
     const info = await (await anita.get(`/bookings/lane-info?${q}`)).json();
     expect(info).toMatchObject({ ready: true, noContractRate: false });
-    expect(info.carriers.map((c: { name: string; rate: number; sequence: number; offeredFirst: boolean }) => [c.sequence, c.name, c.rate, c.offeredFirst])).toEqual([
-      [1, 'Deccan Freight Carriers', 43800, true], [2, 'Kaveri Roadlines', 44500, false], [3, 'NorthStar Logistics', 45200, false],
+    expect(info).not.toHaveProperty('carriers'); // replaced by contract.carriers
+    expect(info.contract.carriers.map((c: { name: string; rate: number }) => [c.name, c.rate])).toEqual([
+      ['Deccan Freight Carriers', 43800], ['Kaveri Roadlines', 44500], ['NorthStar Logistics', 45200],
     ]);
+    expect(info.contract.carriers.map((c: { name: string }) => c.name)).not.toContain('Sai Ganesh Transport');
 
-    const preview = await (await anita.post('/bookings/preview', { pickupAddressId: r.ambattur, dropAddressId: r.hosur, pickupDate: tomorrow(), truckType: '32ft MXL', material: 'Biscuits', weightTonnes: 14 })).json();
+    const preview = await (await anita.post('/bookings/preview', { pickupAddressId: r.ambattur, dropAddressId: r.hosur, pickupDate: tomorrow(), reportingAt: reportAt(), truckType: '32ft MXL', materials: [{ name: 'Biscuits', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 14 })).json();
     expect(preview.offeredFirst).toMatchObject({ name: 'Deccan Freight Carriers', rate: 43800 });
     expect(preview.carriers).toHaveLength(3);
     expect(preview.respondHours).toBe(2);
@@ -85,7 +87,7 @@ test.describe('Contract-rate offers: who is offered first', () => {
     const own = await ownLane(anita, 1);
     await anita.put(`/rate-cards/${own.carriers[0].id}`, { validFrom: '2020-01-01', validTo: '2020-12-31', lines: [{ origin: 'Madurai', destination: own.lane.destination, truckType: '17ft', rate: 15000 }] });
     const before = (await (await anita.get('/trips')).json()).total;
-    const res = await anita.post('/bookings', { ...own.booking, pickupDate: tomorrow() });
+    const res = await anita.post('/bookings', { ...own.booking, pickupDate: tomorrow(), reportingAt: reportAt() });
     expect(res.status()).toBe(400);
     const { error } = await res.json();
     expect(error.code).toBe('NO_CONTRACT_RATE');
@@ -93,11 +95,11 @@ test.describe('Contract-rate offers: who is offered first', () => {
     expect(error.message).toContain('Rate cards');
 
     // Chennai → Hyderabad has no contract line at all.
-    const none = await anita.post('/bookings', { pickupAddressId: r.ambattur, dropAddressId: r.medchal, pickupDate: tomorrow(), truckType: '32ft MXL', material: 'x', weightTonnes: 5 });
+    const none = await anita.post('/bookings', { pickupAddressId: r.ambattur, dropAddressId: r.medchal, pickupDate: tomorrow(), reportingAt: reportAt(), truckType: '32ft MXL', materials: [{ name: 'x', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 5 });
     expect(none.status()).toBe(400);
     expect((await none.json()).error.code).toBe('NO_CONTRACT_RATE');
     const info = await (await anita.get(`/bookings/lane-info?pickupAddressId=${r.ambattur}&dropAddressId=${r.medchal}&truckType=32ft%20MXL&pickupDate=${tomorrow()}`)).json();
-    expect(info).toMatchObject({ ready: true, noContractRate: true, carriers: [] });
+    expect(info).toMatchObject({ ready: true, noContractRate: true, contract: { carriers: [] } });
     expect(info.message).toContain('No contract rate');
     expect((await (await anita.get('/trips')).json()).total).toBe(before); // nothing created
   });
@@ -246,8 +248,14 @@ test.describe('Contract-rate offers: accept awards at once', () => {
     const meera = await asUser(request, USERS.otherShipper);
     const r = await refs(anita);
     const trip = await book(anita, r);
-    for (const path of ['approve', 'reject', 'award', 'undo-award', 'retender', 'carriers']) {
+    for (const path of ['approve', 'reject', 'undo-award', 'retender', 'carriers']) {
       expect([404, 405], path).toContain((await anita.post(`/trips/${trip.id}/${path}`, { reason: 'x' })).status());
+    }
+    // Award and broadcast exist now, but only for CONTRACT / BROADCAST trips; a one-by-one trip refuses both.
+    for (const [path, body] of [['award', { quoteId: 'x' }], ['broadcast', {}]] as const) {
+      const res = await anita.post(`/trips/${trip.id}/${path}`, body);
+      expect(res.status(), path).toBe(409);
+      expect((await res.json()).error.code, path).toBe('WRONG_MODE');
     }
     expect((await meera.post(`/trips/${trip.id}/send-again`)).status()).toBe(404);
   });

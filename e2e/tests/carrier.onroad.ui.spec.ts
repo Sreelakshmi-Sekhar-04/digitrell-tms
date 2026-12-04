@@ -9,7 +9,7 @@ test.describe('Carrier on the road screens', () => {
     const anita = await shipperHead(request);
     await setPolicy(anita);
     const trip = await readyTrip(request, anita, await refs(anita));
-    await loginUi(page, USERS.carrierTraffic, `/carrier/loads/${trip.id}`);
+    await loginUi(page, USERS.carrierTraffic, `/carrier/shipments/${trip.id}`);
 
     await expect(page.getByRole('heading', { name: 'Truck confirmed, going for pickup' })).toBeVisible({ timeout: 60_000 });
     await page.getByRole('button', { name: 'Reached pickup', exact: true }).click();
@@ -45,7 +45,7 @@ test.describe('Carrier on the road screens', () => {
     // Accounts sends the invoice (above the limit the owner approves first); the owner signs in on a second page.
     await page.context().clearCookies();
     await page.evaluate(() => { try { sessionStorage.clear(); localStorage.clear(); } catch { /* none */ } });
-    await loginUi(page, USERS.carrier, `/carrier/loads/${trip.id}`);
+    await loginUi(page, USERS.carrier, `/carrier/shipments/${trip.id}`);
     await expect(page.getByText(/POD accepted · invoice ₹38,500/)).toBeVisible({ timeout: 60_000 });
     await page.getByRole('button', { name: 'Send invoice' }).click();
     await expect(status(page, 'Invoice sent to the shipper.')).toBeVisible();
@@ -61,7 +61,7 @@ test.describe('Carrier on the road screens', () => {
   test('accounts sees no driver-step buttons on a load in transit', async ({ page, request }) => {
     const anita = await shipperHead(request);
     const trip = await loadedTrip(request, anita, await refs(anita));
-    await loginUi(page, USERS.carrierAccounts, `/carrier/loads/${trip.id}`);
+    await loginUi(page, USERS.carrierAccounts, `/carrier/shipments/${trip.id}`);
     await expect(page.getByRole('heading', { name: 'On the road' })).toBeVisible({ timeout: 60_000 });
     await expect(page.getByRole('button', { name: 'Reached drop', exact: true })).toHaveCount(0);
   });
@@ -69,7 +69,7 @@ test.describe('Carrier on the road screens', () => {
   test('report a breakdown, propose a fix the shipper approves, resume', async ({ page, request }) => {
     const anita = await shipperHead(request);
     const trip = await loadedTrip(request, anita, await refs(anita));
-    await loginUi(page, USERS.carrier, `/carrier/loads/${trip.id}`);
+    await loginUi(page, USERS.carrier, `/carrier/shipments/${trip.id}`);
     await page.getByRole('button', { name: 'Report breakdown or delay' }).click({ timeout: 60_000 });
     await page.getByLabel(/^What happened/).selectOption('BREAKDOWN');
     await page.getByLabel(/^Details/).fill('Clutch failure near Krishnagiri');
@@ -97,7 +97,7 @@ test.describe('Carrier on the road screens', () => {
     const divya = await asUser(request, USERS.carrierTraffic);
     await divya.post(`/carrier/loads/${trip.id}/pod`, { lrNumber: trip.lrNumber, remarks: '2 ctn damaged' });
     const claim = (await (await anita.post(`/trips/${trip.id}/claims`, { kind: 'DAMAGE', qty: 2, unitValue: 1600, description: '2 cartons crushed' })).json()).claim;
-    await loginUi(page, USERS.carrierTraffic, `/carrier/loads/${trip.id}`);
+    await loginUi(page, USERS.carrierTraffic, `/carrier/shipments/${trip.id}`);
     await page.getByRole('button', { name: 'Dispute' }).click({ timeout: 60_000 });
     await page.getByRole('button', { name: /^Dispute$/ }).last().isVisible();
     await expect(page.getByLabel(/^Why do you dispute it/)).toBeVisible();
@@ -113,7 +113,7 @@ test.describe('Carrier on the road screens', () => {
     const trip = await deliveredByCarrier(request, anita, await refs(anita));
     await (await asUser(request, USERS.carrierTraffic)).post(`/carrier/loads/${trip.id}/pod`, { lrNumber: trip.lrNumber });
 
-    await loginUi(page, USERS.carrierAccounts, `/carrier/loads/${trip.id}`);
+    await loginUi(page, USERS.carrierAccounts, `/carrier/shipments/${trip.id}`);
     await page.getByRole('button', { name: 'Request owner approval' }).click({ timeout: 60_000 });
     await expect(status(page, 'Sent to the owner for approval.')).toBeVisible();
     await expect(page.getByTestId('invoice-approval-pending')).toBeVisible();
@@ -136,7 +136,7 @@ test.describe('Carrier on the road screens', () => {
     const first = (await (await vijay.post(`/carrier/loads/${trip.id}/invoice`, {})).json()).number as string;
     await anita.post(`/trips/${trip.id}/invoice/query`, { reason: 'Freight does not match the contract' });
 
-    await loginUi(page, USERS.carrier, `/carrier/loads/${trip.id}`);
+    await loginUi(page, USERS.carrier, `/carrier/shipments/${trip.id}`);
     await expect(page.getByRole('heading', { name: `Invoice ${first} queried: send a corrected one` })).toBeVisible({ timeout: 60_000 });
     await page.getByRole('button', { name: 'Send corrected invoice' }).click();
     await expect(status(page, 'Invoice sent to the shipper.')).toBeVisible();
@@ -146,8 +146,8 @@ test.describe('Carrier on the road screens', () => {
   test('assigned load before the LR: no driver-step buttons yet', async ({ page, request }) => {
     const anita = await shipperHead(request);
     const trip = await assignedTrip(request, anita, await refs(anita));
-    await loginUi(page, USERS.carrier, `/carrier/loads/${trip.id}`);
-    await expect(page.getByText('Waiting for the shipper to issue the LR').first()).toBeVisible({ timeout: 60_000 });
+    await loginUi(page, USERS.carrier, `/carrier/shipments/${trip.id}`);
+    await expect(page.getByRole('heading', { name: /Truck assigned · issue the LR/ })).toBeVisible({ timeout: 60_000 });
     await expect(page.getByRole('button', { name: 'Reached pickup', exact: true })).toHaveCount(0);
   });
 });

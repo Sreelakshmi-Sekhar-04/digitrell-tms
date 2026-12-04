@@ -13,7 +13,7 @@ import { eventTimeline, trackFlags } from '../execution/on-road.service';
 import { BUSY } from '../fleet/fleet.constants';
 import { LIST_LIMIT, RANK } from './load.constants';
 import { toLoadDetail } from './load-detail.mapper';
-import { summary, toActivity } from './load.mapper';
+import { myQuoteOf, summary, toActivity } from './load.mapper';
 import type { ExtrasMap } from './load.types';
 
 /**
@@ -44,7 +44,7 @@ export async function syncOpen() {
 /** One of this carrier's loads, or a 404. */
 export async function loadFor(id: string, carrierId: string) {
   const [t] = await myTrips(carrierId, { id });
-  if (!t) throw notFound('That load no longer exists, or it was not sent to you.');
+  if (!t) throw notFound('That shipment no longer exists, or it was not sent to you.');
   return t;
 }
 
@@ -161,10 +161,26 @@ export async function getLoadDetail(carrierId: string, id: string) {
   let offer = null;
   if (base.panel === 'offer' && q) {
     const free = await freeTrucks(carrierId, t.truckType, t.pickupDate);
+    const mode = t.sourcingMode;
+    const contract = q.rateCardLineId != null;
     offer = {
       amount: toNumber(q.amount),
       respondBy: q.respondBy,
       freeTrucks: free.map((f) => formatTruckNumber(f.number)),
+      mode: mode ?? 'WATERFALL',
+      action: mode === 'BROADCAST' && !contract ? 'QUOTE' : 'ACCEPT_OR_PASS',
+      contractRate: contract ? toNumber(q.amount) : null,
+      myQuote: null,
+    };
+  } else if (base.panel === 'quoted' && q) {
+    offer = {
+      amount: toNumber(q.amount),
+      respondBy: q.respondBy,
+      freeTrucks: [],
+      mode: 'BROADCAST',
+      action: q.rateCardLineId ? 'ACCEPT_OR_PASS' : 'QUOTE',
+      contractRate: q.rateCardLineId ? toNumber(q.amount) : null,
+      myQuote: myQuoteOf(q),
     };
   }
 
@@ -210,7 +226,7 @@ export async function getLoadDetail(carrierId: string, id: string) {
 export async function loadWithLr(id: string, carrierId: string) {
   const t = await loadFor(id, carrierId);
   if (t.carrierId !== carrierId || !t.documents.some((d) => d.kind === 'LR' && !d.isVoid)) {
-    throw new HttpError(404, 'NOT_FOUND', 'No LR has been issued for this load yet.');
+    throw new HttpError(404, 'NOT_FOUND', 'No LR has been issued for this shipment yet.');
   }
   return t;
 }

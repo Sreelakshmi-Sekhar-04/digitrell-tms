@@ -2,6 +2,7 @@ import { prettyPhone, rupees, tonnes } from '@/utils/format.utils';
 import { dateShort, timeIST } from '@/utils/date.utils';
 import type { LoadDetail } from '@/types/carrier.types';
 import { Card } from '@/components/ui/Card';
+import { Chip } from '@/components/ui/Chip';
 
 /** Pickup, drop, date, load and freight facts of a load. */
 export function LoadDetailsCard({ load: l }: { load: LoadDetail }) {
@@ -44,7 +45,24 @@ export function LoadDetailsCard({ load: l }: { load: LoadDetail }) {
         )}
         <dt className="text-ink-muted">Load</dt>
         <dd>
-          {tonnes(l.weightTonnes)} · {l.material}
+          {tonnes(l.weightTonnes)}
+          {l.materials.length === 0 && <> · {l.material}</>}
+          {l.materials.map((m, i) => (
+            <div key={i} className="text-sm">
+              {m.name} – {m.packageQty} {m.packageUnit}
+              {m.dimensions && (
+                <>
+                  {' '}
+                  · {m.dimensions.length}×{m.dimensions.width}×{m.dimensions.height} {m.dimensions.unit}
+                </>
+              )}
+            </div>
+          ))}
+          {l.oversized && (
+            <div className="mt-1">
+              <Chip tone="action">Oversized / dimension-sensitive</Chip>
+            </div>
+          )}
         </dd>
         <dt className="text-ink-muted">Truck type</dt>
         <dd>{l.truckType}</dd>

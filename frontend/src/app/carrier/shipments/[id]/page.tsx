@@ -8,6 +8,7 @@ import { dateShort } from '@/utils/date.utils';
 import type { LoadDetail } from '@/types/carrier.types';
 import { Chip } from '@/components/ui/Chip';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Card';
+import { DriverAdvanceCard } from '@/components/carrier/execution/DriverAdvanceCard';
 import { ReadyExtras } from '@/components/carrier/execution/ReadyExtras';
 import { LoadStepper } from '@/components/carrier/load/LoadStepper';
 import { OfferPanel } from '@/components/carrier/load/OfferPanel';
@@ -25,10 +26,10 @@ export default function CarrierLoadPage() {
     return (
       <Card>
         <EmptyState
-          title="Couldn't open this load"
+          title="Couldn't open this shipment"
           action={
-            <Link href="/carrier/loads" className="font-semibold text-brand-dark underline">
-              Back to Loads
+            <Link href="/carrier/shipments" className="font-semibold text-brand-dark underline">
+              Back to Shipments
             </Link>
           }
         >
@@ -41,8 +42,8 @@ export default function CarrierLoadPage() {
   return (
     <div className="flex flex-col gap-5">
       <nav aria-label="Breadcrumb" className="text-[13px] text-ink-muted">
-        <Link href="/carrier/loads" className="hover:underline">
-          Loads
+        <Link href="/carrier/shipments" className="hover:underline">
+          Shipments
         </Link>{' '}
         › {l.number}
       </nav>
@@ -59,12 +60,13 @@ export default function CarrierLoadPage() {
         <Chip tone={l.tone}>{l.label}</Chip>
       </div>
       <LoadStepper stage={l.stage} />
-      {l.panel === 'offer' && l.offer ? (
+      {l.offer && (l.panel === 'offer' || (l.panel === 'quoted' && l.offer.action === 'QUOTE')) ? (
         <OfferPanel load={l} onDone={res.reload} />
       ) : (
         <StatusPanel load={l} onDone={res.reload} />
       )}
       {l.panel === 'ready' && <ReadyExtras load={l} onDone={res.reload} />}
+      {l.execution?.truckId && l.execution.driverId && <DriverAdvanceCard tripId={l.id} />}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <LoadDetailsCard load={l} />

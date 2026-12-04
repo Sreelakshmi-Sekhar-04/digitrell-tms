@@ -69,3 +69,23 @@ export function toExceptionItem(a: Approval, trip: TripFull): ApprovalItem | nul
     createdAt: a.createdAt,
   };
 }
+
+/** A broadcast award above someone's approval limit; null when the quote is no longer awardable. */
+export function toAwardItem(a: Approval, trip: TripFull): ApprovalItem | null {
+  const p = a.payload as { quoteId?: string; amount?: number; note?: string | null } | null;
+  const q = trip.quotes.find((x) => x.id === p?.quoteId && x.status === 'QUOTED');
+  if (!q || trip.carrierId || trip.cancelledAt) return null;
+  const quoted = trip.quotes.filter((x) => x.status === 'QUOTED').length;
+  return {
+    id: a.id,
+    kind: 'AWARD',
+    kindLabel: 'Award',
+    tripId: trip.id,
+    ref: trip.number,
+    summary: `Award ${trip.number} (${laneOf(trip)}) to ${q.carrier.name} at ${inr(toNumber(q.amount)!)}`,
+    reason: `Chosen from ${quoted} ${quoted === 1 ? 'quote' : 'quotes'}.${p?.note ? ` Note: ${p.note}` : ''} Above the approval limit of the person who chose it.`,
+    amount: toNumber(q.amount)!,
+    quoted,
+    createdAt: a.createdAt,
+  };
+}

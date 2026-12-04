@@ -4,7 +4,7 @@ import { rupees } from '@/utils/format.utils';
 import { Stat } from '@/components/dashboard/Stat';
 import type { DashboardData } from '@/types/dashboard.types';
 
-/** The month's trips, on-time rate, freight awarded and PODs waiting. */
+/** The month's shipments, on-time rate, freight awarded and PODs waiting. */
 export function MonthCard({ month }: { month: DashboardData['month'] }) {
   const budgetNote = month.budget
     ? `${Math.round((month.spend / month.budget) * 100)}% of ${rupees(month.budget)} budget`
@@ -18,7 +18,7 @@ export function MonthCard({ month }: { month: DashboardData['month'] }) {
         </Link>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <Stat label="Trips booked" value={String(month.trips)} note={`${month.delivered} delivered`} tone="muted" />
+        <Stat label="Shipments booked" value={String(month.trips)} note={`${month.delivered} delivered`} tone="muted" />
         <Stat
           label="On time"
           value={month.onTimePct != null ? `${month.onTimePct}%` : '—'}

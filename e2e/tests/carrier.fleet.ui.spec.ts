@@ -12,10 +12,10 @@ const mobileDigits = () => `97${String(Math.floor(Math.random() * 1e8)).padStart
 async function openFleet(page: Page, user: { email: string; password: string }, tab?: string) {
   await loginUi(page, user, `/carrier/fleet${tab ? `?tab=${tab}` : ''}`);
   // Generous first wait: in dev mode the page may compile on its first visit.
-  await expect(page.getByRole('heading', { level: 1, name: 'Fleet and rates' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { level: 1, name: 'Carrier management' })).toBeVisible({ timeout: 60_000 });
 }
 
-test.describe('Fleet and rates: trucks', () => {
+test.describe('Carrier management: trucks', () => {
   test('shows the seeded trucks with status from documents, problems first', async ({ page }) => {
     await openFleet(page, USERS.carrierTraffic);
     const table = page.getByRole('table', { name: 'Trucks' });
@@ -86,7 +86,7 @@ test.describe('Fleet and rates: trucks', () => {
   });
 });
 
-test.describe('Fleet and rates: drivers', () => {
+test.describe('Carrier management: drivers', () => {
   test('lists drivers with licence and UPI state; blocked licence explained', async ({ page }) => {
     await openFleet(page, USERS.carrierTraffic, 'drivers');
     const table = page.getByRole('table', { name: 'Drivers' });
@@ -104,7 +104,7 @@ test.describe('Fleet and rates: drivers', () => {
     await drawer.getByRole('textbox', { name: 'Name' }).fill(name);
     await drawer.getByRole('textbox', { name: 'Mobile (WhatsApp)' }).fill(mobileDigits());
     await drawer.getByRole('textbox', { name: 'Licence number' }).fill(`TN09${String(Math.floor(Math.random() * 1e11)).padStart(11, '0')}`);
-    await drawer.getByText('HGMV', { exact: true }).click();
+    await drawer.getByLabel(/^Vehicle class/).selectOption('HGV');
     await drawer.getByLabel('Licence valid to').fill(day(800));
     await drawer.getByRole('textbox', { name: 'UPI ID for advances' }).fill('first@okaxis');
     await drawer.getByRole('button', { name: 'Save driver' }).click();
@@ -142,7 +142,7 @@ test.describe('Fleet and rates: drivers', () => {
   });
 });
 
-test.describe('Fleet and rates: rate cards, users and profile', () => {
+test.describe('Carrier management: rate cards, users and profile', () => {
   test('rate cards show band, margin and status; owner adds one with a live band preview', async ({ page }) => {
     await openFleet(page, USERS.carrier, 'rates');
     const table = page.getByRole('table', { name: 'Own price list' });
@@ -159,10 +159,10 @@ test.describe('Fleet and rates: rate cards, users and profile', () => {
     await drawer.getByRole('textbox', { name: 'From city' }).fill('Chennai');
     await drawer.getByRole('textbox', { name: 'To city' }).fill(city);
     await drawer.getByText('20ft SXL', { exact: true }).click();
-    await drawer.getByRole('textbox', { name: 'Rate per trip (₹)' }).fill('30000');
-    await expect(drawer.getByRole('textbox', { name: 'Rate per trip (₹)' })).toHaveValue('30,000');
+    await drawer.getByRole('textbox', { name: 'Rate per shipment (₹)' }).fill('30000');
+    await expect(drawer.getByRole('textbox', { name: 'Rate per shipment (₹)' })).toHaveValue('30,000');
     await expect(drawer.getByText('Quotes from ₹28,500 to ₹31,500 go without you.')).toBeVisible();
-    await drawer.getByRole('textbox', { name: 'Trip cost (₹)' }).fill('27000');
+    await drawer.getByRole('textbox', { name: 'Shipment cost (₹)' }).fill('27000');
     await expect(drawer.getByText('Margin at this rate: 10%.', { exact: false })).toBeVisible();
     await drawer.getByRole('button', { name: 'Save rate' }).click();
     await expect(drawer).toBeHidden();
@@ -191,11 +191,12 @@ test.describe('Fleet and rates: rate cards, users and profile', () => {
     await expect(ready.getByRole('textbox', { name: 'Invite link' })).toHaveValue(/\/invite\/[0-9a-f]{64}$/);
   });
 
-  test('company profile shows tax and bank, and no LR series', async ({ page }) => {
+  test('company profile shows tax and bank, and the LR series card', async ({ page }) => {
     await openFleet(page, USERS.carrier, 'profile');
     await expect(page.getByRole('textbox', { name: 'GSTIN' })).toHaveValue('33AAKFK1234M1Z8');
-    await expect(page.getByRole('textbox', { name: 'LR prefix' })).toHaveCount(0);
-    await expect(page.getByText(/Next LR/)).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'LR series' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Prefix' })).toBeVisible();
+    await expect(page.getByText(/Next LR/)).toBeVisible();
     await page.getByRole('textbox', { name: /^PAN/ }).fill('ZZZZZ9999Z');
     await page.getByRole('button', { name: 'Save profile' }).click();
     await expect(page.getByText('This PAN does not match the GSTIN (characters 3 to 12).')).toBeVisible();

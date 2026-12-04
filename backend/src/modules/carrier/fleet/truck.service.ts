@@ -65,7 +65,7 @@ export async function updateTruck(
   await assertUniqueTruck(data.number, existing.id);
   const busy = await busyTrips(carrierId);
   if (data.isActive === false && busy.truck.has(existing.id)) {
-    throw badRequest(`This truck is on ${busy.truck.get(existing.id)}. Deactivate it after the trip.`);
+    throw badRequest(`This truck is on ${busy.truck.get(existing.id)}. Deactivate it after the shipment.`);
   }
   const t = await prisma.truck.update({ where: { id: existing.id }, data });
   await audit(userId, data.isActive === false ? 'TRUCK_DEACTIVATED' : 'TRUCK_UPDATED', {

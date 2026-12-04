@@ -107,12 +107,12 @@ export function DriversTab({
           title="No drivers yet"
           action={canManage ? <Button onClick={() => d.open('new')}>Add a driver</Button> : undefined}
         >
-          Drivers get the trip, LR and status buttons on WhatsApp. They need no app or login.
+          Drivers get the shipment, LR and status buttons on WhatsApp. They need no app or login.
         </EmptyState>
       ) : (
         <DataTable
           label="Drivers"
-          headers={['Name', 'Mobile', 'Licence', 'Language', 'UPI for advances', 'Current trip', 'Status', '']}
+          headers={['Name', 'Mobile', 'Licence', 'Language', 'UPI for advances', 'Current shipment', 'Status', '']}
         >
           {rows.map((x) => {
             const ui = DRIVER_STATUS_UI[x.status];
@@ -152,7 +152,7 @@ export function DriversTab({
       <Drawer
         open={d.editing !== null}
         title={d.isNew ? 'Add driver' : (cur?.name ?? '')}
-        subtitle="A licence that is expired or missing blocks the driver from new trips."
+        subtitle="A licence that is expired or missing blocks the driver from new shipments."
         dirty={d.dirty}
         onClose={d.close}
         onSubmit={save}
@@ -269,7 +269,7 @@ export function DriversTab({
               onChange={(e) => d.set('phone', e.target.value)}
               error={d.errors.phone}
               placeholder="98765 43210"
-              help="Trip details and status buttons go here."
+              help="Shipment details and status buttons go here."
             />
           </div>
           <TextField

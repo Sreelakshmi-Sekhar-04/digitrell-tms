@@ -1,11 +1,11 @@
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
-import { carrierAccepts, carrierPasses, exceptions, integration, ownLane } from './trips.helpers';
+import { carrierAccepts, carrierPasses, exceptions, integration, refs, reportAt, sourcingLane } from './trips.helpers';
 
 /**
  * The whole shipper workflow in one go (BRD §5, steps 1–20), with every shipper action done in
  * the browser and the carrier, driver and receiver played through the integration endpoints:
- * book → offer (lowest contract rate first) → carrier passes → next carrier accepts (awarded at once) → truck → on the road → breakdown fixed → delivered with damage → claim →
+ * book (Contract mode, two carriers ticked) → carrier passes → the other accepts (awarded at once) → truck → on the road → breakdown fixed → delivered with damage → claim →
  * POD accepted → invoice with the claim deducted → approve in Approvals → pay → closed → it shows up
  * in Trips, Reports and the activity log.
  */
@@ -15,33 +15,41 @@ const field = (page: Page, label: string) =>
 test('end-to-end shipper journey: booking to paid and closed', async ({ page, request }) => {
   test.setTimeout(240_000);
   const anita = await asUser(request, USERS.shipperHead);
-  const own = await ownLane(anita, 2); // fresh lane with 2 contract carriers: A at ₹19,000, B at ₹19,500
-  const [carrierA, carrierB] = own.carriers;
+  const r = await refs(anita);
+  // Fresh lane with 2 active contract carriers: A (Deccan) at ₹19,000, B (Sai Ganesh) at ₹19,500. The seeded rate cards are put back at the end.
+  const own = await sourcingLane(anita, { laneCarriers: [r.deccan, r.sai], contract: [{ carrierId: r.deccan, rate: 19000 }, { carrierId: r.sai, rate: 19500 }] });
+  const carrierA = { id: r.deccan, name: 'Deccan Freight Carriers' };
+  const carrierB = { id: r.sai, name: 'Sai Ganesh Transport' };
+  try {
   const pickup = (await (await anita.get('/addresses')).json()).addresses.find((a: { id: string }) => a.id === own.booking.pickupAddressId);
   const drop = (await (await anita.get('/addresses')).json()).addresses.find((a: { id: string }) => a.id === own.booking.dropAddressId);
 
   // 1–2. Book in the browser.
-  await loginUi(page, USERS.shipperHead, '/bookings/new');
+  await loginUi(page, USERS.shipperHead, '/shipments/new');
   await page.getByRole('button', { name: 'Clear' }).click();
   await field(page, 'Pickup').selectOption({ label: `${pickup.name}, ${pickup.city}` });
   await field(page, 'Drop').selectOption({ label: `${drop.name}, ${drop.city}` });
-  await field(page, 'Weight (tonnes)').fill('7');
+  await field(page, 'Weight').fill('7');
+  await field(page, 'Reporting time').fill(reportAt());
   await page.getByText('17ft', { exact: true }).click();
-  await field(page, 'Material').fill('Rice bags');
-  await expect(page.getByLabel(/Budget/)).toHaveCount(0); // no price to type
-  await expect(page.getByRole('region', { name: 'Carriers on contract for this lane' })).toContainText(carrierA.name);
+    await field(page, 'Material name').fill('Rice bags');
+  await field(page, 'Qty').fill('10');
+  await page.getByLabel(/^Unit/).first().selectOption('Cartons');
+  await page.getByRole('radio', { name: /^Contract/ }).check();
+  await page.getByRole('checkbox', { name: new RegExp(carrierA.name) }).check();
+  await page.getByRole('checkbox', { name: new RegExp(carrierB.name) }).check();
   await page.getByRole('button', { name: 'Review and confirm' }).click();
-  await expect(page.getByText(`${carrierA.name} at ₹19,000 (contract rate)`)).toBeVisible();
-  await expect(page.getByText(`${carrierB.name} (₹19,500)`)).toBeVisible();
-  await page.getByRole('button', { name: 'Confirm and offer the load' }).click();
-  await expect(page.getByRole('heading', { name: `Offered to ${carrierA.name}` })).toBeVisible();
+  await expect(page.getByText(carrierA.name)).toBeVisible();
+  await expect(page.getByText(carrierB.name)).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm and offer the shipment' }).click();
+  await expect(page.getByRole('heading', { name: 'Offered to 2 carriers at the contract rate' })).toBeVisible();
   const tripId = page.url().split('/').pop()!;
-  const number = (await page.getByRole('navigation', { name: 'Breadcrumb' }).textContent())!.match(/TR-\d{5}/)![0];
+  const number = (await page.getByRole('navigation', { name: 'Breadcrumb' }).textContent())!.match(/SH-\d{5}/)![0];
 
   // 3–5. The cheapest carrier passes, the next accepts and the load is awarded at once.
   expect((await carrierPasses(request, number, carrierA.id, 'No truck free')).status()).toBe(200);
   await page.reload();
-  await expect(page.getByRole('heading', { name: `Offered to ${carrierB.name}` })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Offered to 1 carrier at the contract rate' })).toBeVisible();
   expect((await carrierAccepts(request, number, carrierB.id)).status()).toBe(200);
   await page.reload();
   const awardedTo = carrierB.name;
@@ -84,21 +92,24 @@ test('end-to-end shipper journey: booking to paid and closed', async ({ page, re
   await expect(page.getByRole('status').filter({ hasText: `Invoice INV-${number} approved.` })).toBeVisible();
 
   // 20. Record the payment; the trip closes.
-  await page.goto(`/trips/${tripId}`);
+  await page.goto(`/shipments/${tripId}`);
   const total = (awardedAmount - 1200).toLocaleString('en-IN');
   await field(page, 'UPI reference').fill('UPI-JOURNEY-1');
   await page.getByRole('button', { name: `Record payment ₹${total}` }).click();
-  await expect(page.getByText(/by UPI, reference UPI-JOURNEY-1\. Trip closed\./)).toBeVisible();
+  await expect(page.getByText(/by UPI, reference UPI-JOURNEY-1\. Shipment closed\./)).toBeVisible();
 
   // It shows up everywhere it should.
-  await page.goto(`/trips?tab=closed&q=${number}`);
+  await page.goto(`/shipments?tab=closed&q=${number}`);
   await expect(page.getByRole('row', { name: new RegExp(number) })).toContainText('Closed');
   await page.goto(`/reports/activity`);
-  await page.getByRole('textbox', { name: 'Trip number' }).fill(number);
+  await page.getByRole('textbox', { name: 'Shipment number' }).fill(number);
   const log = page.getByRole('table', { name: 'Activity' });
-  for (const s of ['Booked on the web', `Offered to ${carrierA.name} at ₹19,000 (contract rate, 1 of 2)`, `${carrierA.name} passed — “No truck free”`, `Awarded to ${awardedTo} at ₹19,500 (contract rate)`, 'Truck TN 59 AB 1234 confirmed', 'Problem reported: breakdown', 'Back on the road', 'Delivered: 149 good, 1 damaged', `Claim ${claimNo} raised`, 'POD accepted', `Invoice INV-${number} approved`, 'Paid ₹', 'Trip closed']) {
+  for (const s of ['Booked on the web', `${carrierA.name} passed — “No truck free”`, `Awarded to ${awardedTo} at ₹19,500 (contract rate)`, 'Truck TN 59 AB 1234 confirmed', 'Problem reported: breakdown', 'Back on the road', 'Delivered: 149 good, 1 damaged', `Claim ${claimNo} raised`, 'POD accepted', `Invoice INV-${number} approved`, 'Paid ₹', 'Shipment closed']) {
     await expect(log.getByText(s).first()).toBeVisible();
   }
   await page.goto('/');
-  await expect(page.getByRole('table', { name: 'Active trips' }).getByText(number)).toHaveCount(0);
+  await expect(page.getByRole('table', { name: 'Active shipments' }).getByText(number)).toHaveCount(0);
+  } finally {
+    await own.restore();
+  }
 });

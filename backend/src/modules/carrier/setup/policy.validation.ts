@@ -20,6 +20,14 @@ export async function parsePolicy(
       v.money('invoiceApprovalAbove', 'the invoice approval limit', { required: true }) ?? 0,
     );
   }
+  if (v.has('maxAdvancePct'))
+    data.maxAdvancePct = new Prisma.Decimal(v.decimal('maxAdvancePct', 'the advance cap (% of the agreed amount)', 1, 100) ?? 60);
+  if (v.has('advanceApprovalAbove')) {
+    const n = Number(String(body.advanceApprovalAbove ?? '').replace(/[,₹\s]/g, ''));
+    if (body.advanceApprovalAbove === '' || body.advanceApprovalAbove == null || !Number.isFinite(n) || n < 0 || n > 100_000_000)
+      v.fail('advanceApprovalAbove', 'Enter the advance approval limit in rupees (0 or more).');
+    else data.advanceApprovalAbove = new Prisma.Decimal(Math.round(n * 100) / 100);
+  }
   if (v.has('backupApproverId')) {
     const id = body.backupApproverId ? String(body.backupApproverId) : null;
     if (id && !(await isActiveUser(id))) v.fail('backupApproverId', 'Choose an active person in your company.');

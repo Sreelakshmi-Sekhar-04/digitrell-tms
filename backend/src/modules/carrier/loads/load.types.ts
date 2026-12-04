@@ -14,6 +14,7 @@ export interface CarrierState {
   panel:
     | 'offer'
     | 'accepted'
+    | 'quoted'
     | 'closedRequest'
     | 'won'
     | 'assigned'

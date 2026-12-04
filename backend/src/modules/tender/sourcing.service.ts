@@ -1,0 +1,221 @@
+import { Prisma } from '@prisma/client';
+import { prisma } from '../../lib/prisma';
+import { toNumber } from '../../utils/number.utils';
+import { isoDate } from '../../utils/format.utils';
+import { normCity } from '../../constants/city.constants';
+
+/*
+ * Who can be asked to carry a load, for the two sourcing modes.
+ *   CONTRACT  : carriers with a valid rate-card line for the route, truck type and pickup day.
+ *   BROADCAST : the contract carriers plus carriers linked to the shipper's lane.
+ * Only carriers in the shipper's active list whose company is ACTIVE or INVITED are eligible.
+ * Every carrier a shipper adds is INVITED and nothing moves it to ACTIVE yet, so excluding INVITED
+ * would leave no one to ask. Same rule as the one-by-one waterfall (tender.offerCandidates).
+ */
+
+type CarrierPerf = { onTimePct: number; acceptPct: number; podDays: Prisma.Decimal } | null;
+
+export interface ContractLine {
+  carrierId: string;
+  carrierName: string;
+  carrierStatus: string;
+  rate: number;
+  rateCardLineId: string;
+  transitDays: number | null;
+  performance: CarrierPerf;
+}
+
+/** Lane for this city pair and truck type; cities compare through normCity ("Cochin" = "Kochi"). */
+export async function findLane(shipperId: string, origin: string, destination: string, truckType: string) {
+  const lanes = await prisma.lane.findMany({ where: { shipperId, isActive: true, truckType } });
+  const o = normCity(origin);
+  const d = normCity(destination);
+  return lanes.find((l) => normCity(l.origin) === o && normCity(l.destination) === d) ?? null;
+}
+
+/**
+ * Valid contract lines for a route, truck type and pickup day (YYYY-MM-DD), for carriers in the
+ * shipper's active list. `activeOnly` drops INVITED carriers. One line per carrier is NOT enforced
+ * here (the waterfall keeps its behaviour); see contractList for the deduplicated list.
+ */
+export async function matchContractLines(
+  shipperId: string,
+  origin: string,
+  destination: string,
+  truckType: string,
+  pickupDay: string,
+  opts: { activeOnly?: boolean } = {},
+): Promise<ContractLine[]> {
+  const lines = await prisma.rateCardLine.findMany({
+    where: {
+      truckType,
+      rateCard: {
+        shipperId,
+        carrier: {
+          status: { in: opts.activeOnly ? ['ACTIVE'] : ['ACTIVE', 'INVITED'] },
+          listedBy: { some: { shipperId, isActive: true } },
+        },
+      },
+    },
+    include: { rateCard: { include: { carrier: { include: { performance: true } } } } },
+  });
+  const o = normCity(origin);
+  const d = normCity(destination);
+  const out: ContractLine[] = [];
+  for (const l of lines) {
+    if (normCity(l.origin) !== o || normCity(l.destination) !== d) continue;
+    const from = isoDate(l.rateCard.validFrom);
+    const to = isoDate(l.rateCard.validTo);
+    if ((from && from > pickupDay) || (to && to < pickupDay)) continue;
+    out.push({
+      carrierId: l.rateCard.carrierId,
+      carrierName: l.rateCard.carrier.name,
+      carrierStatus: l.rateCard.carrier.status,
+      rate: toNumber(l.rate)!,
+      rateCardLineId: l.id,
+      transitDays: l.transitDays,
+      performance: l.rateCard.carrier.performance,
+    });
+  }
+  return out;
+}
+
+// ---------- contract list with a recommendation ----------
+
+export interface ContractOption {
+  id: string;
+  name: string;
+  rate: number;
+  rateCardLineId: string;
+  transitDays: number | null;
+  onTimePct: number | null;
+  acceptPct: number | null;
+  score: number;
+  recommended: boolean;
+  reason: string | null;
+  overBudget: boolean;
+}
+
+/** 0.6 * price score + 0.25 * on-time + 0.15 * accept rate; a missing record scores 50 on that part. */
+export function recommendationScore(rate: number, lowest: number, onTimePct: number | null, acceptPct: number | null) {
+  return 0.6 * ((100 * lowest) / rate) + 0.25 * (onTimePct ?? 50) + 0.15 * (acceptPct ?? 50);
+}
+
+/**
+ * The contract list the booking form shows: one row per carrier (its lowest valid line), cheapest
+ * first, each with a score; the best score is `recommended` with a short reason. `overBudget` flags a
+ * rate above the optional booking budget (a warning only).
+ */
+export async function contractList(
+  shipperId: string,
+  origin: string,
+  destination: string,
+  truckType: string,
+  pickupDay: string,
+  budget: number | null = null,
+): Promise<ContractOption[]> {
+  const lines = await matchContractLines(shipperId, origin, destination, truckType, pickupDay);
+  const best = new Map<string, ContractLine>();
+  for (const l of lines) {
+    const cur = best.get(l.carrierId);
+    if (!cur || l.rate < cur.rate) best.set(l.carrierId, l);
+  }
+  const list = [...best.values()];
+  if (!list.length) return [];
+  const lowest = Math.min(...list.map((l) => l.rate));
+  const options: ContractOption[] = list.map((l) => {
+    const onTimePct = l.performance?.onTimePct ?? null;
+    const acceptPct = l.performance?.acceptPct ?? null;
+    return {
+      id: l.carrierId,
+      name: l.carrierName,
+      rate: l.rate,
+      rateCardLineId: l.rateCardLineId,
+      transitDays: l.transitDays,
+      onTimePct,
+      acceptPct,
+      score: Math.round(recommendationScore(l.rate, lowest, onTimePct, acceptPct) * 10) / 10,
+      recommended: false,
+      reason: null,
+      overBudget: budget != null && l.rate > budget,
+    };
+  });
+  options.sort((a, b) => a.rate - b.rate || b.score - a.score || a.name.localeCompare(b.name));
+  const top = options.reduce((a, b) => (b.score > a.score ? b : a));
+  top.recommended = true;
+  const parts = [top.rate === lowest ? 'Lowest rate' : 'Best overall score'];
+  if (top.onTimePct != null) parts.push(`${top.onTimePct}% on time`);
+  top.reason = parts.join(', ');
+  return options;
+}
+
+// ---------- broadcast list ----------
+
+export interface BroadcastCarrier {
+  carrierId: string;
+  carrierName: string;
+  /** Set for carriers on contract: they can Accept at this rate instead of quoting. */
+  rateCardLineId: string | null;
+  rate: number | null;
+  transitDays: number | null;
+}
+
+export interface BroadcastEligible {
+  carriers: BroadcastCarrier[];
+  /** Carriers asked, and how many of those are on contract. */
+  count: number;
+  contractCount: number;
+  /** Carriers who would have qualified but have not joined DigitRell yet (never asked). */
+  notJoined: number;
+}
+
+/**
+ * Everyone a broadcast reaches: contract carriers plus the lane's carriers, active only. Carriers
+ * on contract come first (cheapest first), then the rest by name.
+ */
+export async function broadcastEligible(
+  shipperId: string,
+  origin: string,
+  destination: string,
+  truckType: string,
+  pickupDay: string,
+): Promise<BroadcastEligible> {
+  const [contract, lane] = await Promise.all([
+    contractList(shipperId, origin, destination, truckType, pickupDay),
+    findLane(shipperId, origin, destination, truckType),
+  ]);
+  const carriers: BroadcastCarrier[] = contract.map((c) => ({
+    carrierId: c.id,
+    carrierName: c.name,
+    rateCardLineId: c.rateCardLineId,
+    rate: c.rate,
+    transitDays: c.transitDays,
+  }));
+  const seen = new Set(carriers.map((c) => c.carrierId));
+  // Carriers a shipper adds stay INVITED (nothing moves them to ACTIVE yet), so they are asked too;
+  // notJoined stays in the response for when a join step exists.
+  const notJoined = new Set<string>();
+  if (lane) {
+    const links = await prisma.laneCarrier.findMany({
+      where: { laneId: lane.id, carrier: { listedBy: { some: { shipperId, isActive: true } } } },
+      include: { carrier: { select: { id: true, name: true, status: true } } },
+    });
+    const extra: BroadcastCarrier[] = [];
+    for (const lc of links) {
+      if (seen.has(lc.carrierId)) continue;
+      if (lc.carrier.status !== 'ACTIVE' && lc.carrier.status !== 'INVITED') continue;
+      seen.add(lc.carrierId);
+      extra.push({
+        carrierId: lc.carrierId,
+        carrierName: lc.carrier.name,
+        rateCardLineId: null,
+        rate: null,
+        transitDays: null,
+      });
+    }
+    extra.sort((a, b) => a.carrierName.localeCompare(b.carrierName));
+    carriers.push(...extra);
+  }
+  for (const id of seen) notJoined.delete(id);
+  return { carriers, count: carriers.length, contractCount: contract.length, notJoined: notJoined.size };
+}

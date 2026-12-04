@@ -349,7 +349,8 @@ async function runTrip(s: D.TripSpec, i: number, ctx: Ctx, now: number) {
       reportingAt: `${istDate(T0 + 20 * H)}T09:00`,
       deliveryOrderNo: s.reference ? s.reference.replace('PO-', 'DO-') : undefined,
       truckType: lane.truckType,
-      material: s.material,
+      materials: [{ name: s.material, packageQty: s.units, packageUnit: D.PACK_UNIT[s.material] ?? 'Pieces' }],
+      oversized: false,
       weightTonnes: s.tonnes,
       reference: s.reference,
     });

@@ -10,13 +10,14 @@ import { TextField } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
 import type { CarrierApproval } from '@/types/carrier.types';
 
-/** A decision waiting for the owner. Invoices above the limit can be approved (and go out) or rejected with a reason. */
+/** A decision waiting for you. Invoices above the limit (owner) and driver advances above the limit (owner or accounts, never the person who gave it) can be approved or rejected with a reason. */
 export function ApprovalCard({ a, onDecided }: { a: CarrierApproval; onDecided?: () => void }) {
   const toast = useToast();
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const advance = a.kind === 'DRIVER_ADVANCE';
   const decide = async (approve: boolean) => {
     setBusy(true);
     setError('');
@@ -27,9 +28,13 @@ export function ApprovalCard({ a, onDecided }: { a: CarrierApproval; onDecided?:
       });
       toast({
         tone: 'success',
-        title: approve
-          ? 'Approved. The invoice went to the shipper.'
-          : 'Rejected. The sender can fix it and send again.',
+        title: advance
+          ? approve
+            ? 'Approved. The advance now counts as paid.'
+            : 'Rejected. The advance will not be paid.'
+          : approve
+            ? 'Approved. The invoice went to the shipper.'
+            : 'Rejected. The sender can fix it and send again.',
       });
       onDecided?.();
     } catch (err) {
@@ -50,7 +55,12 @@ export function ApprovalCard({ a, onDecided }: { a: CarrierApproval; onDecided?:
           {error}
         </p>
       )}
-      {a.kind === 'INVOICE' && onDecided && (
+      {advance && a.ownRequest && (
+        <p className="mt-2 text-[13px] font-semibold text-ink-soft">
+          You gave this advance, so the owner or accounts must approve it. You can cancel it on the shipment.
+        </p>
+      )}
+      {(a.kind === 'INVOICE' || (advance && !a.ownRequest)) && onDecided && (
         <div className="mt-3 flex flex-wrap items-end gap-3">
           {rejecting ? (
             <>
@@ -72,14 +82,14 @@ export function ApprovalCard({ a, onDecided }: { a: CarrierApproval; onDecided?:
           ) : (
             <>
               <Button loading={busy} onClick={() => decide(true)}>
-                Approve and send
+                {advance ? 'Approve and pay' : 'Approve and send'}
               </Button>
               <Button variant="secondary" onClick={() => setRejecting(true)}>
                 Reject
               </Button>
               {a.tripId && (
-                <Link href={`/carrier/loads/${a.tripId}`} className="text-sm font-semibold text-brand-dark underline">
-                  Open load
+                <Link href={`/carrier/shipments/${a.tripId}`} className="text-sm font-semibold text-brand-dark underline">
+                  Open shipment
                 </Link>
               )}
             </>

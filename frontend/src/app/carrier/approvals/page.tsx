@@ -6,14 +6,14 @@ import { Button } from '@/components/ui/Button';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
 import { ApprovalCard } from '@/components/carrier/ApprovalCard';
 
-/** Carrier approvals inbox. Load offers are accepted or passed on the load itself; invoices above your limit appear here; fixes and overrides join later. */
+/** Carrier approvals inbox. Quote requests are accepted or passed on the shipment itself; invoices and driver advances above your limits appear here; fixes and overrides join later. */
 export default function CarrierApprovalsPage() {
   const res = useApi<{ count: number; items: CarrierApproval[] }>('/carrier/approvals');
   const items = res.data?.items ?? [];
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="Approvals" subtitle="Decisions waiting for the owner appear here." />
+      <PageHeader title="Approvals" subtitle="Invoices and driver advances waiting for the owner or accounts appear here." />
       {res.loading && !res.data ? (
         <Skeleton />
       ) : res.error ? (
@@ -32,7 +32,7 @@ export default function CarrierApprovalsPage() {
       ) : items.length === 0 ? (
         <Card>
           <EmptyState title="Nothing waiting for you">
-            Invoices above your limit appear here when someone else prepares them.
+            Invoices and driver advances above your limits appear here when someone else prepares them.
           </EmptyState>
         </Card>
       ) : (

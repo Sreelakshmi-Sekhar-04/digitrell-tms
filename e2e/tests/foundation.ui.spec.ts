@@ -64,9 +64,9 @@ test.describe('Access control', () => {
   test('carrier users opening a shipper screen are taken to the carrier desk', async ({ page }) => {
     await loginUi(page, USERS.carrier);
     await expect(page).toHaveURL(/\/carrier$/);
-    await page.goto('/trips');
+    await page.goto('/shipments');
     await expect(page).toHaveURL(/\/carrier$/);
-    await expect(page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('link', { name: 'Trips' })).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('link', { name: 'Master data' })).toHaveCount(0);
   });
 
   test('sign out ends the session and protects screens again', async ({ page }) => {
@@ -74,8 +74,8 @@ test.describe('Access control', () => {
     await expect(page.getByTestId('user-name')).toBeVisible();
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/login/);
-    await page.goto('/trips');
-    await expect(page).toHaveURL(/\/login\?next=%2Ftrips/);
+    await page.goto('/shipments');
+    await expect(page).toHaveURL(/\/login\?next=%2Fshipments/);
   });
 
   test('session survives a page reload', async ({ page }) => {
@@ -100,7 +100,7 @@ test.describe('App shell and navigation', () => {
   test('every menu item opens its screen and is marked current', async ({ page }) => {
     const nav = page.getByRole('navigation', { name: 'Main', exact: true });
     const expected: Record<string, { url: RegExp; heading: string | RegExp }> = {
-      Trips: { url: /\/trips$/, heading: 'Trips' },
+      Shipments: { url: /\/shipments$/, heading: 'Shipments' },
       Approvals: { url: /\/approvals$/, heading: 'Approvals' },
       'Master data': { url: /\/masters$/, heading: 'Master data' },
       Reports: { url: /\/reports$/, heading: 'Reports' },
@@ -118,7 +118,7 @@ test.describe('App shell and navigation', () => {
 
   test('every shipper screen is built: no "arrives in phase" placeholders remain', async ({ page }) => {
     // (Phases 1–5 showed placeholders for screens still to come; after phase 6 there are none.)
-    for (const path of ['/', '/trips', '/bookings/new', '/approvals', '/masters', '/reports', '/policies', '/reports/activity', '/profile/messages']) {
+    for (const path of ['/', '/shipments', '/shipments/new', '/approvals', '/masters', '/reports', '/policies', '/reports/activity', '/profile/messages']) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expect(page.getByText(/Arrives in phase/)).toHaveCount(0);

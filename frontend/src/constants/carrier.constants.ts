@@ -17,7 +17,7 @@ export const CARRIER_ROLE_OPTIONS = [
   {
     value: 'OWNER',
     label: 'Owner',
-    help: 'Rates, quotes, accepting trips, approvals above limits, users and policies.',
+    help: 'Rates, quotes, accepting quote requests, approvals above limits, users and policies.',
   },
   {
     value: 'TRAFFIC_MANAGER',

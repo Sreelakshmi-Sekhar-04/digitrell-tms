@@ -14,7 +14,7 @@ import { proposeFix, reportException, resolveException, type Proposal } from '..
 
 async function tripByNumber(number: string) {
   const trip = await prisma.trip.findUnique({ where: { number } });
-  if (!trip) throw notFound(`No trip ${number}.`);
+  if (!trip) throw notFound(`No shipment ${number}.`);
   return trip;
 }
 

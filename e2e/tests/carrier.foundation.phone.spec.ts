@@ -7,16 +7,16 @@ test.describe('Carrier desk on a phone (390 × 844)', () => {
     await expect(page.getByRole('navigation', { name: 'Main', exact: true })).toBeHidden();
 
     const tabs = page.getByRole('navigation', { name: 'Main (phone)' });
-    await expect(tabs.getByRole('link')).toHaveText([/^Home/, /^Loads/, /^Approvals/]);
+    await expect(tabs.getByRole('link')).toHaveText([/^Home/, /^Shipments/, /^Approvals/]);
 
-    await tabs.getByRole('link', { name: 'Loads' }).click();
-    await expect(page).toHaveURL(/\/carrier\/loads$/);
-    await expect(tabs.getByRole('link', { name: 'Loads' })).toHaveAttribute('aria-current', 'page');
+    await tabs.getByRole('link', { name: 'Shipments' }).click();
+    await expect(page).toHaveURL(/\/carrier\/shipments$/);
+    await expect(tabs.getByRole('link', { name: 'Shipments' })).toHaveAttribute('aria-current', 'page');
 
     await tabs.getByRole('button', { name: 'More' }).click();
     const more = page.locator('#more-menu');
-    await expect(more.getByRole('link')).toHaveText(['Fleet and rates', 'Reports', 'Policies']);
-    await more.getByRole('link', { name: 'Fleet and rates' }).click();
+    await expect(more.getByRole('link')).toHaveText(['Carrier management', 'Reports', 'Policies']);
+    await more.getByRole('link', { name: 'Carrier management' }).click();
     await expect(page).toHaveURL(/\/carrier\/fleet$/);
     await expect(more).toBeHidden();
 
@@ -28,7 +28,7 @@ test.describe('Carrier desk on a phone (390 × 844)', () => {
   test('no sideways scroll on any carrier screen', async ({ page }) => {
     await loginUi(page, USERS.carrier);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    for (const path of ['/carrier', '/carrier/loads', '/carrier/approvals', '/carrier/fleet', '/carrier/reports', '/carrier/policies']) {
+    for (const path of ['/carrier', '/carrier/shipments', '/carrier/approvals', '/carrier/fleet', '/carrier/reports', '/carrier/policies']) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

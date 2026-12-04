@@ -71,7 +71,7 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-3">
         <p className="text-[13px] text-ink-muted">
-          Your own price list and trip cost, kept for your reference and margins. Load offers are priced from the
+          Your own price list and shipment cost, kept for your reference and margins. Quote requests are priced from the
           contract rates your shippers set, not from this list.
         </p>
         <label className="flex min-h-[36px] items-center gap-2 text-[13px] text-ink-muted">
@@ -93,13 +93,13 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
             ) : undefined
           }
         >
-          Add your own price and trip cost per lane and truck type. This is a reference for margins, not used for load
-          offers.
+          Add your own price and shipment cost per lane and truck type. This is a reference for margins, not used for
+          quote requests.
         </EmptyState>
       ) : (
         <DataTable
           label="Own price list"
-          headers={['Shipper', 'Lane', 'Truck type', 'Rate per trip', 'Band', 'Margin', 'Valid', 'Status', '']}
+          headers={['Shipper', 'Lane', 'Truck type', 'Rate per shipment', 'Band', 'Margin', 'Valid', 'Status', '']}
         >
           {rows.map((r) => {
             const ui = RATE_STATUS_UI[r.status];
@@ -219,7 +219,7 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
         />
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           <TextField
-            label="Rate per trip (₹)"
+            label="Rate per shipment (₹)"
             required
             inputMode="numeric"
             value={d.form.rate}
@@ -242,7 +242,7 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
           />
         </div>
         <TextField
-          label="Trip cost (₹)"
+          label="Shipment cost (₹)"
           optional
           inputMode="numeric"
           value={d.form.tripCost}

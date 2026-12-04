@@ -20,7 +20,7 @@ test.describe('Cancel a booking', () => {
     t = (await (await anita.get(`/trips/${trip.id}`)).json()).trip;
     expect(t).toMatchObject({ status: 'CANCELLED', group: 'closed', cancelled: { reason: 'Order cancelled by the customer: Buyer postponed' } });
     expect(t.quotes.every((q: { status: string }) => q.status === 'WITHDRAWN')).toBe(true);
-    expect(t.activity[0].text).toBe('Booking cancelled — “Order cancelled by the customer: Buyer postponed”');
+    expect(t.activity[0].text).toBe('Shipment cancelled — “Order cancelled by the customer: Buyer postponed”');
     expect((await (await anita.get('/approvals')).json()).approvals.some((a: { ref: string }) => a.ref === trip.number)).toBe(false);
     expect((await carrierAccepts(request, trip.number, r.deccan)).status()).toBe(409);
     expect((await anita.post(`/trips/${trip.id}/cancel`, { reason: 'ORDER_CANCELLED' })).status()).toBe(409);
@@ -74,7 +74,7 @@ test.describe('Edit a booking', () => {
     expect(t).toMatchObject({ status: 'QUOTES_REQUESTED', weightTonnes: 16, pickupDate: dayAfter(), reference: 'PO-1' });
     const live = t.quotes.filter((q: { status: string }) => ['REQUESTED', 'QUEUED'].includes(q.status));
     expect(live.map((q: { carrier: string; status: string }) => [q.carrier, q.status])).toEqual([['Deccan Freight Carriers', 'REQUESTED'], ['Kaveri Roadlines', 'QUEUED'], ['NorthStar Logistics', 'QUEUED']]);
-    expect(t.activity[0].text).toBe('Booking edited; offers restarted from the lowest rate');
+    expect(t.activity[0].text).toBe('Shipment edited; offers restarted from the lowest rate');
     expect((await (await anita.get('/approvals')).json()).approvals.some((a: { ref: string }) => a.ref === trip.number)).toBe(false);
   });
 
@@ -92,8 +92,8 @@ test.describe('Edit a booking', () => {
     expect(t).toMatchObject({ receiverContact: 'Gate office 98400 11111', notes: 'Tarpaulin', status: 'AWARDED' });
 
     const open = await book(anita, r);
-    const bad = await (await anita.patch(`/trips/${open.id}`, { pickupDate: '2020-01-01', weightTonnes: 0, material: '' })).json();
-    expect(Object.keys(bad.error.fields).sort()).toEqual(['material', 'pickupDate', 'weightTonnes']);
+    const bad = await (await anita.patch(`/trips/${open.id}`, { pickupDate: '2020-01-01', weightTonnes: 0, materials: [] })).json();
+    expect(Object.keys(bad.error.fields).sort()).toEqual(['materials', 'pickupDate', 'weightTonnes']);
     expect((await anita.patch(`/trips/${open.id}`, { pickupDate: tomorrow() })).status()).toBe(200);
   });
 });

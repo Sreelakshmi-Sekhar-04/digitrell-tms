@@ -207,7 +207,7 @@ test.describe('Booking executive view', () => {
     await page.getByRole('tab', { name: 'Rate cards' }).click();
     await page.getByRole('button', { name: 'View rate card for Kaveri Roadlines' }).click();
     await expect(drawer(page).getByRole('button', { name: 'Save rate card' })).toHaveCount(0);
-    await expect(field(page, 'Freight per trip (₹)').first()).toBeDisabled();
+    await expect(field(page, 'Freight per shipment (₹)').first()).toBeDisabled();
     await drawer(page).getByRole('button', { name: 'Cancel' }).click();
     await page.getByRole('tab', { name: 'Lanes' }).click();
     await expect(page.getByRole('button', { name: /^Edit / })).toHaveCount(0);
@@ -235,7 +235,7 @@ test.describe('Policies (logistics head)', () => {
 
     await page.getByRole('textbox', { name: 'Payments need approval above (₹)' }).fill('80000');
     await page.getByRole('radiogroup', { name: 'Billing autonomy' }).getByRole('radio', { name: 'Act within limits' }).click();
-    await page.getByText('Hard copy required').click();
+    await page.getByText('Hard copy required', { exact: true }).click();
     await expect(page.getByText('You have unsaved changes.')).toBeVisible();
     await save.click();
     await expect(page.getByRole('status').filter({ hasText: 'Policies saved.' })).toBeVisible();

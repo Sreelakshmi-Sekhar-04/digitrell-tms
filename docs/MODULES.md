@@ -15,7 +15,7 @@
 
 | Phase | Lead | Junior |
 |---|---|---|
-| 1 Foundation | Data model, trip statuses | Masters & settings APIs + screens, seed data |
+| 1 Foundation | Data model, shipment statuses | Masters & settings APIs + screens, seed data |
 | 2 Coordination | Approvals, coordinator | Approvals screens |
 | 3 Booking & tender | Tender timers, bid scoring | Rate-card lookup, quotes comparison screen |
 | 4 Execution | POD QR/photo matching | Truck assignment, LR/PDF, status and POD flows |

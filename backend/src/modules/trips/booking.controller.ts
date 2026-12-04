@@ -10,6 +10,7 @@ export const laneInfo = asyncHandler(async (req, res) => {
       dropAddressId: String(q.dropAddressId ?? ''),
       truckType: String(q.truckType ?? ''),
       pickupDate: String(q.pickupDate ?? ''),
+      budget: q.budget == null ? undefined : String(q.budget),
     }),
   );
 });

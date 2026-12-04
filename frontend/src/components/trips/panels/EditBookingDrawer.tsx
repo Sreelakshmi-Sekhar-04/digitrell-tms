@@ -4,6 +4,8 @@ import { tripRequest } from '@/utils/trip.utils';
 import { Button } from '@/components/ui/Button';
 import { Drawer } from '@/components/ui/Drawer';
 import { TextField } from '@/components/ui/Field';
+import { MaterialsField } from '@/components/bookings/MaterialsField';
+import { materialsBody, rowsFromLines } from '@/utils/booking.utils';
 import { useToast } from '@/components/ui/Toast';
 import type { TripPanelProps } from '@/types/trip.types';
 
@@ -17,7 +19,8 @@ export function EditBookingDrawer({
   const initial = {
     pickupDate: trip.pickupDate ?? '',
     weightTonnes: trip.weightTonnes != null ? String(trip.weightTonnes) : '',
-    material: trip.material ?? '',
+    materials: rowsFromLines(trip.materials, trip.material),
+    oversized: trip.oversized ?? false,
     receiverContact: trip.receiverContact ?? '',
     reference: trip.reference ?? '',
     notes: trip.notes ?? '',
@@ -27,10 +30,12 @@ export function EditBookingDrawer({
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const dateChanged = form.pickupDate !== initial.pickupDate;
-  const set = (k: keyof typeof form, v: string) => {
+  const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => {
     setForm((f) => ({ ...f, [k]: v }));
     setErrors((e) => ({ ...e, [k]: '' }));
   };
+  const clearErrors = (match: (key: string) => boolean) =>
+    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !match(k))));
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,7 +46,12 @@ export function EditBookingDrawer({
       notes: form.notes || null,
     };
     if (trip.edit.load)
-      Object.assign(body, { pickupDate: form.pickupDate, weightTonnes: form.weightTonnes, material: form.material });
+      Object.assign(body, {
+        pickupDate: form.pickupDate,
+        weightTonnes: form.weightTonnes,
+        materials: materialsBody(form.materials, form.oversized),
+        oversized: form.oversized,
+      });
     const r = await tripRequest(`/trips/${trip.id}`, body, 'PATCH');
     setBusy(false);
     if (!r.ok) {
@@ -51,7 +61,7 @@ export function EditBookingDrawer({
     }
     toast({
       tone: 'success',
-      title: 'Booking updated.',
+      title: 'Shipment updated.',
       text:
         dateChanged && trip.edit.requotes
           ? 'Offers restart from the lowest contract rate for the new date.'
@@ -85,7 +95,7 @@ export function EditBookingDrawer({
       )}
       {!trip.edit.load && (
         <p className="rounded-xl bg-tone-progress-bg px-4 py-3 text-sm text-[#0B3F60]">
-          Date, weight and material are fixed once a carrier is awarded.
+          Date, weight and materials are fixed once a carrier is awarded.
         </p>
       )}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
@@ -107,12 +117,14 @@ export function EditBookingDrawer({
           error={errors.weightTonnes}
         />
       </div>
-      <TextField
-        label="Material"
+      <MaterialsField
+        materials={form.materials}
+        oversized={form.oversized}
+        onChange={(rows) => set('materials', rows)}
+        onOversizedChange={(v) => set('oversized', v)}
+        errors={errors}
+        clearErrors={clearErrors}
         disabled={!trip.edit.load}
-        value={form.material}
-        onChange={(e) => set('material', e.target.value)}
-        error={errors.material}
       />
       {dateChanged && trip.edit.requotes && (
         <p role="status" className="rounded-xl bg-tone-action-bg px-4 py-3 text-sm text-[#6B2E08]">

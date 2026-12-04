@@ -24,22 +24,31 @@ export const OFFER_LABEL: Record<string, string> = {
 };
 
 /** The audit actions whose reason is shown after the activity text. */
-export const REASON_SHOWN_FOR = ['ACCEPTANCE_REJECTED', 'INVOICE_QUERIED', 'TRIP_CANCELLED', 'FIX_REJECTED'];
+export const REASON_SHOWN_FOR = ['ACCEPTANCE_REJECTED', 'AWARD_REJECTED', 'INVOICE_QUERIED', 'TRIP_CANCELLED', 'FIX_REJECTED'];
 
 /** Plain-words activity line for each audit action. */
 export const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string> = {
   BOOKED: (d) => `Booked on the ${d.channel ?? 'web'}`,
-  QUOTES_REQUESTED: (d) => `Quote request sent to ${(d.carriers as string[])?.length ?? 0} carriers`,
+  QUOTES_REQUESTED: (d) =>
+    `${d.mode === 'CONTRACT' ? 'Contract rate offered to' : 'Quote request sent to'} ${(d.carriers as string[])?.length ?? 0} carriers`,
   OFFER_SENT: (d) =>
     `Offered to ${d.carrier} at ₹${Number(d.amount).toLocaleString('en-IN')} (contract rate, ${d.sequence} of ${d.of})`,
   OFFER_ACCEPTED: (d) => `${d.carrier} accepted at ₹${Number(d.amount).toLocaleString('en-IN')}`,
   OFFER_DECLINED: (d) => `${d.carrier} passed${d.reason ? ` — “${d.reason}”` : ''}`,
   OFFER_EXPIRED: (d) => `${d.carrier} did not answer in time`,
   OFFERS_EXHAUSTED: () => 'No carrier accepted',
+  AWARD_REQUESTED: (d) =>
+    `Award to ${d.carrier} at ₹${Number(d.amount).toLocaleString('en-IN')} sent for approval`,
+  AWARD_REJECTED: () => 'Award not approved; choose another quote',
+  QUOTES_CLOSED: (d) => `Quote window closed with ${d.quoted} ${Number(d.quoted) === 1 ? 'quote' : 'quotes'}`,
+  QUOTE_SUBMITTED: (d) => `${d.carrier} quoted ₹${Number(d.amount).toLocaleString('en-IN')}`,
+  BROADCAST_SENT: (d) =>
+    `Broadcast to ${d.carriers} carriers for quotes${Number(d.notJoined) ? ` (${d.notJoined} not on DigitRell yet)` : ''}`,
   OFFERS_RESTARTED: (d) =>
     `Offers sent again from the lowest rate: ${d.first} at ₹${Number(d.amount).toLocaleString('en-IN')}`,
   ACCEPTANCE_REJECTED: (d) => `${d.carrier} was not approved; offered to the next carrier`,
-  AWARDED: (d) => `Awarded to ${d.carrier} at ₹${Number(d.amount).toLocaleString('en-IN')} (contract rate)`,
+  AWARDED: (d) =>
+    `Awarded to ${d.carrier} at ₹${Number(d.amount).toLocaleString('en-IN')}${d.contract === false ? '' : ' (contract rate)'}${d.auto ? ', lowest quote within budget' : ''}`,
   TRUCK_CONFIRMED: (d) => `Truck ${d.truck} confirmed, driver ${d.driver}`,
   DOCUMENTS_ISSUED: (d) => `LR ${d.lr} and e-way bill ${d.ewayBill} issued`,
   TRACK_REACHED_PICKUP: () => 'Driver reached pickup',
@@ -65,9 +74,9 @@ export const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string>
   INVOICE_QUERIED: (d) => `Invoice ${d.invoice} queried`,
   INVOICE_PAID: (d) =>
     `Paid ₹${Number(d.total).toLocaleString('en-IN')} by ${d.mode === 'UPI' ? 'UPI' : 'bank transfer'}, ref ${d.reference}`,
-  TRIP_CLOSED: () => 'Trip closed',
-  TRIP_CANCELLED: () => 'Booking cancelled',
-  BOOKING_EDITED: (d) => `Booking edited${d.requoted ? '; offers restarted from the lowest rate' : ''}`,
+  TRIP_CLOSED: () => 'Shipment closed',
+  TRIP_CANCELLED: () => 'Shipment cancelled',
+  BOOKING_EDITED: (d) => `Shipment edited${d.requoted ? '; offers restarted from the lowest rate' : ''}`,
   DEADLINE_EXTENDED: (d) => `Response time extended by ${d.hours} h`,
   DELAY_NOTICE: (d) => `Delay: ${d.description}`,
   EXCEPTION_REPORTED: (d) => `Problem reported: ${String(d.kind).toLowerCase()} — ${d.description}`,
@@ -88,3 +97,10 @@ export const AGENTS: Record<string, string> = {
   coordinator: 'Coordinator',
   carrier: 'Carrier',
 };
+
+/** Cargo lines on a booking: how many, how long a name, how many packages, and the largest single dimension. */
+export const MAX_MATERIALS = 10;
+export const MAX_MATERIAL_NAME = 80;
+export const MIN_PACKAGE_QTY = 1;
+export const MAX_PACKAGE_QTY = 100000;
+export const MAX_DIMENSION: Record<string, number> = { cm: 2000, m: 20, ft: 65 };

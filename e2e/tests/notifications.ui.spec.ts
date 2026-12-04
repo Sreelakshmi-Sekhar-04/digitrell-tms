@@ -23,7 +23,7 @@ test.describe('Notification bell (shipper)', () => {
     const item = list.getByText(`Deccan Freight Carriers accepted ${trip.number} (Chennai → Bengaluru) at ₹43,800`);
     await expect(item).toBeVisible();
     await item.click();
-    await expect(page).toHaveURL(new RegExp(`/trips/${trip.id}$`));
+    await expect(page).toHaveURL(new RegExp(`/shipments/${trip.id}$`));
     await expect(page.getByRole('heading', { name: 'Accepted by Deccan Freight Carriers at ₹43,800 (contract rate)' })).toBeVisible();
     await expect(page.getByTestId('notif-badge')).toHaveText(String(before - 1));
 
@@ -32,9 +32,9 @@ test.describe('Notification bell (shipper)', () => {
     await expect(page.getByTestId('notif-badge')).toHaveCount(0);
   });
 
-  test('the bell is only in the shipper header', async ({ page }) => {
+  test('the bell is in the carrier header too', async ({ page }) => {
     await loginUi(page, USERS.carrier, '/carrier');
     await expect(page.getByRole('navigation', { name: 'Main', exact: true })).toBeVisible();
-    await expect(page.getByTestId('notif-bell')).toHaveCount(0);
+    await expect(page.getByTestId('notif-bell')).toHaveCount(1);
   });
 });

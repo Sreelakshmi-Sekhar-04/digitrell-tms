@@ -1,9 +1,11 @@
+import { ADVANCE_PURPOSES } from '../../../constants/carrier.constants';
 import { TRACKING_EVENTS } from '../../../constants/trip.constants';
 import { HttpError, badRequest } from '../../../errors/http-error';
 import { POD_FILE_TYPES } from '../../documents/pod-photo.service';
 import { Validator } from '../../../validation/validator';
 import { readEwayBill } from '../../documents/lr.service';
 import { EXCEPTION_KINDS, FIX_KINDS } from '../../trips/exception.service';
+import type { GiveInput } from '../execution/advance.service';
 import type { ProposalInput } from '../execution/on-road.service';
 
 const isoDateTime = (v: Validator, key: string, label: string, required = false) => {
@@ -27,6 +29,27 @@ function readOverride(v: Validator, raw: unknown) {
     return null;
   }
   return { reason: reason! };
+}
+
+/** A broadcast quote: amount required, the rest optional. Dates must be real and not wildly off. */
+export function parseQuote(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const amount = v.money('amount', 'your rate', { required: true });
+  const includes = v.text('includes', 'what is included', { max: 120 });
+  const truckTypeOffered = v.text('truckTypeOffered', 'the truck type', { max: 40 });
+  const canPickupAt = isoDateTime(v, 'canPickupAt', 'when you can pick up');
+  const validUntil = isoDateTime(v, 'validUntil', 'how long the quote is valid');
+  const note = v.text('note', 'the note', { max: 300 });
+  let transitDays: number | null = null;
+  if (body.transitDays != null && body.transitDays !== '') transitDays = v.int('transitDays', 'transit days', 1, 30);
+  const now = Date.now();
+  const YEAR = 366 * 24 * 3600 * 1000;
+  if (canPickupAt && (canPickupAt.getTime() < now - 24 * 3600 * 1000 || canPickupAt.getTime() > now + YEAR))
+    v.fail('canPickupAt', 'Pick up time looks wrong. Choose a date from today to the next 12 months.');
+  if (validUntil && (validUntil.getTime() <= now || validUntil.getTime() > now + YEAR))
+    v.fail('validUntil', 'Quote valid until must be in the future, within 12 months.');
+  v.done();
+  return { amount: amount!, includes, truckTypeOffered, canPickupAt, validUntil, transitDays, note };
 }
 
 /** Pass on the offer: optional reason. */
@@ -184,4 +207,35 @@ export function readPodPhoto(file: Express.Multer.File | undefined) {
   const ext = file ? POD_FILE_TYPES[file.mimetype] : undefined;
   if (file && !ext) throw new HttpError(400, 'FILE_TYPE', 'Upload a JPG, PNG, WebP or PDF file.');
   return file && ext ? { data: file.buffer, ext, mimeType: file.mimetype, fileName: file.originalname } : undefined;
+}
+
+// ---------- Driver advances ----------
+
+export function parseAdvance(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const amount = v.money('amount', 'the advance amount', { required: true });
+  const purpose = v.oneOf('purpose', 'what the advance is for', ADVANCE_PURPOSES);
+  // CARRY_FORWARD is reserved; only UPI and cash can be given today.
+  const mode = v.oneOf('mode', 'how you are paying', ['UPI', 'CASH'] as const);
+  const reference = v.text('reference', 'the reference', { max: 60 });
+  if (mode === 'UPI' && !reference && !v.fields.reference) v.fail('reference', 'Enter the UPI reference (UTR) of the payment.');
+  const note = v.text('note', 'the note', { max: 200 });
+  v.done();
+  return { amount: amount!, purpose: purpose!, mode: mode!, reference, note } as GiveInput;
+}
+
+export function parseAdvanceReason(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const reason = v.text('reason', 'a reason', { required: true, max: 200 });
+  v.done();
+  return reason!;
+}
+
+export function parseReversal(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const reason = v.text('reason', 'a reason', { required: true, max: 200 });
+  const mode = v.oneOf('mode', 'how the money came back', ['UPI', 'CASH'] as const);
+  const reference = v.text('reference', 'the reference', { max: 60 });
+  v.done();
+  return { reason: reason!, mode: mode!, reference };
 }

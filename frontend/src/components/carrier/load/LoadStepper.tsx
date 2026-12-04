@@ -5,7 +5,7 @@ import { Card } from '@/components/ui/Card';
 export function LoadStepper({ stage }: { stage: number }) {
   return (
     <Card className="overflow-x-auto px-5 py-4">
-      <ol aria-label="Load progress" className="grid min-w-[720px] grid-cols-7 gap-2">
+      <ol aria-label="Shipment progress" className="grid min-w-[720px] grid-cols-7 gap-2">
         {STAGES.map((l) => (l === 'Quotes' ? 'Offer' : l)).map((label, i) => {
           const done = i < stage;
           const cur = i === stage;

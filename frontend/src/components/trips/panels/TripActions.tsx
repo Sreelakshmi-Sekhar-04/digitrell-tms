@@ -4,7 +4,7 @@ import { EditBookingDrawer } from '@/components/trips/panels/EditBookingDrawer';
 import { CancelDialog } from '@/components/trips/panels/CancelDialog';
 import type { TripPanelProps } from '@/types/trip.types';
 
-/** Header actions: edit and cancel the booking. */
+/** Header actions: edit and cancel the shipment. */
 export function TripActions({ trip, onChanged }: TripPanelProps) {
   const [editing, setEditing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -13,7 +13,7 @@ export function TripActions({ trip, onChanged }: TripPanelProps) {
     <div className="flex flex-wrap gap-2">
       {trip.edit.extras && (
         <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-          Edit booking
+          Edit shipment
         </Button>
       )}
       {(trip.cancel.allowed || trip.cancel.roleOnly) && (
@@ -24,7 +24,7 @@ export function TripActions({ trip, onChanged }: TripPanelProps) {
           title={trip.cancel.reason ?? undefined}
           onClick={() => setCancelling(true)}
         >
-          Cancel booking
+          Cancel shipment
         </Button>
       )}
       {editing && <EditBookingDrawer trip={trip} open onClose={() => setEditing(false)} onChanged={onChanged} />}

@@ -37,7 +37,7 @@ export function parseRateCard(body: Record<string, unknown>) {
     const origin = lv.text('origin', 'the pickup city', { required: true, max: 60 });
     const destination = lv.text('destination', 'the drop city', { required: true, max: 60 });
     const truckType = lv.oneOf('truckType', 'truck type', TRUCK_TYPES);
-    const rate = lv.money('rate', 'the freight per trip', { required: true });
+    const rate = lv.money('rate', 'the freight per shipment', { required: true });
     const detentionPerDay = lv.money('detentionPerDay', 'the detention per day');
     const freeHours =
       line?.freeHours == null || line.freeHours === '' ? null : lv.int('freeHours', 'free waiting hours', 0, 72);

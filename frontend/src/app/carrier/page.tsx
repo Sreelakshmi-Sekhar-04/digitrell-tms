@@ -33,7 +33,7 @@ function Stat({
   );
 }
 
-/** Carrier Home (design + spec C2): what needs me now, money, and loads on the go. */
+/** Carrier Home (design + spec C2): what needs me now, money, and shipments on the go. */
 export default function CarrierHomePage() {
   const { user } = useAuth();
   const res = useApi<CarrierHomeRes>('/carrier/home');
@@ -57,10 +57,10 @@ export default function CarrierHomePage() {
           </p>
         </div>
         <Link
-          href="/carrier/loads?tab=action"
+          href="/carrier/shipments?tab=action"
           className="inline-flex min-h-[44px] items-center rounded-btn bg-brand px-[18px] text-sm font-semibold text-white hover:bg-brand-dark"
         >
-          Open load offers
+          Open quote requests
         </Link>
       </div>
 
@@ -83,7 +83,7 @@ export default function CarrierHomePage() {
         <>
           <section aria-label="This month" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat
-              label="Load offers open"
+              label="Quote requests open"
               value={String(s.openRequests.count)}
               note={
                 s.openRequests.firstClosesAt ? `First closes ${timeIST(s.openRequests.firstClosesAt)}` : 'None waiting'
@@ -98,13 +98,13 @@ export default function CarrierHomePage() {
             <Stat
               label="Unbilled after POD"
               value={lakh(s.unbilled.amount)}
-              note={`${s.unbilled.trips} ${s.unbilled.trips === 1 ? 'trip' : 'trips'}`}
+              note={`${s.unbilled.trips} ${s.unbilled.trips === 1 ? 'shipment' : 'shipments'}`}
               tone={s.unbilled.trips ? 'warn' : 'muted'}
             />
             <Stat
               label="Average margin"
               value={s.margin.pct != null ? `${s.margin.pct}%` : '—'}
-              note={`Floor ${s.margin.floorPct}%${s.margin.trips ? ` · ${s.margin.trips} trips` : ''}`}
+              note={`Floor ${s.margin.floorPct}%${s.margin.trips ? ` · ${s.margin.trips} shipments` : ''}`}
               tone={s.margin.pct != null && s.margin.pct >= s.margin.floorPct ? 'good' : 'warn'}
             />
           </section>
@@ -133,7 +133,7 @@ export default function CarrierHomePage() {
                 <div className="mt-1 font-display text-xl font-bold tabular">{lakh(s.unpaid.amount)}</div>
                 <div className="text-xs text-ink-muted">
                   {s.unpaid.trips} {s.unpaid.trips === 1 ? 'invoice' : 'invoices'} · {s.onRoad}{' '}
-                  {s.onRoad === 1 ? 'load' : 'loads'} on the road
+                  {s.onRoad === 1 ? 'shipment' : 'shipments'} on the road
                 </div>
               </Card>
             </section>
@@ -141,20 +141,20 @@ export default function CarrierHomePage() {
             <section aria-labelledby="active-title">
               <div className="mb-3 flex items-baseline justify-between">
                 <h2 id="active-title" className="text-lg font-bold">
-                  Active loads
+                  Active shipments
                 </h2>
-                <Link href="/carrier/loads" className="text-sm font-semibold text-brand-dark hover:underline">
-                  All loads
+                <Link href="/carrier/shipments" className="text-sm font-semibold text-brand-dark hover:underline">
+                  All shipments
                 </Link>
               </div>
               <Card className="divide-y divide-line-faint">
                 {d.active.length === 0 ? (
-                  <EmptyState title="No active loads">Load offers from your shippers appear here.</EmptyState>
+                  <EmptyState title="No active shipments">Quote requests from your shippers appear here.</EmptyState>
                 ) : (
                   d.active.map((l) => (
                     <Link
                       key={l.id}
-                      href={`/carrier/loads/${l.id}`}
+                      href={`/carrier/shipments/${l.id}`}
                       className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-[#FAFBFB]"
                     >
                       <div className="min-w-0">

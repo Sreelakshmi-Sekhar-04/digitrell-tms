@@ -165,24 +165,68 @@ export function carrierState(
     }
   }
 
-  const open = OPEN.includes(t.status as (typeof OPEN)[number]) && !t.quotesClosedAt;
+  // Round still taking answers. A closed BROADCAST round with quotes (QUOTES_RECEIVED, no carrier yet) is
+  // the shipper's to award, so quotesClosedAt does not end a carrier's own state there.
+  const open =
+    OPEN.includes(t.status as (typeof OPEN)[number]) &&
+    !t.cancelledAt &&
+    (!t.quotesClosedAt || (t.status === 'QUOTES_RECEIVED' && !t.carrierId));
+  const quoteMode = t.sourcingMode === 'BROADCAST' && !q?.rateCardLineId;
   switch (q?.status) {
     case 'REQUESTED':
       if (!open)
         return {
           panel: 'closedRequest',
-          label: 'Load went to another carrier',
+          label: t.sourcingMode ? 'Request closed' : 'Shipment went to another carrier',
           tone: 'neutral',
           group: 'closed',
-          nextStep: 'Load went to another carrier',
+          nextStep: t.sourcingMode ? 'This request is closed' : 'Shipment went to another carrier',
           stage: 1,
         };
       return {
         panel: 'offer',
-        label: 'New offer',
+        label: quoteMode ? 'Quote requested' : 'New offer',
         tone: 'action',
         group: 'action',
-        nextStep: `Accept or pass${q.respondBy ? ` by ${deadlineText(q.respondBy)}` : ''}`,
+        nextStep: quoteMode
+          ? `Send your quote${q.respondBy ? ` by ${deadlineText(q.respondBy)}` : ''}`
+          : `Accept or pass${q.respondBy ? ` by ${deadlineText(q.respondBy)}` : ''}`,
+        stage: 1,
+      };
+    case 'QUOTED':
+      if (!open)
+        return {
+          panel: 'closedRequest',
+          label: 'Not selected',
+          tone: 'neutral',
+          group: 'closed',
+          nextStep: 'The shipper did not select your quote',
+          stage: 1,
+        };
+      return {
+        panel: 'quoted',
+        label: 'Quote sent',
+        tone: 'progress',
+        group: 'waiting',
+        nextStep: 'Quote sent, waiting for shipper',
+        stage: 1,
+      };
+    case 'LOST':
+      return {
+        panel: 'closedRequest',
+        label: 'Not selected',
+        tone: 'neutral',
+        group: 'closed',
+        nextStep: 'The shipper did not select your quote',
+        stage: 1,
+      };
+    case 'WITHDRAWN':
+      return {
+        panel: 'closedRequest',
+        label: 'No longer needed',
+        tone: 'neutral',
+        group: 'closed',
+        nextStep: 'The shipper no longer needs this quote',
         stage: 1,
       };
     // ACCEPTED and REJECTED_BY_SHIPPER are legacy: no longer written (accept awards at once); kept for old rows.
@@ -190,10 +234,10 @@ export function carrierState(
       if (!open)
         return {
           panel: 'closedRequest',
-          label: 'Load went to another carrier',
+          label: 'Shipment went to another carrier',
           tone: 'neutral',
           group: 'closed',
-          nextStep: 'Load went to another carrier',
+          nextStep: 'Shipment went to another carrier',
           stage: 1,
         };
       return {
@@ -210,7 +254,7 @@ export function carrierState(
         label: 'Not approved',
         tone: 'neutral',
         group: 'closed',
-        nextStep: 'The shipper did not approve this load.',
+        nextStep: 'The shipper did not approve this shipment.',
         stage: 1,
       };
     case 'AWARDED':
@@ -244,10 +288,10 @@ export function carrierState(
       // WITHDRAWN, LOST or anything else: the load went elsewhere.
       return {
         panel: 'closedRequest',
-        label: 'Load went to another carrier',
+        label: 'Shipment went to another carrier',
         tone: 'neutral',
         group: 'closed',
-        nextStep: 'Load went to another carrier',
+        nextStep: 'Shipment went to another carrier',
         stage: 1,
       };
   }

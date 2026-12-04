@@ -4,7 +4,7 @@ import { Card } from '@/components/ui/Card';
 import { SETUP_TEXT } from '@/constants/dashboard.constants';
 import type { DashboardData } from '@/types/dashboard.types';
 
-/** First-time checklist: five steps to set up before the first booking. */
+/** First-time checklist: five steps to set up before the first shipment. */
 export function SetupSteps({ setup }: { setup: DashboardData['setup'] }) {
   return (
     <Card className="p-5">

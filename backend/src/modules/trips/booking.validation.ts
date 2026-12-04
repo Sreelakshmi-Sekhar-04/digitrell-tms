@@ -1,19 +1,30 @@
 import { Validator } from '../../validation/validator';
-import { TRUCK_TYPES } from '../../constants/master.constants';
+import { TRUCK_TYPES, PACKAGE_UNITS, DIMENSION_UNITS } from '../../constants/master.constants';
 import { DAY_MS } from '../../constants/time.constants';
 import { istToday } from '../../utils/date.utils';
+import { MAX_DIMENSION, MAX_MATERIALS, MAX_MATERIAL_NAME, MAX_PACKAGE_QTY, MIN_PACKAGE_QTY } from './trip.constants';
+import type { MaterialInput } from './material.mapper';
 import { MAX_DAYS_AHEAD } from './booking.constants';
+
+/** Options for reading a booking. */
+export interface BookingReadOptions {
+  /** The booking form must give a reporting time; bulk upload has no such column, so there it stays optional. */
+  reportingRequired?: boolean;
+  /** Read sourcingMode, carrierIds, quoteWindowHours and budget (the booking form); bulk upload leaves them out. */
+  sourcing?: boolean;
+}
 
 /**
  * Reads and checks the booking form's own fields (no database). Address and contract checks
  * happen in the service, which then calls `v.done()`.
  */
-export function parseBookingFields(v: Validator, body: Record<string, unknown>) {
+export function parseBookingFields(v: Validator, body: Record<string, unknown>, opts: BookingReadOptions = {}) {
   const pickupAddressId = v.text('pickupAddressId', 'the pickup address', { required: true });
   const dropAddressId = v.text('dropAddressId', 'the drop address', { required: true });
   const pickupDate = v.text('pickupDate', 'the pickup date', { required: true });
   const truckType = v.oneOf('truckType', 'truck type', TRUCK_TYPES);
-  const material = v.text('material', 'what is being moved', { required: true, max: 80 });
+  const oversized = readFlag(body.oversized);
+  const materials = parseMaterials(v, body, oversized);
   const weightRaw = body.weightTonnes;
   const weight = typeof weightRaw === 'number' ? weightRaw : Number(String(weightRaw ?? '').replace(',', '.'));
   if (weightRaw == null || weightRaw === '' || !Number.isFinite(weight))
@@ -23,13 +34,14 @@ export function parseBookingFields(v: Validator, body: Record<string, unknown>) 
   const reference = v.text('reference', 'your reference', { max: 40 });
   const notes = v.text('notes', 'notes', { max: 200 });
   const deliveryOrderNo = v.text('deliveryOrderNo', 'the delivery order number', { max: 40 });
-  const reportingRaw = v.text('reportingAt', 'the reporting time');
+  const reportingRaw = v.text('reportingAt', 'the reporting time', { required: opts.reportingRequired });
   return {
     pickupAddressId,
     dropAddressId,
     pickupDate,
     truckType,
-    material,
+    materials,
+    oversized,
     weight,
     receiverContact,
     reference,
@@ -59,4 +71,132 @@ export function parseReportingAt(v: Validator, reportingRaw: string | null): Dat
   const reportingAt = new Date(`${reportingRaw}:00+05:30`);
   if (reportingAt.getTime() < Date.now()) v.fail('reportingAt', 'Reporting time cannot be in the past.');
   return reportingAt;
+}
+
+/** True for `true`, "true", "yes", "y", "1" (JSON body or a bulk-upload cell). */
+export const readFlag = (x: unknown) => x === true || /^(true|yes|y|1)$/i.test(String(x ?? '').trim());
+
+const isBlank = (x: unknown) => x == null || String(x).trim() === '';
+
+/** A positive dimension with at most 2 decimals, or null with the field error set. */
+function readDimension(v: Validator, key: string, label: string, raw: unknown, unit: string | null): number | null {
+  const n = typeof raw === 'number' ? raw : Number(String(raw).replace(',', '.'));
+  const max = MAX_DIMENSION[unit ?? 'cm'];
+  if (!Number.isFinite(n) || n <= 0) {
+    v.fail(key, `Enter the ${label} as a number above 0.`);
+    return null;
+  }
+  if (unit && n > max) {
+    v.fail(key, `The ${label} looks too large: keep it under ${max} ${unit} per package.`);
+    return null;
+  }
+  return Math.round(n * 100) / 100;
+}
+
+/**
+ * Reads `body.materials`: one cargo line per material with package count, package unit and
+ * optional per-package dimensions. Field errors are keyed `materials.<index>.<field>`.
+ * When the cargo is oversized, every line needs length, width, height and unit.
+ */
+export function parseMaterials(v: Validator, body: Record<string, unknown>, oversized: boolean): MaterialInput[] {
+  const list = body.materials;
+  if (!Array.isArray(list) || list.length === 0) {
+    v.fail('materials', 'Add at least one material.');
+    return [];
+  }
+  if (list.length > MAX_MATERIALS) {
+    v.fail('materials', `Add at most ${MAX_MATERIALS} materials. Put the rest in notes.`);
+    return [];
+  }
+  const out: MaterialInput[] = [];
+  const seen = new Map<string, number>();
+  list.forEach((item, i) => {
+    const m = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const k = (f: string) => `materials.${i}.${f}`;
+    const name = String(m.name ?? '')
+      .trim()
+      .replace(/\s+/g, ' ');
+    if (!name) v.fail(k('name'), 'Enter the material name.');
+    else if (name.length > MAX_MATERIAL_NAME)
+      v.fail(k('name'), `Keep the material name under ${MAX_MATERIAL_NAME} characters.`);
+    else if (seen.has(name.toLowerCase()))
+      v.fail(k('name'), 'This material is already listed. Change its quantity instead.');
+    else seen.set(name.toLowerCase(), i);
+
+    let packageQty = 0;
+    const q = typeof m.packageQty === 'number' ? m.packageQty : Number(String(m.packageQty ?? '').replace(/,/g, ''));
+    if (isBlank(m.packageQty)) v.fail(k('packageQty'), 'Enter how many packages.');
+    else if (!Number.isInteger(q) || q < MIN_PACKAGE_QTY || q > MAX_PACKAGE_QTY)
+      v.fail(
+        k('packageQty'),
+        `Enter a whole number from ${MIN_PACKAGE_QTY} to ${MAX_PACKAGE_QTY.toLocaleString('en-IN')}.`,
+      );
+    else packageQty = q;
+
+    const unitRaw = String(m.packageUnit ?? '').trim();
+    let packageUnit = '';
+    if (!unitRaw) v.fail(k('packageUnit'), 'Choose the package unit.');
+    else if (!(PACKAGE_UNITS as readonly string[]).includes(unitRaw))
+      v.fail(k('packageUnit'), 'Choose a valid package unit.');
+    else packageUnit = unitRaw;
+
+    const d = (m.dimensions && typeof m.dimensions === 'object' ? m.dimensions : {}) as Record<string, unknown>;
+    const parts = { length: d.length, width: d.width, height: d.height, unit: d.unit };
+    const any = Object.values(parts).some((x) => !isBlank(x));
+    let length: number | null = null;
+    let width: number | null = null;
+    let height: number | null = null;
+    let dimUnit: string | null = null;
+    if (any || oversized) {
+      const unitOk = !isBlank(parts.unit) && (DIMENSION_UNITS as readonly string[]).includes(String(parts.unit));
+      if (isBlank(parts.unit)) v.fail(k('dimUnit'), 'Choose the dimension unit.');
+      else if (!unitOk) v.fail(k('dimUnit'), 'Choose cm, m or ft.');
+      const unit = unitOk ? String(parts.unit) : null;
+      const dims: [string, string, unknown][] = [
+        ['length', 'length', parts.length],
+        ['width', 'width', parts.width],
+        ['height', 'height', parts.height],
+      ];
+      const read = dims.map(([f, label, raw]) => {
+        if (isBlank(raw)) {
+          v.fail(k(f), `Enter the ${label}.`);
+          return null;
+        }
+        return readDimension(v, k(f), label, raw, unit);
+      });
+      [length, width, height] = read;
+      if (unit && length != null && width != null && height != null) dimUnit = unit;
+      else {
+        length = width = height = null;
+      }
+    }
+    out.push({ name, packageQty, packageUnit, length, width, height, dimUnit });
+  });
+  return out;
+}
+
+/** Longest quote window a shipper may set for a broadcast, in hours. */
+export const MAX_QUOTE_WINDOW_HOURS = 72;
+
+/**
+ * Sourcing fields of the booking form: mode (absent = one-by-one waterfall, kept for older callers),
+ * the ticked carriers for CONTRACT, the quote window for BROADCAST, and the optional budget (₹).
+ * Whether carrierIds belong to the contract list is checked in the service.
+ */
+export function parseSourcing(v: Validator, body: Record<string, unknown>) {
+  const sourcingMode = v.oneOf('sourcingMode', 'how to find a carrier', ['CONTRACT', 'BROADCAST'] as const, {
+    required: false,
+  });
+  let carrierIds: string[] = [];
+  if (sourcingMode === 'CONTRACT') {
+    const raw = body.carrierIds;
+    if (!Array.isArray(raw) || raw.length === 0 || raw.some((x) => typeof x !== 'string' || !x))
+      v.fail('carrierIds', 'Tick at least one carrier to offer the load to.');
+    else carrierIds = [...new Set(raw as string[])];
+  }
+  let quoteWindowHours: number | null = null;
+  if (body.quoteWindowHours != null && body.quoteWindowHours !== '')
+    quoteWindowHours = v.int('quoteWindowHours', 'the quote window in hours', 1, MAX_QUOTE_WINDOW_HOURS);
+  const budget = v.money('budget', 'the budget');
+  return { sourcingMode, carrierIds, quoteWindowHours, budget };
 }

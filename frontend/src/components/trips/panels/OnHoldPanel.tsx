@@ -125,7 +125,7 @@ export function OnHoldPanel({ trip, onChanged }: TripPanelProps) {
       )}
       {ex?.status === 'APPROVED' && (
         <p className="mt-3 text-sm">
-          You approved this fix. The carrier is carrying it out; the trip moves back on the road when done.
+          You approved this fix. The carrier is carrying it out; the shipment moves back on the road when done.
         </p>
       )}
       {ex?.status === 'OPEN' && p && (

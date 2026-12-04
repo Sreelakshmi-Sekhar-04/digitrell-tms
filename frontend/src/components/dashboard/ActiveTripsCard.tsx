@@ -9,19 +9,19 @@ export function ActiveTripsCard({ trips }: { trips: TripSummary[] }) {
   return (
     <Card className="overflow-hidden">
       <div className="flex items-center justify-between px-5 py-4">
-        <h2 className="text-[17px] font-semibold">Active trips</h2>
-        <Link href="/trips" className="text-[13px] font-semibold text-brand-dark hover:underline">
-          All trips
+        <h2 className="text-[17px] font-semibold">Active shipments</h2>
+        <Link href="/shipments" className="text-[13px] font-semibold text-brand-dark hover:underline">
+          All shipments
         </Link>
       </div>
       {trips.length === 0 ? (
-        <EmptyState title="No active trips">Everything is delivered and paid.</EmptyState>
+        <EmptyState title="No active shipments">Everything is delivered and paid.</EmptyState>
       ) : (
-        <DataTable label="Active trips" headers={['Shipment', 'Lane', 'Carrier', 'Status', 'Next step']}>
+        <DataTable label="Active shipments" headers={['Shipment', 'Lane', 'Carrier', 'Status', 'Next step']}>
           {trips.map((t) => (
             <tr key={t.id}>
               <td className={`${td} font-semibold`}>
-                <Link href={`/trips/${t.id}`} className="hover:underline">
+                <Link href={`/shipments/${t.id}`} className="hover:underline">
                   {t.number}
                 </Link>
               </td>

@@ -11,7 +11,7 @@ export const AWARD_RULE_LABELS: Record<string, string> = {
 };
 
 export const ROLE_OPTIONS = [
-  { value: 'BOOKING_EXECUTIVE', label: 'Booking executive', help: 'Creates bookings, tracks trips. Cannot approve.' },
+  { value: 'BOOKING_EXECUTIVE', label: 'Booking executive', help: 'Creates shipments, tracks them. Cannot approve.' },
   { value: 'APPROVER', label: 'Approver', help: 'Approves awards, fixes and claims up to a limit.' },
   { value: 'ACCOUNTS_PAYABLE', label: 'Accounts payable', help: 'Approves and pays invoices up to a limit.' },
   { value: 'LOGISTICS_HEAD', label: 'Logistics head', help: 'Everything above, plus users, lanes and policies.' },

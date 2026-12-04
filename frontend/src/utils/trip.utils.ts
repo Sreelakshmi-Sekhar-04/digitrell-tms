@@ -4,11 +4,11 @@ import { STAGE_OF } from '@/constants/trip.constants';
 
 export const stageOf = (status: string) => STAGE_OF[status] ?? 0;
 
-/** The LR and e-way bill documents on a trip, if issued. */
+/** The LR and e-way bill documents on a shipment, if issued. */
 export const tripLr = (t: TripDetail) => t.documents.find((d) => d.kind === 'LR');
 export const tripEwb = (t: TripDetail) => t.documents.find((d) => d.kind === 'EWAY_BILL');
 
-/** Sends a trip action and returns field errors and a message instead of throwing. */
+/** Sends a shipment action and returns field errors and a message instead of throwing. */
 export async function tripRequest(path: string, json: unknown, method = 'POST') {
   try {
     await api(path, { method, json });

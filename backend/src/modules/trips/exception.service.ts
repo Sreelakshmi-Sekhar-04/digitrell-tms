@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
-import { HttpError, forbidden, notFound } from '../../errors/http-error';
+import { HttpError, badRequest, forbidden, notFound } from '../../errors/http-error';
+import { fromRow, materialSummary, sameMaterials, toMaterialRows, type MaterialInput } from './material.mapper';
 import { inr } from '../../utils/format.utils';
 import type { ShipperActor } from './trip.types';
 import { toNumber } from '../../utils/number.utils';
@@ -35,7 +36,7 @@ export function cancelPreview(trip: TripFull, role: string) {
     return {
       allowed: false,
       roleOnly: false,
-      reason: 'Delivered, billed or closed trips cannot be cancelled.',
+      reason: 'Delivered, billed or closed shipments cannot be cancelled.',
       consequences: [] as string[],
     };
   const onRoad = ON_ROAD.includes(trip.status);
@@ -48,8 +49,11 @@ export function cancelPreview(trip: TripFull, role: string) {
     };
   }
   const c: string[] = [];
-  const live = trip.quotes.find((q) => ['REQUESTED', 'ACCEPTED'].includes(q.status));
-  if (OPEN_QUOTES.includes(trip.status) && live) c.push(`${live.carrier.name} is told the offer is withdrawn.`);
+  const live = trip.quotes.filter((q) => ['REQUESTED', 'ACCEPTED', 'QUOTED'].includes(q.status));
+  if (OPEN_QUOTES.includes(trip.status) && live.length)
+    c.push(
+      `${live.map((q) => q.carrier.name).join(', ')} ${live.length > 1 ? 'are' : 'is'} told the ${live.length > 1 ? 'offers are' : 'offer is'} withdrawn.`,
+    );
   if (trip.carrierId) c.push(`${trip.carrier?.name} is told the award is cancelled.`);
   const docs = trip.documents.filter((d) => ['LR', 'EWAY_BILL'].includes(d.kind) && !d.isVoid);
   if (docs.length)
@@ -82,7 +86,7 @@ export async function cancelTrip(
     }),
     prisma.approval.updateMany({
       where: { tripId: trip.id, status: 'PENDING' },
-      data: { status: 'REJECTED', approverId: actor.id, reason: 'Trip cancelled', decidedAt: now },
+      data: { status: 'REJECTED', approverId: actor.id, reason: 'Shipment cancelled', decidedAt: now },
     }),
     prisma.document.updateMany({
       where: { tripId: trip.id, kind: { in: ['LR', 'EWAY_BILL'] } },
@@ -103,14 +107,19 @@ export async function cancelTrip(
     { from: trip.status, consequences: p.consequences },
     { tripId: trip.id, reason },
   );
-  const holder =
-    trip.carrierId ?? trip.quotes.find((q) => q.status === 'REQUESTED' || q.status === 'ACCEPTED')?.carrierId; // pre-update snapshot
-  await notifyCarrier(holder, {
-    kind: 'TRIP_CANCELLED',
-    tripId: trip.id,
-    title: `${trip.number} was cancelled by the shipper`,
-    body: reason,
-  });
+  // Pre-update snapshot: the awarded carrier, or every carrier still holding an open offer or quote.
+  const holders = new Set<string>(
+    trip.carrierId
+      ? [trip.carrierId]
+      : trip.quotes.filter((q) => ['REQUESTED', 'ACCEPTED', 'QUOTED'].includes(q.status)).map((q) => q.carrierId),
+  );
+  for (const holder of holders)
+    await notifyCarrier(holder, {
+      kind: 'TRIP_CANCELLED',
+      tripId: trip.id,
+      title: `${trip.number} was cancelled by the shipper`,
+      body: reason,
+    });
 }
 
 // ---------- edit ----------
@@ -118,7 +127,9 @@ export async function cancelTrip(
 export interface BookingEdit {
   pickupDate?: string;
   weightTonnes?: number;
-  material?: string;
+  /** Replaces the whole cargo list; Trip.material is rewritten from the names. */
+  materials?: MaterialInput[];
+  oversized?: boolean;
   receiverContact?: string | null;
   reference?: string | null;
   notes?: string | null;
@@ -129,12 +140,12 @@ export function editRules(trip: TripFull) {
   const load = OPEN_QUOTES.includes(trip.status) || trip.status === 'BOOKED';
   const extras = !['CLOSED', 'CANCELLED'].includes(trip.status);
   // A new pickup date can change which rate cards are valid, so offers start again from the lowest carrier.
-  return { load, extras, requotes: load };
+  return { load, extras, requotes: load && trip.sourcingMode == null };
 }
 
 /**
  * Edits a booking. A new pickup date while carriers are being offered the load rebuilds the offer
- * list from the start (prices re-read for that date); weight and material do not change contract rates.
+ * list from the start (prices re-read for that date); weight and materials do not change contract rates.
  */
 export async function editBooking(tripId: string, shipperId: string, actor: ShipperActor, e: BookingEdit) {
   const trip = await loadTrip(tripId, shipperId);
@@ -143,13 +154,17 @@ export async function editBooking(tripId: string, shipperId: string, actor: Ship
   const loadChanged =
     dateChanged ||
     (e.weightTonnes !== undefined && Math.round(e.weightTonnes * 1000) !== toNumber(trip.weightKg)) ||
-    (e.material !== undefined && e.material !== trip.material);
+    (e.materials !== undefined && !sameMaterials(e.materials, trip.materials.map(fromRow))) ||
+    (e.oversized !== undefined && e.oversized !== trip.oversized);
   if (loadChanged && !rules.load)
     throw conflictWith(
       'LOCKED',
-      'Date, weight and material are fixed once a carrier is awarded. Cancel and rebook to change them.',
+      'Date, weight, materials and oversized are fixed once a carrier is awarded. Cancel and rebook to change them.',
     );
-  if (!rules.extras) throw conflictWith('LOCKED', 'This trip is closed.');
+  if (!rules.extras) throw conflictWith('LOCKED', 'This shipment is closed.');
+  // Offers on a sourcing-mode trip are tied to the date's rate cards and the carriers asked: no restart path.
+  if (dateChanged && trip.sourcingMode != null)
+    throw conflictWith('REBOOK', 'The pickup date cannot change on this shipment. Cancel and rebook.');
 
   const data: Prisma.TripUpdateInput = {
     receiverContact: e.receiverContact === undefined ? undefined : e.receiverContact,
@@ -159,31 +174,56 @@ export async function editBooking(tripId: string, shipperId: string, actor: Ship
   if (loadChanged) {
     if (e.pickupDate !== undefined) data.pickupDate = new Date(`${e.pickupDate}T00:00:00.000Z`);
     if (e.weightTonnes !== undefined) data.weightKg = new Prisma.Decimal(Math.round(e.weightTonnes * 1000));
-    if (e.material !== undefined) data.material = e.material;
+    if (e.oversized !== undefined) data.oversized = e.oversized;
+    if (e.materials !== undefined) data.material = materialSummary(e.materials);
   }
-  const restart = dateChanged && OPEN_QUOTES.includes(trip.status);
+  const oversizedNow = e.oversized ?? trip.oversized;
+  const cargo = e.materials ?? (loadChanged ? trip.materials.map(fromRow) : null);
+  if (cargo && oversizedNow) {
+    const fields: Record<string, string> = {};
+    cargo.forEach((m, i) => {
+      if (!m.dimUnit) fields[`materials.${i}.length`] = 'Enter length, width, height and unit for oversized cargo.';
+    });
+    if (Object.keys(fields).length) throw badRequest('Oversized cargo needs dimensions on every material.', fields);
+  }
+  const restart = dateChanged && OPEN_QUOTES.includes(trip.status) && trip.sourcingMode == null;
   if (restart) await rebuildOffers(trip, e.pickupDate!); // throws NO_CONTRACT_RATE before anything changes
-  await prisma.trip.update({ where: { id: trip.id }, data });
+  await prisma.$transaction(async (tx) => {
+    await tx.trip.update({ where: { id: trip.id }, data });
+    if (loadChanged && e.materials !== undefined) {
+      await tx.tripMaterial.deleteMany({ where: { tripId: trip.id } });
+      await tx.tripMaterial.createMany({ data: toMaterialRows(trip.id, e.materials) });
+    }
+  });
   await audit(actor.id, 'BOOKING_EDITED', { changes: Object.keys(e), requoted: restart }, { tripId: trip.id });
   return { requoted: restart };
 }
 
 // ---------- give the offered carrier more time ----------
 
-/** Extends the current offer's response time. Not possible once every carrier has answered. */
+/**
+ * Extends the response time of every open offer (one for the waterfall, all asked carriers for
+ * CONTRACT and BROADCAST). Not possible once every carrier has answered.
+ */
 export async function extendDeadline(tripId: string, shipperId: string, actor: ShipperActor, hours: number) {
   const trip = await loadTrip(tripId, shipperId);
-  const offer = trip.status === 'QUOTES_REQUESTED' ? trip.quotes.find((q) => q.status === 'REQUESTED') : undefined;
-  if (!offer)
-    throw conflictWith('WRONG_STATE', 'There is no open offer to extend. Use Send again if no carrier accepted.');
-  const from = Math.max(Date.now(), offer.respondBy?.getTime() ?? Date.now());
-  const deadline = new Date(from + hours * 3600_000);
+  const offers = trip.status === 'QUOTES_REQUESTED' ? trip.quotes.filter((q) => q.status === 'REQUESTED') : [];
+  if (!offers.length)
+    throw conflictWith(
+      'WRONG_STATE',
+      trip.sourcingMode != null
+        ? 'There is no open request to extend. Use Broadcast now if no carrier answered.'
+        : 'There is no open offer to extend. Use Send again if no carrier accepted.',
+    );
+  const now = Date.now();
+  const until = offers.map((q) => new Date(Math.max(now, q.respondBy?.getTime() ?? now) + hours * 3600_000));
+  const deadline = new Date(Math.max(...until.map((d) => d.getTime())));
   await prisma.$transaction([
-    prisma.quote.update({ where: { id: offer.id }, data: { respondBy: deadline } }),
+    ...offers.map((q, i) => prisma.quote.update({ where: { id: q.id }, data: { respondBy: until[i] } })),
     prisma.trip.update({ where: { id: trip.id }, data: { quoteDeadline: deadline } }),
   ]);
-  await audit(actor.id, 'DEADLINE_EXTENDED', { hours, until: deadline }, { tripId: trip.id });
-  await notifyOfferToCarrier(trip.id, offer.carrierId, 'OFFER_EXTENDED');
+  await audit(actor.id, 'DEADLINE_EXTENDED', { hours, until: deadline, carriers: offers.length }, { tripId: trip.id });
+  for (const q of offers) await notifyOfferToCarrier(trip.id, q.carrierId, 'OFFER_EXTENDED');
   return deadline;
 }
 
@@ -248,7 +288,7 @@ export async function reportException(
 ) {
   const trip = await loadTrip(tripId);
   if (trip.status !== 'IN_TRANSIT')
-    throw conflictWith('WRONG_STATE', 'Problems can be reported for a trip on the road.');
+    throw conflictWith('WRONG_STATE', 'Problems can be reported for a shipment on the road.');
   if (kind === 'DELAY' && !needsShipper(proposal)) {
     await prisma.tripException.create({
       data: {

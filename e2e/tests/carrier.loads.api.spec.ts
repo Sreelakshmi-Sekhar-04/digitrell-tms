@@ -28,7 +28,7 @@ test.describe('Carrier loads API: offers', () => {
     expect(d.offer).toMatchObject({ amount: 38500 });
     expect(Array.isArray(d.offer.freeTrucks)).toBe(true);
     expect(d.offer.respondBy).toBeTruthy();
-    expect(d.activity.map((a: { text: string }) => a.text)).toContain('Load offered to you at ₹38,500');
+    expect(d.activity.map((a: { text: string }) => a.text)).toContain('Quote request received at ₹38,500');
   });
 
   test("never shows the shipper's other carriers, their rates or any budget", async ({ request }) => {
@@ -57,8 +57,11 @@ test.describe('Carrier loads API: offers', () => {
       expect(x.status()).toBe(409);
       expect((await x.json()).error.code).toBe('OFFER_CLOSED');
     }
-    // The carrier cannot price its own answer: the quote endpoint is gone.
-    expect([404, 405]).toContain((await divya.post(`/carrier/loads/${trip.id}/quote`, { amount: 1000 })).status());
+    // A carrier cannot reprice a contract offer: the quote endpoint refuses a one-by-one trip, and an awarded one is closed.
+    const quote = await divya.post(`/carrier/loads/${trip.id}/quote`, { amount: 1000 });
+    expect(quote.status()).toBe(409);
+    expect((await quote.json()).error.code).toBe('OFFER_CLOSED');
+    expect(((await anita.get(`/trips/${trip.id}`).then((x) => x.json())).trip).amount).toBe(38500);
   });
 
   test('a carrier in line sees the load only after the earlier ones pass, and never once it is awarded elsewhere', async ({ request }) => {

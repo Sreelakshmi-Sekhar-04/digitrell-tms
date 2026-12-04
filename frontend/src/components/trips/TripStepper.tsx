@@ -2,12 +2,12 @@ import { Card } from '@/components/ui/Card';
 import { stageOf } from '@/utils/trip.utils';
 import { STAGES } from '@/constants/trip.constants';
 
-/** The 7-stage progress bar at the top of a trip. */
+/** The 7-stage progress bar at the top of a shipment. */
 export function TripStepper({ status }: { status: string }) {
   const current = stageOf(status);
   return (
     <Card className="overflow-x-auto px-5 py-4">
-      <ol aria-label="Trip progress" className="grid min-w-[720px] grid-cols-7 gap-2">
+      <ol aria-label="Shipment progress" className="grid min-w-[720px] grid-cols-7 gap-2">
         {STAGES.map((label, i) => {
           const done = i < current;
           const cur = i === current;
