@@ -101,11 +101,13 @@ test.describe('Truck type and body type master data API', () => {
     if (lane.status() === 400) expect((await lane.json()).error.fields?.truckType).toBeUndefined();
 
     const vijay = await asUser(request, USERS.carrier);
-    const truck = await vijay.post('/carrier/trucks', { number: `TN 69 Q ${1000 + Math.floor(Math.random() * 8999)}`, truckType: '20 ft ISO Container (EXIM)', ownership: 'OWN' });
+    const day = (n: number) => new Date(Date.now() + n * 86400_000).toISOString().slice(0, 10);
+    const docs = { rcExpiry: day(900), insuranceExpiry: day(300), permitExpiry: day(300), fitnessExpiry: day(300), pucExpiry: day(100) };
+    const truck = await vijay.post('/carrier/trucks', { number: `TN 69 Q ${1000 + Math.floor(Math.random() * 8999)}`, truckType: '20 ft ISO Container (EXIM)', ownership: 'OWN', ...docs });
     expect(truck.status(), await truck.text()).toBe(201);
     expect((await truck.json()).truck.truckType).toBe('20 ft ISO Container (EXIM)');
 
-    const bad = await vijay.post('/carrier/trucks', { number: 'TN 69 Q 1234', truckType: '99ft Rocket', ownership: 'OWN' });
+    const bad = await vijay.post('/carrier/trucks', { number: 'TN 69 Q 1234', truckType: '99ft Rocket', ownership: 'OWN', ...docs });
     expect((await bad.json()).error.fields.truckType).toBe('Choose a valid truck type.');
   });
 });
@@ -123,7 +125,7 @@ test.describe('How to find a carrier: routes with and without carriers (API)', (
       pickupAddressId: r.ambattur, dropAddressId: r.hosur, pickupDate: tomorrow(), reportingAt: reportAt(), truckType: '40 ft Trailer',
       materials: [{ name: 'Steel coils', packageQty: 4, packageUnit: 'Cartons' }], weightTonnes: 28,
     };
-    const contract = await anita.post('/bookings/preview', { ...body, sourcingMode: 'CONTRACT', carrierIds: [] });
+    const contract = await anita.post('/bookings/preview', { ...body, sourcingMode: 'CONTRACT', carrierIds: ['no-such-carrier'] });
     expect(contract.status()).toBe(400);
     expect((await contract.json()).error.code).toBe('NO_CONTRACT_RATE');
     const broadcast = await anita.post('/bookings/preview', { ...body, sourcingMode: 'BROADCAST' });

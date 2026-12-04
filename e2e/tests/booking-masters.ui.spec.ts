@@ -39,7 +39,7 @@ test.describe('Booking buttons', () => {
     const setup = page.getByRole('heading', { name: 'Set up in five steps' }).locator('..');
     await expect(setup.getByRole('link', { name: 'Book a shipment' })).toBeVisible();
     await expect(page.getByText(/book your first truck|book now/i)).toHaveCount(0);
-    await page.goto('/shipments?days=all');
+    await page.goto('/shipments');
     await expect(page.getByText('No shipments yet')).toBeVisible();
     const links = page.getByRole('link', { name: '+ Book a shipment' });
     await expect(links).toHaveCount(2); // header and empty state, same label
@@ -82,7 +82,8 @@ test.describe('Body type and truck types on the booking form', () => {
       ['20 ft ISO Container (EXIM)', 'Based on configuration'],
       ['40 ft ISO Container (EXIM)', 'Based on configuration'],
     ])
-      await expect(group.getByRole('radio', { name: `${label}, ${cap}` })).toHaveCount(1);
+      // The name reads "32 ft MXL, 15–18 T" (the comma is for screen readers only).
+      await expect(group.getByRole('radio', { name: new RegExp(`^${label.replace(/[()]/g, '\\$&')}\\s*, ${cap}$`) })).toHaveCount(1);
     await expect(group.getByRole('radio', { name: '14 ft' })).toHaveCount(1);
   });
 });
