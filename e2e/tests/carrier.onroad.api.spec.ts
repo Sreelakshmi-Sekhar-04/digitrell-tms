@@ -171,7 +171,7 @@ test.describe('Carrier on the road API: problems and fixes', () => {
     const next = await freshFleet(request);
     const bad = await freshFleet(request);
     // Expired licence for the swap driver: blocked.
-    const old = await vijay.post('/carrier/drivers', { name: 'Expired Swap Driver', phone: `+9196${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`, licenceNumber: `TN09${String(Math.floor(Math.random() * 1e11)).padStart(11, '0')}`, licenceClass: 'HGMV', licenceExpiry: '2020-01-01' });
+    const old = await vijay.post('/carrier/drivers', { name: 'Expired Swap Driver', phone: `+9196${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`, licenceNumber: `TN09${String(Math.floor(Math.random() * 1e11)).padStart(11, '0')}`, licenceClass: 'HGV', licenceExpiry: '2020-01-01' });
     const oldDriver = (await old.json()).driver;
     const blocked = await divya.post(`/carrier/exceptions/${exceptionId}/proposal`, { fix: 'SWAP', label: 'Swap truck', payer: 'CARRIER', swap: { truckId: next.truck.id, driverId: oldDriver.id } });
     expect(blocked.status()).toBe(409);

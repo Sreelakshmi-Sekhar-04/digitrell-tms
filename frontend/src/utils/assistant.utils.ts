@@ -1,5 +1,10 @@
 import { ApiError } from '@/lib/api';
-import { ASSISTANT_ERROR_TEXT, ASSISTANT_GENERIC_ERROR } from '@/constants/assistant.constants';
+import {
+  ASSISTANT_ATTACH_MAX_BYTES,
+  ASSISTANT_ATTACH_TYPES,
+  ASSISTANT_ERROR_TEXT,
+  ASSISTANT_GENERIC_ERROR,
+} from '@/constants/assistant.constants';
 import type { ChatError, TripRef } from '@/types/assistant.types';
 
 export function toChatError(err: unknown): ChatError {
@@ -19,7 +24,7 @@ export function streamChatError(code: string): ChatError {
   return known ? { code, ...known } : { code, message: ASSISTANT_GENERIC_ERROR, retryable: true };
 }
 
-export type TextPart = { text: string; tripId?: string };
+export type TextPart = { text: string; href?: string };
 export type TextBlock = { kind: 'p'; parts: TextPart[] } | { kind: 'ul' | 'ol'; items: TextPart[][] };
 
 const BULLET = /^\s*[-*•]\s+(.*)$/;
@@ -30,18 +35,18 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Splits a line into plain text and trip-number links (only numbers the server confirmed). */
 export function linkTrips(line: string, trips: TripRef[]): TextPart[] {
   if (trips.length === 0) return [{ text: line }];
-  const byNumber = new Map(trips.map((t) => [t.number, t.id]));
+  const byNumber = new Map(trips.map((t) => [t.number, safeHref(t.href) ?? `/trips/${encodeURIComponent(t.id)}`]));
   const re = new RegExp(
-    `(?<![\w-])(${[...byNumber.keys()]
+    `(?<![\\w-])(${[...byNumber.keys()]
       .sort((a, b) => b.length - a.length)
       .map(escapeRe)
-      .join('|')})(?![\w-])`,
+      .join('|')})(?![\\w-])`,
     'g',
   );
   return line
     .split(re)
     .filter((s) => s !== '')
-    .map((s) => (byNumber.has(s) ? { text: s, tripId: byNumber.get(s) } : { text: s }));
+    .map((s) => (byNumber.has(s) ? { text: s, href: byNumber.get(s) } : { text: s }));
 }
 
 /** Plain-text reply to paragraphs and simple lists. Nothing is interpreted as markup. */
@@ -62,4 +67,21 @@ export function toBlocks(content: string, trips: TripRef[]): TextBlock[] {
     else blocks.push({ kind, items: [item] });
   }
   return blocks;
+}
+
+/** Client-side check before upload; returns a message, or null when the file is fine. */
+export function attachmentProblem(file: { name: string; size: number; type: string }): string | null {
+  if (!ASSISTANT_ATTACH_TYPES.includes(file.type)) return `${file.name}: only JPG, PNG or PDF files can be attached.`;
+  if (file.size > ASSISTANT_ATTACH_MAX_BYTES) return `${file.name}: the file is over 5 MB.`;
+  if (file.size === 0) return `${file.name}: the file is empty.`;
+  return null;
+}
+
+export function formatBytes(n: number): string {
+  return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+/** Only same-app paths are followed from server text. */
+export function safeHref(href: string | undefined | null): string | null {
+  return href && href.startsWith('/') && !href.startsWith('//') ? href : null;
 }

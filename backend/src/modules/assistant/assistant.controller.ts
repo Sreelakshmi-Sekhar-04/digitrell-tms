@@ -5,12 +5,23 @@ import * as assistantActions from './assistant.actions';
 import * as assistantService from './assistant.service';
 import { MODEL_ERROR_MESSAGE } from './assistant.constants';
 import { parseSendMessage } from './assistant.validation';
+import { attachmentsOf, withAttachmentNote } from './attachments';
 
 const contextOf = (req: Request) => ({ companyId: companyOf(req), user: userOf(req) });
 
-export const send = asyncHandler(async (req, res) => {
+/** The message, the files attached to it (checked to be the user's own) and the context the turn runs with. */
+function turnOf(req: Request) {
   const { message, conversationId } = parseSendMessage(bodyOf(req));
-  res.json(await assistantService.sendMessage(contextOf(req), { message, conversationId }));
+  const attachments = attachmentsOf(req, bodyOf(req));
+  return {
+    ctx: { ...contextOf(req), attachments },
+    input: { message: withAttachmentNote(message, attachments), conversationId },
+  };
+}
+
+export const send = asyncHandler(async (req, res) => {
+  const { ctx, input } = turnOf(req);
+  res.json(await assistantService.sendMessage(ctx, input));
 });
 
 /**
@@ -18,8 +29,8 @@ export const send = asyncHandler(async (req, res) => {
  * thrown before any header is written, so they reach the error middleware as normal JSON.
  */
 export const stream = asyncHandler(async (req, res) => {
-  const { message, conversationId } = parseSendMessage(bodyOf(req));
-  const turn = await assistantService.startTurn(contextOf(req), { message, conversationId });
+  const { ctx, input } = turnOf(req);
+  const turn = await assistantService.startTurn(ctx, input);
 
   // The request body is already read, so `req` close is not a disconnect; the response closing early is.
   let gone = false;

@@ -1,43 +1,60 @@
 import type { AssistantAction, Prisma } from '@prisma/client';
-import { inr } from '../../utils/format.utils';
 import { prisma } from '../../lib/prisma';
 import { HttpError, notFound } from '../../errors/http-error';
-import { insertTrip, readBooking, recordNewTrip } from '../trips/booking.service';
-import { ACTION_TTL_MS, ACTION_TITLES } from './assistant.constants';
-import type { ToolContext } from './tools/shipper.tools';
+import { ACTION_TTL_MS } from './assistant.constants';
+import { actionFor } from './actions/registry';
+import type {
+  ActionDefinition,
+  ActionResult,
+  ActionStatus,
+  ActionView,
+  PreparedAction,
+  SummaryLine,
+  ToolContext,
+} from './assistant.types';
 
-export type ActionStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED';
-export interface SummaryLine {
-  label: string;
-  value: string;
+/** Where the offer the user was shown is kept inside the stored payload; stripped before the action module sees it. */
+const OFFER_KEY = '_offer';
+
+/** Rows confirmed before results carried a message: build one so old conversations still render. */
+function resultOf(ref: unknown): ActionResult | undefined {
+  if (!ref || typeof ref !== 'object') return undefined;
+  const r = ref as Record<string, unknown>;
+  if (typeof r.message === 'string') return r as ActionResult;
+  if (typeof r.tripNumber === 'string')
+    return { ...r, message: `Booked ${r.tripNumber}`, ...(r.tripId ? { href: `/trips/${String(r.tripId)}` } : {}) };
+  return undefined;
 }
 
 /** The card the chat shows: what will happen if the user confirms. Never holds ids of other records. */
-export function toActionView(a: AssistantAction) {
+export function toActionView(a: AssistantAction): ActionView {
+  const def = actionFor(a.kind);
   const expired = a.status === 'PENDING' && a.expiresAt.getTime() <= Date.now();
-  const result = a.status === 'CONFIRMED' ? (a.resultRef as { tripId: string; tripNumber: string } | null) : null;
+  const result = a.status === 'CONFIRMED' ? resultOf(a.resultRef) : undefined;
   return {
     id: a.id,
-    kind: a.kind as 'CREATE_BOOKING',
-    title: ACTION_TITLES[a.kind] ?? 'Action',
+    kind: a.kind,
+    title: def?.title ?? 'Action',
     lines: a.summary as unknown as SummaryLine[],
     status: (expired ? 'EXPIRED' : a.status) as ActionStatus,
     expiresAt: a.expiresAt.toISOString(),
+    confirmLabel: def?.confirmLabel ?? 'Confirm',
+    danger: def?.danger ?? false,
     ...(result ? { result } : {}),
   };
 }
-export const OFFERED_LABEL = 'Offered to';
-export const offeredText = (name: string, rate: number) => `${name} at ${inr(rate)} (contract rate)`;
-export type ActionView = ReturnType<typeof toActionView>;
 
-/** Stores a prepared booking. A new one in the same conversation cancels the one still waiting. */
-export async function savePendingBooking(
+/** Stores a prepared action. A new one in the same conversation cancels the one still waiting. */
+export async function savePendingAction(
   ctx: ToolContext,
-  payload: Record<string, unknown>,
-  lines: SummaryLine[],
+  def: ActionDefinition,
+  prepared: PreparedAction,
 ): Promise<ActionView> {
   if (!ctx.conversationId) throw new Error('No conversation for the action.');
   const conversationId = ctx.conversationId;
+  const payload = prepared.offerSnapshot
+    ? { ...prepared.payload, [OFFER_KEY]: prepared.offerSnapshot }
+    : prepared.payload;
   const [, action] = await prisma.$transaction([
     prisma.assistantAction.updateMany({
       where: { conversationId, status: 'PENDING' },
@@ -48,9 +65,9 @@ export async function savePendingBooking(
         conversationId,
         companyId: ctx.companyId,
         userId: ctx.user.id,
-        kind: 'CREATE_BOOKING',
+        kind: def.kind,
         payload: payload as Prisma.InputJsonValue,
-        summary: lines as unknown as Prisma.InputJsonValue,
+        summary: prepared.lines as unknown as Prisma.InputJsonValue,
         expiresAt: new Date(Date.now() + ACTION_TTL_MS),
       },
     }),
@@ -65,13 +82,17 @@ async function ownAction(ctx: ToolContext, id: string) {
   return a;
 }
 
+/** Thrown inside the confirm transaction when the card no longer holds; rolls the claim back. */
+class StaleSignal extends Error {}
+
 const done = () => new HttpError(409, 'ACTION_ALREADY_DONE', 'This action was already confirmed or cancelled.');
 const expired = () =>
   new HttpError(409, 'ACTION_EXPIRED', 'This request expired. Ask the assistant to prepare it again.');
 
 /**
- * Creates the booking for a prepared action, as the signed-in user, with the same checks as the booking
- * screen. The PENDING to CONFIRMED switch is a single conditional update, so a double click books once.
+ * Runs a prepared action as the signed-in user, with the same checks as the screen. The PENDING to CONFIRMED
+ * switch is a single conditional update inside the same transaction as the action's own writes, so a double
+ * click acts once and a failure leaves nothing half done. Audits and notifications run after the commit.
  */
 export async function confirmAction(ctx: ToolContext, id: string) {
   const a = await ownAction(ctx, id);
@@ -81,42 +102,48 @@ export async function confirmAction(ctx: ToolContext, id: string) {
     await prisma.assistantAction.updateMany({ where: { id, status: 'PENDING' }, data: { status: 'EXPIRED' } });
     throw expired();
   }
-  // Same rules as the booking screen, run again now (the date, contracts or addresses may have changed).
-  const booking = await readBooking(a.payload as Record<string, unknown>, ctx.companyId);
-  const first = booking.candidates[0];
-  const shown = (a.summary as unknown as SummaryLine[]).find((l) => l.label === OFFERED_LABEL)?.value ?? null;
-  if (offeredText(first.carrierName, first.rate) !== shown) {
-    await prisma.assistantAction.updateMany({ where: { id, status: 'PENDING' }, data: { status: 'CANCELLED' } });
-    throw new HttpError(409, 'ACTION_STALE', 'The rate changed; ask the assistant to prepare the booking again.');
-  }
+  const def = actionFor(a.kind);
+  if (!def) throw notFound('That action no longer exists.');
+  const { [OFFER_KEY]: offer, ...payload } = a.payload as Record<string, unknown>;
 
-  // One transaction: claim the action, create the trip, store the result. Either all of it or none.
-  const trip = await prisma.$transaction(async (tx) => {
-    const claimed = await tx.assistantAction.updateMany({
-      where: { id, status: 'PENDING', expiresAt: { gt: new Date() } },
-      data: { status: 'CONFIRMED' },
-    });
-    if (claimed.count !== 1) {
-      const now = await tx.assistantAction.findUnique({ where: { id } });
-      throw now?.status === 'PENDING' || now?.status === 'EXPIRED' ? expired() : done();
-    }
-    const created = await insertTrip(booking, { id: ctx.user.id, companyId: ctx.companyId }, tx);
-    await tx.assistantAction.update({
-      where: { id },
-      data: { resultRef: { tripId: created.id, tripNumber: created.number } },
-    });
-    await tx.assistantMessage.create({
-      data: { conversationId: a.conversationId, role: 'assistant', content: `Booked ${created.number}.` },
-    });
-    return created;
-  });
-  // The trip exists now and is never undone: a failure here is logged, not reverted.
+  // The stale check runs inside the claiming transaction, reading through it, so what it compares is what
+  // the action then acts on. A stale card rolls the claim back and is cancelled outside.
+  const offerArg = typeof offer === 'string' ? offer : undefined;
+  let outcome: Awaited<ReturnType<typeof def.confirm>>;
   try {
-    await recordNewTrip(trip, booking, ctx.user.id, 'assistant', { actionId: id, conversationId: a.conversationId });
+    outcome = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.assistantAction.updateMany({
+        where: { id, status: 'PENDING', expiresAt: { gt: new Date() } },
+        data: { status: 'CONFIRMED' },
+      });
+      if (claimed.count !== 1) {
+        const now = await tx.assistantAction.findUnique({ where: { id } });
+        throw now?.status === 'PENDING' || now?.status === 'EXPIRED' ? expired() : done();
+      }
+      if (def.stale && (await def.stale(ctx, payload, offerArg, tx))) throw new StaleSignal();
+      const out = await def.confirm(tx, ctx, payload);
+      await tx.assistantAction.update({ where: { id }, data: { resultRef: out.result as Prisma.InputJsonValue } });
+      await tx.assistantMessage.create({
+        data: { conversationId: a.conversationId, role: 'assistant', content: `${out.result.message}.` },
+      });
+      return out;
+    });
   } catch (e) {
-    console.error('assistant booking: audit or carrier notification failed', trip.id, e);
+    if (!(e instanceof StaleSignal)) throw e;
+    await prisma.assistantAction.updateMany({ where: { id, status: 'PENDING' }, data: { status: 'CANCELLED' } });
+    throw new HttpError(
+      409,
+      'ACTION_STALE',
+      'This changed since it was prepared; ask the assistant to prepare it again.',
+    );
   }
-  return { status: 'CONFIRMED' as const, result: { tripId: trip.id, tripNumber: trip.number } };
+  // The change is committed and never undone: a failure here is logged, not reverted.
+  try {
+    await outcome.afterCommit?.({ actionId: id, conversationId: a.conversationId });
+  } catch (e) {
+    console.error('assistant action: audit or notification failed', def.kind, id, e);
+  }
+  return { status: 'CONFIRMED' as const, result: outcome.result };
 }
 
 export async function cancelAction(ctx: ToolContext, id: string) {
@@ -128,7 +155,11 @@ export async function cancelAction(ctx: ToolContext, id: string) {
   });
   if (r.count === 0) throw done();
   await prisma.assistantMessage.create({
-    data: { conversationId: a.conversationId, role: 'assistant', content: 'Cancelled. Nothing was booked.' },
+    data: {
+      conversationId: a.conversationId,
+      role: 'assistant',
+      content: `Cancelled. ${actionFor(a.kind)?.title ?? 'The action'}: nothing was changed.`,
+    },
   });
   return { status: 'CANCELLED' as const };
 }

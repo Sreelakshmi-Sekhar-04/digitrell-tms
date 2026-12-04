@@ -7,6 +7,7 @@ import { streamChatError, toChatError } from '@/utils/assistant.utils';
 import type {
   AssistantAction,
   AssistantConversation,
+  AttachmentRef,
   ChatMessage,
   ConversationDetailResponse,
   ConversationListResponse,
@@ -38,15 +39,15 @@ export function useAssistantChat() {
   useEffect(() => abort, [abort]);
 
   const send = useCallback(
-    async (raw: string): Promise<boolean> => {
+    async (raw: string, files: AttachmentRef[] = []): Promise<boolean> => {
       const text = raw.trim();
-      if (!text || abortRef.current) return false;
+      if ((!text && files.length === 0) || abortRef.current) return false;
       const ac = new AbortController();
       abortRef.current = ac;
       const replyId = localId('a');
       setMessages((all) => [
         ...all,
-        { id: localId('u'), role: 'user', content: text, status: 'done', trips: [] },
+        { id: localId('u'), role: 'user', content: text, status: 'done', trips: [], attachments: files },
         { id: replyId, role: 'assistant', content: '', status: 'streaming', trips: [] },
       ]);
       setStreaming(true);
@@ -55,7 +56,7 @@ export function useAssistantChat() {
       try {
         const res = await apiStream(
           '/assistant/messages/stream',
-          { message: text, ...(convRef.current ? { conversationId: convRef.current } : {}) },
+          { message: text, ...(files.length ? { attachmentIds: files.map((f) => f.id) } : {}), ...(convRef.current ? { conversationId: convRef.current } : {}) },
           ac.signal,
         );
         if (!res.body) throw new Error('no body');
@@ -111,7 +112,7 @@ export function useAssistantChat() {
     const lastUser = [...messages].reverse().find((m) => m.role === 'user');
     if (!lastUser) return;
     setMessages((all) => all.slice(0, all.length - 2));
-    void send(lastUser.content);
+    void send(lastUser.content, lastUser.attachments ?? []);
   }, [messages, send]);
 
   /** Text of the last user message when the exchange after it failed (to put back in the composer). */

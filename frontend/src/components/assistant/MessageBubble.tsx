@@ -29,7 +29,22 @@ export function MessageBubble({ message: m, statusLine, canRetry, onRetry, onNav
       >
         <span className="sr-only">{mine ? 'You said: ' : 'Assistant said: '}</span>
         {mine ? (
-          <p className="whitespace-pre-wrap break-words">{m.content}</p>
+          <>
+            <p className="whitespace-pre-wrap break-words">{m.content}</p>
+            {m.attachments && m.attachments.length > 0 && (
+              <ul aria-label="Attached files" className="mt-1.5 flex flex-wrap gap-1.5">
+                {m.attachments.map((a) => (
+                  <li
+                    key={a.id}
+                    data-testid="assistant-message-attachment"
+                    className="max-w-full truncate rounded-full bg-white/20 px-2.5 py-0.5 text-xs"
+                  >
+                    {a.name}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
         ) : (
           <>
             {m.content && <MessageText content={m.content} trips={m.trips} onNavigate={onNavigate} />}

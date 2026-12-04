@@ -6,10 +6,10 @@ function Parts({ parts, onNavigate }: { parts: TextPart[]; onNavigate: () => voi
   return (
     <>
       {parts.map((p, i) =>
-        p.tripId ? (
+        p.href ? (
           <Link
             key={i}
-            href={`/trips/${encodeURIComponent(p.tripId)}`}
+            href={p.href}
             onClick={onNavigate}
             data-testid="assistant-trip-link"
             className="font-semibold text-brand-dark underline"

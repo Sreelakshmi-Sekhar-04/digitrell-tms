@@ -22,7 +22,7 @@ async function truck(c: Client, over: Record<string, unknown> = {}) {
   return (await res.json()).truck as { id: string; number: string };
 }
 async function driver(c: Client, over: Record<string, unknown> = {}) {
-  const res = await c.post('/carrier/drivers', { name: `Exec Driver ${uniq()}`, phone: mobile(), licenceNumber: licence(), licenceClass: 'HGMV', licenceExpiry: day(700), ...over });
+  const res = await c.post('/carrier/drivers', { name: `Exec Driver ${uniq()}`, phone: mobile(), licenceNumber: licence(), licenceClass: 'HGV', licenceExpiry: day(700), ...over });
   expect(res.status(), await res.text()).toBe(201);
   return (await res.json()).driver as { id: string; name: string };
 }

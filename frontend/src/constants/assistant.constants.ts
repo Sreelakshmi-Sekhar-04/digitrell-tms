@@ -2,9 +2,22 @@ export const ASSISTANT_MAX_MESSAGE = 2000;
 /** The character counter appears from this length. */
 export const ASSISTANT_COUNTER_FROM = 1800;
 
+export const ASSISTANT_ATTACH_MAX_BYTES = 5 * 1024 * 1024;
+export const ASSISTANT_ATTACH_MAX_FILES = 5;
+export const ASSISTANT_ATTACH_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
+export const ASSISTANT_ATTACH_ACCEPT = 'image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf';
+
+export const CARRIER_ASSISTANT_STARTERS = [
+  'What loads are waiting for me?',
+  'Assign a truck',
+  'Mark a load delivered',
+  'Upload a POD',
+];
+
 export const ASSISTANT_STARTERS = [
   'Book a truck',
   "What's waiting for my approval?",
+  'Award the best quote',
   'Show trips on the road',
   'Where is my latest trip?',
   'Which invoices are due this week?',

@@ -99,7 +99,7 @@ test.describe('Carrier fleet API: drivers', () => {
     const divya = await asUser(request, USERS.carrierTraffic);
     const { drivers } = await (await divya.get('/carrier/drivers')).json();
     const by = (n: string) => drivers.find((d: { name: string }) => d.name === n);
-    expect(by('Ramesh K')).toMatchObject({ status: 'FREE', licenceClass: 'HGMV', upi: { id: 'ramesh.k@okaxis', verified: true } });
+    expect(by('Ramesh K')).toMatchObject({ status: 'FREE', licenceClass: 'HGV', upi: { id: 'ramesh.k@okaxis', verified: true } });
     expect(by('Murugan V').upi.verified).toBe(false);
     expect(by('Selvam P')).toMatchObject({ status: 'BLOCKED', note: 'Licence expired' });
     expect(drivers.map((d: { name: string }) => d.name)).not.toContain('Harish B'); // NorthStar's driver
@@ -123,7 +123,7 @@ test.describe('Carrier fleet API: drivers', () => {
   test('UPI change needs a second person; the requester cannot approve it', async ({ request }) => {
     const divya = await asUser(request, USERS.carrierTraffic);
     const vijay = await asUser(request, USERS.carrier);
-    const { driver } = await (await divya.post('/carrier/drivers', { name: `Upi ${uniq()}`, phone: mobile(), licenceNumber: licence(), licenceClass: 'HGMV', licenceExpiry: day(700), upiId: 'first@okaxis' })).json();
+    const { driver } = await (await divya.post('/carrier/drivers', { name: `Upi ${uniq()}`, phone: mobile(), licenceNumber: licence(), licenceClass: 'HGV', licenceExpiry: day(700), upiId: 'first@okaxis' })).json();
 
     // First ID is saved straight away (unverified). Verify needs a reference.
     expect((await divya.post(`/carrier/drivers/${driver.id}/upi/verify`, {})).status()).toBe(400);
@@ -145,7 +145,7 @@ test.describe('Carrier fleet API: drivers', () => {
   test('a UPI change can be rejected, and a UPI ID cannot be removed', async ({ request }) => {
     const divya = await asUser(request, USERS.carrierTraffic);
     const vijay = await asUser(request, USERS.carrier);
-    const { driver } = await (await divya.post('/carrier/drivers', { name: `Rej ${uniq()}`, phone: mobile(), licenceNumber: licence(), licenceClass: 'HGMV', licenceExpiry: day(700), upiId: 'keep@okaxis' })).json();
+    const { driver } = await (await divya.post('/carrier/drivers', { name: `Rej ${uniq()}`, phone: mobile(), licenceNumber: licence(), licenceClass: 'HGV', licenceExpiry: day(700), upiId: 'keep@okaxis' })).json();
     await divya.patch(`/carrier/drivers/${driver.id}`, { upiId: 'fraud@okaxis' });
     const rejected = await (await vijay.post(`/carrier/drivers/${driver.id}/upi/reject`)).json();
     expect(rejected.driver.upi).toMatchObject({ id: 'keep@okaxis', pending: null });
@@ -155,7 +155,7 @@ test.describe('Carrier fleet API: drivers', () => {
   test('accounts can view drivers and verify UPI, but not edit drivers or approve changes', async ({ request }) => {
     const suresh = await asUser(request, USERS.carrierAccounts);
     const divya = await asUser(request, USERS.carrierTraffic);
-    const { driver } = await (await divya.post('/carrier/drivers', { name: `Acc ${uniq()}`, phone: mobile(), licenceNumber: licence(), licenceClass: 'HGMV', licenceExpiry: day(700), upiId: 'acc@okaxis' })).json();
+    const { driver } = await (await divya.post('/carrier/drivers', { name: `Acc ${uniq()}`, phone: mobile(), licenceNumber: licence(), licenceClass: 'HGV', licenceExpiry: day(700), upiId: 'acc@okaxis' })).json();
     expect((await suresh.patch(`/carrier/drivers/${driver.id}`, { name: 'X' })).status()).toBe(403);
     expect((await suresh.post(`/carrier/drivers/${driver.id}/upi/verify`, { reference: 'UTR1234567' })).status()).toBe(200);
     await divya.patch(`/carrier/drivers/${driver.id}`, { upiId: 'acc2@okaxis' });

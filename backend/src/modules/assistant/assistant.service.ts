@@ -9,7 +9,6 @@ import {
   MAX_HISTORY_MESSAGES,
   MAX_TOOL_ROUNDS,
   MODEL_ERROR_MESSAGE,
-  SYSTEM_PROMPT,
   TITLE_LENGTH,
   toolLabel,
 } from './assistant.constants';
@@ -17,9 +16,11 @@ import { toConversationView, toMessageView } from './assistant.mapper';
 import type { ChatMessage, ChatModel, ToolCall } from './llm/chat-model';
 import { AzureOpenAiModel } from './llm/azure-openai.model';
 import { FakeChatModel } from './llm/fake.model';
-import { toActionView, type ActionView } from './assistant.actions';
+import { toActionView } from './assistant.actions';
+import type { ActionView, ToolContext } from './assistant.types';
 import { checkUsage } from './assistant.limits';
-import { runTool, TOOL_SPECS, type ToolContext } from './tools/shipper.tools';
+import { toolsetFor } from './assistant.toolsets';
+import { runTool } from './tools/run-tool';
 
 let azure: ChatModel | null = null;
 
@@ -81,7 +82,7 @@ export interface TurnResult {
   conversationId: string;
   reply: string;
   toolsUsed: string[];
-  trips: { number: string; id: string }[];
+  trips: { number: string; id: string; href: string }[];
   action: ActionView | null;
 }
 
@@ -114,6 +115,7 @@ async function runTurn(
   message: string,
   sink?: TurnSink,
 ): Promise<TurnResult> {
+  const toolset = toolsetFor(baseCtx.user.companyType);
   const trips = new Map<string, string>();
   const prepared: { action: ActionView | null } = { action: null };
   const ctx: ToolContext = { ...baseCtx, trips, conversationId, prepared };
@@ -123,7 +125,7 @@ async function runTurn(
   const history = await loadHistory(conversationId);
   await save({ role: 'user', content: message });
   const messages: ChatMessage[] = [
-    { role: 'system', content: SYSTEM_PROMPT },
+    { role: 'system', content: toolset.systemPrompt },
     // Today changes every day, so it is sent per turn and the prompt above stays frozen.
     { role: 'system', content: `Today's date in India is ${istToday()} (${istWeekday()}).` },
     ...history,
@@ -138,7 +140,7 @@ async function runTurn(
     if (sink?.closed()) break;
     let out;
     try {
-      out = await model.complete(messages, round < MAX_TOOL_ROUNDS ? TOOL_SPECS : [], {
+      out = await model.complete(messages, round < MAX_TOOL_ROUNDS ? toolset.specs : [], {
         onDelta: sink?.delta,
         signal: sink?.signal,
       });
@@ -162,9 +164,12 @@ async function runTurn(
     // Every call of a saved assistant message gets its result saved, even if the client leaves meanwhile.
     for (const call of calls) {
       toolsUsed.add(call.name);
-      sink?.tool(call.name, toolLabel(call.name, call.arguments));
+      sink?.tool(
+        call.name,
+        toolset.tools.find((t) => t.spec.name === call.name)?.label ?? toolLabel(call.name, call.arguments),
+      );
       const before = prepared.action;
-      const content = await runTool(ctx, call.name, call.arguments);
+      const content = await runTool(ctx, toolset.tools, call.name, call.arguments);
       if (prepared.action && prepared.action !== before) sink?.action?.(prepared.action);
       messages.push({ role: 'tool', content, toolCallId: call.id, toolName: call.name });
       await save({ role: 'tool', content, toolCallId: call.id, toolName: call.name });
@@ -179,7 +184,7 @@ async function runTurn(
     conversationId,
     reply,
     toolsUsed: [...toolsUsed],
-    trips: [...trips].map(([number, id]) => ({ number, id })),
+    trips: [...trips].map(([number, id]) => ({ number, id, href: toolset.tripHref(id) })),
   };
 }
 

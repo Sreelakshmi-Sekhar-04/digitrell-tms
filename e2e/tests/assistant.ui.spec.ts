@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
-import { otherCompanyTripNumber } from './trips.helpers';
+import { bookPune, otherCompanyTripNumber, refs } from './trips.helpers';
 
 /** Shipper chat assistant panel, run against the deterministic fake model (ASSISTANT_FAKE_MODEL=1). */
 const panel = (page: Page) => page.getByTestId('assistant-panel');
@@ -23,7 +23,7 @@ test.describe('Chat assistant panel (desktop)', () => {
     await expect(page.getByTestId('assistant-panel')).toBeHidden();
     await openPanel(page);
     await expect(page.getByTestId('assistant-empty')).toBeVisible();
-    await expect(page.getByTestId('assistant-starter')).toHaveCount(5);
+    await expect(page.getByTestId('assistant-starter')).toHaveCount(6);
 
     await page.getByTestId('assistant-starter').filter({ hasText: 'waiting for my approval' }).click();
     const messages = page.getByTestId('assistant-message');
@@ -154,10 +154,11 @@ test.describe('Chat assistant: book a truck (desktop)', () => {
     await card(page).getByTestId('assistant-action-confirm').click();
     await expect(card(page)).toHaveAttribute('data-status', 'CONFIRMED');
     const link = card(page).getByTestId('assistant-action-result-link');
-    await expect(link).toHaveText(/^[A-Z]{2,3}-\d+$/);
-    await expect(card(page)).toContainText('Booked');
+    await expect(link).toHaveText('View trip');
+    const result = card(page).getByTestId('assistant-action-result');
+    await expect(result).toContainText(/Booked [A-Z]{2,3}-\d+/);
     await expect(card(page).getByTestId('assistant-action-confirm')).toHaveCount(0);
-    const number = (await link.textContent())!.trim();
+    const number = (await result.textContent())!.match(/[A-Z]{2,3}-\d+/)![0];
 
     await link.click();
     await expect(page).toHaveURL(/\/trips\/[^/]+$/);
@@ -180,7 +181,7 @@ test.describe('Chat assistant: book a truck (desktop)', () => {
     await ask(page, bookText);
     await card(page).getByTestId('assistant-action-confirm').click();
     await expect(card(page)).toHaveAttribute('data-status', 'CONFIRMED');
-    const number = (await card(page).getByTestId('assistant-action-result-link').textContent())!.trim();
+    const number = (await card(page).getByTestId('assistant-action-result').textContent())!.match(/[A-Z]{2,3}-\d+/)![0];
 
     await page.getByTestId('assistant-new-chat').click();
     await ask(page, bookText.replace('Packed rice bags', 'Wheat flour'));
@@ -195,7 +196,7 @@ test.describe('Chat assistant: book a truck (desktop)', () => {
     await page.getByTestId('assistant-history-toggle').click();
     await page.getByTestId('assistant-conversation').nth(1).click();
     await expect(card(page)).toHaveAttribute('data-status', 'CONFIRMED');
-    await expect(card(page).getByTestId('assistant-action-result-link')).toHaveText(number);
+    await expect(card(page).getByTestId('assistant-action-result')).toContainText(number);
   });
 
   test('an invalid request shows no card and the reply explains', async ({ page }) => {
@@ -204,5 +205,25 @@ test.describe('Chat assistant: book a truck (desktop)', () => {
     await ask(page, bookText.replace('Kompally DC', 'Atlantis Hub'));
     await expect(page.getByTestId('assistant-action-card')).toHaveCount(0);
     await expect(lastReply(page)).toContainText(/Atlantis Hub|drop/i);
+  });
+});
+
+test.describe('Carrier chat assistant (desktop)', () => {
+  test('a carrier accepts an offer by chat: card, Confirm, result shown', async ({ page, request }) => {
+    const anita = await asUser(request, USERS.shipperHead);
+    const trip = await bookPune(anita, await refs(anita)); // Kaveri holds the offer
+
+    await loginUi(page, USERS.carrier);
+    await openPanel(page);
+    await ask(page, `ACCEPT_OFFER: number=${trip.number}`);
+    const card = page.getByTestId('assistant-action-card').last();
+    await expect(card).toHaveAttribute('data-status', 'PENDING');
+    await expect(card.getByTestId('assistant-action-line').filter({ hasText: trip.number })).toHaveCount(1);
+    await card.getByTestId('assistant-action-confirm').click();
+    await expect(card).toHaveAttribute('data-status', 'CONFIRMED');
+    await expect(card.getByTestId('assistant-action-result')).toContainText(`Accepted ${trip.number}`);
+    await expect(card.getByTestId('assistant-action-confirm')).toHaveCount(0);
+    const status = (await (await anita.get(`/trips/${trip.id}`)).json()).trip.status;
+    expect(status).toBe('AWARDED');
   });
 });
