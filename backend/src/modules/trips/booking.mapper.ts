@@ -29,6 +29,7 @@ export const toRecentBooking = (t: RecentTrip) => ({
   pickupName: t.pickupAddress!.name,
   dropName: t.dropAddress!.name,
   truckType: t.truckType,
+  bodyType: t.bodyType,
   material: t.material,
   materials: toMaterialDtos(t.materials),
   oversized: t.oversized,

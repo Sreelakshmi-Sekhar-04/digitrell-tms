@@ -25,7 +25,7 @@ test.describe('Book a shipment', () => {
     await field(page, 'Drop').selectOption({ label: 'Hosur Plant, Bengaluru' });
     await field(page, 'Weight').fill('14');
     await field(page, 'Reporting time').fill(reportAt());
-    await page.getByText('32ft MXL', { exact: true }).click();
+    await page.getByText('32 ft MXL', { exact: true }).click();
     await field(page, 'Material name').fill('Biscuits (packed cartons)');
   await field(page, 'Qty').fill('10');
   await page.getByLabel(/^Unit/).first().selectOption('Cartons');
@@ -66,7 +66,7 @@ test.describe('Book a shipment', () => {
     await field(page, 'Drop').selectOption({ label: 'Medchal DC, Hyderabad' });
     await field(page, 'Weight').fill('5');
     await field(page, 'Reporting time').fill(reportAt());
-    await page.getByText('14ft', { exact: true }).click();
+    await page.getByText('14 ft', { exact: true }).click();
     await field(page, 'Material name').fill('Snacks');
   await field(page, 'Qty').fill('10');
   await page.getByLabel(/^Unit/).first().selectOption('Cartons');
@@ -97,7 +97,7 @@ test.describe('Book a shipment', () => {
     const repeat = page.getByRole('button', { name: /Chennai → Bengaluru/ }).first();
     await repeat.click();
     await expect(field(page, 'Pickup')).toHaveValue(/.+/);
-    await expect(page.getByRole('radio', { name: '32ft MXL' })).toBeChecked();
+    await expect(page.getByRole('radio', { name: /^32 ft MXL/ })).toBeChecked();
     await field(page, 'Qty').fill('10'); // repeat keeps the material names; quantity and unit are re-entered
     await page.getByLabel(/^Unit/).first().selectOption('Cartons');
     await field(page, 'Reporting time').fill(reportAt());

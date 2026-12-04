@@ -22,6 +22,7 @@ export function summary(t: CarrierTrip, carrierId: string, extras?: ExtrasMap) {
     oversized: t.oversized,
     weightTonnes: t.weightKg != null ? toNumber(t.weightKg)! / 1000 : null,
     truckType: t.truckType,
+    bodyType: t.bodyType,
     amount: mine ? toNumber(t.awardedAmount) : toNumber(q?.amount ?? null),
     respondBy: state.panel === 'offer' ? (q?.respondBy ?? null) : null,
     ...state,

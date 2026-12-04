@@ -10,6 +10,7 @@ export const EMPTY_BOOKING: BookingForm = {
   reportingAt: '',
   deliveryOrderNo: '',
   truckType: '',
+  bodyType: '',
   materials: [{ name: '', packageQty: '', packageUnit: '', length: '', width: '', height: '', dimUnit: 'cm' }],
   oversized: false,
   weight: '',

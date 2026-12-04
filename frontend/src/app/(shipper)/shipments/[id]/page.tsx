@@ -56,7 +56,9 @@ export default function TripPage({ params }: { params: { id: string } }) {
             <TripStatusChip status={trip.status} />
           </div>
           <p className="mt-1.5 text-sm text-ink-muted">
-            {trip.number} · {trip.truckType} · {tonnes(trip.weightTonnes)} · Pickup {dateShort(trip.pickupDate)}
+            {trip.number} · {trip.truckType}
+            {trip.bodyType ? ` · ${trip.bodyType} body` : ''} · {tonnes(trip.weightTonnes)} · Pickup{' '}
+            {dateShort(trip.pickupDate)}
           </p>
           <ul className="mt-1 text-sm text-ink-muted" aria-label="Materials">
             {materialLines(trip).map((l) => (

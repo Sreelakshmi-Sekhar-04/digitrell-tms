@@ -13,6 +13,8 @@ interface Props extends SectionProps {
   pickups: Address[];
   drops: Address[];
   laneInfo: LaneInfo | null;
+  /** The carriers for a newly chosen route are loading. */
+  laneLoading?: boolean;
   formError: { message: string; noRate?: boolean } | null;
   isLogisticsHead: boolean;
   showMore: boolean;
@@ -31,6 +33,7 @@ export function BookingFormCard({
   pickups,
   drops,
   laneInfo,
+  laneLoading,
   formError,
   isLogisticsHead,
   showMore,
@@ -61,9 +64,19 @@ export function BookingFormCard({
         )}
         <RouteSection form={form} errors={errors} set={set} clearErrors={clearErrors} pickups={pickups} drops={drops} />
         <LoadSection form={form} errors={errors} set={set} clearErrors={clearErrors} />
-        {laneInfo?.ready && form.pickupAddressId && form.dropAddressId && form.truckType && form.pickupDate && (
-          <OfferOrder info={laneInfo} form={form} errors={errors} set={set} />
-        )}
+        {/* Always shown: the carriers for the route fill in once pickup, drop, truck type and date are chosen. */}
+        <OfferOrder
+          info={
+            laneInfo?.ready && form.pickupAddressId && form.dropAddressId && form.truckType && form.pickupDate
+              ? laneInfo
+              : null
+          }
+          form={form}
+          errors={errors}
+          set={set}
+          canEditMasters={isLogisticsHead}
+          loading={laneLoading}
+        />
         <Button variant="ghost" size="sm" className="self-start" aria-expanded={showMore} onClick={onToggleMore}>
           {showMore ? '− Fewer details' : '+ Receiver contact and notes'}
         </Button>
