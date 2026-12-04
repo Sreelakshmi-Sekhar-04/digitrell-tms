@@ -11,15 +11,15 @@ type BodyTypeRow = { id: string; name: string };
 const BODY_TYPES = ['Open', 'Closed Body', 'Container', 'Box Body', 'Reefer', 'Flatbed', 'Platform', 'Trailer', 'Tipper', 'Tanker'];
 
 /** The eight truck types asked for, by stored name: label, capacity in kg (min, max) and the text shown. */
-const REQUIRED_TRUCKS: [string, string, number | null, number | null, string][] = [
+const REQUIRED_TRUCKS: [string, string, number | null, number | null, string | null][] = [
   ['19ft', '19 ft (Eicher)', 7000, 7000, '7 T'],
   ['22 ft Container', '22 ft Container', 10000, 10000, '10 T'],
   ['32ft SXL', '32 ft SXL', 7000, 9000, '7–9 T'],
   ['32ft MXL', '32 ft MXL', 15000, 18000, '15–18 T'],
   ['12-Wheel Open', '12-Wheel Open', 25000, 25000, '25 T'],
   ['40 ft Trailer', '40 ft Trailer', 25000, 32000, '25–32 T'],
-  ['20 ft ISO Container (EXIM)', '20 ft ISO Container (EXIM)', null, null, 'Based on configuration'],
-  ['40 ft ISO Container (EXIM)', '40 ft ISO Container (EXIM)', null, null, 'Based on configuration'],
+  ['20 ft ISO Container (EXIM)', '20 ft ISO Container (EXIM)', null, null, null],
+  ['40 ft ISO Container (EXIM)', '40 ft ISO Container (EXIM)', null, null, null],
 ];
 /** Truck types already used by lanes, trucks, rate cards and trips before the master table existed. */
 const EXISTING_TRUCKS = ['14ft', '17ft', '19ft', '20ft SXL', '22ft', '24ft', '32ft SXL', '32ft MXL'];

@@ -39,12 +39,12 @@ export const bodyTypeNames = (): string[] => cache.bodyTypes.map((b) => b.name);
 
 const tonnes = (kg: number) => String(Math.round((kg / 1000) * 10) / 10);
 
-/** "7 T", "15–18 T", the note ("Based on configuration"), or null when nothing is recorded. */
-export function capacityText(t: Pick<TruckType, 'capacityMinKg' | 'capacityMaxKg' | 'capacityNote'>) {
+/** "7 T" or "15–18 T"; null when no figure is recorded (the note, e.g. for ISO containers, is not shown). */
+export function capacityText(t: Pick<TruckType, 'capacityMinKg' | 'capacityMaxKg'>) {
   const { capacityMinKg: min, capacityMaxKg: max } = t;
   if (min != null && max != null) return min === max ? `${tonnes(min)} T` : `${tonnes(min)}–${tonnes(max)} T`;
   if (min != null || max != null) return `${tonnes((min ?? max)!)} T`;
-  return t.capacityNote ?? null;
+  return null;
 }
 
 /** GET /vehicle-types: both lists for dropdowns, read fresh from the tables. */

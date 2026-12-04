@@ -79,12 +79,13 @@ test.describe('Body type and truck types on the booking form', () => {
       ['32 ft MXL', '15–18 T'],
       ['12-Wheel Open', '25 T'],
       ['40 ft Trailer', '25–32 T'],
-      ['20 ft ISO Container (EXIM)', 'Based on configuration'],
-      ['40 ft ISO Container (EXIM)', 'Based on configuration'],
     ])
       // The name reads "32 ft MXL, 15–18 T" (the comma is for screen readers only).
       await expect(group.getByRole('radio', { name: new RegExp(`^${label.replace(/[()]/g, '\\$&')}\\s*, ${cap}$`) })).toHaveCount(1);
-    await expect(group.getByRole('radio', { name: '14 ft' })).toHaveCount(1);
+    // No fixed capacity: just the name, no capacity text.
+    for (const name of ['14 ft', '20 ft ISO Container (EXIM)', '40 ft ISO Container (EXIM)'])
+      await expect(group.getByRole('radio', { name, exact: true })).toHaveCount(1);
+    await expect(page.getByText('Based on configuration')).toHaveCount(0);
   });
 });
 

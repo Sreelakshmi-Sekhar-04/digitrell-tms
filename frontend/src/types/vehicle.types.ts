@@ -6,7 +6,7 @@ export interface TruckTypeOption {
   capacityMinKg: number | null;
   capacityMaxKg: number | null;
   capacityNote: string | null;
-  /** "7 T", "15–18 T", "Based on configuration", or null when none is recorded. */
+  /** "7 T" or "15–18 T"; null when no figure is recorded (e.g. ISO containers). */
   capacity: string | null;
 }
 
