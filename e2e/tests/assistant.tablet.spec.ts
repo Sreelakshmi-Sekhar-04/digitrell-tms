@@ -1,0 +1,20 @@
+import { USERS, expect, loginUi, test } from './helpers';
+
+test.describe('Chat assistant on a tablet (768 × 1024)', () => {
+  test('the panel opens as a side panel and a question can be sent', async ({ page }) => {
+    await loginUi(page, USERS.demoHead);
+    await page.getByTestId('assistant-open').click();
+    const panel = page.getByTestId('assistant-panel');
+    await expect(panel).toBeVisible();
+    const box = (await panel.boundingBox())!;
+    expect(box.width).toBeLessThanOrEqual(480);
+    expect(Math.round(box.x + box.width)).toBe(768); // docked to the right edge
+
+    await page.getByTestId('assistant-input').fill('Any approvals waiting for me?');
+    await page.getByTestId('assistant-send').click();
+    const reply = page.locator('[data-testid="assistant-message"][data-role="assistant"]').last();
+    await expect(reply).toHaveAttribute('data-status', 'done');
+    await expect(reply).toContainText(/approvals? waiting for you|Nothing is waiting for your approval/);
+    await expect(reply).not.toContainText('{');
+  });
+});

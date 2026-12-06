@@ -5,8 +5,8 @@ import { fromRow, materialSummary, sameMaterials, toMaterialRows, type MaterialI
 import { inr } from '../../utils/format.utils';
 import type { ShipperActor } from './trip.types';
 import { toNumber } from '../../utils/number.utils';
-import { audit } from '../../lib/audit';
-import { loadTrip, rebuildOffers, type TripFull } from '../tender/tender.service';
+import { loadTrip, restartOffers, type TripFull } from '../tender/tender.service';
+import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from './trip.tx';
 import { notifyCarrier, notifyOfferToCarrier } from '../notifications/notification.service';
 
 /*
@@ -67,59 +67,72 @@ export function cancelPreview(trip: TripFull, role: string) {
   return { allowed: true, roleOnly: false, reason: null, consequences: c };
 }
 
-export async function cancelTrip(
+/** Cancel: the state change for a caller's own transaction. `after` audits and tells the carrier. */
+export async function cancelTripTx(
+  db: Db,
   tripId: string,
   shipperId: string,
   actor: ShipperActor,
   reasonCode: string,
   note: string | null,
-) {
-  const trip = await loadTrip(tripId, shipperId);
+): Promise<After> {
+  const trip = await loadTrip(tripId, shipperId, db);
   const p = cancelPreview(trip, actor.role);
   if (!p.allowed) throw p.roleOnly ? forbidden(p.reason!) : conflictWith('WRONG_STATE', p.reason!);
   const reason = `${CANCEL_REASON_LABEL[reasonCode]}${note ? `: ${note}` : ''}`;
   const now = new Date();
-  await prisma.$transaction([
-    prisma.quote.updateMany({
-      where: { tripId: trip.id, status: { in: ['QUEUED', 'REQUESTED', 'ACCEPTED', 'QUOTED'] } },
-      data: { status: 'WITHDRAWN' },
-    }),
-    prisma.approval.updateMany({
-      where: { tripId: trip.id, status: 'PENDING' },
-      data: { status: 'REJECTED', approverId: actor.id, reason: 'Shipment cancelled', decidedAt: now },
-    }),
-    prisma.document.updateMany({
-      where: { tripId: trip.id, kind: { in: ['LR', 'EWAY_BILL'] } },
-      data: { isVoid: true },
-    }),
-    prisma.tripException.updateMany({
-      where: { tripId: trip.id, status: { notIn: ['RESOLVED', 'NOTICE'] } },
-      data: { status: 'RESOLVED', resolvedAt: now },
-    }),
-    prisma.trip.update({
-      where: { id: trip.id },
-      data: { status: 'CANCELLED', cancelledAt: now, cancelledById: actor.id, cancelReason: reason },
-    }),
-  ]);
-  await audit(
-    actor.id,
-    'TRIP_CANCELLED',
-    { from: trip.status, consequences: p.consequences },
-    { tripId: trip.id, reason },
-  );
+  await db.quote.updateMany({
+    where: { tripId: trip.id, status: { in: ['QUEUED', 'REQUESTED', 'ACCEPTED', 'QUOTED'] } },
+    data: { status: 'WITHDRAWN' },
+  });
+  await db.approval.updateMany({
+    where: { tripId: trip.id, status: 'PENDING' },
+    data: { status: 'REJECTED', approverId: actor.id, reason: 'Shipment cancelled', decidedAt: now },
+  });
+  await db.document.updateMany({
+    where: { tripId: trip.id, kind: { in: ['LR', 'EWAY_BILL'] } },
+    data: { isVoid: true },
+  });
+  await db.tripException.updateMany({
+    where: { tripId: trip.id, status: { notIn: ['RESOLVED', 'NOTICE'] } },
+    data: { status: 'RESOLVED', resolvedAt: now },
+  });
+  await db.trip.update({
+    where: { id: trip.id },
+    data: { status: 'CANCELLED', cancelledAt: now, cancelledById: actor.id, cancelReason: reason },
+  });
   // Pre-update snapshot: the awarded carrier, or every carrier still holding an open offer or quote.
   const holders = new Set<string>(
     trip.carrierId
       ? [trip.carrierId]
       : trip.quotes.filter((q) => ['REQUESTED', 'ACCEPTED', 'QUOTED'].includes(q.status)).map((q) => q.carrierId),
   );
-  for (const holder of holders)
-    await notifyCarrier(holder, {
-      kind: 'TRIP_CANCELLED',
-      tripId: trip.id,
-      title: `${trip.number} was cancelled by the shipper`,
-      body: reason,
-    });
+  return async (meta) => {
+    const audit = auditWith(meta);
+    await audit(
+      actor.id,
+      'TRIP_CANCELLED',
+      { from: trip.status, consequences: p.consequences },
+      { tripId: trip.id, reason },
+    );
+    for (const holder of holders)
+      await notifyCarrier(holder, {
+        kind: 'TRIP_CANCELLED',
+        tripId: trip.id,
+        title: `${trip.number} was cancelled by the shipper`,
+        body: reason,
+      });
+  };
+}
+
+export function cancelTrip(
+  tripId: string,
+  shipperId: string,
+  actor: ShipperActor,
+  reasonCode: string,
+  note: string | null,
+) {
+  return inTx((db) => cancelTripTx(db, tripId, shipperId, actor, reasonCode, note));
 }
 
 // ---------- edit ----------
@@ -147,8 +160,8 @@ export function editRules(trip: TripFull) {
  * Edits a booking. A new pickup date while carriers are being offered the load rebuilds the offer
  * list from the start (prices re-read for that date); weight and materials do not change contract rates.
  */
-export async function editBooking(tripId: string, shipperId: string, actor: ShipperActor, e: BookingEdit) {
-  const trip = await loadTrip(tripId, shipperId);
+export async function editBookingTx(db: Db, tripId: string, shipperId: string, actor: ShipperActor, e: BookingEdit) {
+  const trip = await loadTrip(tripId, shipperId, db);
   const rules = editRules(trip);
   const dateChanged = e.pickupDate !== undefined && e.pickupDate !== trip.pickupDate?.toISOString().slice(0, 10);
   const loadChanged =
@@ -187,17 +200,28 @@ export async function editBooking(tripId: string, shipperId: string, actor: Ship
     if (Object.keys(fields).length) throw badRequest('Oversized cargo needs dimensions on every material.', fields);
   }
   const restart = dateChanged && OPEN_QUOTES.includes(trip.status) && trip.sourcingMode == null;
-  if (restart) await rebuildOffers(trip, e.pickupDate!); // throws NO_CONTRACT_RATE before anything changes
-  await prisma.$transaction(async (tx) => {
-    await tx.trip.update({ where: { id: trip.id }, data });
-    if (loadChanged && e.materials !== undefined) {
-      await tx.tripMaterial.deleteMany({ where: { tripId: trip.id } });
-      await tx.tripMaterial.createMany({ data: toMaterialRows(trip.id, e.materials) });
-    }
-  });
-  await audit(actor.id, 'BOOKING_EDITED', { changes: Object.keys(e), requoted: restart }, { tripId: trip.id });
-  return { requoted: restart };
+  const restarted = restart ? await restartOffers(db, trip, e.pickupDate!) : null; // throws NO_CONTRACT_RATE before anything changes
+  await db.trip.update({ where: { id: trip.id }, data });
+  if (loadChanged && e.materials !== undefined) {
+    await db.tripMaterial.deleteMany({ where: { tripId: trip.id } });
+    await db.tripMaterial.createMany({ data: toMaterialRows(trip.id, e.materials) });
+  }
+  return {
+    requoted: restart,
+    after: async (meta?: AuditMeta) => {
+      await restarted?.after(meta);
+      await auditWith(meta)(
+        actor.id,
+        'BOOKING_EDITED',
+        { changes: Object.keys(e), requoted: restart },
+        { tripId: trip.id },
+      );
+    },
+  };
 }
+
+export const editBooking = (tripId: string, shipperId: string, actor: ShipperActor, e: BookingEdit) =>
+  inTxValue((db) => editBookingTx(db, tripId, shipperId, actor, e));
 
 // ---------- give the offered carrier more time ----------
 
@@ -205,8 +229,8 @@ export async function editBooking(tripId: string, shipperId: string, actor: Ship
  * Extends the response time of every open offer (one for the waterfall, all asked carriers for
  * CONTRACT and BROADCAST). Not possible once every carrier has answered.
  */
-export async function extendDeadline(tripId: string, shipperId: string, actor: ShipperActor, hours: number) {
-  const trip = await loadTrip(tripId, shipperId);
+export async function extendDeadlineTx(db: Db, tripId: string, shipperId: string, actor: ShipperActor, hours: number) {
+  const trip = await loadTrip(tripId, shipperId, db);
   const offers = trip.status === 'QUOTES_REQUESTED' ? trip.quotes.filter((q) => q.status === 'REQUESTED') : [];
   if (!offers.length)
     throw conflictWith(
@@ -218,13 +242,25 @@ export async function extendDeadline(tripId: string, shipperId: string, actor: S
   const now = Date.now();
   const until = offers.map((q) => new Date(Math.max(now, q.respondBy?.getTime() ?? now) + hours * 3600_000));
   const deadline = new Date(Math.max(...until.map((d) => d.getTime())));
-  await prisma.$transaction([
-    ...offers.map((q, i) => prisma.quote.update({ where: { id: q.id }, data: { respondBy: until[i] } })),
-    prisma.trip.update({ where: { id: trip.id }, data: { quoteDeadline: deadline } }),
-  ]);
-  await audit(actor.id, 'DEADLINE_EXTENDED', { hours, until: deadline, carriers: offers.length }, { tripId: trip.id });
-  for (const q of offers) await notifyOfferToCarrier(trip.id, q.carrierId, 'OFFER_EXTENDED');
-  return deadline;
+  for (const [i, q] of offers.entries()) await db.quote.update({ where: { id: q.id }, data: { respondBy: until[i] } });
+  await db.trip.update({ where: { id: trip.id }, data: { quoteDeadline: deadline } });
+  return {
+    deadline,
+    carrierName: offers.map((q) => q.carrier.name).join(', '),
+    after: async (meta?: AuditMeta) => {
+      await auditWith(meta)(
+        actor.id,
+        'DEADLINE_EXTENDED',
+        { hours, until: deadline, carriers: offers.length },
+        { tripId: trip.id },
+      );
+      for (const q of offers) await notifyOfferToCarrier(trip.id, q.carrierId, 'OFFER_EXTENDED');
+    },
+  };
+}
+
+export async function extendDeadline(tripId: string, shipperId: string, actor: ShipperActor, hours: number) {
+  return (await inTxValue((db) => extendDeadlineTx(db, tripId, shipperId, actor, hours))).deadline;
 }
 
 // ---------- problems on the road ----------
@@ -251,9 +287,9 @@ export interface Proposal {
 
 const needsShipper = (p: Proposal | null) => !!p && p.payer === 'SHIPPER' && p.extraCost > 0;
 
-async function setProposal(exceptionId: string, trip: TripFull, p: Proposal | null) {
+async function setProposal(db: Db, exceptionId: string, trip: TripFull, p: Proposal | null) {
   const status = needsShipper(p) ? 'AWAITING_SHIPPER' : 'OPEN';
-  await prisma.tripException.update({
+  await db.tripException.update({
     where: { id: exceptionId },
     data: {
       proposal: p ? (p as unknown as Prisma.InputJsonValue) : Prisma.JsonNull,
@@ -263,12 +299,12 @@ async function setProposal(exceptionId: string, trip: TripFull, p: Proposal | nu
       decisionReason: null,
     },
   });
-  await prisma.approval.updateMany({
+  await db.approval.updateMany({
     where: { tripId: trip.id, kind: 'EXCEPTION', status: 'PENDING' },
     data: { status: 'REJECTED', reason: 'Replaced by a new proposal', decidedAt: new Date() },
   });
   if (status === 'AWAITING_SHIPPER') {
-    await prisma.approval.create({
+    await db.approval.create({
       data: { tripId: trip.id, companyId: trip.shipperId, kind: 'EXCEPTION', payload: { exceptionId } },
     });
   }
@@ -279,18 +315,19 @@ async function setProposal(exceptionId: string, trip: TripFull, p: Proposal | nu
  * Driver reports a problem (integration point for the driver / exception agent). A plain delay
  * is a notice: the ETA moves, no approval needed (BRD §4.9). Anything else puts the trip on hold.
  */
-export async function reportException(
+export async function reportExceptionTx(
+  db: Db,
   tripId: string,
   kind: (typeof EXCEPTION_KINDS)[number],
   description: string,
   proposal: Proposal | null,
   by = 'exception-agent',
-) {
-  const trip = await loadTrip(tripId);
+): Promise<{ exceptionId: string; after: After }> {
+  const trip = await loadTrip(tripId, undefined, db);
   if (trip.status !== 'IN_TRANSIT')
     throw conflictWith('WRONG_STATE', 'Problems can be reported for a shipment on the road.');
   if (kind === 'DELAY' && !needsShipper(proposal)) {
-    await prisma.tripException.create({
+    const notice = await db.tripException.create({
       data: {
         tripId: trip.id,
         kind,
@@ -301,51 +338,86 @@ export async function reportException(
       },
     });
     if (proposal?.newEta)
-      await prisma.trip.update({
+      await db.trip.update({
         where: { id: trip.id },
         data: { eta: new Date(proposal.newEta), lastUpdateAt: new Date() },
       });
-    await audit(by, 'DELAY_NOTICE', { description, newEta: proposal?.newEta ?? null }, { tripId: trip.id });
-    return;
+    return {
+      exceptionId: notice.id,
+      after: async (meta?: AuditMeta) => {
+        await auditWith(meta)(
+          by,
+          'DELAY_NOTICE',
+          { description, newEta: proposal?.newEta ?? null },
+          { tripId: trip.id },
+        );
+      },
+    };
   }
-  const ex = await prisma.tripException.create({ data: { tripId: trip.id, kind, description } });
-  await prisma.trip.update({ where: { id: trip.id }, data: { status: 'ON_HOLD', lastUpdateAt: new Date() } });
-  await audit(by, 'EXCEPTION_REPORTED', { kind, description }, { tripId: trip.id });
-  if (proposal) {
-    await setProposal(ex.id, trip, proposal);
-    await audit(
+  const ex = await db.tripException.create({ data: { tripId: trip.id, kind, description } });
+  await db.trip.update({ where: { id: trip.id }, data: { status: 'ON_HOLD', lastUpdateAt: new Date() } });
+  if (proposal) await setProposal(db, ex.id, trip, proposal);
+  return {
+    exceptionId: ex.id,
+    after: async (meta?: AuditMeta) => {
+      const audit = auditWith(meta);
+      await audit(by, 'EXCEPTION_REPORTED', { kind, description }, { tripId: trip.id });
+      if (proposal)
+        await audit(
+          by,
+          'FIX_PROPOSED',
+          { label: proposal.label, extraCost: proposal.extraCost, payer: proposal.payer },
+          { tripId: trip.id },
+        );
+    },
+  };
+}
+
+export async function reportException(
+  tripId: string,
+  kind: (typeof EXCEPTION_KINDS)[number],
+  description: string,
+  proposal: Proposal | null,
+  by?: string,
+) {
+  await inTxValue((db) => reportExceptionTx(db, tripId, kind, description, proposal, by));
+}
+
+export async function proposeFixTx(
+  db: Db,
+  exceptionId: string,
+  proposal: Proposal,
+  by = 'exception-agent',
+): Promise<After> {
+  const ex = await db.tripException.findUnique({ where: { id: exceptionId } });
+  if (!ex) throw notFound('No such exception.');
+  if (!['OPEN', 'AWAITING_SHIPPER', 'REJECTED'].includes(ex.status))
+    throw conflictWith('WRONG_STATE', 'This problem is already being fixed or resolved.');
+  const trip = await loadTrip(ex.tripId, undefined, db);
+  await setProposal(db, ex.id, trip, proposal);
+  return async (meta) => {
+    await auditWith(meta)(
       by,
       'FIX_PROPOSED',
       { label: proposal.label, extraCost: proposal.extraCost, payer: proposal.payer },
       { tripId: trip.id },
     );
-  }
+  };
 }
 
-export async function proposeFix(exceptionId: string, proposal: Proposal, by = 'exception-agent') {
-  const ex = await prisma.tripException.findUnique({ where: { id: exceptionId } });
-  if (!ex) throw notFound('No such exception.');
-  if (!['OPEN', 'AWAITING_SHIPPER', 'REJECTED'].includes(ex.status))
-    throw conflictWith('WRONG_STATE', 'This problem is already being fixed or resolved.');
-  const trip = await loadTrip(ex.tripId);
-  await setProposal(ex.id, trip, proposal);
-  await audit(
-    by,
-    'FIX_PROPOSED',
-    { label: proposal.label, extraCost: proposal.extraCost, payer: proposal.payer },
-    { tripId: trip.id },
-  );
-}
+export const proposeFix = (exceptionId: string, proposal: Proposal, by?: string) =>
+  inTx((db) => proposeFixTx(db, exceptionId, proposal, by));
 
 /** Shipper approves or rejects a fix that costs the shipper money. */
-export async function decideFix(
+export async function decideFixTx(
+  db: Db,
   tripId: string,
   shipperId: string,
   actor: ShipperActor,
   approve: boolean,
   reason: string | null,
-) {
-  const trip = await loadTrip(tripId, shipperId);
+): Promise<After> {
+  const trip = await loadTrip(tripId, shipperId, db);
   const ex = trip.exceptions.find((x) => x.status === 'AWAITING_SHIPPER');
   if (!ex) throw conflictWith('WRONG_STATE', 'There is no fix waiting for your decision.');
   const p = ex.proposal as unknown as Proposal;
@@ -360,42 +432,52 @@ export async function decideFix(
     });
   }
   const now = new Date();
-  await prisma.$transaction([
-    prisma.tripException.update({
-      where: { id: ex.id },
-      data: {
-        status: approve ? 'APPROVED' : 'REJECTED',
-        decidedById: actor.id,
-        decidedAt: now,
-        decisionReason: reason,
-      },
-    }),
-    prisma.approval.updateMany({
-      where: { tripId: trip.id, kind: 'EXCEPTION', status: 'PENDING' },
-      data: { status: approve ? 'APPROVED' : 'REJECTED', approverId: actor.id, reason, decidedAt: now },
-    }),
-  ]);
-  await audit(
-    actor.id,
-    approve ? 'FIX_APPROVED' : 'FIX_REJECTED',
-    { label: p.label, extraCost: p.extraCost },
-    { tripId: trip.id, reason: reason ?? undefined },
-  );
-  await notifyCarrier(trip.carrierId, {
-    kind: approve ? 'FIX_APPROVED' : 'FIX_REJECTED',
-    tripId: trip.id,
-    title: `${trip.number}: shipper ${approve ? 'approved' : 'rejected'} the fix "${p.label}"`,
-    body: reason ?? undefined,
+  await db.tripException.update({
+    where: { id: ex.id },
+    data: {
+      status: approve ? 'APPROVED' : 'REJECTED',
+      decidedById: actor.id,
+      decidedAt: now,
+      decisionReason: reason,
+    },
   });
+  await db.approval.updateMany({
+    where: { tripId: trip.id, kind: 'EXCEPTION', status: 'PENDING' },
+    data: { status: approve ? 'APPROVED' : 'REJECTED', approverId: actor.id, reason, decidedAt: now },
+  });
+  return async (meta) => {
+    const audit = auditWith(meta);
+    await audit(
+      actor.id,
+      approve ? 'FIX_APPROVED' : 'FIX_REJECTED',
+      { label: p.label, extraCost: p.extraCost },
+      { tripId: trip.id, reason: reason ?? undefined },
+    );
+    await notifyCarrier(trip.carrierId, {
+      kind: approve ? 'FIX_APPROVED' : 'FIX_REJECTED',
+      tripId: trip.id,
+      title: `${trip.number}: shipper ${approve ? 'approved' : 'rejected'} the fix "${p.label}"`,
+      body: reason ?? undefined,
+    });
+  };
 }
 
+export const decideFix = (
+  tripId: string,
+  shipperId: string,
+  actor: ShipperActor,
+  approve: boolean,
+  reason: string | null,
+) => inTx((db) => decideFixTx(db, tripId, shipperId, actor, approve, reason));
+
 /** Carrier has carried out the fix: back on the road with the new ETA (and truck, after a swap). */
-export async function resolveException(
+export async function resolveExceptionTx(
+  db: Db,
   exceptionId: string,
   d: { newEta: Date | null; truckNumber: string | null },
   by = 'exception-agent',
-) {
-  const ex = await prisma.tripException.findUnique({ where: { id: exceptionId } });
+): Promise<After> {
+  const ex = await db.tripException.findUnique({ where: { id: exceptionId } });
   if (!ex) throw notFound('No such exception.');
   if (!['OPEN', 'APPROVED'].includes(ex.status))
     throw conflictWith(
@@ -403,17 +485,28 @@ export async function resolveException(
       ex.status === 'AWAITING_SHIPPER' ? 'The shipper has not approved this fix yet.' : 'This problem is not open.',
     );
   const p = ex.proposal as unknown as Proposal | null;
-  await prisma.$transaction([
-    prisma.tripException.update({ where: { id: ex.id }, data: { status: 'RESOLVED', resolvedAt: new Date() } }),
-    prisma.trip.update({
-      where: { id: ex.tripId },
-      data: {
-        status: 'IN_TRANSIT',
-        lastUpdateAt: new Date(),
-        eta: d.newEta ?? (p?.newEta ? new Date(p.newEta) : undefined),
-        truckNumber: d.truckNumber ?? undefined,
-      },
-    }),
-  ]);
-  await audit(by, 'EXCEPTION_RESOLVED', { label: p?.label ?? null, truck: d.truckNumber }, { tripId: ex.tripId });
+  await db.tripException.update({ where: { id: ex.id }, data: { status: 'RESOLVED', resolvedAt: new Date() } });
+  await db.trip.update({
+    where: { id: ex.tripId },
+    data: {
+      status: 'IN_TRANSIT',
+      lastUpdateAt: new Date(),
+      eta: d.newEta ?? (p?.newEta ? new Date(p.newEta) : undefined),
+      truckNumber: d.truckNumber ?? undefined,
+    },
+  });
+  return async (meta) => {
+    await auditWith(meta)(
+      by,
+      'EXCEPTION_RESOLVED',
+      { label: p?.label ?? null, truck: d.truckNumber },
+      { tripId: ex.tripId },
+    );
+  };
 }
+
+export const resolveException = (
+  exceptionId: string,
+  d: { newEta: Date | null; truckNumber: string | null },
+  by?: string,
+) => inTx((db) => resolveExceptionTx(db, exceptionId, d, by));

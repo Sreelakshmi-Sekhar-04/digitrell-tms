@@ -1,12 +1,12 @@
 import type { Driver, Truck } from '@prisma/client';
 import { prisma } from '../../../lib/prisma';
-import { audit } from '../../../lib/audit';
 import { HttpError, badRequest, forbidden } from '../../../errors/http-error';
 import { toNumber } from '../../../utils/number.utils';
 import { isoDate } from '../../../utils/format.utils';
 import { docState, formatTruckNumber } from '../../../utils/carrier.utils';
 import type { Actor } from '../../../types/auth.types';
 import { loadTrip } from '../../tender/tender.service';
+import { auditWith, inTx, type After, type Db } from '../../trips/trip.tx';
 import { truckStatus } from '../fleet/fleet.mapper';
 import { BUSY } from '../fleet/fleet.constants';
 
@@ -63,8 +63,8 @@ export function complianceIssues(truck: Truck, driver: Driver, tripTruckType: st
   return issues;
 }
 
-export async function busyIds(carrierId: string, exceptTripId: string) {
-  const trips = await prisma.trip.findMany({
+export async function busyIds(carrierId: string, exceptTripId: string, db: Db = prisma) {
+  const trips = await db.trip.findMany({
     where: { carrierId, id: { not: exceptTripId }, status: { in: [...BUSY] } },
     select: { number: true, truckId: true, driverId: true },
   });
@@ -135,8 +135,8 @@ export async function assignmentOptions(carrierId: string, trip: { id: string; t
 const activeLr = <T extends { kind: string; isVoid: boolean }>(docs: T[]) =>
   docs.find((d) => d.kind === 'LR' && !d.isVoid);
 
-async function ownTrip(tripId: string, carrierId: string) {
-  const trip = await loadTrip(tripId);
+async function ownTrip(tripId: string, carrierId: string, db: Db = prisma) {
+  const trip = await loadTrip(tripId, undefined, db);
   if (trip.carrierId !== carrierId) throw wrongState('This shipment is not assigned to your company.');
   return trip;
 }
@@ -148,9 +148,12 @@ export interface AssignInput {
   override: { reason: string } | null;
 }
 
-/** Assign (or change) the truck and driver. Compliance problems block unless the owner overrides with a reason. */
-export async function assignTruck(tripId: string, carrierId: string, by: Actor, d: AssignInput) {
-  const trip = await ownTrip(tripId, carrierId);
+/**
+ * Every check of an assignment, with nothing written: the state, the LR, the truck and driver, busy and compliance.
+ * assignTruck writes after it; the assistant runs it first to prepare its card.
+ */
+export async function checkAssignment(tripId: string, carrierId: string, by: Actor, d: AssignInput, db: Db = prisma) {
+  const trip = await ownTrip(tripId, carrierId, db);
   if (!(ASSIGNABLE as readonly string[]).includes(trip.status))
     throw wrongState(
       'A truck can be assigned only after the shipper approves, and changed only before the LR is issued.',
@@ -158,14 +161,14 @@ export async function assignTruck(tripId: string, carrierId: string, by: Actor, 
   if (activeLr(trip.documents))
     throw wrongState('The shipper has already issued the LR, so the truck can no longer be changed.');
   const [truck, driver] = await Promise.all([
-    prisma.truck.findFirst({ where: { id: d.truckId, carrierId } }),
-    prisma.driver.findFirst({ where: { id: d.driverId, carrierId } }),
+    db.truck.findFirst({ where: { id: d.truckId, carrierId } }),
+    db.driver.findFirst({ where: { id: d.driverId, carrierId } }),
   ]);
   if (!truck) throw badRequest('Pick one of your trucks.', { truckId: 'Pick one of your trucks.' });
   if (!driver) throw badRequest('Pick one of your drivers.', { driverId: 'Pick one of your drivers.' });
   if (!truck.isActive) throw badRequest('That truck is deactivated.', { truckId: 'That truck is deactivated.' });
   if (!driver.isActive) throw badRequest('That driver is deactivated.', { driverId: 'That driver is deactivated.' });
-  const busy = await busyIds(carrierId, trip.id);
+  const busy = await busyIds(carrierId, trip.id, db);
   if (busy.truck.has(truck.id))
     throw new HttpError(
       409,
@@ -186,10 +189,9 @@ export async function assignTruck(tripId: string, carrierId: string, by: Actor, 
       );
     if (!by.roles.includes('OWNER')) throw forbidden('Only the owner can override a compliance block.');
   }
-
   // A pending advance belongs to the current driver; paid ones stay with that driver. Decide or cancel it first.
   if (trip.driverId && trip.driverId !== driver.id) {
-    const waiting = await prisma.driverAdvance.count({
+    const waiting = await db.driverAdvance.count({
       where: { tripId: trip.id, driverId: trip.driverId, kind: 'ADVANCE', status: 'PENDING_APPROVAL' },
     });
     if (waiting)
@@ -199,8 +201,20 @@ export async function assignTruck(tripId: string, carrierId: string, by: Actor, 
         `${trip.driverName ?? 'The current driver'} has an advance waiting for approval on this shipment. Approve, reject or cancel it before changing the driver.`,
       );
   }
+  return { trip, truck, driver, issues };
+}
+
+/** Assign (or change) the truck and driver. Compliance problems block unless the owner overrides with a reason. */
+export async function assignTruckTx(
+  db: Db,
+  tripId: string,
+  carrierId: string,
+  by: Actor,
+  d: AssignInput,
+): Promise<After> {
+  const { trip, truck, driver, issues } = await checkAssignment(tripId, carrierId, by, d, db);
   const reassigned = !!trip.truckId;
-  await prisma.trip.update({
+  await db.trip.update({
     where: { id: trip.id },
     data: {
       status: 'TRUCK_CONFIRMED',
@@ -213,18 +227,24 @@ export async function assignTruck(tripId: string, carrierId: string, by: Actor, 
       lastUpdateAt: new Date(),
     },
   });
-  await audit(
-    `carrier:${carrierId}`,
-    'TRUCK_CONFIRMED',
-    { truck: formatTruckNumber(truck.number), driver: driver.name, by: by.name, reassigned },
-    { tripId: trip.id },
-  );
-  if (issues.length) {
+  return async (meta) => {
+    const audit = auditWith(meta);
     await audit(
-      by.id,
-      'ASSIGNMENT_OVERRIDE',
-      { owner: by.name, truck: formatTruckNumber(truck.number), driver: driver.name, issues },
-      { tripId: trip.id, reason: d.override!.reason },
+      `carrier:${carrierId}`,
+      'TRUCK_CONFIRMED',
+      { truck: formatTruckNumber(truck.number), driver: driver.name, by: by.name, reassigned },
+      { tripId: trip.id },
     );
-  }
+    if (issues.length) {
+      await audit(
+        by.id,
+        'ASSIGNMENT_OVERRIDE',
+        { owner: by.name, truck: formatTruckNumber(truck.number), driver: driver.name, issues },
+        { tripId: trip.id, reason: d.override!.reason },
+      );
+    }
+  };
 }
+
+export const assignTruck = (tripId: string, carrierId: string, by: Actor, d: AssignInput) =>
+  inTx((db) => assignTruckTx(db, tripId, carrierId, by, d));

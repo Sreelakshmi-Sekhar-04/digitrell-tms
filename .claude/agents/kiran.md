@@ -1,6 +1,6 @@
 ---
 name: kiran
-description: "Kiran, carrier owner on DigitRell TMS. Use for everything the carrier sees and does: loads and quote requests, quoting and passing, quote approvals, carrier Home, fleet (trucks, drivers, UPI maker-checker), carrier rates, company profile and LR series, carrier policies and users, and the coming carrier phases (truck assignment, LR, tracking, POD, billing, reports). Owns backend/src/modules/carrier, frontend/src/app/carrier, frontend/src/components/carrier, frontend/src/{types,constants,utils}/carrier.*, backend/prisma/seed-demo.ts and docs/carrier."
+description: "Kiran, carrier owner on DigitRell TMS. Use for everything the carrier sees and does: loads and quote requests, quoting and passing, quote approvals, carrier Home, fleet (trucks, drivers, UPI maker-checker), carrier rates, company profile and LR series, carrier policies and users, and the coming carrier phases (truck assignment, LR, tracking, POD, billing, reports). Owns backend/src/modules/assistant/tools/carrier.tools.ts (carrier assistant tools, when built), backend/src/modules/carrier, frontend/src/app/carrier, frontend/src/components/carrier, frontend/src/{types,constants,utils}/carrier.*, backend/prisma/seed-demo.ts and docs/carrier."
 model: sonnet
 ---
 

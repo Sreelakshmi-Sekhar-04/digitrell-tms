@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { CARRIER_PRIVATE_ACTIONS } from '../../constants/carrier.constants';
 import { DAY_MS } from '../../constants/time.constants';
+import { notFound } from '../../errors/http-error';
 import { expireOffers, loadTrip, tripInclude } from '../tender/tender.service';
 import { getPolicy } from '../policies/policy.service';
 import { cancelPreview, editRules } from './exception.service';
@@ -113,4 +114,17 @@ export async function getTripDetail(shipperId: string, role: string, id: string)
       ...extra,
     },
   };
+}
+
+/** The company's trip id for a number as users say it ("SH-1042", "sh-1042" or just "1042"); 404 otherwise. */
+export async function findTripIdByNumber(shipperId: string, number: string) {
+  const candidates = /^\d+$/.test(number) ? [`SH-${number}`, number] : [number];
+  for (const n of candidates) {
+    const trip = await prisma.trip.findFirst({
+      where: { shipperId, number: { equals: n, mode: 'insensitive' } },
+      select: { id: true },
+    });
+    if (trip) return trip.id;
+  }
+  throw notFound(`No trip ${number} in your company.`);
 }

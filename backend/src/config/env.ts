@@ -15,4 +15,17 @@ export const env = {
   corsOrigins: list(process.env.CORS_ORIGIN),
   uploadDir: process.env.UPLOAD_DIR || path.resolve(process.cwd(), 'uploads'),
   integrationKey: process.env.INTEGRATION_KEY || (isProduction ? '' : 'dev-integration-key'),
+  /** Shipper chat assistant on Azure OpenAI; without endpoint and key the assistant answers 503. */
+  azureOpenAi: {
+    endpoint: process.env.AZURE_OPENAI_ENDPOINT || '',
+    apiKey: process.env.AZURE_OPENAI_API_KEY || '',
+    deployment: process.env.AZURE_OPENAI_DEPLOYMENT || '',
+    apiVersion: process.env.AZURE_OPENAI_API_VERSION || '2024-10-21',
+  },
+  /** Cost limits for the assistant (per user; in memory, so per API instance). */
+  assistantMaxOutputTokens: Number(process.env.ASSISTANT_MAX_OUTPUT_TOKENS) || 800,
+  assistantRatePerMin: Number(process.env.ASSISTANT_RATE_PER_MIN) || 20,
+  assistantDailyQuota: Number(process.env.ASSISTANT_DAILY_QUOTA) || 200,
+  /** Tests only: ASSISTANT_FAKE_MODEL=1 swaps Azure for a deterministic model (ignored in production). */
+  assistantFakeModel: !isProduction && process.env.ASSISTANT_FAKE_MODEL === '1',
 } as const;
