@@ -80,7 +80,7 @@ export async function draftFor(t: TripFull, carrierId: string, detention?: numbe
   const pending = t.claims.filter((c) => c.status === 'RAISED');
   let blocked: Draft['blocked'] = null;
   if (!podState(t, shipperPolicy.podRule).readyToBill)
-    blocked = { code: 'POD_RULE', message: 'The shipper needs the original LR before this load can be invoiced.' };
+    blocked = { code: 'POD_RULE', message: 'The shipper needs the original LR before this shipment can be invoiced.' };
   else if (pending.length)
     blocked = {
       code: 'CLAIM_PENDING',
@@ -136,7 +136,7 @@ export async function nextInvoiceNumber(carrierId: string) {
 async function ownTrip(tripId: string, carrierId: string, db: Db = prisma) {
   const trip = await loadTrip(tripId, undefined, db);
   if (trip.carrierId !== carrierId)
-    throw notFound('That load no longer exists, or it is not assigned to your company.');
+    throw notFound('That shipment no longer exists, or it is not assigned to your company.');
   return trip;
 }
 
@@ -163,7 +163,7 @@ export function assertSendable(t: TripFull, d: Draft | null): asserts d is Draft
     throw new HttpError(
       409,
       'WRONG_STATE',
-      'This load has no invoice to send. Invoices come after the POD is accepted, or when the shipper queries one.',
+      'This shipment has no invoice to send. Invoices come after the POD is accepted, or when the shipper queries one.',
     );
   if (d.blocked) throw new HttpError(409, d.blocked.code, d.blocked.message);
   if (d.total <= 0)

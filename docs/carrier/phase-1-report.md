@@ -11,8 +11,8 @@ design, and every carrier screen has a route, while shipper and carrier data sta
   Opening the other side's screen takes you to your own Home. A `next` link to the other side is ignored
   after sign-in. External `next` targets are still ignored.
 - **Carrier app shell** (shared `AppShell`, now driven by company type): header with company, user and
-  role, a 6-item sidebar in design order (**Home · Loads · Approvals · Fleet and rates · Reports ·
-  Policies**), and a carrier version of the WhatsApp hint. On phones: Home, Loads and Approvals as bottom
+  role, a 6-item sidebar in design order (**Home · Shipments · Approvals · Fleet and rates · Reports ·
+  Policies**), and a carrier version of the WhatsApp hint. On phones: Home, Shipments and Approvals as bottom
   tabs, the rest plus sign out under *More*. The approvals badge reads the carrier's own inbox.
 - **Carrier roles** (spec §3.1): `OWNER`, `TRAFFIC_MANAGER`, `ACCOUNTS`. One user can hold several
   (`User.roles`). The session returns `roles`, main role first. The header shows the main role.
@@ -56,6 +56,6 @@ became "carrier users opening a shipper screen are taken to the carrier desk".
 
 ## Not done / notes
 
-- Fleet, rates, profile and policies screens: phase 2. Loads, quotes and approvals: phase 3.
+- Fleet, rates, profile and policies screens: phase 2. Shipments, quotes and approvals: phase 3.
 - Inviting carrier users from the desk comes with *Users and roles* in phase 2.
 - The design export now lives in `docs/design/ui-prototype` (open through a local web server).

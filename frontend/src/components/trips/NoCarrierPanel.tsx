@@ -5,13 +5,37 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useToast } from '@/components/ui/Toast';
 import { OfferList } from '@/components/trips/OfferList';
+import { BroadcastNow } from '@/components/trips/panels/BroadcastNow';
 import type { TripPanelProps } from '@/types/trip.types';
 
-/** Every carrier passed or missed the response time. */
+/** Nobody took the shipment: every carrier passed or missed the time (Contract), or no prices came in (Broadcast). */
 export function NoCarrierPanel({ trip, onChanged }: TripPanelProps) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  if (trip.sourcingMode) {
+    const contract = trip.sourcingMode === 'CONTRACT';
+    return (
+      <Card className="border-[#E9C9A0] p-5">
+        <h2 className="text-lg font-semibold">{contract ? 'No carrier accepted' : 'No quotes received'}</h2>
+        <p className="mt-1.5 text-sm text-ink-muted">
+          {contract
+            ? 'Every carrier you chose passed or didn’t answer in time. Broadcast to ask every eligible carrier for a price, or cancel the shipment.'
+            : 'No carrier sent a price in the quote window. Broadcast again to ask them once more, or cancel the shipment.'}{' '}
+          You can also check your{' '}
+          <Link href="/masters?tab=rate-cards" className="underline">
+            rate cards
+          </Link>
+          .
+        </p>
+        <OfferList trip={trip} />
+        <BroadcastNow trip={trip} onChanged={onChanged} />
+        <p className="mt-3 text-[13px] text-ink-muted">To cancel, use Cancel shipment above.</p>
+      </Card>
+    );
+  }
+
   const sendAgain = async () => {
     setBusy(true);
     setError('');
@@ -30,7 +54,7 @@ export function NoCarrierPanel({ trip, onChanged }: TripPanelProps) {
       <h2 className="text-lg font-semibold">No carrier accepted</h2>
       <p className="mt-1.5 text-sm text-ink-muted">
         Every carrier on contract for this lane passed or didn&apos;t answer in time. Send the offers again from the
-        lowest rate, or cancel the booking. You can also check your{' '}
+        lowest rate, or cancel the shipment. You can also check your{' '}
         <Link href="/masters?tab=rate-cards" className="underline">
           rate cards
         </Link>{' '}
@@ -46,7 +70,7 @@ export function NoCarrierPanel({ trip, onChanged }: TripPanelProps) {
         <Button onClick={sendAgain} loading={busy}>
           Send again
         </Button>
-        <span className="self-center text-[13px] text-ink-muted">To cancel, use Cancel booking above.</span>
+        <span className="self-center text-[13px] text-ink-muted">To cancel, use Cancel shipment above.</span>
       </div>
     </Card>
   );

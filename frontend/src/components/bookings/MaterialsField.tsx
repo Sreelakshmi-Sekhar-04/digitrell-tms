@@ -1,0 +1,192 @@
+import { useId } from 'react';
+import { Button } from '@/components/ui/Button';
+import { SelectField, TextField } from '@/components/ui/Field';
+import {
+  DIMENSION_UNITS,
+  MAX_MATERIALS,
+  MAX_MATERIAL_NAME,
+  PACKAGE_UNITS,
+  emptyMaterial,
+} from '@/constants/booking.constants';
+import type { MaterialRow } from '@/types/booking.types';
+
+interface Props {
+  materials: MaterialRow[];
+  oversized: boolean;
+  onChange: (rows: MaterialRow[]) => void;
+  onOversizedChange: (oversized: boolean) => void;
+  /** Field errors from the API, keyed `materials.<row>.<field>` (and `materials`, `oversized`). */
+  errors: Record<string, string>;
+  /** Drops the errors whose key matches, once the person edits that part of the form. */
+  clearErrors: (match: (key: string) => boolean) => void;
+  disabled?: boolean;
+}
+
+/**
+ * The cargo: one row per material with its package count and unit, and the size of one package
+ * (optional, required for oversized cargo). Numbers stay as typed; the API checks them.
+ */
+export function MaterialsField({
+  materials,
+  oversized,
+  onChange,
+  onOversizedChange,
+  errors,
+  clearErrors,
+  disabled,
+}: Props) {
+  const id = useId();
+  const edit = (i: number, patch: Partial<MaterialRow>) => {
+    onChange(materials.map((m, k) => (k === i ? { ...m, ...patch } : m)));
+    clearErrors((k) => k === 'materials' || k.startsWith(`materials.${i}.`));
+  };
+  const remove = (i: number) => {
+    onChange(materials.filter((_, k) => k !== i));
+    clearErrors((k) => k.startsWith('materials')); // row numbers shift
+  };
+  const digits = (s: string) => s.replace(/[^\d]/g, '');
+  const decimal = (s: string) => s.replace(/[^\d.,]/g, '');
+
+  return (
+    <fieldset className="flex flex-col gap-3" disabled={disabled}>
+      <legend className="mb-1.5 text-[13px] font-semibold text-ink-soft">
+        Materials
+        <span aria-hidden="true" className="text-attention">
+          {' '}
+          *
+        </span>
+      </legend>
+      {materials.map((m, i) => {
+        const err = (f: string) => errors[`materials.${i}.${f}`];
+        return (
+          <div key={i} className="rounded-xl border border-line p-3.5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_110px_150px]">
+              <TextField
+                label="Material name"
+                required
+                value={m.name}
+                maxLength={MAX_MATERIAL_NAME}
+                onChange={(e) => edit(i, { name: e.target.value })}
+                error={err('name')}
+                placeholder="e.g. Biscuits"
+              />
+              <TextField
+                label="Qty"
+                required
+                inputMode="numeric"
+                value={m.packageQty}
+                onChange={(e) => edit(i, { packageQty: digits(e.target.value).slice(0, 6) })}
+                error={err('packageQty')}
+                placeholder="e.g. 500"
+              />
+              <SelectField
+                label="Unit"
+                required
+                value={m.packageUnit}
+                onChange={(e) => edit(i, { packageUnit: e.target.value })}
+                error={err('packageUnit')}
+              >
+                <option value="">Choose</option>
+                {PACKAGE_UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+            <p className="mb-1.5 mt-3 text-[13px] font-semibold text-ink-soft">
+              Size of one package
+              {oversized ? (
+                <span aria-hidden="true" className="text-attention">
+                  {' '}
+                  *
+                </span>
+              ) : (
+                <span className="font-normal text-ink-muted"> (optional)</span>
+              )}
+            </p>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {(['length', 'width', 'height'] as const).map((f) => (
+                <TextField
+                  key={f}
+                  label={f[0].toUpperCase() + f.slice(1)}
+                  required={oversized}
+                  inputMode="decimal"
+                  value={m[f]}
+                  onChange={(e) => edit(i, { [f]: decimal(e.target.value) })}
+                  error={err(f)}
+                />
+              ))}
+              <SelectField
+                label="Unit"
+                required={oversized}
+                value={m.dimUnit}
+                onChange={(e) => edit(i, { dimUnit: e.target.value })}
+                error={err('dimUnit')}
+              >
+                {DIMENSION_UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+            {materials.length > 1 && (
+              <div className="mt-2.5 flex justify-end">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => remove(i)}
+                  aria-label={`Remove material ${i + 1}`}
+                >
+                  Remove
+                </Button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {errors.materials && (
+        <p role="alert" className="text-xs font-semibold text-tone-danger">
+          {errors.materials}
+        </p>
+      )}
+      <div>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={materials.length >= MAX_MATERIALS}
+          onClick={() => onChange([...materials, emptyMaterial()])}
+        >
+          + Add material
+        </Button>
+        {materials.length >= MAX_MATERIALS && (
+          <span className="ml-3 text-xs text-ink-muted">Up to {MAX_MATERIALS} materials. Put the rest in notes.</span>
+        )}
+      </div>
+      <label htmlFor={`${id}-oversized`} className="flex min-h-[44px] items-start gap-3 text-sm">
+        <input
+          id={`${id}-oversized`}
+          type="checkbox"
+          checked={oversized}
+          onChange={(e) => {
+            onOversizedChange(e.target.checked);
+            clearErrors((k) => k.startsWith('materials') || k === 'oversized');
+          }}
+          className="mt-0.5 h-[18px] w-[18px] accent-brand"
+        />
+        <span>
+          <strong>Oversized / dimension-sensitive cargo</strong>
+          <span className="block text-[13px] text-ink-muted">
+            The carrier needs each package&apos;s length, width and height to pick a truck that fits.
+          </span>
+        </span>
+      </label>
+      {errors.oversized && (
+        <p role="alert" className="text-xs font-semibold text-tone-danger">
+          {errors.oversized}
+        </p>
+      )}
+    </fieldset>
+  );
+}

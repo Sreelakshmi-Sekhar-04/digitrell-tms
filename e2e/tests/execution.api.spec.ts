@@ -57,7 +57,7 @@ test.describe('Execution and billing API', () => {
     expect(t.invoice).toMatchObject({ status: 'PAID', paymentMode: 'UPI', paymentRef: 'UPI-4471-0902' });
     expect(t.nextStep).toMatch(/^Paid /);
     const texts = t.activity.map((a: { text: string }) => a.text);
-    for (const s of ['Truck TN 10 AZ 2210 confirmed, driver Murugan V', 'Loaded; on the way', 'Delivered: 220 good', 'POD accepted', 'Invoice INV-0902 received: ₹43,800', 'Paid ₹43,800 by UPI, ref UPI-4471-0902', 'Trip closed']) {
+    for (const s of ['Truck TN 10 AZ 2210 confirmed, driver Murugan V', 'Loaded; on the way', 'Delivered: 220 good', 'POD accepted', 'Invoice INV-0902 received: ₹43,800', 'Paid ₹43,800 by UPI, ref UPI-4471-0902', 'Shipment closed']) {
       expect(texts).toContain(s);
     }
   });

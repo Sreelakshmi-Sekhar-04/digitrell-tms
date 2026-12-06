@@ -58,12 +58,12 @@ test.describe('Carrier execution API: assign truck and driver', () => {
     expect(res.status(), await res.text()).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
     const after = await detail(vijay, trip.id);
-    expect(after).toMatchObject({ panel: 'assigned', label: 'Truck assigned', nextStep: 'Waiting for the shipper to issue the LR', tone: 'progress', group: 'transit' });
+    expect(after).toMatchObject({ panel: 'assigned', label: 'Truck assigned', nextStep: 'Issue the LR', tone: 'action', group: 'action' });
     expect(after.execution).toMatchObject({ lr: null, truckNumber: expect.any(String) });
     expect((await shipperTrip(anita, trip.id)).status).toBe('TRUCK_CONFIRMED');
   });
 
-  test('wrong state: not awarded yet, and after the shipper issues the LR', async ({ request }) => {
+  test('wrong state: not awarded yet, and after the carrier issues the LR', async ({ request }) => {
     const anita = await shipperHead(request);
     const r = await refs(anita);
     const vijay = await asUser(request, USERS.carrier);
@@ -76,7 +76,7 @@ test.describe('Carrier execution API: assign truck and driver', () => {
 
     const { anita: head, trip } = await wonLoad(request);
     expect((await vijay.post(`/carrier/loads/${trip.id}/assign`, { truckId: t.id, driverId: d.id })).status()).toBe(200);
-    expect((await head.post(`/trips/${trip.id}/lr`, {})).status()).toBe(200);
+    expect((await vijay.post(`/carrier/loads/${trip.id}/lr`, {})).status()).toBe(200);
     const late = await vijay.post(`/carrier/loads/${trip.id}/assign`, { truckId: t.id, driverId: d.id });
     expect(late.status()).toBe(409);
     expect((await late.json()).error.code).toBe('WRONG_STATE');
@@ -93,7 +93,7 @@ test.describe('Carrier execution API: assign truck and driver', () => {
     expect((await vijay.post(`/carrier/loads/${trip.id}/assign`, { truckId: 'nope', driverId: d.id })).status()).toBe(400);
     const suresh = await asUser(request, USERS.carrierAccounts);
     expect((await suresh.post(`/carrier/loads/${trip.id}/assign`, { truckId: t.id, driverId: d.id })).status()).toBe(403);
-    expect((await suresh.post(`/carrier/loads/${trip.id}/lr`, {})).status()).toBe(404);
+    expect((await suresh.post(`/carrier/loads/${trip.id}/lr`, {})).status()).toBe(403);
     const anita = await shipperHead(request);
     expect((await anita.post(`/carrier/loads/${trip.id}/assign`, { truckId: t.id, driverId: d.id })).status()).toBe(403);
     const arjun = await asUser(request, USERS.otherCarrier);
@@ -109,8 +109,8 @@ test.describe('Carrier execution API: assign truck and driver', () => {
     const cases: [string, { truckId: string; driverId: string }, RegExp][] = [
       ['expired truck paper', { truckId: (await truck(vijay, { pucExpiry: day(-3) })).id, driverId: goodDriver.id }, /PUC expired/i],
       ['expired licence', { truckId: goodTruck.id, driverId: (await driver(vijay, { licenceExpiry: day(-10) })).id }, /licence expired/],
-      ['LMV driver on a 20ft truck', { truckId: goodTruck.id, driverId: (await driver(vijay, { licenceClass: 'LMV' })).id }, /LMV licence does not cover a 20ft SXL truck/],
-      ['truck type mismatch', { truckId: (await truck(vijay, { truckType: '32ft MXL', capacityKg: 18000 })).id, driverId: goodDriver.id }, /32ft MXL; the load needs 20ft SXL/],
+      ['LGV driver on a 20ft truck', { truckId: goodTruck.id, driverId: (await driver(vijay, { licenceClass: 'LGV' })).id }, /LGV licence does not cover a 20ft SXL truck/],
+      ['truck type mismatch', { truckId: (await truck(vijay, { truckType: '32ft MXL', capacityKg: 18000 })).id, driverId: goodDriver.id }, /32ft MXL; the shipment needs 20ft SXL/],
     ];
     for (const [label, ids, issue] of cases) {
       const res = await vijay.post(`/carrier/loads/${trip.id}/assign`, ids);
@@ -158,36 +158,38 @@ test.describe('Carrier execution API: assign truck and driver', () => {
   });
 });
 
-test.describe('Carrier execution API: the carrier does not issue the LR', () => {
-  test('carrier cannot issue or reissue (404); LR page is 404 until the shipper issues it, then read-only for the owning carrier', async ({ request }) => {
+test.describe('Carrier execution API: the carrier issues the LR', () => {
+  test('LR is 404 until the carrier issues it (owner or traffic only); then Ready for pickup, readable by the owning carrier and the shipper, not by others', async ({ request }) => {
     const { anita, trip } = await wonLoad(request);
     const vijay = await asUser(request, USERS.carrier);
+    const early = await vijay.post(`/carrier/loads/${trip.id}/lr`, {});
+    expect(early.status()).toBe(409); // not assigned yet
     await vijay.post(`/carrier/loads/${trip.id}/assign`, { truckId: (await truck(vijay)).id, driverId: (await driver(vijay)).id });
 
-    expect((await vijay.post(`/carrier/loads/${trip.id}/lr`, {})).status()).toBe(404);
-    expect((await vijay.post(`/carrier/loads/${trip.id}/lr/reissue`, { reason: 'x' })).status()).toBe(404);
     const token = await apiLogin(request, USERS.carrierTraffic);
     const lrUrl = `${API_URL}/carrier/loads/${trip.id}/lr`;
     expect((await request.get(lrUrl, { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(404); // no LR yet
+    const acc = await asUser(request, USERS.carrierAccounts);
+    expect((await acc.post(`/carrier/loads/${trip.id}/lr`, {})).status()).toBe(403);
     expect((await shipperTrip(anita, trip.id)).status).toBe('TRUCK_CONFIRMED'); // the refusals changed nothing
 
-    const issued = await anita.post(`/trips/${trip.id}/lr`, { ewayBill: '331012345678' });
+    const issued = await vijay.post(`/carrier/loads/${trip.id}/lr`, { ewayBill: '331012345678' });
     expect(issued.status(), await issued.text()).toBe(200);
     const { lrNumber } = await issued.json();
+    expect((await vijay.post(`/carrier/loads/${trip.id}/lr`, {})).status()).toBe(409); // already issued
 
     const d = await detail(vijay, trip.id);
     expect(d).toMatchObject({ panel: 'ready', label: 'Ready for pickup', group: 'transit' });
     expect(d.execution.lr).toMatchObject({ number: lrNumber, ewayBill: '331012345678' });
-    expect(d.execution).not.toHaveProperty('lrSeriesSet');
-    expect(d.execution).not.toHaveProperty('canReissueLr');
 
     const html = await request.get(lrUrl, { headers: { Authorization: `Bearer ${token}` } });
     expect(html.status()).toBe(200);
     expect(html.headers()['content-type']).toContain('text/html');
     expect(await html.text()).toContain(lrNumber);
+    const shipperToken = await apiLogin(request, USERS.shipperHead);
+    expect((await request.get(`${API_URL}/trips/${trip.id}/lr`, { headers: { Authorization: `Bearer ${shipperToken}` } })).status()).toBe(200);
     const other = await apiLogin(request, USERS.otherCarrier);
     expect((await request.get(lrUrl, { headers: { Authorization: `Bearer ${other}` } })).status()).toBe(404);
-    expect((await vijay.post(`/carrier/loads/${trip.id}/lr`, {})).status()).toBe(404); // still not a carrier action
   });
 
   test('carrier profile no longer carries an LR series', async ({ request }) => {

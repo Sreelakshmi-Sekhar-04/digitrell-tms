@@ -20,6 +20,8 @@ export async function policyView(companyId: string) {
     bandPct: toNumber(p.bandPct),
     marginFloorPct: toNumber(p.marginFloorPct),
     invoiceApprovalAbove: toNumber(p.invoiceApprovalAbove),
+    maxAdvancePct: toNumber(p.maxAdvancePct),
+    advanceApprovalAbove: toNumber(p.advanceApprovalAbove),
     backupApproverId: p.backupApproverId,
     autonomy: { ...DEFAULT_CARRIER_AUTONOMY, ...(p.autonomy as Record<string, number>) },
     approvers: approvers.map((u) => ({ id: u.id, name: u.name, roles: rolesOf(u) })),
@@ -45,6 +47,8 @@ export async function updateCarrierPolicy(
       bandPct: current.bandPct.toString(),
       marginFloorPct: current.marginFloorPct.toString(),
       invoiceApprovalAbove: current.invoiceApprovalAbove.toString(),
+      maxAdvancePct: current.maxAdvancePct.toString(),
+      advanceApprovalAbove: current.advanceApprovalAbove.toString(),
       autonomy: current.autonomy as Prisma.InputJsonValue,
     },
   });

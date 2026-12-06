@@ -18,7 +18,7 @@ export const actorOf = (ctx: ToolContext): ShipperActor => ({
 /** The trip argument every shipper tool takes: the number the user sees in the app. */
 export const TRIP_PROP = {
   type: 'string',
-  description: 'Trip (shipment) number as shown in the app, e.g. SH-1042',
+  description: 'Shipment number as shown in the app, e.g. SH-1042',
 };
 
 /** The company's trip for the number the user gave (404 for any other company), noted so the chat can link it. */
@@ -37,7 +37,7 @@ export const routeOf = (t: TripFull) =>
 
 /** The first lines of every card: which trip, where it goes, and who carries it. */
 export function tripLines(t: TripFull): SummaryLine[] {
-  const lines: SummaryLine[] = [{ label: 'Trip', value: `${t.number} · ${routeOf(t)}` }];
+  const lines: SummaryLine[] = [{ label: 'Shipment', value: `${t.number} · ${routeOf(t)}` }];
   if (t.carrier) lines.push({ label: 'Carrier', value: t.carrier.name });
   return lines;
 }
@@ -45,7 +45,7 @@ export function tripLines(t: TripFull): SummaryLine[] {
 /** What a confirmed action tells the chat, with a link to the trip. */
 export const tripResult = (t: { id: string; number: string }, message: string): ActionResult => ({
   message,
-  href: `/trips/${t.id}`,
+  href: `/shipments/${t.id}`,
   tripId: t.id,
   tripNumber: t.number,
 });

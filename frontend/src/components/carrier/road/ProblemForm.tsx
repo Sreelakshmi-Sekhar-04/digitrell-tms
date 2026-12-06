@@ -35,7 +35,7 @@ export function ProblemForm({
       },
       kind === 'DELAY' && eta
         ? 'Delay noted. The shipper sees the new ETA.'
-        : 'Problem reported. The load is on hold: propose a fix.',
+        : 'Problem reported. The shipment is on hold: propose a fix.',
     );
   return (
     <div className="mt-4 rounded-xl border border-line-faint p-4">
@@ -75,7 +75,7 @@ export function ProblemForm({
       <p className="mt-2 text-xs text-ink-muted">
         {kind === 'DELAY'
           ? 'A delay with a new ETA is just a notice to the shipper.'
-          : 'The load goes on hold until the fix is agreed and carried out.'}
+          : 'The shipment goes on hold until the fix is agreed and carried out.'}
       </p>
       <div className="mt-3 flex gap-3">
         <Button loading={c.busy} onClick={submit}>

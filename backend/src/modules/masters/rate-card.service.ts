@@ -45,8 +45,12 @@ export async function saveRateCard(
   body: Record<string, unknown>,
 ) {
   const link = await assertListed(shipperId, carrierId);
-  const d = parseRateCard(body);
   const where = { shipperId_carrierId: { shipperId, carrierId: link.carrierId } };
+  const saved = await prisma.rateCardLine.findMany({
+    where: { rateCard: { shipperId, carrierId: link.carrierId } },
+    select: { truckType: true },
+  });
+  const d = parseRateCard(body, saved.map((l) => l.truckType));
   const lines = d.lines.map((l) => ({
     origin: l.origin,
     destination: l.destination,

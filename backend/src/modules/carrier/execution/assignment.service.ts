@@ -59,7 +59,7 @@ export function complianceIssues(truck: Truck, driver: Driver, tripTruckType: st
     );
   }
   if (tripTruckType && truck.truckType !== tripTruckType)
-    issues.push(`${formatTruckNumber(truck.number)} is ${truck.truckType}; the load needs ${tripTruckType}`);
+    issues.push(`${formatTruckNumber(truck.number)} is ${truck.truckType}; the shipment needs ${tripTruckType}`);
   return issues;
 }
 
@@ -137,7 +137,7 @@ const activeLr = <T extends { kind: string; isVoid: boolean }>(docs: T[]) =>
 
 async function ownTrip(tripId: string, carrierId: string, db: Db = prisma) {
   const trip = await loadTrip(tripId, undefined, db);
-  if (trip.carrierId !== carrierId) throw wrongState('This load is not assigned to your company.');
+  if (trip.carrierId !== carrierId) throw wrongState('This shipment is not assigned to your company.');
   return trip;
 }
 
@@ -188,6 +188,18 @@ export async function checkAssignment(tripId: string, carrierId: string, by: Act
         { issues: issues.join('; ') },
       );
     if (!by.roles.includes('OWNER')) throw forbidden('Only the owner can override a compliance block.');
+  }
+  // A pending advance belongs to the current driver; paid ones stay with that driver. Decide or cancel it first.
+  if (trip.driverId && trip.driverId !== driver.id) {
+    const waiting = await db.driverAdvance.count({
+      where: { tripId: trip.id, driverId: trip.driverId, kind: 'ADVANCE', status: 'PENDING_APPROVAL' },
+    });
+    if (waiting)
+      throw new HttpError(
+        409,
+        'ADVANCE_PENDING',
+        `${trip.driverName ?? 'The current driver'} has an advance waiting for approval on this shipment. Approve, reject or cancel it before changing the driver.`,
+      );
   }
   return { trip, truck, driver, issues };
 }

@@ -6,7 +6,7 @@ Shippers use the web app. (The WhatsApp bot is not being built: see `docs/whatsa
 
 **Release 1 scope:** shipper ↔ carrier, carrier's own/attached trucks (no vendors yet).
 
-**Status:** the **Shipper module** (web app + API) is complete: booking, quotes and award, trip
+**Status:** the **Shipper module** (web app + API) is complete: booking, quotes and award, shipment
 tracking, POD, claims, invoices and payment, exceptions, dashboard, reports and activity log. Carrier,
 driver and messaging steps are reached through key-protected integration endpoints until those
 modules exist. See `docs/shipper/FINAL_REPORT.md`.
@@ -16,9 +16,9 @@ modules exist. See `docs/shipper/FINAL_REPORT.md`.
 | Path | What |
 |---|---|
 | `backend/` | Express + TypeScript + Prisma API |
-| `backend/src/modules/` | One folder per module (auth, masters, users, policies, trips, approvals, insights, activity, integration) |
-| `backend/src/constants/` | Shared contracts: trip statuses, master lists (layout: `docs/CODE-STRUCTURE.md`) |
-| `backend/prisma/demo/` | Demo company with 31 trips in every stage (`npm run demo:load`) |
+| `backend/src/modules/` | One folder per module (auth, masters, users, policies, shipments, approvals, insights, activity, integration) |
+| `backend/src/constants/` | Shared contracts: shipment statuses, master lists (layout: `docs/CODE-STRUCTURE.md`) |
+| `backend/prisma/demo/` | Demo company with 31 shipments in every stage (`npm run demo:load`) |
 | `backend/prisma/` | Schema, migrations and seed |
 | `frontend/` | Next.js 14 + Tailwind web app |
 | `e2e/` | Playwright tests (API, desktop, phone, tablet) and screenshot capture |
@@ -45,7 +45,7 @@ Production settings (`backend/.env`): `DATABASE_URL`, `CORS_ORIGIN` (the web app
 
 ## Demo data
 
-A fictional shipper, **Vasudha Agro Foods Pvt Ltd**, with 5 users, 5 carriers, 4 lanes and 31 trips
+A fictional shipper, **Vasudha Agro Foods Pvt Ltd**, with 5 users, 5 carriers, 4 lanes and 31 shipments
 over the last 12 weeks: paid, invoiced, queried, delivered with claims, on the road, on hold, awarded,
 waiting for quotes and cancelled. Sign in as `lakshmi.menon@vasudhafoods.test` / `Demo@123`.
 

@@ -87,7 +87,7 @@ export default function PoliciesPage() {
           title="Policies and approvals"
           subtitle={
             canEdit
-              ? 'Decide what agents may do alone. Changes apply to new bookings.'
+              ? 'Decide what agents may do alone. Changes apply to new shipments.'
               : 'Only the logistics head can change these. You can see them here.'
           }
         />
@@ -172,7 +172,7 @@ export default function PoliciesPage() {
               value={form.quoteWindowHours}
               onChange={(e) => setForm({ ...form, quoteWindowHours: e.target.value.replace(/[^\d]/g, '').slice(0, 2) })}
               error={errors.quoteWindowHours}
-              help="How long each carrier has to accept or pass before the load is offered to the next one."
+              help="How long each carrier has to accept or pass before the shipment is offered to the next one."
             />
           </div>
           <div className="mt-4">
@@ -208,7 +208,7 @@ export default function PoliciesPage() {
         <Card className="p-5">
           <h2 className="mb-1 text-[17px] font-semibold">Rules</h2>
           <p className="mb-3.5 text-[13px] text-ink-muted">
-            Shown on trips and invoices. They don&apos;t block anything yet.
+            Shown on shipments and invoices. They don&apos;t block anything yet.
           </p>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <TextField
@@ -243,7 +243,7 @@ export default function PoliciesPage() {
             <span>
               <strong>Hard-copy POD needed for payment</strong>
               <span className="block text-[13px] text-ink-muted">
-                Trips and invoices show &ldquo;Hard copy required before payment&rdquo; until the original arrives.
+                Shipments and invoices show &ldquo;Hard copy required before payment&rdquo; until the original arrives.
                 Payment is not blocked.
               </span>
             </span>

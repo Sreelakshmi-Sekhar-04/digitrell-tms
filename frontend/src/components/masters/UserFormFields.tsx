@@ -46,7 +46,7 @@ export function UserFormFields({ form, errors, formError, set, isNew, editingSel
           value={form.phone}
           onChange={(e) => set('phone', e.target.value)}
           error={errors.phone}
-          help="For calls about their trips."
+          help="For calls about their shipments."
           placeholder="98765 43210"
         />
       </div>

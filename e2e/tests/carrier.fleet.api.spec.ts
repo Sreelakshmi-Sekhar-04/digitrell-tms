@@ -113,11 +113,11 @@ test.describe('Carrier fleet API: drivers', () => {
     expect(Object.keys(f).sort()).toEqual(['licenceClass', 'licenceExpiry', 'licenceNumber', 'name', 'phone', 'upiId']);
 
     const phone = mobile();
-    const ok = await divya.post('/carrier/drivers', { name: `Driver ${uniq()}`, phone, licenceNumber: licence(), licenceClass: 'HMV', licenceExpiry: day(700), language: 'ta', upiId: 'New.Driver@OKSBI' });
+    const ok = await divya.post('/carrier/drivers', { name: `Driver ${uniq()}`, phone, licenceNumber: licence(), licenceClass: 'HGV', licenceExpiry: day(700), language: 'ta', upiId: 'New.Driver@OKSBI' });
     expect(ok.status()).toBe(201);
     const { driver } = await ok.json();
     expect(driver).toMatchObject({ status: 'FREE', upi: { id: 'new.driver@oksbi', verified: false, pending: null } });
-    expect((await divya.post('/carrier/drivers', { name: 'Twin', phone, licenceNumber: licence(), licenceClass: 'HMV', licenceExpiry: day(700) })).status()).toBe(409);
+    expect((await divya.post('/carrier/drivers', { name: 'Twin', phone, licenceNumber: licence(), licenceClass: 'HGV', licenceExpiry: day(700) })).status()).toBe(409);
   });
 
   test('UPI change needs a second person; the requester cannot approve it', async ({ request }) => {

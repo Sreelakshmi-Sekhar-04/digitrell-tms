@@ -8,7 +8,7 @@ Every screen that creates records also takes a spreadsheet, so many records can 
 | Master data → Rate cards | `/api/rate-cards/bulk` | logistics head | one rate (carrier + city pair + truck type) |
 | Master data → Lanes | `/api/lanes/bulk` | logistics head | a lane with its approved carriers |
 | Master data → Addresses | `/api/addresses/bulk` | any shipper user | a saved pickup/drop address |
-| New booking | `/api/bookings/bulk` | any shipper user | a booking (offered at the contract rates, as for a single booking) |
+| New shipment | `/api/bookings/bulk` | any shipper user | a shipment (offered at the contract rates, as for a single shipment) |
 
 **Users and roles** has no bulk upload on purpose: each invite produces a one-time sign-in link that has to be handed to that person, and each approval limit is a decision about one person.
 
@@ -40,7 +40,7 @@ A second row with the same key in one file is `INVALID` ("Same … as row N"). U
 - `POST …/bulk/import` body: the same file → rows are checked again on current data, then valid rows saved one by one (a failing row doesn't block the others) → `{ kind, total, summary: { created, updated, skipped, failed }, rows: RowResult[] }`
 - `POST …/bulk/report?format=xlsx|csv` JSON `{ rows: RowResult[] }` → file of those rows with *Row in your file*, *Status* and *Problems* columns
 
-`RowResult = { row, values: { [columnKey]: string }, status, errors: [{ field, column, message }], note?, ref? }`. `row` is the spreadsheet row number (headings are row 1). `ref` is the created record's id (the trip id for bookings).
+`RowResult = { row, values: { [columnKey]: string }, status, errors: [{ field, column, message }], note?, ref? }`. `row` is the spreadsheet row number (headings are row 1). `ref` is the created record's id (the shipment id for bookings).
 
 File rules: .xlsx or .csv (comma or semicolon), at most 500 rows and 5 MB; headings are matched ignoring case, spaces and "(₹)"-style suffixes; blank lines are ignored; Excel dates and numbers are read as values. An old .xls, a missing required column or an empty file is refused with a clear message.
 
@@ -72,9 +72,10 @@ Short name\*, City\*, Street address\*, Type\* (*Pickup*, *Drop* or *Pickup and 
 - Key: short name. A saved address with that name → `DUPLICATE`.
 
 ### Bookings
-Your reference, Pickup address\*, Drop address\*, Pickup date\*, Truck type\*, Material\*, Weight (tonnes)\*, Receiver contact, Notes for carrier.
+Your reference, Pickup address\*, Drop address\*, Pickup date\*, Truck type\*, Material\*, Package qty\*, Package unit\*, Length, Width, Height, Dimension unit, Oversized (*Yes* or *No*), Weight (tonnes)\*, Receiver contact, Notes for carrier.
 - Pickup/drop are names of saved addresses (see the *Lists* sheet). As in the form there is no price and no carrier column: the load is offered at the contract rates for the pickup city, drop city and truck type, cheapest carrier first. The preview note names the carrier offered first and its rate. How long each carrier has to respond comes from your policies.
+- One material per row; for several materials, book separate rows. Package qty is a whole number 1–100000. Package unit is chosen from the list (Cartons, Boxes, Cases, Bags, Sacks, Pallets, Drums, Barrels, Bundles, Pieces, Rolls, Reels, Crates, Coils). Length, Width, Height (per package) and Dimension unit (cm, m or ft) go together: all filled or all blank. *Oversized* = Yes makes them required. Errors show on the matching column.
 - Dates: `YYYY-MM-DD`, `DD-MM-YYYY`, `DD/MM/YYYY` or an Excel date.
-- Key: your reference if given, otherwise pickup + drop + date + truck type + material + weight. A trip that is not cancelled with the same key → `DUPLICATE`.
+- Key: your reference if given, otherwise pickup + drop + date + truck type + material + weight. A shipment that is not cancelled with the same key → `DUPLICATE`.
 - Same rules as the form (date not in the past and within 60 days, weight 0.1–60 t, a valid contract rate for the route and truck type: otherwise "No contract rate …" on the *Pickup address* column).
 - Files from the older template with *Budget per trip (₹)* or *Quote window (hours)* columns still upload; those columns are ignored.

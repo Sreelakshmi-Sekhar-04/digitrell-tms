@@ -180,7 +180,7 @@ export const LANES = {
     to: 'Hinjewadi DC',
     origin: 'Mumbai',
     destination: 'Pune',
-    truckType: '20ft SXL',
+    truckType: '32ft SXL',
     budget: 16000,
     carriers: ['konkan', 'shivam'],
     transitH: 5,
@@ -233,7 +233,7 @@ export interface TripSpec {
   by: UserKey;
   material: string;
   tonnes: number;
-  /** Units loaded (bags, cartons, tins). */
+  /** Packages loaded: the booking's package quantity, and the good plus damaged count at delivery. */
   units: number;
   reference?: string;
   /**
@@ -284,12 +284,22 @@ export interface TripSpec {
 }
 
 const m = {
-  atta: 'Wheat atta (25 kg bags)',
-  rice: 'Sona masoori rice (26 kg bags)',
-  spices: 'Spice powders (cartons)',
-  snacks: 'Namkeen snacks (cartons)',
-  oil: 'Groundnut oil (15 L tins)',
-  biscuits: 'Biscuits (cartons)',
+  atta: 'Wheat atta',
+  rice: 'Sona masoori rice',
+  spices: 'Spice powders',
+  snacks: 'Namkeen snacks',
+  oil: 'Groundnut oil',
+  biscuits: 'Biscuits',
+};
+
+/** How each demo material is packed (the booking's package unit). */
+export const PACK_UNIT: Record<string, string> = {
+  [m.atta]: 'Bags',
+  [m.rice]: 'Bags',
+  [m.spices]: 'Cartons',
+  [m.snacks]: 'Cartons',
+  [m.oil]: 'Cases',
+  [m.biscuits]: 'Cartons',
 };
 
 export const TRIPS: TripSpec[] = [

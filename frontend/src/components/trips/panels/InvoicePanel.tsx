@@ -152,7 +152,7 @@ export function InvoicePanel({ trip, onChanged }: TripPanelProps) {
         ) : (
           <div className="mt-4 flex flex-col gap-3 rounded-xl bg-brand-soft p-4">
             <p className="text-sm">
-              Pay {trip.carrier} by UPI or bank transfer, then record it here. The trip closes and the payment is ready
+              Pay {trip.carrier} by UPI or bank transfer, then record it here. The shipment closes and the payment is ready
               for Tally.
             </p>
             <ChoiceChips
@@ -185,7 +185,7 @@ export function InvoicePanel({ trip, onChanged }: TripPanelProps) {
                   setErrors(
                     await run('pay', `/trips/${trip.id}/invoice/pay`, pay, {
                       title: `Payment of ${rupees(inv.total)} recorded.`,
-                      text: 'Trip closed.',
+                      text: 'Shipment closed.',
                     }),
                   )
                 }
@@ -242,7 +242,7 @@ export function InvoicePanel({ trip, onChanged }: TripPanelProps) {
       {inv.status === 'PAID' && (
         <p className="mt-4 rounded-xl bg-tone-success-bg px-4 py-3 text-sm text-[#14532D]">
           Paid {inv.paidAt ? dateTimeIST(inv.paidAt) : ''} by {inv.paymentMode === 'UPI' ? 'UPI' : 'bank transfer'},
-          reference {inv.paymentRef}. Trip closed.
+          reference {inv.paymentRef}. Shipment closed.
         </p>
       )}
     </Card>

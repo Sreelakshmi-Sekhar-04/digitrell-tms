@@ -48,7 +48,7 @@ export default function ApprovalsPage() {
         toast({
           tone: 'success',
           title: `Invoice ${a.ref} approved.`,
-          text: 'Record the payment on the trip when it is done.',
+          text: 'Record the payment on the shipment when it is done.',
         });
       else toast({ tone: 'success', title: `${a.ref} awarded.`, text: 'The carrier assigns a truck next.' });
     } catch (err) {
@@ -60,7 +60,7 @@ export default function ApprovalsPage() {
   };
 
   const reject = async (a: ApprovalItem) => {
-    if (!reason.trim()) return setReasonError('Say why. It is logged with the trip.');
+    if (!reason.trim()) return setReasonError('Say why. It is logged with the shipment.');
     setBusy(a.id);
     try {
       await api(`/approvals/${a.id}/reject`, { method: 'POST', json: { reason } });
@@ -74,8 +74,10 @@ export default function ApprovalsPage() {
           title: `Invoice ${a.ref} queried.`,
           text: 'The carrier is asked for a corrected invoice.',
         });
+      else if (a.kind === 'AWARD')
+        toast({ tone: 'success', title: `${a.ref}: award not approved.`, text: 'The shipment stays open; choose another quote.' });
       else
-        toast({ tone: 'success', title: `${a.ref}: not approved.`, text: 'The load is offered to the next carrier.' });
+        toast({ tone: 'success', title: `${a.ref}: not approved.`, text: 'The shipment is offered to the next carrier.' });
       setRejecting(null);
       setReason('');
     } catch (err) {
@@ -91,7 +93,7 @@ export default function ApprovalsPage() {
     <div className="flex flex-col gap-5">
       <PageHeader
         title="Approvals"
-        subtitle="Carriers that accepted a load at your contract rate, invoices to pay and fixes that cost money. Nothing is awarded or paid until you approve."
+        subtitle="Carriers that accepted a shipment at your contract rate, invoices to pay and fixes that cost money. Nothing is awarded or paid until you approve."
       />
       {limit == null && (
         <p className="rounded-xl bg-tone-progress-bg px-4 py-3 text-sm text-[#0B3F60]">
@@ -116,12 +118,12 @@ export default function ApprovalsPage() {
           </EmptyState>
         ) : items.length === 0 ? (
           <EmptyState title="You're all caught up">
-            When a carrier accepts a load at its contract rate, it waits here for your approval.
+            When a carrier accepts a shipment at its contract rate, it waits here for your approval.
           </EmptyState>
         ) : (
           <DataTable
             label="Approvals"
-            headers={['Type', 'Trip', 'Recommendation and reason', 'Amount', 'Waiting', 'Decision']}
+            headers={['Type', 'Shipment', 'Recommendation and reason', 'Amount', 'Waiting', 'Decision']}
           >
             {items.map((a) => {
               // A claim is approved by the Head – Logistics (no amount limit); everything else by approval limit.
@@ -144,7 +146,7 @@ export default function ApprovalsPage() {
                       </Chip>
                     </td>
                     <td className={`${td} font-semibold`}>
-                      <Link href={`/trips/${a.tripId}`} className="hover:underline">
+                      <Link href={`/shipments/${a.tripId}`} className="hover:underline">
                         {a.ref}
                       </Link>
                     </td>
@@ -173,7 +175,7 @@ export default function ApprovalsPage() {
                         >
                           Approve
                         </Button>
-                        <Button size="sm" variant="secondary" onClick={() => router.push(`/trips/${a.tripId}`)}>
+                        <Button size="sm" variant="secondary" onClick={() => router.push(`/shipments/${a.tripId}`)}>
                           Change
                         </Button>
                         <Button

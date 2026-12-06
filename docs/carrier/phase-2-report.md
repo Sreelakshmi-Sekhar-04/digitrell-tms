@@ -9,7 +9,7 @@ quote, truck-assignment and billing agents read from phase 3 on.
 ### Fleet and rates (`/carrier/fleet`, tabs)
 - **Trucks**: number (normalised, shown as `TN 09 BX 4471`), type, own or attached (attached needs the
   owner's name), make, capacity, usual driver, and five document dates (RC, insurance, permit, fitness, PUC).
-  Status comes from the documents and trips, never stored:
+  Status comes from the documents and shipments, never stored:
   **Blocked** (any document expired or missing, with the reason) · **Expiring** (within 15 days) ·
   **On trip** · **Ready** · Deactivated. Problems are listed first. The drawer shows each date's state as you type it.
   Vahan lookup is not connected (needs ULIP access), so the drawer says to type the dates from the papers.

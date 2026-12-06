@@ -1,12 +1,12 @@
 # Phase 5 report — Exceptions: cancel, edit, widen and on-hold fixes
 
 **Objective:** the shipper can recover when things don't go to plan (BRD §4.9, §5 "On hold" and
-"Cancelled", §6 Bids): cancel or edit a booking, give carriers more time or ask more of them, and
+"Cancelled", §6 Bids): cancel or edit a shipment, give carriers more time or ask more of them, and
 decide on fixes for problems on the road, without losing what was entered.
 
 ## Features implemented
 
-### Cancel a booking (trip header → *Cancel booking*)
+### Cancel a shipment (shipment header → *Cancel shipment*)
 - A confirm dialog (the design's only kind of confirm) **lists exactly what will happen**:
   - carriers told the request is withdrawn
   - awarded carrier told
@@ -14,9 +14,9 @@ decide on fixes for problems on the road, without losing what was entered.
   - goods on the truck: agree return and charges directly
 - Reason required (5 choices); *Other* needs a note. *Keep booking* has focus; Esc closes.
 - Allowed from any status before *Delivered* (BRD §5). **Once the goods are on the truck, only the logistics head can cancel.** Others see the button disabled with the reason.
-- After cancelling: *Cancelled* panel with reason and time; no progress bar or actions; the trip is under *Closed*; open quotes and approvals are withdrawn; late quotes are refused.
+- After cancelling: *Cancelled* panel with reason and time; no progress bar or actions; the shipment is under *Closed*; open quotes and approvals are withdrawn; late quotes are refused.
 
-### Edit a booking (trip header → *Edit booking*)
+### Edit a shipment (shipment header → *Edit shipment*)
 - Before the award: date, weight, material, receiver, reference, notes. **If carriers have already answered, changing date, weight or material asks every carrier to quote again**: the drawer warns before you save, and old quotes and the pending award approval are cleared.
 - After the award: only receiver, reference and notes; the load fields are shown locked with the reason.
 - Pickup, drop and truck type never change (that's a different lane): cancel and rebook.
@@ -26,11 +26,11 @@ decide on fixes for problems on the road, without losing what was entered.
 - **Also ask** carriers approved for the lane after booking.
 
 ### Problems on the road (*On hold*)
-- **A plain delay is a notice**: the ETA moves and the trip stays on the road, with no approval (BRD §4.9). It's shown under the on-the-road panel.
-- **A breakdown, accident or other problem** puts the trip *On hold* with the proposed fix (swap, wait, repair, tranship), its new ETA and extra cost.
+- **A plain delay is a notice**: the ETA moves and the shipment stays on the road, with no approval (BRD §4.9). It's shown under the on-the-road panel.
+- **A breakdown, accident or other problem** puts the shipment *On hold* with the proposed fix (swap, wait, repair, tranship), its new ETA and extra cost.
   - *Carrier pays*: you're informed; nothing to do.
   - *Billed to you*: **Approve fix** (limits apply) or **Reject fix** with a reason. The carrier then proposes another option; a new proposal replaces the old approval.
-- The fix only goes ahead once allowed; when the carrier resolves it the trip is back *on the road*, with a new truck number after a swap.
+- The fix only goes ahead once allowed; when the carrier resolves it the shipment is back *on the road*, with a new truck number after a swap.
 - **Approvals inbox** lists exception fixes billed to you (approve / reject fix).
 
 ## APIs and database changes
@@ -38,7 +38,7 @@ decide on fixes for problems on the road, without losing what was entered.
 | Endpoint | Purpose |
 |---|---|
 | `POST /api/trips/:id/cancel` | Reason (+ note); refused after delivery; on the road: logistics head only |
-| `PATCH /api/trips/:id` | Edit booking (load before award, extras until closed); returns `requoted` |
+| `PATCH /api/trips/:id` | Edit shipment (cargo before award, extras until closed); returns `requoted` |
 | `POST /api/trips/:id/extend` · `/carriers` | More time; ask more lane carriers |
 | `POST /api/trips/:id/exception/approve` · `/reject` | Decide a fix billed to the shipper |
 | **Integration** `POST /api/integration/trips/:number/exceptions`, `/exceptions/:id/proposal`, `/exceptions/:id/resolve` | Driver-bot / exception-agent stand-ins |
@@ -49,7 +49,7 @@ decide on fixes for problems on the road, without losing what was entered.
 - `carriersNotAsked`
 - `exception`, `delays` and `cancelled`
 
-Migration `20261125100000_exceptions`: trip cancellation fields and a new `TripException` table.
+Migration `20261125100000_exceptions`: shipment cancellation fields and a new `TripException` table.
 After merge: `cd backend && npx prisma migrate deploy`.
 
 ## Playwright tests
@@ -65,11 +65,11 @@ After merge: `cd backend && npx prisma migrate deploy`.
 
 ## Bugs found and fixed during the phase
 
-1. A booking executive cancelling a trip on the road got *409 conflict* instead of *403 not allowed*. Fixed with an explicit role flag instead of matching the message text.
+1. A booking executive cancelling a shipment on the road got *409 conflict* instead of *403 not allowed*. Fixed with an explicit role flag instead of matching the message text.
 
 ## Remaining issues and dependencies
 
 - **Cancellation charges** aren't calculated; the dialog says to follow the carrier agreement. This needs a business rule (new open question).
 - Carriers, drivers and receivers **aren't messaged yet**: the messaging module.
-- Exceptions *before loading* (truck doesn't turn up) are handled by the carrier confirming another truck; only trips on the road can go *On hold*.
+- Exceptions *before loading* (truck doesn't turn up) are handled by the carrier confirming another truck; only shipments on the road can go *On hold*.
 - Next is **Phase 6** (dashboard, first-time setup, reports, activity log, search, message preferences).

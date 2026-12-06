@@ -13,7 +13,7 @@ const pdf = { name: 'paper.pdf', mimeType: 'application/pdf', buffer: Buffer.fro
 
 async function openFleet(page: Page) {
   await loginUi(page, USERS.carrierTraffic, '/carrier/fleet');
-  await expect(page.getByRole('heading', { level: 1, name: 'Fleet and rates' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { level: 1, name: 'Carrier management' })).toBeVisible({ timeout: 60_000 });
 }
 const row = (page: Page, n: string) => page.getByRole('table', { name: 'Trucks' }).getByRole('row').filter({ hasText: prettyNo(n) });
 
@@ -27,7 +27,7 @@ async function savedTruck(request: APIRequestContext) {
 
 const named = (name: string, f = png) => ({ ...f, name });
 
-test.describe('Fleet and rates: truck papers', () => {
+test.describe('Carrier management: truck papers', () => {
   test('a new truck: files are named by guess, held until Save, then uploaded; the table counts them', async ({ page }) => {
     await openFleet(page);
     await page.getByRole('button', { name: '+ Add truck' }).click();

@@ -67,10 +67,10 @@ test.describe('Reports API', () => {
     const token = await apiLogin(request, USERS.shipperHead);
     const res = await request.get(`${API_URL}/insights/reports/trips.csv?period=month`, { headers: { Authorization: `Bearer ${token}` } });
     expect(res.headers()['content-type']).toContain('text/csv');
-    expect(res.headers()['content-disposition']).toContain('trips-month.csv');
+    expect(res.headers()['content-disposition']).toContain('shipments-month.csv');
     const body = await res.text();
-    expect(body.split('\r\n')[0]).toContain('Trip,Booked (IST),From,To');
-    expect(body).toMatch(/TR-\d{5}/);
+    expect(body.split('\r\n')[0]).toContain('Shipment,Booked (IST),From,To');
+    expect(body).toMatch(/SH-\d{5}/);
   });
 });
 

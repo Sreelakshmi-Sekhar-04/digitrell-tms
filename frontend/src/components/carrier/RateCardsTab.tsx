@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useApi } from '@/hooks/useApi';
 import { rupees } from '@/utils/format.utils';
-import { TRUCK_TYPES } from '@/constants/master.constants';
+import { truckLabel, truckSelectOptions } from '@/constants/master.constants';
 import { prettyDate } from '@/utils/format.utils';
 import { EMPTY_RATE_FORM, RATE_STATUS_UI } from '@/constants/carrier.constants';
 import type { RateCard, RateCardForm } from '@/types/carrier.types';
@@ -71,7 +71,7 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-3">
         <p className="text-[13px] text-ink-muted">
-          Your own price list and trip cost, kept for your reference and margins. Load offers are priced from the
+          Your own price list and shipment cost, kept for your reference and margins. Quote requests are priced from the
           contract rates your shippers set, not from this list.
         </p>
         <label className="flex min-h-[36px] items-center gap-2 text-[13px] text-ink-muted">
@@ -93,13 +93,13 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
             ) : undefined
           }
         >
-          Add your own price and trip cost per lane and truck type. This is a reference for margins, not used for load
-          offers.
+          Add your own price and shipment cost per lane and truck type. This is a reference for margins, not used for
+          quote requests.
         </EmptyState>
       ) : (
         <DataTable
           label="Own price list"
-          headers={['Shipper', 'Lane', 'Truck type', 'Rate per trip', 'Band', 'Margin', 'Valid', 'Status', '']}
+          headers={['Shipper', 'Lane', 'Truck type', 'Rate per shipment', 'Band', 'Margin', 'Valid', 'Status', '']}
         >
           {rows.map((r) => {
             const ui = RATE_STATUS_UI[r.status];
@@ -109,7 +109,7 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
                 <td className={`${td} whitespace-nowrap font-semibold`}>
                   {r.origin} → {r.destination}
                 </td>
-                <td className={`${td} whitespace-nowrap`}>{r.truckType}</td>
+                <td className={`${td} whitespace-nowrap`}>{truckLabel(r.truckType)}</td>
                 <td className={`${td} tabular font-semibold`}>{rupees(r.rate)}</td>
                 <td className={`${td} whitespace-nowrap`}>
                   ±{r.bandPct}%
@@ -212,14 +212,14 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
         <ChoiceChips
           label="Truck type"
           required
-          options={TRUCK_TYPES.map((t) => ({ value: t, label: t }))}
+          options={truckSelectOptions(d.form.truckType)}
           value={d.form.truckType}
           onChange={(v) => d.set('truckType', v)}
           error={d.errors.truckType}
         />
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           <TextField
-            label="Rate per trip (₹)"
+            label="Rate per shipment (₹)"
             required
             inputMode="numeric"
             value={d.form.rate}
@@ -242,7 +242,7 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
           />
         </div>
         <TextField
-          label="Trip cost (₹)"
+          label="Shipment cost (₹)"
           optional
           inputMode="numeric"
           value={d.form.tripCost}

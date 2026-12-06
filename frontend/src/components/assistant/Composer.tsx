@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react';
-import { Button } from '@/components/ui/Button';
 import {
   ASSISTANT_ATTACH_ACCEPT,
   ASSISTANT_COUNTER_FROM,
@@ -19,9 +18,19 @@ interface Props {
   attachProblems: string[];
   onAttach: (files: File[]) => void;
   onRemoveAttachment: (key: string) => void;
+  /** Something else is answering (an AI insight question): sending waits, there is nothing to stop. */
+  busy?: boolean;
 }
 
-const icon = { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, 'aria-hidden': true } as const;
+const icon = {
+  width: 18,
+  height: 18,
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 2,
+  'aria-hidden': true,
+} as const;
 
 export function Composer({
   value,
@@ -34,6 +43,7 @@ export function Composer({
   attachProblems,
   onAttach,
   onRemoveAttachment,
+  busy = false,
 }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -47,7 +57,7 @@ export function Composer({
   const failed = attachments.some((a) => a.status === 'error');
   const empty = value.trim() === '';
   const blocked = empty || uploading || failed;
-  const canSend = () => !streaming && !blocked;
+  const canSend = () => !streaming && !busy && !blocked;
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -75,11 +85,11 @@ export function Composer({
   };
 
   const attachBtn =
-    'flex h-11 w-11 shrink-0 items-center justify-center rounded-btn border border-line-strong bg-white text-ink-soft hover:bg-brand-tint disabled:opacity-60';
+    'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-canvas hover:text-brand-dark disabled:opacity-60';
 
   return (
     <div
-      className={`border-t border-line px-4 py-3 ${dragging ? 'bg-brand-tint outline outline-2 -outline-offset-2 outline-brand' : 'bg-[#FAFBFB]'}`}
+      className={`rounded-2xl border bg-white p-2 shadow-[0_6px_20px_rgba(23,33,43,.08)] focus-within:border-brand ${dragging ? 'border-brand bg-brand-tint' : 'border-line'}`}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
@@ -93,7 +103,7 @@ export function Composer({
       data-testid="assistant-composer"
     >
       {attachments.length > 0 && (
-        <ul aria-label="Attached files" className="mb-2 flex flex-wrap gap-2">
+        <ul aria-label="Attached files" className="mb-2 flex flex-wrap gap-2 px-1">
           {attachments.map((a) => (
             <li
               key={a.key}
@@ -103,7 +113,11 @@ export function Composer({
             >
               <span className="min-w-0 max-w-[180px] truncate">{a.name}</span>
               <span className="shrink-0 text-xs text-ink-muted">
-                {a.status === 'uploading' ? `Uploading ${a.progress}%` : a.status === 'error' ? (a.error ?? 'Upload failed') : formatBytes(a.size)}
+                {a.status === 'uploading'
+                  ? `Uploading ${a.progress}%`
+                  : a.status === 'error'
+                    ? (a.error ?? 'Upload failed')
+                    : formatBytes(a.size)}
               </span>
               <button
                 type="button"
@@ -121,14 +135,22 @@ export function Composer({
         </ul>
       )}
       {attachProblems.length > 0 && (
-        <div role="alert" data-testid="assistant-attach-error" className="mb-2 text-[13px] text-tone-danger">
+        <div role="alert" data-testid="assistant-attach-error" className="mb-2 px-1 text-[13px] text-tone-danger">
           {attachProblems.map((p) => (
             <p key={p}>{p}</p>
           ))}
         </div>
       )}
-      <div className="flex items-end gap-2">
-        <input ref={fileRef} type="file" accept={ASSISTANT_ATTACH_ACCEPT} multiple hidden onChange={picked} data-testid="assistant-file-input" />
+      <div className="flex items-end gap-1.5">
+        <input
+          ref={fileRef}
+          type="file"
+          accept={ASSISTANT_ATTACH_ACCEPT}
+          multiple
+          hidden
+          onChange={picked}
+          data-testid="assistant-file-input"
+        />
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={picked} />
         <button
           type="button"
@@ -163,23 +185,50 @@ export function Composer({
           onPaste={onPaste}
           disabled={streaming}
           maxLength={ASSISTANT_MAX_MESSAGE}
-          rows={2}
+          rows={1}
           aria-label="Your question"
-          placeholder="Ask a question or tell me what to do"
+          placeholder="Ask anything, or tell me what to do…"
           data-testid="assistant-input"
-          className="max-h-40 min-h-[44px] min-w-0 flex-1 resize-none rounded-btn border border-line-strong bg-white px-3 py-2.5 text-sm disabled:bg-[#F1F5F4]"
+          className="max-h-40 min-h-[40px] min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-[15px] outline-none placeholder:text-ink-muted disabled:opacity-60"
         />
         {streaming ? (
-          <Button variant="secondary" onClick={onStop} data-testid="assistant-stop">
-            Stop
-          </Button>
+          <button
+            type="button"
+            onClick={onStop}
+            aria-label="Stop"
+            data-testid="assistant-stop"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ink text-white hover:bg-ink-soft"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="6" y="6" width="12" height="12" rx="2" />
+            </svg>
+          </button>
         ) : (
-          <Button onClick={onSend} disabled={blocked} data-testid="assistant-send">
-            Send
-          </Button>
+          <button
+            type="button"
+            onClick={onSend}
+            disabled={blocked || busy}
+            aria-label="Send"
+            data-testid="assistant-send"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ink text-white transition-colors hover:bg-ink-soft disabled:opacity-40"
+          >
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 19V5M6 11l6-6 6 6" />
+            </svg>
+          </button>
         )}
       </div>
-      <div className="mt-1.5 flex justify-between gap-2 text-xs text-ink-muted">
+      <div className="mt-1 flex justify-between gap-2 px-1 text-[11px] text-ink-muted">
         <span>
           {uploading
             ? 'Uploading, then you can send.'

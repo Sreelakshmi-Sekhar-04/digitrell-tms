@@ -27,7 +27,7 @@ const PANELS: Record<string, string[]> = {
 const GROUPS = ['action', 'transit', 'delivered', 'closed'];
 const NUMBER_ARG = {
   type: 'object',
-  properties: { number: { type: 'string', description: 'Load number as shown in the app, e.g. SH-1042' } },
+  properties: { number: { type: 'string', description: 'Shipment number as shown in the app, e.g. SH-1042' } },
   required: ['number'],
 };
 
@@ -38,13 +38,13 @@ export const CARRIER_TOOLS: Tool[] = [
     spec: {
       name: 'list_loads',
       description:
-        "The carrier's loads. view: offers (waiting for your answer), awarded (won, truck not yet on the road), action (needs you), transit (on the road), delivered, billing (to invoice or invoiced), closed, or all. q matches load number, shipper, city or material.",
+        "The carrier's shipments. view: offers (waiting for your answer), awarded (won, truck not yet on the road), action (needs you), transit (on the road), delivered, billing (to invoice or invoiced), closed, or all. q matches shipment number, shipper, city or material.",
       parameters: {
         type: 'object',
         properties: { view: { type: 'string', enum: [...VIEWS] }, q: { type: 'string' } },
       },
     },
-    label: 'Looking up your loads',
+    label: 'Looking up your shipments',
     async run(ctx, args) {
       const view = (VIEWS as readonly string[]).includes(str(args.view)) ? str(args.view) : 'all';
       const group = GROUPS.includes(view) ? view : 'all';
@@ -76,10 +76,10 @@ export const CARRIER_TOOLS: Tool[] = [
     spec: {
       name: 'get_load',
       description:
-        'One load of the carrier by number: status, next step, route, rate, truck and driver, LR, tracking, POD, claims, problem and fix, invoice, recent activity.',
+        'One shipment of the carrier by number: status, next step, route, rate, truck and driver, LR, tracking, POD, claims, problem and fix, invoice, recent activity.',
       parameters: NUMBER_ARG,
     },
-    label: 'Looking up a load',
+    label: 'Looking up a shipment',
     async run(ctx, args) {
       const { trip } = await loadByNumber(ctx, args.number);
       const l = (await getLoadDetail(ctx.companyId, trip.id)).load;
@@ -155,7 +155,7 @@ export const CARRIER_TOOLS: Tool[] = [
     spec: {
       name: 'list_fleet',
       description:
-        "The carrier's trucks or drivers with their compliance status (ready, expiring papers, blocked, on a trip). Use it to pick a truck and driver for an assignment.",
+        "The carrier's trucks or drivers with their compliance status (ready, expiring papers, blocked, on a shipment). Use it to pick a truck and driver for an assignment.",
       parameters: { type: 'object', properties: { kind: { type: 'string', enum: ['trucks', 'drivers', 'both'] } } },
     },
     label: 'Checking your fleet',
@@ -227,7 +227,7 @@ export const CARRIER_TOOLS: Tool[] = [
     spec: {
       name: 'list_billing',
       description:
-        'Billing work: loads ready to invoice (POD accepted), invoices queried by the shipper, unpaid invoices past their due date, and, for the owner, invoices waiting for approval.',
+        'Billing work: shipments ready to invoice (POD accepted), invoices queried by the shipper, unpaid invoices past their due date, and, for the owner, invoices waiting for approval.',
       parameters: { type: 'object', properties: {} },
     },
     label: 'Checking invoices',

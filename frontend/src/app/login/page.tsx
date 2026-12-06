@@ -140,7 +140,7 @@ export default function LoginPage() {
         <section className="rounded-card border border-line bg-white p-6 sm:p-7">
           <h1 className="text-[22px] font-bold">Sign in</h1>
           <p className="mb-5 mt-1 text-sm text-ink-muted">
-            Book trucks or quote loads, approve decisions and track trips.
+            Book shipments or quote on them, approve decisions and track them.
           </p>
           <Suspense fallback={null}>
             <LoginForm />

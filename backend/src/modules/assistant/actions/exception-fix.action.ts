@@ -58,7 +58,7 @@ export const approveFixAction: ActionDefinition = {
     name: 'prepare_approve_fix',
     label: 'Preparing the approval',
     description:
-      "Prepare approving the carrier's proposed fix for a problem on a trip (breakdown, delay) when it costs the shipper money. Approves nothing until the user presses Confirm. Your approval limit is checked.",
+      "Prepare approving the carrier's proposed fix for a problem on a shipment (breakdown, delay) when it costs the shipper money. Approves nothing until the user presses Confirm. Your approval limit is checked.",
     parameters: { type: 'object', properties: { trip: TRIP_PROP }, required: ['trip'] },
   },
   async prepare(ctx, args) {
@@ -84,7 +84,7 @@ export const rejectFixAction: ActionDefinition = {
     name: 'prepare_reject_fix',
     label: 'Preparing the rejection',
     description:
-      "Prepare rejecting the carrier's proposed fix for a problem on a trip. A reason is required: ask the user. Rejects nothing until the user presses Confirm.",
+      "Prepare rejecting the carrier's proposed fix for a problem on a shipment. A reason is required: ask the user. Rejects nothing until the user presses Confirm.",
     parameters: {
       type: 'object',
       properties: { trip: TRIP_PROP, reason: { type: 'string', description: 'Why, up to 200 characters' } },

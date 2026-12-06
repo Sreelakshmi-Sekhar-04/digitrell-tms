@@ -1,7 +1,7 @@
 # Shipper module — final report
 
 **Result:** the Shipper module of DigitRell TMS Release 1 is complete. A shipper can set up lanes,
-carriers, users and policies; book a truck; compare scored quotes and award; follow the trip; handle
+carriers, users and policies; book a truck; compare scored quotes and award; follow the shipment; handle
 problems on the road; review the POD and raise claims; check, approve and pay the carrier's invoice;
 and see it all on the Home dashboard, in Reports and in the activity log. Built over 7 phases, each
 reviewed and merged through its own pull request, with **148 Playwright tests passing on two
@@ -13,7 +13,7 @@ consecutive full runs**.
 |---|---|---|---|
 | 1 | Foundation: design system, app shell, sign-in, API skeleton, test harness | [#1](https://github.com/Sreelakshmi-Sekhar-04/digitrell-tms/pull/1) | 30 |
 | 2 | Master data and policies: addresses, lanes, carriers, users and invites, policies | [#2](https://github.com/Sreelakshmi-Sekhar-04/digitrell-tms/pull/2) | 64 |
-| 3 | Booking, quotes and award, approvals inbox, trips list | [#3](https://github.com/Sreelakshmi-Sekhar-04/digitrell-tms/pull/3) | 88 |
+| 3 | Booking, quotes and award, approvals inbox, shipments list | [#3](https://github.com/Sreelakshmi-Sekhar-04/digitrell-tms/pull/3) | 88 |
 | 4 | Execution, POD, claims, invoices and payment | [#4](https://github.com/Sreelakshmi-Sekhar-04/digitrell-tms/pull/4) | 103 |
 | 5 | Exceptions: cancel, edit, widen quote requests, on-hold fixes | [#5](https://github.com/Sreelakshmi-Sekhar-04/digitrell-tms/pull/5) | 123 |
 | 6 | Dashboard, reports, activity log, search, message preferences | [#6](https://github.com/Sreelakshmi-Sekhar-04/digitrell-tms/pull/6) | 138 |
@@ -25,20 +25,20 @@ Phase reports: `phase-1-report.md` … `phase-6-report.md`. API: `API.md`. Plan 
 
 | BRD step | What the shipper does or sees | Where |
 |---|---|---|
-| 1–2 Request and booking | Six-field form, saved addresses, defaults, repeat, draft kept, confirm with the exact carriers | New booking |
-| 3–4 Quote requests, carriers quote | Waiting panel with each carrier's state; extend, ask more carriers | Trip |
-| 5–6 Compare and award | Scored, ranked quotes with reasons; award any; undo for 10 min; reject all with reason; lane auto-award rules | Trip, Approvals, Home |
-| 10–12 Truck and documents | Truck, driver, LR, e-way bill with expiry | Trip |
-| 13, 15 In transit, exceptions | ETA, location; delays as notices; on-hold problems with fixes to approve or reject | Trip, Approvals |
-| 16–17 Delivered, POD | Receiver's counts; clean POD accepted by rule; otherwise review, claim, accept | Trip |
-| 18 Invoice | Lines and automatic checks; approve (or by rule within limits); query | Trip, Approvals |
-| 20 Payment, close | Record UPI/bank payment; POD rule enforced; trip closes | Trip |
-| — | Cancel (before delivery) and edit (rules by stage) | Trip header |
+| 1–2 Request and booking | Six-field form, saved addresses, defaults, repeat, draft kept, confirm with the exact carriers | New shipment |
+| 3–4 Quote requests, carriers quote | Waiting panel with each carrier's state; extend, ask more carriers | Shipment |
+| 5–6 Compare and award | Scored, ranked quotes with reasons; award any; undo for 10 min; reject all with reason; lane auto-award rules | Shipment, Approvals, Home |
+| 10–12 Truck and documents | Truck, driver, LR, e-way bill with expiry | Shipment |
+| 13, 15 In transit, exceptions | ETA, location; delays as notices; on-hold problems with fixes to approve or reject | Shipment, Approvals |
+| 16–17 Delivered, POD | Receiver's counts; clean POD accepted by rule; otherwise review, claim, accept | Shipment |
+| 18 Invoice | Lines and automatic checks; approve (or by rule within limits); query | Shipment, Approvals |
+| 20 Payment, close | Record UPI/bank payment; POD rule enforced; shipment closes | Shipment |
+| — | Cancel (before delivery) and edit (rules by stage) | Shipment header |
 | — | Dashboard, reports, activity log, search, message preferences | Home, Reports, header, My messages |
 
 The **end-to-end journey test** (`e2e/tests/journey.ui.spec.ts`) runs the whole path above in the
 browser, playing the carrier, driver and receiver through the integration endpoints, then checks the
-trip in Trips (Closed), the activity log (every step) and Home (no longer active).
+shipment in Shipments (Closed), the activity log (every step) and Home (no longer active).
 
 ## 3. Screens vs the approved design
 
@@ -46,17 +46,17 @@ Screenshots of the key screens are in `screenshots/` (`npm run capture` in `e2e/
 
 | Design screen | Built | Notes |
 |---|---|---|
-| Home (decisions, month, active trips, first-time setup) | Yes | Approve and Review inline; reject goes through Review (it needs a reason) |
-| Trips list with tabs and filters | Yes | Plus search from the header on desktop |
-| Trip detail (progress, task panel, details, documents, activity) | Yes | Phones show quote **cards**, as designed |
-| New booking + confirm | Yes | *Paste a message* is not built (it belonged to the WhatsApp bot, which was dropped) |
+| Home (decisions, month, active shipments, first-time setup) | Yes | Approve and Review inline; reject goes through Review (it needs a reason) |
+| Shipments list with tabs and filters | Yes | Plus search from the header on desktop |
+| Shipment detail (progress, task panel, details, documents, activity) | Yes | Phones show quote **cards**, as designed |
+| New shipment + confirm | Yes | *Paste a message* is not built (it belonged to the WhatsApp bot, which was dropped) |
 | Approvals inbox | Yes | Awards, payments, exception fixes |
 | Carriers and lanes (tabs) with drawers; invite user | Yes | |
 | Policies | Yes | Bid evaluation can't be set to act alone (BRD §7) |
 | Reports | Yes | Lane bars with budget ticks; scorecard; CSV |
 | Activity log | Yes | |
-| Claim and invoice detail | In the trip page's task panel | One fewer click than separate pages; can be split out if preferred |
-| Cancel trip dialog | Yes | Void LR is the carrier's (documents module) |
+| Claim and invoice detail | In the shipment page's task panel | One fewer click than separate pages; can be split out if preferred |
+| Cancel shipment dialog | Yes | Void LR is the carrier's (documents module) |
 | My messages | Yes | |
 | Desk app at phone width | Yes | 4 bottom tabs + More, cards for quotes |
 | WhatsApp bot, driver and receiver chats | Dropped | See `docs/whatsapp-bot-removal.md` |
@@ -130,7 +130,7 @@ What the suite covers across phases:
 
 The WhatsApp bot was dropped. Its placeholders, contract, message log, channel choice, intake agent
 and every WhatsApp mention on screen are gone; email is now required for new users. A demo company
-with 31 trips can be loaded with `npm run demo:load`. See `docs/whatsapp-bot-removal.md` and
+with 31 shipments can be loaded with `npm run demo:load`. See `docs/whatsapp-bot-removal.md` and
 `docs/demo-data.md`.
 
 ## 10. Phase 7 changes

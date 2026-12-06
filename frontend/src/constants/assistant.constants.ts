@@ -8,9 +8,9 @@ export const ASSISTANT_ATTACH_TYPES = ['image/jpeg', 'image/png', 'application/p
 export const ASSISTANT_ATTACH_ACCEPT = 'image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf';
 
 export const CARRIER_ASSISTANT_STARTERS = [
-  'What loads are waiting for me?',
+  'What shipments are waiting for me?',
   'Assign a truck',
-  'Mark a load delivered',
+  'Mark a shipment delivered',
   'Upload a POD',
 ];
 
@@ -18,8 +18,8 @@ export const ASSISTANT_STARTERS = [
   'Book a truck',
   "What's waiting for my approval?",
   'Award the best quote',
-  'Show trips on the road',
-  'Where is my latest trip?',
+  'Show shipments on the road',
+  'Where is my latest shipment?',
   'Which invoices are due this week?',
 ];
 

@@ -80,7 +80,7 @@ async function main() {
       include: { carriers: true },
     });
   const chennaiBlr = await lane('Chennai', 'Bengaluru', '32ft MXL');
-  const puneHyd = await lane('Pune', 'Hyderabad', '20ft SXL');
+  const puneHyd = await lane('Pune', 'Hyderabad', '32ft SXL');
   // Contract rates come from the seed's rate cards. Kaveri's Chennai → Bengaluru line is lowered to ₹42,500 so Kaveri is
   // first in line on that lane (Deccan ₹43,800 next, then NorthStar ₹45,200). Bengaluru → Hyderabad has no
   // contract line, so booking it fails with NO_CONTRACT_RATE (not seeded).
@@ -97,12 +97,17 @@ async function main() {
   const userOf = async (companyId: string) =>
     (await prisma.user.findFirst({ where: { companyId, isActive: true } })) ?? { id: 'demo-carrier-user' };
 
+  type Cargo = { name: string; qty: number; unit: string; dims?: [number, number, number] };
+  const DEFAULT_CARGO: Record<string, Cargo[]> = {
+    'Biscuits (packed cartons)': [{ name: 'Biscuits', qty: 500, unit: 'Cartons', dims: [40, 30, 30] }],
+    Snacks: [{ name: 'Snacks', qty: 320, unit: 'Cartons', dims: [50, 40, 35] }],
+  };
   let n = 0;
   async function book(
     l: typeof chennaiBlr,
     pickup: typeof ambattur,
     drop: typeof hosur,
-    o: { date: number; material: string; tonnes: number; closesIn?: number },
+    o: { date: number; material: string; tonnes: number; closesIn?: number; cargo?: Cargo[]; oversized?: boolean },
   ) {
     // The offer list is built from the shipper's contract lines: cheapest first, only the first is offered.
     const closesIn = o.closesIn ?? 48;
@@ -116,6 +121,7 @@ async function main() {
     if (!candidates.length) throw new Error(`No contract rate for ${pickup.city} → ${drop.city}, ${l.truckType}`);
     const { rows, respondBy } = offerRows(candidates, closesIn);
     n += 1;
+    const cargo = o.cargo ?? DEFAULT_CARGO[o.material] ?? [{ name: o.material, qty: Math.round(o.tonnes * 40), unit: 'Cartons' }];
     const t = await prisma.trip.create({
       data: {
         shipperId: sunrise.id,
@@ -124,7 +130,20 @@ async function main() {
         dropAddressId: drop.id,
         pickupDate: day(o.date),
         truckType: l.truckType,
-        material: o.material,
+        material: cargo.map((c) => c.name).join(', '),
+        oversized: o.oversized ?? false,
+        materials: {
+          create: cargo.map((c, i) => ({
+            name: c.name,
+            packageQty: c.qty,
+            packageUnit: c.unit,
+            length: c.dims?.[0] ?? null,
+            width: c.dims?.[1] ?? null,
+            height: c.dims?.[2] ?? null,
+            dimUnit: c.dims ? 'cm' : null,
+            position: i + 1,
+          })),
+        },
         weightKg: new Prisma.Decimal(o.tonnes * 1000),
         reference: `${DEMO}${String(n).padStart(2, '0')}`,
         receiverContact: '+919400000030',
@@ -163,7 +182,7 @@ async function main() {
   const truckOf = async (number: string) => prisma.truck.findUniqueOrThrow({ where: { number } });
   const driverOf = async (name: string) => prisma.driver.findFirstOrThrow({ where: { carrierId: kaveri.id, name } });
 
-  // Extra Kaveri fleet for the assign flow (idempotent; the normal seed has the rest): free 32ft MXL and 20ft SXL trucks, one 32ft MXL with
+  // Extra Kaveri fleet for the assign flow (idempotent; the normal seed has the rest): free 32ft MXL and 32ft SXL trucks, one 32ft MXL with
   // an expired insurance paper (shows the compliance block), and drivers incl. one whose LGV licence does not fit a 32ft truck.
   const fleetDocs = (insuranceDays: number) => ({
     rcExpiry: day(1500),
@@ -174,7 +193,7 @@ async function main() {
   });
   for (const t of [
     { number: 'TN09YY0042', truckType: '32ft MXL', capacityKg: 18000, make: 'Tata Prima 3530', ...fleetDocs(250) },
-    { number: 'MH12QW9902', truckType: '20ft SXL', capacityKg: 9000, make: 'Eicher Pro 3012', ...fleetDocs(250) },
+    { number: 'MH12QW9902', truckType: '32ft SXL', capacityKg: 9000, make: 'Eicher Pro 3012', ...fleetDocs(250) },
     { number: 'TN09ZZ0007', truckType: '32ft MXL', capacityKg: 18000, make: 'Ashok Leyland 3518', ...fleetDocs(-12) }, // insurance expired: Blocked
   ]) {
     const row = {
@@ -400,7 +419,15 @@ async function main() {
   const t15 = await book(chennaiBlr, ambattur, hosur, { date: 1, material: 'Biscuits (packed cartons)', tonnes: 10 });
   await lapse(t15.id, kaveri.id);
   // Cancelled by the shipper while the offer was open.
-  const t16 = await book(chennaiBlr, ambattur, hosur, { date: 4, material: 'Biscuits (packed cartons)', tonnes: 14 });
+  const t16 = await book(chennaiBlr, ambattur, hosur, { date: 4,
+    material: 'Biscuits (packed cartons)',
+    tonnes: 14,
+    oversized: true,
+    cargo: [
+      { name: 'Biscuits', qty: 400, unit: 'Cartons', dims: [40, 30, 30] },
+      { name: 'Packaging line conveyor', qty: 2, unit: 'Crates', dims: [320, 110, 140] },
+    ],
+  });
   await cancelTrip(t16.id, sunrise.id, actor, 'ORDER_CANCELLED', null);
 
   console.log(`Demo loads created: ${n} trips for Sunrise Foods, covering every status on Kaveri Roadlines' desk.`);

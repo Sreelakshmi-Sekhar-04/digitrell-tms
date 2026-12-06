@@ -16,8 +16,8 @@ test.describe('Carrier journey API: the whole load, no integration endpoints', (
     const divya = await asUser(request, USERS.carrierTraffic);
 
     const trip = await assignedTrip(request, anita, await refs(anita));
-    expect(await detail(vijay, trip.id)).toMatchObject({ label: 'Truck assigned', nextStep: 'Waiting for the shipper to issue the LR' });
-    const lrNumber = (await (await anita.post(`/trips/${trip.id}/lr`, {})).json()).lrNumber as string;
+    expect(await detail(vijay, trip.id)).toMatchObject({ label: 'Truck assigned', nextStep: 'Issue the LR' });
+    const lrNumber = (await (await vijay.post(`/carrier/loads/${trip.id}/lr`, {})).json()).lrNumber as string;
     expect(await detail(vijay, trip.id)).toMatchObject({ label: 'Ready for pickup', nextStep: expect.stringContaining('record Reached pickup') });
 
     // Order is enforced.

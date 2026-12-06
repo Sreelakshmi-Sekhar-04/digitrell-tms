@@ -3,10 +3,10 @@ import ExcelJS from 'exceljs';
 /** Column headings exactly as the templates give them. */
 export const HEAD = {
   carriers: ['Carrier name', "Owner's mobile", 'Contact person', 'Contact mobile', 'Email', 'City', 'Office address', 'GSTIN', 'PAN', 'Notes'],
-  rateCards: ['Carrier', 'Pickup city', 'Drop city', 'Truck type', 'Freight per trip (₹)', 'Detention per day (₹)', 'Transit days', 'Valid from', 'Valid till'],
+  rateCards: ['Carrier', 'Pickup city', 'Drop city', 'Truck type', 'Freight per shipment (₹)', 'Detention per day (₹)', 'Transit days', 'Valid from', 'Valid till'],
   lanes: ['Pickup city', 'Drop city', 'Truck type', 'Approved carriers'],
   addresses: ['Short name', 'City', 'Street address', 'Type', 'Contact name', 'Contact mobile', 'Working hours'],
-  bookings: ['Your reference', 'Pickup address', 'Drop address', 'Pickup date', 'Truck type', 'Material', 'Weight (tonnes)', 'Receiver contact', 'Notes for carrier'],
+  bookings: ['Your reference', 'Pickup address', 'Drop address', 'Pickup date', 'Truck type', 'Material', 'Package qty', 'Package unit', 'Length', 'Width', 'Height', 'Dimension unit', 'Oversized', 'Weight (tonnes)', 'Receiver contact', 'Notes for carrier'],
 };
 
 export type Cell = string | number | null | undefined;

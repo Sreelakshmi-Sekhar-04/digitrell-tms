@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/Button';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { toRupeeInput } from '@/components/ui/Choice';
-import { TRUCK_TYPES } from '@/constants/master.constants';
+import { truckSelectOptions } from '@/constants/master.constants';
 import type { RateLineForm } from '@/types/master.types';
 
 interface Props {
@@ -61,14 +61,14 @@ export function RateLinesEditor({ lines, errors, canManage, onChange, onRemove, 
                 error={errors[`lines.${i}.truckType`]}
               >
                 <option value="">Choose</option>
-                {TRUCK_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
+                {truckSelectOptions(l.truckType).map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
                   </option>
                 ))}
               </SelectField>
               <TextField
-                label="Freight per trip (₹)"
+                label="Freight per shipment (₹)"
                 required
                 inputMode="numeric"
                 value={l.rate}

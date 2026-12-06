@@ -78,6 +78,8 @@ export const policyToForm = (p: CarrierPolicy): PolicyForm => ({
   bandPct: String(p.bandPct),
   marginFloorPct: String(p.marginFloorPct),
   invoiceApprovalAbove: toRupeeInput(String(p.invoiceApprovalAbove)),
+  maxAdvancePct: String(p.maxAdvancePct),
+  advanceApprovalAbove: toRupeeInput(String(p.advanceApprovalAbove)),
   backupApproverId: p.backupApproverId ?? '',
   autonomy: { ...p.autonomy },
 });

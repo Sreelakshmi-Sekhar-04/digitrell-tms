@@ -31,7 +31,7 @@ than one. The design's "Dispatcher" = Traffic Manager; "LR clerk" folds into Tra
 | Rate cards, lanes served | E | V | V |
 | Users and roles | E | – | – |
 | Quote requests and quotes | E (own only) | V | – |
-| Accept a trip and confirm truck | E | E | – |
+| Accept a shipment and confirm truck | E | E | – |
 | Assign truck and driver | V | E | – |
 | Trucks and documents | V | E | V |
 | Drivers (licence, UPI) | V | E (UPI change: maker-checker) | V |
@@ -47,19 +47,19 @@ carriers. Enforced in the API, not just hidden in the UI.
 
 ## 3. Carrier screens (from the design)
 
-Navigation (design order): **Home · Loads · Approvals · Fleet and rates · Reports · Policies**.
-Phone: Home, Loads, Approvals as bottom tabs, the rest under *More*.
+Navigation (design order): **Home · Shipments · Approvals · Fleet and rates · Reports · Policies**.
+Phone: Home, Shipments, Approvals as bottom tabs, the rest under *More*.
 
 | Screen | Spec ref | Key functions |
 |---|---|---|
 | Login | — | Same login; carrier users land on the carrier desk, shipper users on the shipper desk; each is blocked from the other |
-| Home | C2 | 4 stats (quote requests open, trucks free tomorrow, unbilled after POD, average margin); *Needs your OK* cards with who prepared them and the rule checked; active loads; *Open quote requests* button |
-| Loads | — | Tabs (All / Needs action / In transit / Delivered and billed / Closed), shipper column instead of carrier, search, filters |
-| Load detail | C1, C1A, steps 9–19 | Same 7-stage progress as the shipper. Task panels: **Send quote** (rate card, band, lane average, free trucks, pass) · **Accept and confirm truck** (placement deadline, decline with reason) · **Assign truck and driver** (free compliant trucks first, document check) · **Documents** (LR issue, void and reissue, e-way bill no.) · **On the road** (record status, ETA, ask location) · **Breakdown fix** (swap / wait, cost, payer) · **POD** (upload, claim accept/dispute) · **Invoice** (send, reminder) · Closed. Details, documents, activity |
+| Home | C2 | 4 stats (quote requests open, trucks free tomorrow, unbilled after POD, average margin); *Needs your OK* cards with who prepared them and the rule checked; active shipments; *Open quote requests* button |
+| Shipments | — | Tabs (All / Needs action / In transit / Delivered and billed / Closed), shipper column instead of carrier, search, filters |
+| Shipment detail | C1, C1A, steps 9–19 | Same 7-stage progress as the shipper. Task panels: **Send quote** (rate card, band, lane average, free trucks, pass) · **Accept and confirm truck** (placement deadline, decline with reason) · **Assign truck and driver** (free compliant trucks first, document check) · **Documents** (LR issue, void and reissue, e-way bill no.) · **On the road** (record status, ETA, ask location) · **Breakdown fix** (swap / wait, cost, payer) · **POD** (upload, claim accept/dispute) · **Invoice** (send, reminder) · Closed. Details, documents, activity |
 | Approvals | C2 | Quote outside band · exception fix · invoice above limit · compliance override; Approve / Change / Reject; empty state |
-| Fleet and rates | C3, C5, C6 | Tabs: **Trucks** (number, type, ownership own/attached, insurance, fitness, status Ready/Expiring/Blocked/On trip) · **Drivers** (mobile, licence class + validity, language, UPI, current trip) · **Rate cards** (shipper or any, lane, truck type, rate, band, validity) · **Users and roles**. Right-side drawer for add/edit (Add truck: fetch details, document list with expiry warnings, ownership, usual driver) |
+| Fleet and rates | C3, C5, C6 | Tabs: **Trucks** (number, type, ownership own/attached, insurance, fitness, status Ready/Expiring/Blocked/On trip) · **Drivers** (mobile, licence class + validity, language, UPI, current shipment) · **Rate cards** (shipper or any, lane, truck type, rate, band, validity) · **Users and roles**. Right-side drawer for add/edit (Add truck: fetch details, document list with expiry warnings, ownership, usual driver) |
 | Policies | C3 | Rate band (±%), margin floor (%), invoice approval limit, backup approver, autonomy for Quote / Truck assignment / Documents / Billing agents |
-| Reports | — | Freight billed, average margin, unbilled after POD, overdue receivables; margin by lane; shipper scorecard (trips, on time, POD days, pays in N days); export |
+| Reports | — | Freight billed, average margin, unbilled after POD, overdue receivables; margin by lane; shipper scorecard (shipments, on time, POD days, pays in N days); export |
 | Void LR dialog | — | Consequences listed, reason required, number never reused, new LR issued |
 | Activity log | — | Read-only, filterable |
 
@@ -92,8 +92,8 @@ lead review.
 |---|---|---|
 | 1 | `feature/carrier-phase-1-foundation` | Carrier login and access (remove the block for carrier users only), role-based redirect, carrier app shell and nav (desktop + phone), carrier roles, `/api/carrier` skeleton, Playwright fixtures for carrier users, placeholders for every screen |
 | 2 | `feature/carrier-phase-2-fleet-rates` | Fleet and rates: trucks (fetch-details stub, document expiry → Ready/Expiring/Blocked), drivers (licence class, UPI with maker-checker), rate cards with band and validity, users and roles, company profile and LR series, policies |
-| 3 | `feature/carrier-phase-3-quotes` | Loads list and detail; quote request panel (rate card, band, lane average, free trucks); send inside band; outside band → owner approval; pass; approvals inbox; quote visibility rules. Replaces `integration/quotes` |
-| 4 | `feature/carrier-phase-4-accept-assign` | Won load: accept by placement deadline or decline with reason; assign truck and driver; compliance check (expired document or wrong licence class blocks); named override with reason; LR from the carrier series (PDF with QR), void and reissue; e-way bill number. Replaces `integration/truck` |
+| 3 | `feature/carrier-phase-3-quotes` | Shipments list and detail; quote request panel (rate card, band, lane average, free trucks); send inside band; outside band → owner approval; pass; approvals inbox; quote visibility rules. Replaces `integration/quotes` |
+| 4 | `feature/carrier-phase-4-accept-assign` | Won shipment: accept by placement deadline or decline with reason; assign truck and driver; compliance check (expired document or wrong licence class blocks); named override with reason; LR from the carrier series (PDF with QR), void and reissue; e-way bill number. Replaces `integration/truck` |
 | 5 | `feature/carrier-phase-5-execution` | Record trip events for the driver; ETA; report breakdown, propose swap / wait with cost and payer, approve, swap re-runs compliance; POD upload; accept or dispute a claim. Replaces the events / delivered / pod / exceptions / claims integration endpoints |
 | 6 | `feature/carrier-phase-6-billing` | Invoice when the shipper's POD rule is met; amounts from award, detention, accepted claims (fixed rules, never AI); approval above limit; send; payment reminder; paid status. Replaces `integration/invoice` |
 | 7 | `feature/carrier-phase-7-home-reports` | Home dashboard and *Needs your OK* cards, reports, shipper scorecard, activity log, export |
@@ -109,7 +109,7 @@ touch) → fix → rerun all previous carrier **and shipper** suites → push �
 3. **Rate contracts and contract allocation** (spec step 3, S8, C1A) are in neither the design nor the shipper build. Default: spot quotes only for now; contract allocation needs a shared decision with the shipper module.
 4. **Screens in the spec but not the design:** C4 contacts and message routing, C7 driver advance and settlement. Default: C4 left out (needs the bot); C7 left out until the advance rules are confirmed. Company profile (C3) is added as a tab under *Fleet and rates*.
 5. **VAHAN / SARATHI access** needs ULIP registration or a licensed provider. Default: *Fetch details* is a stub; documents and expiry dates are entered by hand and checked by the same rules.
-6. **Driver actions without the bot.** Default: the Traffic Manager records reached pickup, loaded, reached drop and the POD photo on the driver's behalf from the load page.
+6. **Driver actions without the bot.** Default: the Traffic Manager records reached pickup, loaded, reached drop and the POD photo on the driver's behalf from the shipment page.
 7. **Margin floor** needs a trip cost. Default: an estimated cost per rate-card line; margin = (quote − cost) / quote.
 8. **Placement deadline.** Default: reporting time at the plant minus 2 hours; no answer by then = not accepted (recorded on the scorecard).
 9. **Award undo window.** The shipper has a 10-minute undo, so the carrier is told about a win only after it ends. Confirm.
@@ -118,3 +118,9 @@ touch) → fix → rerun all previous carrier **and shipper** suites → push �
 ## Change: LR is carrier-issued (27 Nov 2026, final)
 
 The carrier generates the LR from its own LR series (`LrSeries.carrierId` = carrier company; set in Company profile, owner only, prefix and next number, locked once an LR is issued). Truck assigned is a carrier task ("Issue the LR"): `POST /api/carrier/loads/:id/lr {ewayBill?}` and `/lr/reissue {reason, ewayBill?}` (owner or traffic manager; errors NO_LR_SERIES, WRONG_STATE, fields.ewayBill), `GET /api/carrier/loads/:id/lr` to print; series at `GET/PUT /api/carrier/lr-series`. Void and reissue stays until pickup is recorded; numbers are never reused. The shipper sees "Carrier to issue the LR" and can only view and print the LR (`GET /api/trips/:id/lr`); its LR panels, LR series card and `/api/policies/lr-series` are removed.
+
+## AI Insights (carrier Home)
+
+`GET /api/carrier/insights/ai` (optional `?refresh=1`), behind the carrier auth and role middleware and scoped to the signed-in carrier company. Figures are computed by fixed rules from this carrier's own quotes, trips, fleet, documents and invoices (`backend/src/modules/carrier/insights/`); Azure OpenAI only writes the wording, through the shared helper `backend/src/lib/ai-insights.ts` (also used by the shipper). Response: `{ enabled, generatedAt, periodLabel, insights[], error? }`; `enabled:false` when the `AZURE_OPENAI_*` settings are missing. Targets: quotes, rates, fleet, documents, pods, invoices, shipments, none. It never includes other carriers' quotes, who won, the shipper's budget or scores, or any driver name, phone or email. Cache is in memory, keyed `carrier:<id>`, 24h with a 10-minute refresh limit.
+
+`POST /api/carrier/insights/ask` with `{ questionId }`, same auth and scope; `questionId` is one of `today`, `quotes`, `idle-trucks`, `money` (400 otherwise). Figures come from the same own-records facts (no other carriers' quotes or winners, no shipper budget or scores, no driver names or phones); the AI only words them. Response `{ enabled, generatedAt, answer: { answer, points[], facts[], action } | null, error? }`, cached 10 minutes per carrier and question. UI: `/carrier/ai-insights`; carrier Home shows the compact panel in a right column.

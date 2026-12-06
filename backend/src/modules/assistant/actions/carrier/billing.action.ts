@@ -26,7 +26,7 @@ import {
   wrongState,
 } from './carrier.shared';
 
-const NUMBER = { type: 'string', description: 'Load number, e.g. SH-1042' };
+const NUMBER = { type: 'string', description: 'Shipment number, e.g. SH-1042' };
 
 const detentionArg = (v: unknown) => {
   const n = Number(str(v) || 0);
@@ -37,7 +37,7 @@ const detentionArg = (v: unknown) => {
 /** The invoice as the draft on the load page computes it: the amounts are fixed rules, never typed in chat. */
 async function currentDraft(ctx: ToolContext, tripId: string, detention: number) {
   const now = await loadById(ctx, tripId);
-  if (!now) throw notFound('That load no longer exists.');
+  if (!now) throw notFound('That shipment no longer exists.');
   const draft = await draftFor(now.trip, ctx.companyId, detention);
   return { ...now, draft };
 }
@@ -55,7 +55,7 @@ export const sendInvoiceAction: ActionDefinition = {
     name: 'prepare_send_invoice',
     label: 'Preparing the invoice',
     description:
-      'Prepare sending the invoice for a load whose POD was accepted (or whose invoice was queried). Amounts are computed by the app: only the optional detention charge in rupees can be given. Changes nothing: the user must press Confirm on the card.',
+      'Prepare sending the invoice for a shipment whose POD was accepted (or whose invoice was queried). Amounts are computed by the app: only the optional detention charge in rupees can be given. Changes nothing: the user must press Confirm on the card.',
     parameters: {
       type: 'object',
       properties: {
@@ -155,7 +155,7 @@ export const sendInvoiceReminderAction: ActionDefinition = {
 async function pendingFor(ctx: ToolContext, raw: unknown) {
   needRole(ctx, ROLE.owner);
   const number = str(raw);
-  if (!number) throw badRequest('Ask the user for the load number.');
+  if (!number) throw badRequest('Ask the user for the shipment number.');
   const item = (await pendingInvoiceApprovals(ctx.companyId)).find((a) => a.ref.toLowerCase() === number.toLowerCase());
   if (!item) throw notFound(`No invoice waiting for approval on ${number}.`);
   if (item.tripId) ctx.trips?.set(item.ref, item.tripId);
@@ -172,7 +172,7 @@ const stillPending = async (ctx: ToolContext, payload: Record<string, unknown>, 
 };
 
 const approvalLines = (a: Awaited<ReturnType<typeof pendingFor>>) => [
-  { label: 'Load', value: a.ref },
+  { label: 'Shipment', value: a.ref },
   { label: 'Invoice', value: a.summary },
   { label: 'Why it is waiting', value: a.reason },
 ];

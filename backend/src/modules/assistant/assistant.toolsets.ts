@@ -23,11 +23,11 @@ const build = (tools: Tool[], systemPrompt: string, tripHref: (id: string) => st
   tripHref,
 });
 
-const SHIPPER = build([...SHIPPER_TOOLS, ...SHIPPER_ACTIONS.map(actionTool)], SYSTEM_PROMPT, (id) => `/trips/${id}`);
+const SHIPPER = build([...SHIPPER_TOOLS, ...SHIPPER_ACTIONS.map(actionTool)], SYSTEM_PROMPT, (id) => `/shipments/${id}`);
 const CARRIER = build(
   [...CARRIER_TOOLS, ...CARRIER_ACTIONS.map(actionTool)],
   CARRIER_SYSTEM_PROMPT,
-  (id) => `/carrier/loads/${id}`,
+  (id) => `/carrier/shipments/${id}`,
 );
 
 /** One assistant router serves both workspaces; the signed-in user's company type picks tools and prompt. */

@@ -4,7 +4,7 @@ import { awardedTrip, refs } from './trips.helpers';
 
 type Client = Awaited<ReturnType<typeof asUser>>;
 
-// Shipper-issued LR: an awarded trip with a truck assigned by the carrier.
+// Carrier-issued LR: an awarded trip with a truck assigned by the carrier.
 
 const isoDay = (n: number) => {
   const d = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
@@ -38,7 +38,7 @@ export async function assignedTrip(request: APIRequestContext, client: Client, r
 
 export const PRIYA = { email: 'priya@sunrisefoods.test', password: 'Shipper@123' }; // Sunrise approver
 
-/** Assigned trip whose LR the shipper has issued: READY_FOR_PICKUP. */
+/** Assigned trip whose LR the carrier has issued: READY_FOR_PICKUP. */
 export async function readyTrip(request: APIRequestContext, client: Client, r: Awaited<ReturnType<typeof refs>>) {
   const trip = await assignedTrip(request, client, r);
   // The carrier issues the LR now (POST /carrier/loads/:id/lr); `client` (the shipper) is kept for the signature.

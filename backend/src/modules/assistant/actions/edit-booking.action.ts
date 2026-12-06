@@ -16,11 +16,10 @@ import {
 } from './shipper.helpers';
 import type { TripFull } from '../../tender/tender.service';
 
-const KEYS = ['pickupDate', 'weightTonnes', 'material', 'receiverContact', 'reference', 'notes'] as const;
+const KEYS = ['pickupDate', 'weightTonnes', 'receiverContact', 'reference', 'notes'] as const;
 const LABEL: Record<(typeof KEYS)[number], string> = {
   pickupDate: 'Pickup date',
   weightTonnes: 'Weight',
-  material: 'Material',
   receiverContact: 'Receiver contact',
   reference: 'Reference',
   notes: 'Notes',
@@ -50,14 +49,13 @@ export const editBookingAction: ActionDefinition = {
     name: 'prepare_edit_booking',
     label: 'Preparing the edit',
     description:
-      'Prepare changing a booking. Only pickup date, weight, material, receiver contact, reference and notes can change, and date, weight and material only before a carrier is awarded. Give only the fields to change. Changes nothing until the user presses Confirm. A new pickup date restarts the carrier offers.',
+      'Prepare changing a booking. Only pickup date, weight, receiver contact, reference and notes can change, and date and weight only before a carrier is awarded. Materials are changed on the booking screen. Give only the fields to change. Changes nothing until the user presses Confirm. A new pickup date restarts the carrier offers.',
     parameters: {
       type: 'object',
       properties: {
         trip: TRIP_PROP,
         pickupDate: { type: 'string', description: 'YYYY-MM-DD' },
         weightTonnes: { type: 'number' },
-        material: { type: 'string' },
         receiverContact: { type: 'string', description: 'Empty string clears it' },
         reference: { type: 'string', description: 'Empty string clears it' },
         notes: { type: 'string', description: 'Empty string clears it' },

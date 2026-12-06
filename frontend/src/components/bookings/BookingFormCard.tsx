@@ -22,11 +22,12 @@ interface Props extends SectionProps {
   onClear: () => void;
 }
 
-/** The booking form: route, load, optional receiver details and the review button. */
+/** The booking form: route, cargo, optional receiver details and the review button. */
 export function BookingFormCard({
   form,
   errors,
   set,
+  clearErrors,
   pickups,
   drops,
   laneInfo,
@@ -58,15 +59,17 @@ export function BookingFormCard({
             {formError.noRate && !isLogisticsHead && <> Ask your logistics head to add a rate card.</>}
           </div>
         )}
-        <RouteSection form={form} errors={errors} set={set} pickups={pickups} drops={drops} />
-        <LoadSection form={form} errors={errors} set={set} />
-        {laneInfo?.ready && <OfferOrder info={laneInfo} />}
+        <RouteSection form={form} errors={errors} set={set} clearErrors={clearErrors} pickups={pickups} drops={drops} />
+        <LoadSection form={form} errors={errors} set={set} clearErrors={clearErrors} />
+        {laneInfo?.ready && form.pickupAddressId && form.dropAddressId && form.truckType && form.pickupDate && (
+          <OfferOrder info={laneInfo} form={form} errors={errors} set={set} />
+        )}
         <Button variant="ghost" size="sm" className="self-start" aria-expanded={showMore} onClick={onToggleMore}>
           {showMore ? '− Fewer details' : '+ Receiver contact and notes'}
         </Button>
-        {showMore && <ReceiverSection form={form} errors={errors} set={set} />}
+        {showMore && <ReceiverSection form={form} errors={errors} set={set} clearErrors={clearErrors} />}
         <div className="flex flex-wrap items-center gap-2.5 border-t border-line-faint pt-[18px]">
-          <Button type="submit" loading={busy} disabled={!!laneInfo?.noContractRate}>
+          <Button type="submit" loading={busy}>
             Review and confirm
           </Button>
           <Button variant="secondary" onClick={onClear}>

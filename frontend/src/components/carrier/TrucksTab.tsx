@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useApi } from '@/hooks/useApi';
 import { prettyPhone } from '@/utils/format.utils';
-import { TRUCK_TYPES } from '@/constants/master.constants';
+import { truckLabel, truckSelectOptions } from '@/constants/master.constants';
 import { prettyDate } from '@/utils/format.utils';
 import { DOC_STATE_UI, EMPTY_TRUCK_FORM, TRUCK_DOC_FIELDS, TRUCK_STATUS_UI } from '@/constants/carrier.constants';
 import type { DocPick, Truck, TruckForm } from '@/types/carrier.types';
@@ -137,7 +137,7 @@ export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSig
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-3">
         <p className="text-[13px] text-ink-muted" data-testid="truck-summary">
-          {list.data?.counts.total ?? 0} trucks · {list.data?.counts.ready ?? 0} can take a load
+          {list.data?.counts.total ?? 0} trucks · {list.data?.counts.ready ?? 0} can take a shipment
           {blocked ? ` · ${blocked} blocked by documents` : ''}
         </p>
         <label className="flex min-h-[36px] items-center gap-2 text-[13px] text-ink-muted">
@@ -183,7 +183,7 @@ export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSig
                   <div className="whitespace-nowrap font-semibold tabular">{t.number}</div>
                   <div className="text-xs text-ink-muted">{t.make || '—'}</div>
                 </td>
-                <td className={`${td} whitespace-nowrap`}>{t.truckType}</td>
+                <td className={`${td} whitespace-nowrap`}>{truckLabel(t.truckType)}</td>
                 <td className={`${td} whitespace-nowrap tabular`}>{t.capacityKg ? `${t.capacityKg / 1000} t` : '—'}</td>
                 <td className={`${td} whitespace-nowrap`}>{docCell('insuranceExpiry')}</td>
                 <td className={`${td} whitespace-nowrap`}>{docCell('fitnessExpiry')}</td>
@@ -250,7 +250,7 @@ export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSig
         <ChoiceChips
           label="Truck type"
           required
-          options={TRUCK_TYPES.map((t) => ({ value: t, label: t }))}
+          options={truckSelectOptions(d.form.truckType)}
           value={d.form.truckType}
           onChange={(v) => d.set('truckType', v)}
           error={d.errors.truckType}
@@ -272,7 +272,7 @@ export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSig
             onChange={(e) => d.set('capacityKg', e.target.value.replace(/[^\d.]/g, ''))}
             error={d.errors.capacityKg ? 'Enter the capacity in tonnes, between 0.5 and 60.' : undefined}
             placeholder="e.g. 18"
-            help="Checked against the load weight."
+            help="Checked against the cargo weight."
           />
         </div>
 

@@ -30,7 +30,7 @@ const wrongState = (code: string, m: string) => new HttpError(409, code, m);
 async function ownTrip(tripId: string, carrierId: string, db: Db = prisma) {
   const trip = await loadTrip(tripId, undefined, db);
   if (trip.carrierId !== carrierId)
-    throw notFound('That load no longer exists, or it is not assigned to your company.');
+    throw notFound('That shipment no longer exists, or it is not assigned to your company.');
   return trip;
 }
 
@@ -386,7 +386,7 @@ export type PodInput = {
 /** The checks of a POD upload (delivered, none yet) and whether the LR number matches, with nothing written. */
 export async function checkPod(tripId: string, carrierId: string, lrNumber: string, db: Db = prisma) {
   const trip = await ownTrip(tripId, carrierId, db);
-  if (trip.status !== 'DELIVERED') throw wrongState('WRONG_STATE', 'A POD can be uploaded once the load is delivered.');
+  if (trip.status !== 'DELIVERED') throw wrongState('WRONG_STATE', 'A POD can be uploaded once the shipment is delivered.');
   if (trip.documents.some((x) => x.kind === 'POD' && !x.isVoid))
     throw wrongState('DUPLICATE', 'The POD is already uploaded and with the shipper.');
   const lr = trip.documents.find((x) => x.kind === 'LR' && !x.isVoid);

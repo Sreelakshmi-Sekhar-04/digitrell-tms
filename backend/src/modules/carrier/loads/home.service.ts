@@ -4,6 +4,7 @@ import { toNumber } from '../../../utils/number.utils';
 import { currentInvoice } from '../../billing/billing.service';
 import { pendingInvoiceApprovals } from '../execution/invoice.service';
 import { getCarrierPolicy } from '../setup/policy.service';
+import { carrierBoard } from './home.board';
 import { LIST_LIMIT, RANK } from './load.constants';
 import { summary } from './load.mapper';
 import { activeRateCards, freeTrucks, loadExtras, myTrips, pickRate, syncOpen } from './load.service';
@@ -57,6 +58,7 @@ export async function getHome(carrierId: string, isOwner: boolean) {
       },
       onRoad: loads.filter((l) => l.panel === 'transit' || l.panel === 'hold').length,
     },
+    ...carrierBoard(trips, carrierId, extras),
     approvals: invoiceApprovals.slice(0, 3),
     approvalsCount: invoiceApprovals.length,
     active: loads

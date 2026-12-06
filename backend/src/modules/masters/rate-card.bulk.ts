@@ -4,7 +4,7 @@ import { conflict } from '../../errors/http-error';
 import { toNumber } from '../../utils/number.utils';
 import { audit } from '../../lib/audit';
 import { type BulkSpec, type Checked, byName, fieldsOf } from '../../lib/bulk';
-import { TRUCK_TYPES } from '../../constants/master.constants';
+import { LEGACY_TRUCK_TYPES, TRUCK_TYPES } from '../../constants/master.constants';
 import { assertListed } from './rate-card.service';
 import { parseRateCard as readCard } from './rate-card.validation';
 
@@ -33,7 +33,7 @@ function isoDate(s: string) {
 }
 
 /** "17FT" -> "17ft": the sheet is not case-sensitive about truck types. */
-const canonTruck = (s: string) => TRUCK_TYPES.find((t) => t.toLowerCase() === norm(s)) ?? s.trim();
+const canonTruck = (s: string) => [...TRUCK_TYPES, ...LEGACY_TRUCK_TYPES].find((t) => t.toLowerCase() === norm(s)) ?? s.trim();
 
 const money = (n: number | null) => (n == null ? 'none' : rupees(n));
 
@@ -69,10 +69,10 @@ export const rateCardsBulk: BulkSpec<RateData> = {
     },
     {
       key: 'rate',
-      header: 'Freight per trip (₹)',
+      header: 'Freight per shipment (₹)',
       required: true,
       example: '46000',
-      help: 'Agreed freight for one trip, in rupees.',
+      help: 'Agreed freight for one shipment, in rupees.',
     },
     {
       key: 'detentionPerDay',

@@ -242,7 +242,7 @@ test.describe('Bulk upload: permissions in the UI', () => {
 });
 
 test.describe('Bulk upload: bookings', () => {
-  test('upload bookings from New booking, import, and find them in Trips', async ({ page, request }) => {
+  test('upload bookings from Book a shipment, import, and find them in Shipments', async ({ page, request }) => {
     const head = await asUser(request, USERS.shipperHead);
     const own = await ownLane(head, 2);
     const addr = (await (await head.get('/addresses')).json()).addresses as { id: string; name: string }[];
@@ -250,17 +250,17 @@ test.describe('Bulk upload: bookings', () => {
     const drop = addr.find((a) => a.id === own.booking.dropAddressId)!.name;
     const t = uniq();
 
-    await loginUi(page, USERS.shipperHead, '/bookings/new');
-    await expect(page.getByRole('heading', { name: 'New booking', level: 1 })).toBeVisible();
-    await openBulk(page, 'Bulk upload bookings');
+    await loginUi(page, USERS.shipperHead, '/shipments/new');
+    await expect(page.getByRole('heading', { name: 'Book a shipment', level: 1 })).toBeVisible();
+    await openBulk(page, 'Bulk upload shipments');
     const [tpl] = await Promise.all([page.waitForEvent('download'), drawer(page).getByRole('button', { name: 'Excel', exact: true }).click()]);
-    expect((await readXlsx(await readDownload(tpl))).sheets.Bookings[0]).toEqual(HEAD.bookings);
+    expect((await readXlsx(await readDownload(tpl))).sheets.Shipments[0]).toEqual(HEAD.bookings);
 
     await choose(page, 'bookings.csv', csvFile(HEAD.bookings, [
-      [`UI-PO-${t}-1`, pick, drop, tomorrow(), '17ft', 'Rice bags', 7],
-      [`UI-PO-${t}-2`, pick, drop, tomorrow(), '17ft', 'Rice bags', 8],
-      [`UI-PO-${t}-3`, `Nowhere ${t}`, drop, tomorrow(), '17ft', 'Rice bags', 7],
-      [`UI-PO-${t}-4`, pick, drop, tomorrow(), '17ft', 'Rice bags', 700],
+      [`UI-PO-${t}-1`, pick, drop, tomorrow(), '17ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7],
+      [`UI-PO-${t}-2`, pick, drop, tomorrow(), '17ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 8],
+      [`UI-PO-${t}-3`, `Nowhere ${t}`, drop, tomorrow(), '17ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7],
+      [`UI-PO-${t}-4`, pick, drop, tomorrow(), '17ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 700],
     ]));
     await expect(chip(page, 'Ready to add: 2')).toBeVisible();
     await expect(chip(page, 'Need fixing: 2')).toBeVisible();
@@ -268,9 +268,9 @@ test.describe('Bulk upload: bookings', () => {
     await drawer(page).getByRole('button', { name: 'Import 2 rows', exact: true }).click();
     await expect(chip(page, 'Added: 2')).toBeVisible();
     await expect(chip(page, 'Not imported: 2')).toBeVisible();
-    await drawer(page).getByRole('link', { name: 'Go to Trips' }).click();
-    await expect(page).toHaveURL(/\/trips/);
-    await page.getByRole('textbox', { name: 'Search trips' }).fill(`UI-PO-${t}`);
+    await drawer(page).getByRole('link', { name: 'Go to Shipments' }).click();
+    await expect(page).toHaveURL(/\/shipments/);
+    await page.getByRole('textbox', { name: 'Search shipments' }).fill(`UI-PO-${t}`);
     await expect(page.getByRole('row', { name: /Rice bags/ })).toHaveCount(2);
     // Tidy up so no approvals stay waiting for other specs.
     const mine = (await (await head.get(`/trips?q=${encodeURIComponent(`UI-PO-${t}`)}`)).json()).trips as { id: string }[];

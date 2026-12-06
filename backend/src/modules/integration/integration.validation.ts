@@ -16,7 +16,7 @@ const isoDateTime = (v: Validator, key: string, label: string, required = false)
 /** Carrier agent: accept (`accept: true`) or pass (`accept: false`, optional `reason`). */
 export function parseQuote(body: Record<string, unknown>) {
   const v = new Validator(body);
-  const number = v.text('tripNumber', 'the trip number', { required: true });
+  const number = v.text('tripNumber', 'the shipment number', { required: true });
   const carrierId = v.text('carrierId', 'the carrier id', { required: true });
   const reason = v.text('reason', 'the reason', { max: 200 });
   if (typeof body.accept !== 'boolean') v.fail('accept', 'Send accept: true or false.');

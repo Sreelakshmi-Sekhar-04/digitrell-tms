@@ -11,7 +11,7 @@ import { toApprovalList, toQuoteList, toTripBrief, toTripSearchResult } from '..
 const TABS = ['all', 'action', 'transit', 'delivered', 'closed'] as const;
 const NUMBER_ARG = {
   type: 'object',
-  properties: { number: { type: 'string', description: 'Trip (shipment) number as shown in the app, e.g. SH-1042' } },
+  properties: { number: { type: 'string', description: 'Shipment number as shown in the app, e.g. SH-1042' } },
   required: ['number'],
 };
 
@@ -27,7 +27,7 @@ export const SHIPPER_TOOLS: Tool[] = [
     spec: {
       name: 'search_trips',
       description:
-        "Search the company's trips. tab: all, action (needs the shipper), transit, delivered or closed. q matches trip number, reference, material, city, carrier.",
+        "Search the company's shipments. tab: all, action (needs the shipper), transit, delivered or closed. q matches shipment number, reference, material, city, carrier.",
       parameters: {
         type: 'object',
         properties: { tab: { type: 'string', enum: [...TABS] }, q: { type: 'string' } },
@@ -46,7 +46,7 @@ export const SHIPPER_TOOLS: Tool[] = [
   {
     spec: {
       name: 'get_trip',
-      description: 'Status, carrier, amount, truck, POD, invoice, claims and recent activity of one trip.',
+      description: 'Status, carrier, amount, truck, POD, invoice, claims and recent activity of one shipment.',
       parameters: NUMBER_ARG,
     },
     async run(ctx, args) {
@@ -63,7 +63,7 @@ export const SHIPPER_TOOLS: Tool[] = [
   {
     spec: {
       name: 'list_quotes',
-      description: 'The carrier offers/quotes for one trip: carrier, status, rate and response time.',
+      description: 'The carrier offers/quotes for one shipment: carrier, status, rate and response time.',
       parameters: NUMBER_ARG,
     },
     async run(ctx, args) {

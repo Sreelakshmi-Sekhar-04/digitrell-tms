@@ -1,8 +1,9 @@
+import { truckLabel } from '@/constants/master.constants';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { rupees } from '@/utils/format.utils';
 import { timeIST } from '@/utils/date.utils';
-import { prettyDay, receiverLine } from '@/utils/booking.utils';
+import { budgetNumber, materialRowLine, prettyDay, receiverLine, weightLabel } from '@/utils/booking.utils';
 import type { BookingForm, BookingPreview } from '@/types/booking.types';
 import type { Address } from '@/types/master.types';
 
@@ -16,15 +17,95 @@ interface Props {
   onEdit: () => void;
 }
 
-/** The review step: what will be offered, to whom first, and how long each carrier has to answer. */
+type ModeKey = 'CONTRACT' | 'BROADCAST' | 'WATERFALL';
+
+const MODE_LABEL: Record<ModeKey, string> = {
+  CONTRACT: 'Contract: offered at the contract rate to the carriers you ticked',
+  BROADCAST: 'Broadcast: every eligible carrier is asked for a price',
+  WATERFALL: 'One carrier at a time, lowest contract rate first',
+};
+const INTRO: Record<ModeKey, string> = {
+  CONTRACT: 'Confirming offers the shipment to the ticked carriers at once. The first to accept gets it.',
+  BROADCAST: 'Confirming asks the carriers below to quote. You compare the prices and award one.',
+  WATERFALL: 'Confirming offers the shipment to the carrier with the lowest contract rate.',
+};
+
+/** The "who" rows of the review step, per mode. */
+function WhoItGoesTo({ preview }: { preview: BookingPreview }) {
+  if (preview.mode === 'CONTRACT')
+    return (
+      <>
+        <dt className="text-ink-muted">Offered to</dt>
+        <dd>
+          <ul>
+            {(preview.offeredTo ?? []).map((c) => (
+              <li key={c.id}>
+                <span className="font-semibold">{c.name}</span> at{' '}
+                <span className="font-semibold">{rupees(c.rate)}</span>
+                {preview.warnings.some((w) => w.carriers.includes(c.name)) && (
+                  <span className="ml-2 text-xs font-semibold text-tone-danger">Over budget</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </dd>
+      </>
+    );
+  if (preview.mode === 'BROADCAST')
+    return (
+      <>
+        <dt className="text-ink-muted">Sent to</dt>
+        <dd>
+          <span className="font-semibold">{preview.broadcastCount} carriers</span>
+          {preview.contractCount ? ` (${preview.contractCount} on contract)` : ''}
+          {preview.notJoined ? (
+            <span className="block text-ink-muted">{preview.notJoined} not yet joined DigitRell.</span>
+          ) : null}
+        </dd>
+      </>
+    );
+  const carriers = preview.carriers ?? [];
+  return (
+    <>
+      <dt className="text-ink-muted">Offered first to</dt>
+      <dd>
+        <span className="font-semibold">{preview.offeredFirst?.name}</span> at{' '}
+        <span className="font-semibold">{rupees(preview.offeredFirst?.rate)}</span> (contract rate)
+      </dd>
+      <dt className="text-ink-muted">If it passes</dt>
+      <dd>
+        {carriers.length > 1 ? (
+          carriers
+            .slice(1)
+            .map((c) => `${c.name} (${rupees(c.rate)})`)
+            .join(', then ')
+        ) : (
+          <span className="text-ink-muted">No other carrier on contract for this lane.</span>
+        )}
+      </dd>
+    </>
+  );
+}
+
+/** The review step: how the shipment is sourced, who gets it, any over-budget warning, and the answer time. */
 export function BookingConfirmCard({ form, preview, pickup, drop, busy, onConfirm, onEdit }: Props) {
+  const key: ModeKey = preview.mode ?? 'WATERFALL';
+  const hours = preview.respondHours;
   return (
     <Card className="p-6">
       <h2 className="text-lg font-semibold">Check and confirm</h2>
-      <p className="mb-4 mt-1 text-sm text-ink-muted">
-        Confirming offers the load to the carrier with the lowest contract rate.
-      </p>
-      <dl className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-2.5 text-[15px]">
+      <p className="mb-4 mt-1 text-sm text-ink-muted">{INTRO[key]}</p>
+      {preview.warnings.map((w) => (
+        <p
+          key={w.code}
+          role="alert"
+          className="mb-4 rounded-xl border border-[#E9C9A0] bg-[#FFF8EC] px-4 py-3 text-sm text-[#6B4300]"
+        >
+          <strong>Over budget:</strong> {w.carriers.join(', ')} {w.carriers.length > 1 ? 'are' : 'is'} above your budget
+          {preview.budget != null ? ` of ${rupees(preview.budget)}` : ''}. You can still go ahead.
+        </p>
+      ))}
+      <dl className="grid grid-cols-[110px_1fr] gap-x-4 gap-y-2.5 text-[15px] sm:grid-cols-[140px_1fr]">
         <dt className="text-ink-muted">Lane</dt>
         <dd className="font-semibold">
           {pickup.name}, {pickup.city} → {drop.name}, {drop.city}
@@ -45,30 +126,33 @@ export function BookingConfirmCard({ form, preview, pickup, drop, busy, onConfir
             <dd className="font-semibold">{form.deliveryOrderNo}</dd>
           </>
         )}
-        <dt className="text-ink-muted">Load</dt>
+        <dt className="text-ink-muted">Cargo</dt>
         <dd className="font-semibold">
-          {form.material} · {form.weightTonnes} t · {form.truckType}
+          <ul>
+            {form.materials.map((m, i) => (
+              <li key={i}>{materialRowLine(m)}</li>
+            ))}
+          </ul>
+          <span className="block">
+            {weightLabel(form)} · {truckLabel(form.truckType)}
+            {form.oversized ? ' · Oversized' : ''}
+          </span>
         </dd>
-        <dt className="text-ink-muted">Offered first to</dt>
+        <dt className="text-ink-muted">How</dt>
+        <dd className="font-semibold">{MODE_LABEL[key]}</dd>
+        <WhoItGoesTo preview={preview} />
+        {budgetNumber(form.budget) != null && (
+          <>
+            <dt className="text-ink-muted">Budget</dt>
+            <dd className="font-semibold">{rupees(budgetNumber(form.budget))}</dd>
+          </>
+        )}
+        <dt className="text-ink-muted">{preview.mode === 'BROADCAST' ? 'Quotes due' : 'Answer within'}</dt>
         <dd>
-          <span className="font-semibold">{preview.offeredFirst.name}</span> at{' '}
-          <span className="font-semibold">{rupees(preview.offeredFirst.rate)}</span> (contract rate)
-        </dd>
-        <dt className="text-ink-muted">If it passes</dt>
-        <dd>
-          {preview.carriers.length > 1 ? (
-            preview.carriers
-              .slice(1)
-              .map((c) => `${c.name} (${rupees(c.rate)})`)
-              .join(', then ')
-          ) : (
-            <span className="text-ink-muted">No other carrier on contract for this lane.</span>
-          )}
-        </dd>
-        <dt className="text-ink-muted">Answer within</dt>
-        <dd>
-          {preview.respondHours} hour{preview.respondHours > 1 ? 's' : ''} per carrier (first one by{' '}
-          {timeIST(preview.respondBy)}). Set in Policies.
+          {hours} hour{hours > 1 ? 's' : ''}
+          {preview.mode === 'BROADCAST'
+            ? ` (by ${timeIST(preview.respondBy)}).`
+            : ` per carrier (first one by ${timeIST(preview.respondBy)}). Set in Policies.`}
         </dd>
         {receiverLine(form) && (
           <>
@@ -85,7 +169,7 @@ export function BookingConfirmCard({ form, preview, pickup, drop, busy, onConfir
       </dl>
       <div className="mt-6 flex flex-wrap gap-2.5">
         <Button onClick={onConfirm} loading={busy}>
-          Confirm and offer the load
+          {preview.mode === 'BROADCAST' ? 'Confirm and request quotes' : 'Confirm and offer the shipment'}
         </Button>
         <Button variant="secondary" onClick={onEdit} disabled={busy}>
           Edit

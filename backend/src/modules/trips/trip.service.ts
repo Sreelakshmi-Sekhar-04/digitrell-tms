@@ -1,11 +1,12 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
+import { CARRIER_PRIVATE_ACTIONS } from '../../constants/carrier.constants';
 import { DAY_MS } from '../../constants/time.constants';
 import { notFound } from '../../errors/http-error';
 import { expireOffers, loadTrip, tripInclude } from '../tender/tender.service';
 import { getPolicy } from '../policies/policy.service';
 import { cancelPreview, editRules } from './exception.service';
-import { toActivityRow, tripDetail, tripSummary } from './trip.mapper';
+import { sourcingActions, toActivityRow, tripDetail, tripSummary } from './trip.mapper';
 import { GROUPS, PAGE_SIZE } from './trip.constants';
 import type { TripListQuery } from './trip.validation';
 
@@ -18,7 +19,11 @@ function groupWhere(tab: string): Prisma.TripWhereInput {
   switch (tab) {
     case 'action':
       return {
-        OR: [{ status: { in: [...GROUPS.action] } }, { status: 'QUOTES_REQUESTED', quotesClosedAt: { not: null } }],
+        OR: [
+          { status: { in: [...GROUPS.action] } },
+          { status: 'QUOTES_REQUESTED', quotesClosedAt: { not: null } },
+          { status: 'QUOTES_RECEIVED' },
+        ],
       };
     case 'transit':
     case 'delivered':
@@ -79,7 +84,7 @@ export async function getTripDetail(shipperId: string, role: string, id: string)
   await loadTrip(id, shipperId); // 404 for other companies
   await expireOffers();
   const trip = await loadTrip(id, shipperId);
-  const logs = await prisma.auditLog.findMany({ where: { tripId: trip.id }, orderBy: { createdAt: 'desc' }, take: 50 });
+  const logs = await prisma.auditLog.findMany({ where: { tripId: trip.id, action: { notIn: CARRIER_PRIVATE_ACTIONS } }, orderBy: { createdAt: 'desc' }, take: 50 });
   const userIds = [
     ...new Set(logs.map((l) => l.actor).filter((a) => !a.includes('-agent') && !a.startsWith('carrier:'))),
   ];
@@ -91,7 +96,12 @@ export async function getTripDetail(shipperId: string, role: string, id: string)
   );
   const activity = logs.map((l) => toActivityRow(l, users));
   const policy = await getPolicy(shipperId);
-  const extra = { cancel: cancelPreview(trip, role), edit: editRules(trip), canApprove: false };
+  const extra = {
+    cancel: cancelPreview(trip, role),
+    edit: editRules(trip),
+    canApprove: false,
+    ...sourcingActions(trip),
+  };
   return {
     trip: {
       ...tripDetail(trip, activity, {

@@ -13,9 +13,9 @@ function watchRequests(page: Page) {
 }
 
 async function openTrip(page: Page) {
-  await page.goto('/trips');
+  await page.goto('/shipments');
   await page.getByRole('row').nth(1).click();
-  await expect(page).toHaveURL(/\/trips\/[a-z0-9]+$/);
+  await expect(page).toHaveURL(/\/shipments\/[a-z0-9]+$/);
 }
 
 test.describe('WhatsApp bot removed (screens)', () => {
@@ -27,7 +27,7 @@ test.describe('WhatsApp bot removed (screens)', () => {
 
     await loginUi(page, USERS.demoHead);
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Lakshmi');
-    const screens = ['/', '/trips', '/bookings/new', '/approvals', '/masters', '/masters?tab=users', '/reports', '/reports/activity', '/policies', '/profile/messages'];
+    const screens = ['/', '/shipments', '/shipments/new', '/approvals', '/masters', '/masters?tab=users', '/reports', '/reports/activity', '/policies', '/profile/messages'];
     for (const path of screens) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

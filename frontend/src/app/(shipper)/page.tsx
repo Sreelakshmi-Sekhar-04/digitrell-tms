@@ -12,8 +12,10 @@ import { Card, EmptyState, Skeleton } from '@/components/ui/Card';
 import { useToast } from '@/components/ui/Toast';
 import { SetupSteps } from '@/components/dashboard/SetupSteps';
 import { DecisionsCard } from '@/components/dashboard/DecisionsCard';
+import { Glyph } from '@/components/dashboard/Glyph';
 import { MonthCard } from '@/components/dashboard/MonthCard';
-import { ActiveTripsCard } from '@/components/dashboard/ActiveTripsCard';
+import { AiInsightsPanel } from '@/components/dashboard/AiInsightsPanel';
+import { SHIPPER_TARGET_HREF } from '@/components/dashboard/AiInsightParts';
 
 export default function HomePage() {
   const { user } = useAuth();
@@ -49,7 +51,7 @@ export default function HomePage() {
   };
 
   const subtitle = !d
-    ? 'Your decisions, active trips and month at a glance.'
+    ? 'Your month and decisions at a glance.'
     : d.firstTime
       ? 'Welcome to DigitRell. Finish setup, then book your first truck.'
       : d.approvalsCount
@@ -57,28 +59,30 @@ export default function HomePage() {
         : 'Nothing needs you right now. Everything is moving.';
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div>
-          <h1 className="text-[26px] font-bold">
+          <h1 className="text-[28px] font-bold leading-tight">
             Good {istGreeting()}, {first}
           </h1>
-          <p className="mt-1.5 text-[15px] text-ink-muted">{subtitle}</p>
+          <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>
         </div>
         <div className="flex flex-wrap gap-2.5">
           {d && !d.firstTime && (
             <Link
-              href="/bookings/new?repeat=last"
-              className="inline-flex min-h-[44px] items-center rounded-btn border border-line-strong bg-white px-[18px] text-sm font-semibold hover:bg-[#F1F5F4]"
+              href="/shipments/new?repeat=last"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-btn border border-line-strong bg-white px-[18px] text-sm font-semibold hover:bg-[#F1F5F4]"
             >
-              Repeat last booking
+              <Glyph name="repeat" />
+              Repeat last shipment
             </Link>
           )}
           <Link
-            href="/bookings/new"
-            className="inline-flex min-h-[44px] items-center rounded-btn bg-brand px-[18px] text-sm font-semibold text-white hover:bg-brand-dark"
+            href="/shipments/new"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-btn bg-brand px-[18px] text-sm font-semibold text-white hover:bg-brand-dark"
           >
-            + New booking
+            <Glyph name="plus" />
+            Book a shipment
           </Link>
         </div>
       </div>
@@ -102,13 +106,18 @@ export default function HomePage() {
       {d?.firstTime && <SetupSteps setup={d.setup} />}
 
       {d && (
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-          <DecisionsCard d={d} role={user?.role} limit={limit} busy={busy} onApprove={approve} />
-          <MonthCard month={d.month} />
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="flex min-w-0 flex-col gap-4">
+            <MonthCard month={d.month} />
+            <DecisionsCard d={d} role={user?.role} limit={limit} busy={busy} onApprove={approve} />
+          </div>
+          {!d.firstTime && (
+            <div className="flex min-w-0 flex-col gap-4">
+              <AiInsightsPanel endpoint="/insights/ai" targetHref={SHIPPER_TARGET_HREF} pageHref="/ai-insights" />
+            </div>
+          )}
         </div>
       )}
-
-      {d && !d.firstTime && <ActiveTripsCard trips={d.activeTrips} />}
     </div>
   );
 }

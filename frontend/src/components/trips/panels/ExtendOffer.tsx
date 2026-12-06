@@ -4,19 +4,24 @@ import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import type { TripPanelProps } from '@/types/trip.types';
 
-/** Give the offered carrier more time. */
+/** Give the offered carrier (or, in Contract and Broadcast, every carrier still asked) more time. */
 export function ExtendOffer({ trip, onChanged }: TripPanelProps) {
   const toast = useToast();
   const [hours, setHours] = useState('2');
   const [busy, setBusy] = useState(false);
-  if (!trip.quotes.some((q) => q.status === 'REQUESTED')) return null;
+  const open = trip.quotes.filter((q) => q.status === 'REQUESTED').length;
+  if (!open) return null;
+  const many = trip.sourcingMode != null && open > 1;
 
   const extend = async () => {
     setBusy(true);
     const r = await tripRequest(`/trips/${trip.id}/extend`, { hours: Number(hours) });
     setBusy(false);
     if (r.ok)
-      toast({ tone: 'success', title: `The carrier has ${hours} more hour${hours === '1' ? '' : 's'} to answer.` });
+      toast({
+        tone: 'success',
+        title: `${many ? 'The carriers have' : 'The carrier has'} ${hours} more hour${hours === '1' ? '' : 's'} to answer.`,
+      });
     else toast({ tone: 'error', title: r.message });
     onChanged();
   };
@@ -24,7 +29,7 @@ export function ExtendOffer({ trip, onChanged }: TripPanelProps) {
   return (
     <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line-faint pt-4">
       <label htmlFor="extend-hours" className="text-sm font-semibold">
-        Give the carrier more time
+        {many ? 'Give the carriers more time' : 'Give the carrier more time'}
       </label>
       <select
         id="extend-hours"

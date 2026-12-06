@@ -14,12 +14,12 @@ test.describe('Phone layout (390 × 844)', () => {
     await expect(page.getByRole('navigation', { name: 'Main', exact: true })).toBeHidden();
 
     const tabs = page.getByRole('navigation', { name: 'Main (phone)' });
-    await expect(tabs.getByRole('link')).toHaveText([/^Home/, /^Trips/, /^Approvals/]);
+    await expect(tabs.getByRole('link')).toHaveText([/^Home/, /^Shipments/, /^Approvals/]);
     await expect(tabs.getByRole('button', { name: 'More' })).toBeVisible();
 
-    await tabs.getByRole('link', { name: 'Trips' }).click();
-    await expect(page).toHaveURL(/\/trips$/);
-    await expect(tabs.getByRole('link', { name: 'Trips' })).toHaveAttribute('aria-current', 'page');
+    await tabs.getByRole('link', { name: 'Shipments' }).click();
+    await expect(page).toHaveURL(/\/shipments$/);
+    await expect(tabs.getByRole('link', { name: 'Shipments' })).toHaveAttribute('aria-current', 'page');
 
     await tabs.getByRole('button', { name: 'More' }).click();
     const more = page.locator('#more-menu');

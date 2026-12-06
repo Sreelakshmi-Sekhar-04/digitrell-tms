@@ -1,5 +1,5 @@
 import { Validator } from '../../validation/validator';
-import { TRUCK_TYPES } from '../../constants/master.constants';
+import { truckOptions } from '../../constants/master.constants';
 import { cityCase } from './master.utils';
 
 export interface RateLineInput {
@@ -12,8 +12,11 @@ export interface RateLineInput {
   transitDays: number | null;
 }
 
-/** Validates the card; errors on a line are keyed `lines.<index>.<field>` so the form can place them. */
-export function parseRateCard(body: Record<string, unknown>) {
+/**
+ * Validates the card; errors on a line are keyed `lines.<index>.<field>` so the form can place them.
+ * `keepTruckTypes`: truck types already on the saved card, so an old type may stay on a re-save.
+ */
+export function parseRateCard(body: Record<string, unknown>, keepTruckTypes: string[] = []) {
   const v = new Validator(body);
   const validFrom = v.text('validFrom', 'the start date');
   const validTo = v.text('validTo', 'the end date');
@@ -36,8 +39,8 @@ export function parseRateCard(body: Record<string, unknown>) {
     const lv = new Validator(line ?? {});
     const origin = lv.text('origin', 'the pickup city', { required: true, max: 60 });
     const destination = lv.text('destination', 'the drop city', { required: true, max: 60 });
-    const truckType = lv.oneOf('truckType', 'truck type', TRUCK_TYPES);
-    const rate = lv.money('rate', 'the freight per trip', { required: true });
+    const truckType = lv.oneOf('truckType', 'truck type', truckOptions(...keepTruckTypes));
+    const rate = lv.money('rate', 'the freight per shipment', { required: true });
     const detentionPerDay = lv.money('detentionPerDay', 'the detention per day');
     const freeHours =
       line?.freeHours == null || line.freeHours === '' ? null : lv.int('freeHours', 'free waiting hours', 0, 72);

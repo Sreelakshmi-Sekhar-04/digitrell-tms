@@ -28,7 +28,7 @@ import {
   wrongState,
 } from './carrier.shared';
 
-const NUMBER = { type: 'string', description: 'Load number, e.g. SH-1042' };
+const NUMBER = { type: 'string', description: 'Shipment number, e.g. SH-1042' };
 const FIX_FIELDS = {
   fix: { type: 'string', enum: [...FIX_KINDS], description: 'SWAP the truck, WAIT, REPAIR or TRANSHIP' },
   fixLabel: { type: 'string', description: 'Short description of the fix, up to 120 characters' },
@@ -124,7 +124,7 @@ export const reportProblemAction: ActionDefinition = {
     name: 'prepare_report_problem',
     label: 'Preparing the problem report',
     description:
-      'Prepare reporting a problem on a load that is on the road (BREAKDOWN, ACCIDENT, DELAY or OTHER), optionally with the fix (fix, fixLabel, newEta, extraCost, payer; for SWAP also swapTruck and swapDriver). Changes nothing: the user must press Confirm on the card. A cost charged to the shipper waits for the shipper to approve.',
+      'Prepare reporting a problem on a shipment that is on the road (BREAKDOWN, ACCIDENT, DELAY or OTHER), optionally with the fix (fix, fixLabel, newEta, extraCost, payer; for SWAP also swapTruck and swapDriver). Changes nothing: the user must press Confirm on the card. A cost charged to the shipper waits for the shipper to approve.',
     parameters: {
       type: 'object',
       properties: {
@@ -139,7 +139,7 @@ export const reportProblemAction: ActionDefinition = {
   async prepare(ctx, args) {
     needRole(ctx, ROLE.run);
     const { trip, state, mine } = await loadByNumber(ctx, args.number);
-    if (!mine || trip.status !== 'IN_TRANSIT') throw wrongState('Problems can be reported for a load on the road.');
+    if (!mine || trip.status !== 'IN_TRANSIT') throw wrongState('Problems can be reported for a shipment on the road.');
     const kind = str(args.kind).toUpperCase();
     if (!(EXCEPTION_KINDS as readonly string[]).includes(kind))
       throw badRequest(`kind must be one of ${EXCEPTION_KINDS.join(', ')}.`);
@@ -189,7 +189,7 @@ export const proposeFixAction: ActionDefinition = {
     name: 'prepare_propose_fix',
     label: 'Preparing the fix',
     description:
-      'Prepare proposing (or replacing) the fix for the open problem on a load that is on hold. Changes nothing: the user must press Confirm on the card.',
+      'Prepare proposing (or replacing) the fix for the open problem on a shipment that is on hold. Changes nothing: the user must press Confirm on the card.',
     parameters: {
       type: 'object',
       properties: { number: NUMBER, ...FIX_FIELDS },
@@ -239,13 +239,13 @@ export const proposeFixAction: ActionDefinition = {
 /** The fix is done: back on the road. After a swap the new truck and driver are checked again by the service. */
 export const resolveProblemAction: ActionDefinition = {
   kind: 'RESOLVE_PROBLEM',
-  title: 'Resume the trip',
-  confirmLabel: 'Resume trip',
+  title: 'Resume the shipment',
+  confirmLabel: 'Resume shipment',
   tool: {
     name: 'prepare_resolve_problem',
-    label: 'Preparing to resume the trip',
+    label: 'Preparing to resume the shipment',
     description:
-      'Prepare resuming a load that is on hold once its fix is done (the fix must be approved or need no approval). Changes nothing: the user must press Confirm on the card.',
+      'Prepare resuming a shipment that is on hold once its fix is done (the fix must be approved or need no approval). Changes nothing: the user must press Confirm on the card.',
     parameters: {
       type: 'object',
       properties: { number: NUMBER, newEta: FIX_FIELDS.newEta },

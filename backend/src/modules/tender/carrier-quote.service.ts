@@ -1,0 +1,109 @@
+import { prisma } from '../../lib/prisma';
+import { HttpError, badRequest } from '../../errors/http-error';
+import { audit } from '../../lib/audit';
+import { inr } from '../../utils/format.utils';
+import { toNumber } from '../../utils/number.utils';
+import { notifyShipper } from '../notifications/notification.service';
+import { OFFER_CLOSED, afterRoundClosed, closeRoundIfDone, lockOpenTrip } from './tender.service';
+
+/** What a carrier enters when it prices a broadcast quote request (already validated). */
+export interface QuoteInput {
+  amount: number;
+  includes: string | null;
+  truckTypeOffered: string | null;
+  canPickupAt: Date | null;
+  validUntil: Date | null;
+  transitDays: number | null;
+  note: string | null;
+}
+
+const CONTRACT_ONLY = () =>
+  new HttpError(409, 'CONTRACT_RATE_ONLY', 'You have a contract rate for this lane: accept it or pass.');
+
+/** The carrier's own row on an open BROADCAST round: REQUESTED, or QUOTED while the round is still open. */
+async function openRow(tx: Parameters<typeof lockOpenTrip>[0], tripId: string, carrierId: string, now: Date) {
+  const q = await tx.quote.findUnique({
+    where: { tripId_carrierId: { tripId, carrierId } },
+    include: { trip: true, carrier: { select: { name: true } } },
+  });
+  if (
+    !q ||
+    q.offeredAt == null ||
+    !['REQUESTED', 'QUOTED'].includes(q.status) ||
+    q.trip.sourcingMode !== 'BROADCAST' ||
+    q.trip.carrierId ||
+    q.trip.cancelledAt ||
+    q.trip.quotesClosedAt ||
+    (q.respondBy && q.respondBy.getTime() < now.getTime())
+  )
+    throw OFFER_CLOSED();
+  const link = await tx.shipperCarrier.findUnique({
+    where: { shipperId_carrierId: { shipperId: q.trip.shipperId, carrierId } },
+    select: { isActive: true, carrier: { select: { status: true } } },
+  });
+  if (!link?.isActive || !['ACTIVE', 'INVITED'].includes(link.carrier.status))
+    throw new HttpError(409, 'OFFER_CLOSED', 'This shipper no longer works with you');
+  return q;
+}
+
+/** Non-contract carrier prices the load. REQUESTED -> QUOTED; re-quoting while the round is open updates in place. */
+export async function submitQuote(tripId: string, carrierId: string, userId: string, input: QuoteInput) {
+  const now = new Date();
+  const r = await prisma.$transaction(async (tx) => {
+    await lockOpenTrip(tx, tripId, now);
+    const q = await openRow(tx, tripId, carrierId, now);
+    if (q.rateCardLineId) throw CONTRACT_ONLY();
+    if (input.validUntil && input.validUntil.getTime() <= now.getTime())
+      throw badRequest('Check the fields below.', { validUntil: 'Quote valid until must be in the future.' });
+    const upd = await tx.quote.updateMany({
+      where: { id: q.id, status: { in: ['REQUESTED', 'QUOTED'] } },
+      data: { status: 'QUOTED', ...input, quotedAt: now, respondedById: userId, declineReason: null },
+    });
+    if (upd.count === 0) throw OFFER_CLOSED();
+    const t = await tx.trip.findUniqueOrThrow({ where: { id: tripId }, select: { number: true, shipperId: true } });
+    const revised = q.status === 'QUOTED';
+    await notifyShipper(
+      t.shipperId,
+      {
+        kind: 'QUOTE_RECEIVED',
+        tripId,
+        title: `${q.carrier.name} ${revised ? 'revised their quote on' : 'quoted'} ${t.number} at ${inr(input.amount)}`,
+      },
+      tx,
+    );
+    return { carrier: q.carrier.name, revised, previousAmount: revised ? toNumber(q.amount) : undefined, round: await closeRoundIfDone(tx, { id: tripId, sourcingMode: 'BROADCAST' }, now) };
+  });
+  await audit(
+    userId,
+    'QUOTE_SUBMITTED',
+    { carrier: r.carrier, amount: input.amount, revised: r.revised, ...(r.previousAmount != null ? { previousAmount: r.previousAmount } : {}) },
+    { tripId },
+  );
+  await afterRoundClosed(tripId, r.round);
+}
+
+/** Contract carrier on a BROADCAST trip agrees to its contract rate: QUOTED at that amount. Does not award. */
+export async function acceptContractRate(tripId: string, carrierId: string, userId: string) {
+  const now = new Date();
+  const r = await prisma.$transaction(async (tx) => {
+    await lockOpenTrip(tx, tripId, now);
+    const q = await openRow(tx, tripId, carrierId, now);
+    if (!q.rateCardLineId || q.amount == null) throw new HttpError(409, 'USE_QUOTE', 'Send your rate for this shipment.');
+    const upd = await tx.quote.updateMany({
+      where: { id: q.id, status: { in: ['REQUESTED', 'QUOTED'] } },
+      data: { status: 'QUOTED', quotedAt: now, respondedById: userId },
+    });
+    if (upd.count === 0) throw OFFER_CLOSED();
+    const t = await tx.trip.findUniqueOrThrow({ where: { id: tripId }, select: { number: true, shipperId: true } });
+    const amount = toNumber(q.amount)!;
+    if (q.status === 'REQUESTED')
+      await notifyShipper(
+        t.shipperId,
+        { kind: 'QUOTE_RECEIVED', tripId, title: `${q.carrier.name} agreed the contract rate on ${t.number}: ${inr(amount)}` },
+        tx,
+      );
+    return { carrier: q.carrier.name, amount, round: await closeRoundIfDone(tx, { id: tripId, sourcingMode: 'BROADCAST' }, now) };
+  });
+  await audit(userId, 'QUOTE_SUBMITTED', { carrier: r.carrier, amount: r.amount, contract: true }, { tripId });
+  await afterRoundClosed(tripId, r.round);
+}

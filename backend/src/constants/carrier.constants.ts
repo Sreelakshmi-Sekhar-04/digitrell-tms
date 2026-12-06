@@ -28,3 +28,55 @@ export const TRUCK_DOCUMENTS = [
   { key: 'pucExpiry', label: 'PUC' },
 ] as const;
 export type TruckDocKey = (typeof TRUCK_DOCUMENTS)[number]['key'];
+
+// ---------- Driver advances and settlement (carrier only; the shipper never sees any of it) ----------
+
+export const ADVANCE_KINDS = ['ADVANCE', 'REVERSAL'] as const;
+export const ADVANCE_STATUSES = ['PENDING_APPROVAL', 'PAID', 'CANCELLED', 'REJECTED'] as const;
+export const ADVANCE_PURPOSES = ['DIESEL', 'TOLL', 'FOOD', 'LOADING', 'OTHER'] as const;
+/** CARRY_FORWARD is reserved for a balance carried to the driver's next trip. */
+export const ADVANCE_MODES = ['UPI', 'CASH', 'CARRY_FORWARD'] as const;
+export type AdvancePurpose = (typeof ADVANCE_PURPOSES)[number];
+export type AdvanceMode = (typeof ADVANCE_MODES)[number];
+
+/** Approval.kind for an advance above the carrier's limit. */
+export const APPROVAL_KIND_DRIVER_ADVANCE = 'DRIVER_ADVANCE';
+
+/** Roles that may give advances / approve, reverse and settle. Approvers are never the maker. */
+export const ADVANCE_GIVER_ROLES = ['OWNER', 'TRAFFIC_MANAGER', 'ACCOUNTS'] as const;
+export const ADVANCE_APPROVER_ROLES = ['OWNER', 'ACCOUNTS'] as const;
+
+/** Trip statuses in which an advance can be given (a driver is assigned). Settlement stays possible after CLOSED. */
+export const ADVANCE_TRIP_STATUSES = [
+  'TRUCK_CONFIRMED',
+  'CLEARED',
+  'READY_FOR_PICKUP',
+  'IN_TRANSIT',
+  'DELIVERED',
+  'POD_RECEIVED',
+  'INVOICED',
+] as const;
+
+export const SETTLEMENT_STATUSES = ['DRAFT', 'SETTLED'] as const;
+export const SETTLEMENT_DIRECTIONS = ['DRIVER_RETURNS', 'CARRIER_PAYS', 'CARRY_FORWARD', 'NIL'] as const;
+export const EXPENSE_TYPES = ['DIESEL', 'TOLL', 'FOOD', 'LOADING', 'REPAIR', 'OTHER'] as const;
+
+export const DEFAULT_MAX_ADVANCE_PCT = 60;
+export const DEFAULT_ADVANCE_APPROVAL_ABOVE = 15000;
+
+/**
+ * Audit actions that belong to the carrier alone. They carry the trip id (the carrier's activity shows them),
+ * so every shipper read of the audit log must filter these out.
+ */
+export const CARRIER_PRIVATE_ACTIONS = [
+  'DRIVER_ADVANCE_GIVEN',
+  'DRIVER_ADVANCE_REQUESTED',
+  'DRIVER_ADVANCE_APPROVED',
+  'DRIVER_ADVANCE_REJECTED',
+  'DRIVER_ADVANCE_CANCELLED',
+  'DRIVER_ADVANCE_REVERSED',
+  'SETTLEMENT_EXPENSE_ADDED',
+  'SETTLEMENT_EXPENSE_DELETED',
+  'SETTLEMENT_SAVED',
+  'SETTLEMENT_SETTLED',
+] as string[];

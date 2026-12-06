@@ -9,5 +9,5 @@ bookingsRouter.get('/lane-info', bookingController.laneInfo);
 bookingsRouter.post('/preview', bookingController.preview);
 /** Creates the booking and offers the load to the carrier with the lowest contract rate. */
 bookingsRouter.post('/', bookingController.create);
-/** Last distinct bookings, for "Repeat a recent booking". */
+/** Last distinct shipments, for "Repeat a recent shipment". */
 bookingsRouter.get('/recent', bookingController.recent);

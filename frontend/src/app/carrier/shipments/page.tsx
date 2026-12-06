@@ -48,12 +48,12 @@ function LoadsInner() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        title="Loads"
-        subtitle="Load offers from your shippers at their contract rate, and the loads you won."
+        title="Shipments"
+        subtitle="Quote requests from your shippers at their contract rate, and the shipments you won."
       />
       <Card className="overflow-hidden">
         <Tabs
-          label="Loads"
+          label="Shipments"
           tabs={LOADS_TABS.map((t) => ({ ...t, count: counts?.[t.id] }))}
           value={tab}
           onChange={(id) => go({ tab: id })}
@@ -61,7 +61,7 @@ function LoadsInner() {
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-3">
           <div className="w-full max-w-xs">
             <label htmlFor="load-search" className="sr-only">
-              Search loads
+              Search shipments
             </label>
             <input
               id="load-search"
@@ -83,7 +83,7 @@ function LoadsInner() {
             </div>
           ) : list.error ? (
             <EmptyState
-              title="Couldn't load your loads"
+              title="Couldn't load your shipments"
               action={
                 <Button variant="secondary" onClick={list.reload}>
                   Try again
@@ -93,21 +93,21 @@ function LoadsInner() {
               {list.error}
             </EmptyState>
           ) : rows.length === 0 ? (
-            <EmptyState title={q ? 'No loads match your search' : 'Nothing here'}>
+            <EmptyState title={q ? 'No shipments match your search' : 'Nothing here'}>
               {q
-                ? 'Try a load number, shipper or city.'
-                : 'Load offers from shippers you have a contract rate with appear here, and on WhatsApp.'}
+                ? 'Try a shipment number, shipper or city.'
+                : 'Quote requests from shippers you have a contract rate with appear here, and on WhatsApp.'}
             </EmptyState>
           ) : (
             <DataTable
-              label="Loads"
-              headers={['Shipment', 'Lane', 'Shipper', 'Truck and load', 'Pickup', 'Status', 'Next step', 'Amount']}
+              label="Shipments"
+              headers={['Shipment', 'Lane', 'Shipper', 'Truck and cargo', 'Pickup', 'Status', 'Next step', 'Amount']}
             >
               {rows.map((l) => (
                 <tr key={l.id} className="hover:bg-[#FAFBFB]">
                   <td className={td}>
                     <Link
-                      href={`/carrier/loads/${l.id}`}
+                      href={`/carrier/shipments/${l.id}`}
                       onClick={cancelPendingSearch}
                       className="font-semibold text-brand-dark underline-offset-2 hover:underline"
                     >
@@ -122,6 +122,7 @@ function LoadsInner() {
                     {l.truckType}
                     <div className="text-xs text-ink-muted">
                       {tonnes(l.weightTonnes)} · {l.material}
+                      {l.oversized && <span className="font-semibold text-tone-action"> · Oversized</span>}
                     </div>
                   </td>
                   <td className={`${td} whitespace-nowrap`}>{dateShort(l.pickupDate)}</td>

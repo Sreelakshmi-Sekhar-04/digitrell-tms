@@ -9,11 +9,11 @@ import { str } from '../../tools/booking.tools';
 
 /** Roles exactly as the carrier screens (carrier/loads/load.routes.ts). */
 export const ROLE = {
-  answer: { roles: ['OWNER', 'TRAFFIC_MANAGER'], message: 'Only the owner or traffic manager can answer load offers.' },
+  answer: { roles: ['OWNER', 'TRAFFIC_MANAGER'], message: 'Only the owner or traffic manager can answer shipment offers.' },
   assign: { roles: ['OWNER', 'TRAFFIC_MANAGER'], message: 'Only the owner or traffic manager can assign trucks.' },
   run: {
     roles: ['OWNER', 'TRAFFIC_MANAGER'],
-    message: 'Only the owner or traffic manager can record trip steps, problems, the POD and claims.',
+    message: 'Only the owner or traffic manager can record shipment steps, problems, the POD and claims.',
   },
   bill: {
     roles: ['OWNER', 'ACCOUNTS'],
@@ -53,10 +53,10 @@ export async function loadByNumber(
   raw: unknown,
 ): Promise<{ trip: CarrierTrip; state: LoadState; mine: boolean }> {
   const number = str(raw);
-  if (!number) throw badRequest('Ask the user for the load number.');
+  if (!number) throw badRequest('Ask the user for the shipment number.');
   await syncOpen();
   const [trip] = await myTrips(ctx.companyId, { number: { equals: number, mode: 'insensitive' } });
-  if (!trip) throw notFound(`No load ${number} found for your company.`);
+  if (!trip) throw notFound(`No shipment ${number} found for your company.`);
   ctx.trips?.set(trip.number, trip.id);
   const state = summary(trip, ctx.companyId, await loadExtras([trip.id]));
   return { trip, state, mine: trip.carrierId === ctx.companyId };
@@ -75,14 +75,14 @@ export const routeOf = (s: LoadState) => `${s.origin ?? '?'} to ${s.destination 
 
 /** The lines every load card starts with. */
 export const loadLines = (s: LoadState): SummaryLine[] => [
-  { label: 'Load', value: `${s.number}: ${routeOf(s)}` },
+  { label: 'Shipment', value: `${s.number}: ${routeOf(s)}` },
   { label: 'Shipper', value: s.shipper },
 ];
 
 /** result.message plus the page to open. */
 export const resultFor = (trip: { id: string; number: string }, message: string): ActionResult => ({
   message,
-  href: `/carrier/loads/${trip.id}`,
+  href: `/carrier/shipments/${trip.id}`,
   tripId: trip.id,
   tripNumber: trip.number,
 });

@@ -19,6 +19,9 @@ tripsRouter.post('/:id/invoice/approve', tripController.approveInvoiceOn);
 tripsRouter.post('/:id/invoice/query', tripController.queryInvoiceOn);
 tripsRouter.post('/:id/invoice/pay', tripController.payInvoiceOn);
 tripsRouter.post('/:id/send-again', tripController.sendAgainOn);
+// Sourcing: ask every eligible carrier for a quote, and award a quote
+tripsRouter.post('/:id/broadcast', tripController.broadcastOn);
+tripsRouter.post('/:id/award', tripController.awardOn);
 
 // Exceptions: cancel, edit, extend, fixes on the road
 tripsRouter.post('/:id/cancel', tripController.cancel);

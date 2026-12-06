@@ -61,7 +61,7 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
   const detailOnly = error?.detail !== undefined;
   const tripId = action.result?.tripId ?? action.tripId;
   const tripNumber = action.result?.tripNumber ?? action.tripNumber;
-  const resultHref = safeHref(action.result?.href) ?? (tripId ? `/trips/${encodeURIComponent(tripId)}` : null);
+  const resultHref = safeHref(action.result?.href) ?? (tripId ? `/shipments/${encodeURIComponent(tripId)}` : null);
 
   return (
     <section
@@ -137,7 +137,7 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
                 data-testid={action.result?.message ? 'assistant-action-result-link' : undefined}
                 className="inline-flex min-h-[44px] items-center justify-center rounded-btn border border-line-strong bg-white px-[18px] text-sm font-semibold hover:bg-[#F1F5F4]"
               >
-                {action.kind === 'CREATE_BOOKING' ? 'View trip' : 'View'}
+                {action.kind === 'CREATE_BOOKING' ? 'View shipment' : 'View'}
               </Link>
             )}
           </div>

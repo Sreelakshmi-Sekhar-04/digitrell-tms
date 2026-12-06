@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 import { dateTimeIST } from '@/utils/date.utils';
 import type { NotificationFeed, NotificationItem } from '@/types/notification.types';
 
-/** Shipper header bell: unread badge, latest notifications, click opens the trip and marks it read. */
+/** Shipper header bell: unread badge, latest notifications, click opens the shipment and marks it read. */
 export function NotificationBell({ carrier = false }: { carrier?: boolean }) {
   const router = useRouter();
   const [feed, setFeed] = useState<NotificationFeed>({ unreadCount: 0, notifications: [] });
@@ -53,7 +53,7 @@ export function NotificationBell({ carrier = false }: { carrier?: boolean }) {
       }
     }
     load();
-    if (n.tripId) router.push(carrier ? `/carrier/loads/${n.tripId}` : `/trips/${n.tripId}`);
+    if (n.tripId) router.push(carrier ? `/carrier/shipments/${n.tripId}` : `/shipments/${n.tripId}`);
   };
   const readAll = async () => {
     try {

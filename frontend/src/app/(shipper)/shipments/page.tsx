@@ -1,5 +1,6 @@
 'use client';
 
+import { truckLabel } from '@/constants/master.constants';
 import Link from 'next/link';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -13,6 +14,7 @@ import { TripStatusChip } from '@/components/ui/Chip';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
 import { Tabs } from '@/components/ui/Tabs';
 import { DataTable, td } from '@/components/masters/Table';
+import { materialLines } from '@/utils/booking.utils';
 import type { Lane } from '@/types/master.types';
 import { TRIP_TABS } from '@/constants/trip.constants';
 import type { TripListRes, TripTab } from '@/types/trip.types';
@@ -90,21 +92,21 @@ function TripsInner() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        title="Trips"
+        title="Shipments"
         subtitle="Click a row to open it."
         actions={
           <Link
-            href="/bookings/new"
+            href="/shipments/new"
             className="inline-flex min-h-[44px] items-center rounded-btn bg-brand px-[18px] text-sm font-semibold text-white hover:bg-brand-dark"
           >
-            + New booking
+            + Book a shipment
           </Link>
         }
       />
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line">
           <Tabs
-            label="Trip status"
+            label="Shipment status"
             tabs={TRIP_TABS.map((t) => ({ ...t, count: data?.counts[t.id] }))}
             value={tab}
             onChange={(id) => setParams({ tab: id === 'all' ? '' : id })}
@@ -124,10 +126,10 @@ function TripsInner() {
                 <path d="M20 20l-3.5-3.5" />
               </svg>
               <input
-                aria-label="Search trips"
+                aria-label="Search shipments"
                 value={search}
                 onChange={(e) => onSearch(e.target.value)}
-                placeholder="Trip no., city, carrier, ref."
+                placeholder="Shipment no., city, carrier, ref."
                 className="w-52 bg-transparent text-[13px] outline-none"
               />
             </label>
@@ -140,7 +142,7 @@ function TripsInner() {
               <option value="">All lanes</option>
               {(lanes.data?.lanes ?? []).map((l) => (
                 <option key={l.id} value={l.id}>
-                  {l.origin} → {l.destination} · {l.truckType}
+                  {l.origin} → {l.destination} · {truckLabel(l.truckType)}
                 </option>
               ))}
             </select>
@@ -164,7 +166,7 @@ function TripsInner() {
           </div>
         ) : list.error ? (
           <EmptyState
-            title="Couldn't load trips"
+            title="Couldn't load shipments"
             action={
               <Button variant="secondary" onClick={list.reload}>
                 Try again
@@ -176,7 +178,7 @@ function TripsInner() {
         ) : data && data.trips.length === 0 ? (
           filtered || tab !== 'all' ? (
             <EmptyState
-              title="No trips match"
+              title="No shipments match"
               action={
                 <Button variant="secondary" onClick={clearFilters}>
                   Clear filters
@@ -187,35 +189,35 @@ function TripsInner() {
             </EmptyState>
           ) : (
             <EmptyState
-              title="No trips yet"
+              title="No shipments yet"
               action={
                 <Link
-                  href="/bookings/new"
+                  href="/shipments/new"
                   className="inline-flex min-h-[44px] items-center rounded-btn bg-brand px-[18px] text-sm font-semibold text-white"
                 >
                   Book your first truck
                 </Link>
               }
             >
-              Your bookings and trips will appear here.
+              Your shipments will appear here.
             </EmptyState>
           )
         ) : (
           data && (
             <>
               <DataTable
-                label="Trips"
-                headers={['Shipment', 'Lane and load', 'Pickup', 'Carrier', 'Status', 'Next step', 'Amount']}
+                label="Shipments"
+                headers={['Shipment', 'Lane and cargo', 'Pickup', 'Carrier', 'Status', 'Next step', 'Amount']}
               >
                 {data.trips.map((t) => (
                   <tr
                     key={t.id}
-                    onClick={() => router.push(`/trips/${t.id}`)}
+                    onClick={() => router.push(`/shipments/${t.id}`)}
                     className="cursor-pointer hover:bg-[#F4F9F9]"
                   >
                     <td className={`${td} font-semibold`}>
                       <Link
-                        href={`/trips/${t.id}`}
+                        href={`/shipments/${t.id}`}
                         onClick={(e) => e.stopPropagation()}
                         className="text-ink hover:underline"
                       >
@@ -225,7 +227,11 @@ function TripsInner() {
                     <td className={td}>
                       {t.origin} → {t.destination}
                       <div className="text-xs text-ink-muted">
-                        {t.material} · {t.truckType} · {tonnes(t.weightTonnes)}
+                        {materialLines(t).map((l) => (
+                          <div key={l}>{l}</div>
+                        ))}
+                        {truckLabel(t.truckType)} · {tonnes(t.weightTonnes)}
+                        {t.oversized ? ' · Oversized' : ''}
                       </div>
                     </td>
                     <td className={`${td} whitespace-nowrap`}>
