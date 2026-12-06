@@ -180,7 +180,7 @@ export const LANES = {
     to: 'Hinjewadi DC',
     origin: 'Mumbai',
     destination: 'Pune',
-    truckType: '20ft SXL',
+    truckType: '32ft SXL',
     budget: 16000,
     carriers: ['konkan', 'shivam'],
     transitH: 5,

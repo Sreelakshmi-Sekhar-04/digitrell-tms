@@ -19,7 +19,12 @@ export const env = {
   azureOpenAi: {
     endpoint: process.env.AZURE_OPENAI_ENDPOINT || '',
     apiKey: process.env.AZURE_OPENAI_API_KEY || '',
-    deployment: process.env.AZURE_OPENAI_DEPLOYMENT || '',
+    // Falls back to the AI insights deployments, routing first (a fast chat model suits tool calling).
+    deployment:
+      process.env.AZURE_OPENAI_DEPLOYMENT ||
+      process.env.AZURE_OPENAI_DEPLOYMENT_ROUTING ||
+      process.env.AZURE_OPENAI_DEPLOYMENT_REASONING ||
+      '',
     apiVersion: process.env.AZURE_OPENAI_API_VERSION || '2024-10-21',
   },
   /** Cost limits for the assistant (per user; in memory, so per API instance). */

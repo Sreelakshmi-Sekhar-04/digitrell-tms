@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { formErrors } from '@/hooks/useApi';
-import { TRUCK_TYPES } from '@/constants/master.constants';
+import { TRUCK_TYPES, truckLabel } from '@/constants/master.constants';
 import { closesText } from '@/utils/carrier.utils';
 import { nowIstLocal } from '@/utils/date.utils';
 import type { LoadDetail } from '@/types/carrier.types';
@@ -133,7 +133,7 @@ export function QuoteForm({ load, onDone }: { load: LoadDetail; onDone: () => vo
         >
           {trucks.map((t) => (
             <option key={t} value={t}>
-              {t}
+              {truckLabel(t)}
               {t === load.truckType ? ' (requested)' : ''}
             </option>
           ))}

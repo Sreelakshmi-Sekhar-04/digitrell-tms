@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
 import { formErrors, useApi } from '@/hooks/useApi';
 import { laneToForm } from '@/utils/master.utils';
-import { EMPTY_LANE_FORM, TRUCK_TYPES } from '@/constants/master.constants';
+import { EMPTY_LANE_FORM, truckLabel, truckSelectOptions } from '@/constants/master.constants';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { EmptyState, Skeleton } from '@/components/ui/Card';
@@ -148,7 +148,7 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
               <td className={`${td} font-semibold`}>
                 {l.origin} → {l.destination}
               </td>
-              <td className={td}>{l.truckType}</td>
+              <td className={td}>{truckLabel(l.truckType)}</td>
               <td className={td}>
                 {l.carriers.length ? (
                   l.carriers.map((c) => c.name).join(', ')
@@ -225,7 +225,7 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
         <ChoiceChips
           label="Truck type"
           required
-          options={TRUCK_TYPES.map((t) => ({ value: t, label: t }))}
+          options={truckSelectOptions(form.truckType)}
           value={form.truckType}
           onChange={(v) => set('truckType', v)}
           error={errors.truckType}

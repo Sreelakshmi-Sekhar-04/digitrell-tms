@@ -29,7 +29,7 @@ export const raiseClaimAction: ActionDefinition = {
     name: 'prepare_raise_claim',
     label: 'Preparing the claim',
     description:
-      'Prepare a damage or shortage claim on a delivered trip, before it is invoiced. Needed: type, number of units, value of one unit in rupees, and what is wrong. Raises nothing until the user presses Confirm; the carrier then accepts or disputes it.',
+      'Prepare a damage or shortage claim on a delivered shipment, before it is invoiced. Needed: type, number of units, value of one unit in rupees, and what is wrong. Raises nothing until the user presses Confirm; the carrier then accepts or disputes it.',
     parameters: {
       type: 'object',
       properties: {

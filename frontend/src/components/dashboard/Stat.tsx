@@ -1,20 +1,80 @@
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { IconTile, type GlyphName, type Tint } from '@/components/dashboard/Glyph';
+
+/** Home stat tile: tinted icon, label, big number, small note. Same on both desks. */
 export function Stat({
   label,
   value,
   note,
   tone,
+  icon,
+  tint = 'teal',
 }: {
   label: string;
   value: string;
   note?: string;
   tone?: 'good' | 'warn' | 'muted';
+  icon?: GlyphName;
+  tint?: Tint;
 }) {
   const noteClass = tone === 'good' ? 'text-tone-success' : tone === 'warn' ? 'text-tone-action' : 'text-ink-muted';
   return (
-    <div className="rounded-xl border border-line-faint p-3.5">
-      <div className="text-[13px] text-ink-muted">{label}</div>
-      <div className="tabular mt-1.5 font-display text-2xl font-bold">{value}</div>
-      {note && <div className={`mt-1 text-xs ${noteClass}`}>{note}</div>}
+    <div className="h-full rounded-xl border border-line bg-white px-3.5 py-3">
+      <div className="flex items-center gap-2">
+        {icon && <IconTile name={icon} tint={tint} box={26} size={15} />}
+        <div className="min-w-0 text-[12.5px] leading-tight text-ink-muted">{label}</div>
+      </div>
+      <div className="tabular mt-1.5 font-display text-[20px] font-bold leading-tight">{value}</div>
+      {note && (
+        <div className={`mt-0.5 truncate text-xs ${noteClass}`} title={note}>
+          {note}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The row of four tiles: one row on xl, 2x2 below. */
+export function StatGrid({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label} className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {children}
+    </div>
+  );
+}
+
+/** Section heading: 18px semibold, optional link on the right. */
+export function SectionHead({
+  id,
+  title,
+  href,
+  linkLabel,
+}: {
+  id?: string;
+  title: string;
+  href?: string;
+  linkLabel?: string;
+}) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <h2 id={id} className="text-base font-semibold">
+        {title}
+      </h2>
+      {href && linkLabel && (
+        <Link href={href} className="text-[13px] font-semibold text-brand-dark hover:underline">
+          {linkLabel}
+        </Link>
+      )}
+    </div>
+  );
+}
+
+/** Slim empty state: one small muted row in a card. */
+export function ClearRow({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="rounded-card border border-line bg-white px-4 py-3 text-[13px] text-ink-muted">
+      <span className="font-semibold text-ink">{title}</span> — {children}
     </div>
   );
 }

@@ -1,6 +1,6 @@
-import { TextField } from '@/components/ui/Field';
-import { ChoiceChips, toRupeeInput } from '@/components/ui/Choice';
-import { TRUCK_TYPES } from '@/constants/master.constants';
+import { SelectField, TextField } from '@/components/ui/Field';
+import { toRupeeInput } from '@/components/ui/Choice';
+import { TRUCK_TYPES, truckLabel } from '@/constants/master.constants';
 import type { SectionProps } from '@/components/bookings/RouteSection';
 import { MaterialsField } from '@/components/bookings/MaterialsField';
 
@@ -8,14 +8,20 @@ import { MaterialsField } from '@/components/bookings/MaterialsField';
 export function LoadSection({ form, errors, set, clearErrors }: SectionProps) {
   return (
     <>
-      <ChoiceChips
+      <SelectField
         label="Truck type"
         required
-        options={TRUCK_TYPES.map((t) => ({ value: t, label: t }))}
         value={form.truckType}
-        onChange={(v) => set('truckType', v)}
+        onChange={(e) => set('truckType', e.target.value)}
         error={errors.truckType}
-      />
+      >
+        <option value="">Select truck type</option>
+        {TRUCK_TYPES.map((t) => (
+          <option key={t} value={t}>
+            {truckLabel(t)}
+          </option>
+        ))}
+      </SelectField>
       <MaterialsField
         materials={form.materials}
         oversized={form.oversized}

@@ -29,7 +29,7 @@ const ONLY_TRIP = { type: 'object', properties: { trip: TRIP_PROP }, required: [
 
 function invoiceOf(trip: TripFull) {
   const inv = currentInvoice(trip);
-  if (!inv) throw new HttpError(409, 'WRONG_STATE', 'There is no invoice on this trip yet.');
+  if (!inv) throw new HttpError(409, 'WRONG_STATE', 'There is no invoice on this shipment yet.');
   return inv;
 }
 /** What the user saw: which invoice, where it stands and what it totals. A re-raised invoice or a new total makes the card stale. */
@@ -79,7 +79,7 @@ export const approveInvoiceAction: ActionDefinition = {
     name: 'prepare_approve_invoice',
     label: 'Preparing the invoice approval',
     description:
-      "Prepare approving a trip's invoice for payment. Look at get_invoice first. Your role and approval limit are checked. Approves nothing until the user presses Confirm.",
+      "Prepare approving a shipment's invoice for payment. Look at get_invoice first. Your role and approval limit are checked. Approves nothing until the user presses Confirm.",
     parameters: ONLY_TRIP,
   },
   async prepare(ctx, args) {
@@ -111,7 +111,7 @@ export const queryInvoiceAction: ActionDefinition = {
     name: 'prepare_query_invoice',
     label: 'Preparing the invoice query',
     description:
-      "Prepare querying a trip's invoice back to the carrier. A reason is required: ask the user what is wrong with it. Sends nothing until the user presses Confirm.",
+      "Prepare querying a shipment's invoice back to the carrier. A reason is required: ask the user what is wrong with it. Sends nothing until the user presses Confirm.",
     parameters: {
       type: 'object',
       properties: { trip: TRIP_PROP, reason: { type: 'string', description: 'What is wrong, up to 200 characters' } },
@@ -146,7 +146,7 @@ export const recordPaymentAction: ActionDefinition = {
     name: 'prepare_record_payment',
     label: 'Preparing the payment record',
     description:
-      'Prepare recording the payment of an approved invoice. Needed: mode (UPI or BANK) and the UPI or bank reference the user paid with. This app does not move money: it records the payment and closes the trip. Records nothing until the user presses Confirm. Your approval limit is checked.',
+      'Prepare recording the payment of an approved invoice. Needed: mode (UPI or BANK) and the UPI or bank reference the user paid with. This app does not move money: it records the payment and closes the shipment. Records nothing until the user presses Confirm. Your approval limit is checked.',
     parameters: {
       type: 'object',
       properties: {
@@ -178,7 +178,7 @@ export const recordPaymentAction: ActionDefinition = {
         { label: 'Paid by', value: mode === 'UPI' ? 'UPI' : 'Bank transfer' },
         { label: 'Reference', value: reference },
         { label: 'Amount recorded', value: inr(total) },
-        { label: 'What happens', value: 'The invoice is marked paid and the trip is closed.' },
+        { label: 'What happens', value: 'The invoice is marked paid and the shipment is closed.' },
       ],
       offerSnapshot: snapshotOf(trip),
     };

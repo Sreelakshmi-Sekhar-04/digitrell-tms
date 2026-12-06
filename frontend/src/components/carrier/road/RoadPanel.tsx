@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useCall } from '@/hooks/useCall';
 import { useCanRun } from '@/hooks/useCanRun';
 import { ERR_BOX } from '@/constants/carrier.constants';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Card } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
+import { LocationField } from '@/components/carrier/road/LocationField';
 import { EventTimeline } from '@/components/carrier/road/EventTimeline';
 import { RoadFacts } from '@/components/carrier/road/RoadFacts';
 import { ProblemForm } from '@/components/carrier/road/ProblemForm';
@@ -30,6 +31,12 @@ export function RoadPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
   const post = (path: string, body: unknown, ok: string) => c.run(`/carrier/loads/${load.id}/${path}`, body, ok);
   const reachedPickup = x.tracking.reachedPickup;
   const reachedDrop = x.tracking.reachedDrop;
+  const pickupCity = load.pickup?.city;
+  const dropCity = load.drop?.city;
+  const tripCities = useMemo(
+    () => [pickupCity, dropCity].filter((s): s is string => !!s),
+    [pickupCity, dropCity],
+  );
 
   return (
     <Card className="p-5">
@@ -98,12 +105,13 @@ export function RoadPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
             <>
               <div className="flex flex-wrap items-end gap-3">
                 <div className="w-full max-w-xs">
-                  <TextField
+                  <LocationField
                     label="Where is the truck"
                     value={where}
                     error={c.fields.location}
-                    onChange={(e) => setWhere(e.target.value)}
+                    onChange={setWhere}
                     placeholder="e.g. Solapur bypass"
+                    tripCities={tripCities}
                   />
                 </div>
                 <div className="w-full max-w-xs">

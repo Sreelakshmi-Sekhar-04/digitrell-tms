@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useApi } from '@/hooks/useApi';
 import { rupees } from '@/utils/format.utils';
-import { TRUCK_TYPES } from '@/constants/master.constants';
+import { truckLabel, truckSelectOptions } from '@/constants/master.constants';
 import { prettyDate } from '@/utils/format.utils';
 import { EMPTY_RATE_FORM, RATE_STATUS_UI } from '@/constants/carrier.constants';
 import type { RateCard, RateCardForm } from '@/types/carrier.types';
@@ -109,7 +109,7 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
                 <td className={`${td} whitespace-nowrap font-semibold`}>
                   {r.origin} → {r.destination}
                 </td>
-                <td className={`${td} whitespace-nowrap`}>{r.truckType}</td>
+                <td className={`${td} whitespace-nowrap`}>{truckLabel(r.truckType)}</td>
                 <td className={`${td} tabular font-semibold`}>{rupees(r.rate)}</td>
                 <td className={`${td} whitespace-nowrap`}>
                   ±{r.bandPct}%
@@ -212,7 +212,7 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
         <ChoiceChips
           label="Truck type"
           required
-          options={TRUCK_TYPES.map((t) => ({ value: t, label: t }))}
+          options={truckSelectOptions(d.form.truckType)}
           value={d.form.truckType}
           onChange={(v) => d.set('truckType', v)}
           error={d.errors.truckType}

@@ -5,7 +5,7 @@ import { peopleNames, tripIdByNumber } from './tool.helpers';
 
 const NUMBER_ARG = {
   type: 'object',
-  properties: { number: { type: 'string', description: 'Trip (shipment) number as shown in the app, e.g. SH-1042' } },
+  properties: { number: { type: 'string', description: 'Shipment number as shown in the app, e.g. SH-1042' } },
   required: ['number'],
 };
 
@@ -28,14 +28,14 @@ export const BILLING_TOOLS: Tool[] = [
     spec: {
       name: 'get_invoice',
       description:
-        "The carrier's current invoice for one trip: number, status, freight, detention, claim deduction, total, due date, the billing checks, and whether the proof of delivery rule allows approving and paying.",
+        "The carrier's current invoice for one shipment: number, status, freight, detention, claim deduction, total, due date, the billing checks, and whether the proof of delivery rule allows approving and paying.",
       parameters: NUMBER_ARG,
     },
     label: 'Fetching the invoice',
     async run(ctx, args) {
       const { trip, names } = await detailOf(ctx, args);
       const inv = trip.invoice;
-      if (!inv) return { trip: trip.number, invoice: null, note: 'No invoice has been raised for this trip yet.' };
+      if (!inv) return { trip: trip.number, invoice: null, note: 'No invoice has been raised for this shipment yet.' };
       return {
         trip: trip.number,
         carrier: trip.carrier,
@@ -61,7 +61,7 @@ export const BILLING_TOOLS: Tool[] = [
   {
     spec: {
       name: 'list_claims',
-      description: 'The damage or shortage claims raised on one trip: number, type, quantity, value, status.',
+      description: 'The damage or shortage claims raised on one shipment: number, type, quantity, value, status.',
       parameters: NUMBER_ARG,
     },
     label: 'Fetching claims',

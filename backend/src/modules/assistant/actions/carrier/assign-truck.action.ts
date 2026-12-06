@@ -33,11 +33,11 @@ export const assignTruckAction: ActionDefinition = {
     name: 'prepare_assign_truck',
     label: 'Checking the truck and driver',
     description:
-      'Prepare assigning a truck and driver to a load you won. Changes nothing: the user must press Confirm on the card. truck is the registration number (or its last digits) and driver the name, as listed by list_fleet. If papers are expired it is refused: tell the user to fix the papers (an owner can override on the Loads screen).',
+      'Prepare assigning a truck and driver to a shipment you won. Changes nothing: the user must press Confirm on the card. truck is the registration number (or its last digits) and driver the name, as listed by list_fleet. If papers are expired it is refused: tell the user to fix the papers (an owner can override on the Shipments screen).',
     parameters: {
       type: 'object',
       properties: {
-        number: { type: 'string', description: 'Load number, e.g. SH-1042' },
+        number: { type: 'string', description: 'Shipment number, e.g. SH-1042' },
         truck: { type: 'string', description: 'Truck registration number, or its last digits' },
         driver: { type: 'string', description: 'Driver name' },
         pickupEta: { type: 'string', description: 'Expected arrival at pickup, YYYY-MM-DD, optional' },
@@ -84,7 +84,7 @@ export const assignTruckAction: ActionDefinition = {
       if (e instanceof HttpError && e.code === 'COMPLIANCE_BLOCKED')
         return {
           prepared: false,
-          error: `Cannot assign: ${e.fields?.issues ?? e.message}. The assistant cannot override this; the papers must be fixed, or the owner can override on the Loads screen.`,
+          error: `Cannot assign: ${e.fields?.issues ?? e.message}. The assistant cannot override this; the papers must be fixed, or the owner can override on the Shipments screen.`,
         };
       throw e;
     }

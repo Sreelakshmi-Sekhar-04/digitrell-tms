@@ -13,7 +13,7 @@ const PROPS = {
   ref: {
     type: 'string',
     description:
-      'What to decide: the reference or trip number shown by list_approvals (invoice number, claim number or trip number)',
+      'What to decide: the reference or shipment number shown by list_approvals (invoice number, claim number or shipment number)',
   },
   kind: {
     type: 'string',

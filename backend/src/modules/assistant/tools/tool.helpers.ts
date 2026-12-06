@@ -5,7 +5,7 @@ import { findTripIdByNumber } from '../../trips/trip.service';
 /** The company's trip id for the number the user gave; 404 with the service's message when it is not theirs. */
 export async function tripIdByNumber(companyId: string, raw: unknown): Promise<string> {
   const v = new Validator({ number: raw });
-  const number = v.text('number', 'the trip number', { required: true, max: 40 });
+  const number = v.text('number', 'the shipment number', { required: true, max: 40 });
   v.done();
   return findTripIdByNumber(companyId, number!);
 }

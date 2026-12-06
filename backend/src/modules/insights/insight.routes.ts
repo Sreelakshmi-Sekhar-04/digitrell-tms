@@ -6,5 +6,7 @@ export const insightsRouter = Router();
 
 insightsRouter.get('/dashboard', insightController.dashboard);
 insightsRouter.get('/reports', insightController.reports);
+insightsRouter.get('/ai', insightController.aiInsightsHandler);
+insightsRouter.post('/ask', insightController.aiAskHandler);
 insightsRouter.get('/scorecard', insightController.scorecard);
 insightsRouter.get('/reports/trips.csv', insightController.tripsCsv);

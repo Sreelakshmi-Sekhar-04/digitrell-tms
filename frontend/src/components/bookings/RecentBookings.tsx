@@ -1,3 +1,4 @@
+import { truckLabel } from '@/constants/master.constants';
 import { Card } from '@/components/ui/Card';
 import type { RecentBooking } from '@/types/booking.types';
 
@@ -25,7 +26,7 @@ export function RecentBookings({
           >
             <span className="block font-semibold">{r.lane}</span>
             <span className="mt-0.5 block text-xs text-ink-muted">
-              {r.truckType} · {r.weightTonnes} t ·{' '}
+              {truckLabel(r.truckType)} · {r.weightTonnes} t ·{' '}
               {r.materials?.length ? r.materials.map((m) => m.name).join(', ') : r.material}
             </span>
           </button>

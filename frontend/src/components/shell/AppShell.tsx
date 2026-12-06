@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '@/lib/auth';
 import { homeFor } from '@/utils/auth.utils';
 import { ROLE_LABELS } from '@/constants/auth.constants';
@@ -10,8 +10,10 @@ import { isActive } from '@/utils/nav.utils';
 import { CARRIER_NAV, SHIPPER_NAV } from '@/constants/nav.constants';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
+import { AccountMenu } from '@/components/shell/AccountMenu';
+import { Glyph } from '@/components/dashboard/Glyph';
+import { NavIcon } from '@/components/shell/NavIcon';
 import { NotificationBell } from '@/components/trips/NotificationBell';
-import { AssistantPanel } from '@/components/assistant/AssistantPanel';
 
 function initials(name: string) {
   return name
@@ -38,8 +40,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [approvals, setApprovals] = useState(0);
   const [search, setSearch] = useState('');
-  const [assistantOpen, setAssistantOpen] = useState(false);
-  const assistantBtn = useRef<HTMLButtonElement>(null);
 
   useEffect(() => setMoreOpen(false), [pathname]);
 
@@ -87,7 +87,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-white px-4 py-3 md:px-6">
+      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-line bg-white px-4 py-3 md:h-[66px] md:flex-nowrap md:py-0 md:px-6">
         <Link href={homeFor(user)} className="flex items-center gap-3 rounded-btn" aria-label="DigitRell TMS home">
           <span
             aria-hidden="true"
@@ -104,26 +104,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Link>
         <form
           role="search"
-          className="order-last hidden w-full md:order-none md:flex md:w-auto"
+          className="order-last hidden w-full md:order-none md:mx-6 md:flex md:max-w-[560px] md:flex-1"
           onSubmit={(e) => {
             e.preventDefault();
             const q = search.trim();
             router.push(q ? `/shipments?q=${encodeURIComponent(q)}&days=all` : '/shipments');
           }}
         >
-          <label className="flex min-h-[40px] w-full items-center gap-2 rounded-btn border border-line-strong bg-[#FAFBFB] px-3 md:w-[300px]">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="#52606D"
-              strokeWidth="2"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="M20 20l-3.5-3.5" />
-            </svg>
+          <label className="flex min-h-[44px] w-full items-center gap-2 rounded-btn border border-line-strong bg-[#FAFBFB] px-3.5">
+            <Glyph name="search" size={18} className="text-ink-muted" />
             <input
               aria-label="Search all shipments"
               value={search}
@@ -133,65 +122,22 @@ export function AppShell({ children }: { children: ReactNode }) {
             />
           </label>
         </form>
-        <div className="flex items-center gap-3">
-          <button
-            ref={assistantBtn}
-            type="button"
-            onClick={() => setAssistantOpen(true)}
-            aria-haspopup="dialog"
-            aria-expanded={assistantOpen}
-            data-testid="assistant-open"
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-btn border border-line-strong bg-white px-3 text-[13px] font-semibold text-brand-dark hover:bg-brand-tint"
-          >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              aria-hidden="true"
-            >
-              <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
-            </svg>
-            Ask assistant
-          </button>
+        <div className="flex items-center gap-2 sm:gap-3">
           <NotificationBell carrier={isCarrier} />
-          <span
-            aria-hidden="true"
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-tint text-[13px] font-bold text-brand-dark"
-          >
-            {initials(user.name)}
-          </span>
-          <span className="hidden text-[13px] leading-tight sm:block">
-            <span className="block font-semibold" data-testid="user-name">
-              {user.name}
-            </span>
-            <span className="block text-ink-muted">{ROLE_LABELS[user.role] ?? user.role}</span>
-          </span>
-          {/* Message preferences are a shipper page; the carrier desk has none yet. */}
-          {!isCarrier && (
-            <Link
-              href="/profile/messages"
-              className="hidden min-h-[36px] items-center rounded-lg px-3 text-[13px] font-semibold text-brand-dark hover:bg-brand-tint md:inline-flex"
-            >
-              My messages
-            </Link>
-          )}
-          <button
-            type="button"
-            onClick={signOut}
-            className="hidden min-h-[36px] rounded-lg px-3 text-[13px] font-semibold text-brand-dark hover:bg-brand-tint md:inline-flex md:items-center"
-          >
-            Sign out
-          </button>
+          <AccountMenu
+            name={user.name}
+            initials={initials(user.name)}
+            role={ROLE_LABELS[user.role] ?? user.role}
+            showMessages={!isCarrier}
+            onSignOut={signOut}
+          />
         </div>
       </header>
 
       <div className="flex flex-1">
         <nav
           aria-label="Main"
-          className="hidden w-60 shrink-0 flex-col gap-1 border-r border-line bg-white px-3 py-4 md:flex"
+          className="sticky top-[66px] hidden h-[calc(100vh-66px)] w-56 shrink-0 flex-col gap-1.5 self-start overflow-y-auto border-r border-line bg-white px-3 py-4 md:flex"
         >
           {NAV.map((n) => {
             const active = isActive(pathname, n.href);
@@ -200,9 +146,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={n.href}
                 href={n.href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-[44px] items-center rounded-btn px-3.5 text-sm ${active ? 'bg-brand-tint font-bold text-brand' : 'font-medium text-ink-soft hover:bg-[#F1F5F4]'}`}
+                className={`flex min-h-[44px] items-center gap-3 rounded-btn px-3 text-[15px] font-medium ${active ? 'bg-brand-tint text-brand' : 'text-ink-soft hover:bg-[#F1F5F4]'}`}
               >
-                {n.label}
+                <NavIcon name={n.icon} />
+                <span>{n.label}</span>
                 {badge(n.href)}
               </Link>
             );
@@ -275,12 +222,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
       )}
-      <AssistantPanel
-        open={assistantOpen}
-        onClose={() => setAssistantOpen(false)}
-        returnFocusRef={assistantBtn}
-        carrier={isCarrier}
-      />
     </div>
   );
 }

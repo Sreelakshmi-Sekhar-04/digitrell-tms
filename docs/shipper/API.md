@@ -76,6 +76,8 @@ Money is in rupees (numbers). Dates are ISO 8601 (UTC); the web app shows India 
 | GET | `/approvals` | Pending awards, payments and exception fixes, with reasons |
 | POST | `/approvals/:id/approve` · `/reject` | Reject needs `{ reason }` |
 | GET | `/insights/dashboard` | Home: setup state, top 3 approvals, active shipments, this month |
+| GET | `/insights/ai?refresh=1` | AI-written insights (max 3) over figures computed from your trips: `{ enabled, generatedAt, periodLabel, insights[], error? }`. `enabled:false` when no API key; cached 24h, refresh limited to once per 10 min |
+| POST | `/insights/ask` | Answer one of 4 fixed questions. Body `{ questionId: 'today' \| 'at-risk' \| 'over-budget' \| 'carriers' }` (400 otherwise). Returns `{ enabled, generatedAt, answer: { answer, points[], facts[{label,value}], action: { label, target } } \| null, error? }`. Figures computed by fixed rules; cached 10 min per question |
 | GET | `/insights/reports?period=month\|last-month\|90d` | KPIs, by lane, carrier scorecard |
 | GET | `/insights/reports/trips.csv?period=` | CSV export |
 | GET | `/activity` · `/activity/export.csv` | `q`, `who` (all, people, agents), `type` (decisions, money, changes, settings), `days`, `page` |

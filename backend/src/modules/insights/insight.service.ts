@@ -10,6 +10,7 @@ import { tripInclude } from '../tender/tender.service';
 import { tripSummary } from '../trips/trip.mapper';
 import { daysToExpiry, expiringSoon } from '../masters/rate-card.service';
 import { avg, pct, roundHalfAway } from './insight.utils';
+import { HOUR_MS, tripHealth } from './trip-health';
 
 /** Start of the current/previous calendar month in India, as UTC instants. */
 function monthStart(offset: number) {
@@ -122,6 +123,47 @@ export async function metrics(shipperId: string, from: Date, to: Date) {
   };
 }
 
+const HEALTH_RANK = { delayed: 0, 'at-risk': 1, 'on-track': 2 } as const;
+const iso = (d: Date | null) => (d ? d.toISOString() : null);
+
+/** Active trips for the Home table (most urgent first, max 50) plus counts by the fixed health rule. */
+function activeBoard(active: Awaited<ReturnType<typeof prisma.trip.findMany<{ include: typeof tripInclude }>>>, podRule: string) {
+  const now = Date.now();
+  const all = active.map((t) => ({ t, h: tripHealth(t, now) }));
+  const late = all.filter((x) => x.h.health === 'delayed');
+  const stats = {
+    active: all.length,
+    onTrack: all.filter((x) => x.h.health === 'on-track').length,
+    atRisk: all.filter((x) => x.h.health === 'at-risk').length,
+    delayed: late.length,
+    avgDelayHours: late.length ? Math.round((avg(late.map((x) => (now - x.h.due!) / HOUR_MS)) ?? 0) * 10) / 10 : null,
+  };
+  const rows = all
+    .sort(
+      (a, b) =>
+        HEALTH_RANK[a.h.health] - HEALTH_RANK[b.h.health] ||
+        (a.h.due ?? Infinity) - (b.h.due ?? Infinity) ||
+        b.t.updatedAt.getTime() - a.t.updatedAt.getTime(),
+    )
+    .slice(0, 50)
+    .map(({ t, h }) => ({
+      ...tripSummary(t, podRule),
+      health: h.health as 'on-track' | 'at-risk' | 'delayed' | null,
+      eta: iso(t.eta ?? t.promisedEta),
+      promisedEta: iso(t.promisedEta),
+      lastLocation: t.lastLocation,
+      lastUpdateAt: iso(t.lastUpdateAt),
+      awardedAt: iso(t.awardedAt),
+      deliveredAt: iso(t.deliveredAt),
+      podAcceptedAt: iso(t.podAcceptedAt),
+      documents: t.documents
+        .filter((d) => !d.isVoid)
+        .map((d) => ({ kind: d.kind, number: d.number, fileUrl: d.fileUrl })),
+      invoice: t.invoices[0] ? { number: t.invoices[0].number } : null,
+    }));
+  return { rows, stats };
+}
+
 /** The Home dashboard: setup checklist, approvals, rate-card alerts, active trips and this month's figures. */
 export async function dashboard(shipperId: string) {
   const [approvals, policy, laneCount, lanesWithCarriers, tripCount, active, m, podsPending] = await Promise.all([
@@ -133,8 +175,6 @@ export async function dashboard(shipperId: string) {
     prisma.trip.findMany({
       where: { shipperId, status: { notIn: ['CLOSED', 'CANCELLED'] } },
       include: tripInclude,
-      orderBy: { updatedAt: 'desc' },
-      take: 5,
     }),
     metrics(shipperId, monthStart(0), new Date(Date.now() + DAY_MS)),
     prisma.trip.count({ where: { shipperId, status: 'DELIVERED' } }),
@@ -153,6 +193,7 @@ export async function dashboard(shipperId: string) {
       daysToExpiry: daysToExpiry(c)!,
     }))
     .sort((a, b) => a.daysToExpiry - b.daysToExpiry);
+  const board = activeBoard(active, policy.podRule);
   const addresses = await prisma.address.count({ where: { companyId: shipperId, isActive: true } });
   const setup = [
     { id: 'addresses', title: 'Save your addresses', done: addresses > 0 },
@@ -167,7 +208,8 @@ export async function dashboard(shipperId: string) {
     approvals: approvals.slice(0, 3),
     approvalsCount: approvals.length,
     rateCardAlerts,
-    activeTrips: active.map((t) => tripSummary(t, policy.podRule)),
+    activeTrips: board.rows,
+    activeStats: board.stats,
     month: { ...m.kpis, podsPending },
   };
 }

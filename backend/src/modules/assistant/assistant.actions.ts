@@ -22,7 +22,7 @@ function resultOf(ref: unknown): ActionResult | undefined {
   const r = ref as Record<string, unknown>;
   if (typeof r.message === 'string') return r as ActionResult;
   if (typeof r.tripNumber === 'string')
-    return { ...r, message: `Booked ${r.tripNumber}`, ...(r.tripId ? { href: `/trips/${String(r.tripId)}` } : {}) };
+    return { ...r, message: `Booked ${r.tripNumber}`, ...(r.tripId ? { href: `/shipments/${String(r.tripId)}` } : {}) };
   return undefined;
 }
 

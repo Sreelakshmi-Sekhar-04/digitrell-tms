@@ -35,7 +35,7 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Splits a line into plain text and trip-number links (only numbers the server confirmed). */
 export function linkTrips(line: string, trips: TripRef[]): TextPart[] {
   if (trips.length === 0) return [{ text: line }];
-  const byNumber = new Map(trips.map((t) => [t.number, safeHref(t.href) ?? `/trips/${encodeURIComponent(t.id)}`]));
+  const byNumber = new Map(trips.map((t) => [t.number, safeHref(t.href) ?? `/shipments/${encodeURIComponent(t.id)}`]));
   const re = new RegExp(
     `(?<![\\w-])(${[...byNumber.keys()]
       .sort((a, b) => b.length - a.length)

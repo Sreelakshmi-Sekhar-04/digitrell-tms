@@ -51,11 +51,11 @@ export const uploadPodAction: ActionDefinition = {
     name: 'prepare_upload_pod',
     label: 'Preparing the POD',
     description:
-      'Prepare uploading the signed POD for a delivered load, using a photo or PDF the user attached to the chat. lrNumber is the LR number printed on the signed copy: ask the user for it. attachment is the file name or its position (1, 2...); leave it out when only one file is attached. Changes nothing: the user must press Confirm on the card.',
+      'Prepare uploading the signed POD for a delivered shipment, using a photo or PDF the user attached to the chat. lrNumber is the LR number printed on the signed copy: ask the user for it. attachment is the file name or its position (1, 2...); leave it out when only one file is attached. Changes nothing: the user must press Confirm on the card.',
     parameters: {
       type: 'object',
       properties: {
-        number: { type: 'string', description: 'Load number, e.g. SH-1042' },
+        number: { type: 'string', description: 'Shipment number, e.g. SH-1042' },
         lrNumber: { type: 'string', description: 'LR number as on the signed copy' },
         attachment: { type: 'string', description: 'File name or position of the attached POD photo' },
         remarks: { type: 'string', description: 'Optional, up to 200 characters' },

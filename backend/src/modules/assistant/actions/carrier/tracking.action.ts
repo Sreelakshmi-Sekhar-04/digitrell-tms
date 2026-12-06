@@ -27,17 +27,17 @@ const STEP_LABEL: Record<string, string> = {
 /** Record a driver step in order (carrier spec step 15): the same checks as the load page's step buttons. */
 export const addTripEventAction: ActionDefinition = {
   kind: 'ADD_TRIP_EVENT',
-  title: 'Trip update',
+  title: 'Shipment update',
   confirmLabel: 'Record update',
   tool: {
     name: 'prepare_add_trip_event',
-    label: 'Preparing the trip update',
+    label: 'Preparing the shipment update',
     description:
-      'Prepare a driver step on a load: REACHED_PICKUP, LOADED (needs eta unless one is known), LOCATION (needs location) or REACHED_DROP. Changes nothing: the user must press Confirm on the card.',
+      'Prepare a driver step on a shipment: REACHED_PICKUP, LOADED (needs eta unless one is known), LOCATION (needs location) or REACHED_DROP. Changes nothing: the user must press Confirm on the card.',
     parameters: {
       type: 'object',
       properties: {
-        number: { type: 'string', description: 'Load number, e.g. SH-1042' },
+        number: { type: 'string', description: 'Shipment number, e.g. SH-1042' },
         step: { type: 'string', enum: [...TRACKING_EVENTS] },
         location: { type: 'string', description: 'Where the truck is (needed for LOCATION)' },
         eta: { type: 'string', description: 'Expected arrival at the drop, YYYY-MM-DDTHH:mm (India time)' },
@@ -103,11 +103,11 @@ export const markDeliveredAction: ActionDefinition = {
     name: 'prepare_mark_delivered',
     label: 'Preparing the delivery',
     description:
-      'Prepare marking a load delivered with the units received in good order and the damaged or short ones. Changes nothing: the user must press Confirm on the card. Ask the user for both quantities.',
+      'Prepare marking a shipment delivered with the units received in good order and the damaged or short ones. Changes nothing: the user must press Confirm on the card. Ask the user for both quantities.',
     parameters: {
       type: 'object',
       properties: {
-        number: { type: 'string', description: 'Load number, e.g. SH-1042' },
+        number: { type: 'string', description: 'Shipment number, e.g. SH-1042' },
         goodQty: { type: 'number', description: 'Units received in good order' },
         damagedQty: { type: 'number', description: 'Damaged or short units (0 if none)' },
         remarks: { type: 'string', description: 'Optional, up to 200 characters' },

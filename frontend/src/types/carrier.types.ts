@@ -298,8 +298,36 @@ export interface LoadDetail extends LoadSummary {
   activity: { at: string; text: string }[];
 }
 
+/** One row of the Home "Active shipments" table: the load summary plus tracking and document fields. */
+export interface CarrierActiveRow extends LoadSummary {
+  status: string;
+  health: 'on-track' | 'at-risk' | 'delayed' | null;
+  eta: string | null;
+  promisedEta: string | null;
+  lastLocation: string | null;
+  lastUpdateAt: string | null;
+  awardedAt: string | null;
+  deliveredAt: string | null;
+  podAcceptedAt: string | null;
+  truckNumber: string | null;
+  driverName: string | null;
+  documents: { kind: string; number: string | null; fileUrl: string | null }[];
+  invoice: { number: string; at: string; total: number | null } | null;
+}
+
+/** Counts of this carrier's own active trips by the fixed health rule. */
+export interface CarrierActiveStats {
+  active: number;
+  onTrack: number;
+  atRisk: number;
+  delayed: number;
+  avgDelayHours: number | null;
+}
+
 /** Carrier Home (`/carrier/home`) response. */
 export interface CarrierHomeRes {
+  activeStats: CarrierActiveStats;
+  activeTrips: CarrierActiveRow[];
   stats: {
     openRequests: { count: number; firstClosesAt: string | null };
     freeTomorrow: { count: number; of: number };

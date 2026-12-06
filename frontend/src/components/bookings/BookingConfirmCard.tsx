@@ -1,3 +1,4 @@
+import { truckLabel } from '@/constants/master.constants';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { rupees } from '@/utils/format.utils';
@@ -133,7 +134,7 @@ export function BookingConfirmCard({ form, preview, pickup, drop, busy, onConfir
             ))}
           </ul>
           <span className="block">
-            {weightLabel(form)} · {form.truckType}
+            {weightLabel(form)} · {truckLabel(form.truckType)}
             {form.oversized ? ' · Oversized' : ''}
           </span>
         </dd>

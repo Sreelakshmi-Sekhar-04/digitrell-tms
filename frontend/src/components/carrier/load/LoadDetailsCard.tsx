@@ -1,3 +1,4 @@
+import { truckLabel } from '@/constants/master.constants';
 import { prettyPhone, rupees, tonnes } from '@/utils/format.utils';
 import { dateShort, timeIST } from '@/utils/date.utils';
 import type { LoadDetail } from '@/types/carrier.types';
@@ -65,7 +66,7 @@ export function LoadDetailsCard({ load: l }: { load: LoadDetail }) {
           )}
         </dd>
         <dt className="text-ink-muted">Truck type</dt>
-        <dd>{l.truckType}</dd>
+        <dd>{truckLabel(l.truckType)}</dd>
         {x?.awardedAmount != null && (
           <>
             <dt className="text-ink-muted">Freight</dt>

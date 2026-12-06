@@ -25,7 +25,7 @@ export const acceptPodAction: ActionDefinition = {
     name: 'prepare_accept_pod',
     label: 'Preparing to accept the POD',
     description:
-      'Prepare accepting the proof of delivery of a delivered trip that waits for review. After it, the carrier can invoice. Accepts nothing until the user presses Confirm.',
+      'Prepare accepting the proof of delivery of a delivered shipment that waits for review. After it, the carrier can invoice. Accepts nothing until the user presses Confirm.',
     parameters: ONLY_TRIP,
   },
   async prepare(ctx, args) {
@@ -58,7 +58,7 @@ export const hardCopyAction: ActionDefinition = {
     name: 'prepare_mark_hard_copy',
     label: 'Preparing the hard copy note',
     description:
-      'Prepare marking the original (hard copy) proof of delivery of a trip as received. The POD photo must be accepted first. Records nothing until the user presses Confirm.',
+      'Prepare marking the original (hard copy) proof of delivery of a shipment as received. The POD photo must be accepted first. Records nothing until the user presses Confirm.',
     parameters: ONLY_TRIP,
   },
   async prepare(ctx, args) {

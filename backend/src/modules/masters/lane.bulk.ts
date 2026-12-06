@@ -3,7 +3,7 @@ import { prisma } from '../../lib/prisma';
 import { conflict, notFound } from '../../errors/http-error';
 import { audit } from '../../lib/audit';
 import { type BulkSpec, type Checked, byName, fieldsOf, splitList } from '../../lib/bulk';
-import { TRUCK_TYPES } from '../../constants/master.constants';
+import { LEGACY_TRUCK_TYPES, TRUCK_TYPES } from '../../constants/master.constants';
 import type { LaneRow } from './lane.mapper';
 import { readLane, type ListedCarrier } from './lane.service';
 
@@ -12,7 +12,7 @@ type LaneData =
   | { mode: 'add'; laneId: string; label: string; carrierIds: string[] };
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
-const canonTruck = (s: string) => TRUCK_TYPES.find((t) => t.toLowerCase() === norm(s)) ?? s.trim();
+const canonTruck = (s: string) => [...TRUCK_TYPES, ...LEGACY_TRUCK_TYPES].find((t) => t.toLowerCase() === norm(s)) ?? s.trim();
 
 /** Bulk upload for Master data > Lanes: a lane with its approved carriers. */
 export const lanesBulk: BulkSpec<LaneData> = {

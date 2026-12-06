@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useApi } from '@/hooks/useApi';
 import { prettyPhone } from '@/utils/format.utils';
-import { TRUCK_TYPES } from '@/constants/master.constants';
+import { truckLabel, truckSelectOptions } from '@/constants/master.constants';
 import { prettyDate } from '@/utils/format.utils';
 import { DOC_STATE_UI, EMPTY_TRUCK_FORM, TRUCK_DOC_FIELDS, TRUCK_STATUS_UI } from '@/constants/carrier.constants';
 import type { DocPick, Truck, TruckForm } from '@/types/carrier.types';
@@ -183,7 +183,7 @@ export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSig
                   <div className="whitespace-nowrap font-semibold tabular">{t.number}</div>
                   <div className="text-xs text-ink-muted">{t.make || '—'}</div>
                 </td>
-                <td className={`${td} whitespace-nowrap`}>{t.truckType}</td>
+                <td className={`${td} whitespace-nowrap`}>{truckLabel(t.truckType)}</td>
                 <td className={`${td} whitespace-nowrap tabular`}>{t.capacityKg ? `${t.capacityKg / 1000} t` : '—'}</td>
                 <td className={`${td} whitespace-nowrap`}>{docCell('insuranceExpiry')}</td>
                 <td className={`${td} whitespace-nowrap`}>{docCell('fitnessExpiry')}</td>
@@ -250,7 +250,7 @@ export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSig
         <ChoiceChips
           label="Truck type"
           required
-          options={TRUCK_TYPES.map((t) => ({ value: t, label: t }))}
+          options={truckSelectOptions(d.form.truckType)}
           value={d.form.truckType}
           onChange={(v) => d.set('truckType', v)}
           error={d.errors.truckType}

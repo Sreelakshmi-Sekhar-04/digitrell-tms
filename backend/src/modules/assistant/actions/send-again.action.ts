@@ -27,9 +27,9 @@ export const sendAgainAction: ActionDefinition = {
   confirmLabel: 'Send again',
   tool: {
     name: 'prepare_send_again',
-    label: 'Preparing to send the load again',
+    label: 'Preparing to send the shipment again',
     description:
-      'Prepare offering a trip to the carriers again from the lowest contract rate, which is only possible after no carrier accepted. Creates nothing until the user presses Confirm on the card.',
+      'Prepare offering a shipment to the carriers again from the lowest contract rate, which is only possible after no carrier accepted. Creates nothing until the user presses Confirm on the card.',
     parameters: { type: 'object', properties: { trip: TRIP_PROP }, required: ['trip'] },
   },
   async prepare(ctx, args) {

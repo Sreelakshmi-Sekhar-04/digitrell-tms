@@ -1,5 +1,6 @@
 'use client';
 
+import { truckLabel } from '@/constants/master.constants';
 import Link from 'next/link';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -141,7 +142,7 @@ function TripsInner() {
               <option value="">All lanes</option>
               {(lanes.data?.lanes ?? []).map((l) => (
                 <option key={l.id} value={l.id}>
-                  {l.origin} → {l.destination} · {l.truckType}
+                  {l.origin} → {l.destination} · {truckLabel(l.truckType)}
                 </option>
               ))}
             </select>
@@ -229,7 +230,7 @@ function TripsInner() {
                         {materialLines(t).map((l) => (
                           <div key={l}>{l}</div>
                         ))}
-                        {t.truckType} · {tonnes(t.weightTonnes)}
+                        {truckLabel(t.truckType)} · {tonnes(t.weightTonnes)}
                         {t.oversized ? ' · Oversized' : ''}
                       </div>
                     </td>

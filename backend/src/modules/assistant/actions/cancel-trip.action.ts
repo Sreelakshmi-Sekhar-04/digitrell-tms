@@ -18,14 +18,14 @@ const STATUS_LABEL = (s: string) => s.toLowerCase().replace(/_/g, ' ');
 /** Shipper: cancel a trip (the Cancel trip dialog). The same stage and role rules, shown before anything happens. */
 export const cancelTripAction: ActionDefinition = {
   kind: 'CANCEL_TRIP',
-  title: 'Cancel trip',
-  confirmLabel: 'Cancel trip',
+  title: 'Cancel shipment',
+  confirmLabel: 'Cancel shipment',
   danger: true,
   tool: {
     name: 'prepare_cancel_trip',
     label: 'Preparing the cancellation',
     description:
-      'Prepare cancelling a trip. A reason is required: ask the user which applies, and for OTHER also ask what it is (note). Cancels nothing until the user presses Confirm; it cannot be undone.',
+      'Prepare cancelling a shipment. A reason is required: ask the user which applies, and for OTHER also ask what it is (note). Cancels nothing until the user presses Confirm; it cannot be undone.',
     parameters: {
       type: 'object',
       properties: {

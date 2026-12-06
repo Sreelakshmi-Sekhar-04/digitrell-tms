@@ -1,7 +1,7 @@
 import { prisma } from '../../../lib/prisma';
 import { HttpError } from '../../../errors/http-error';
 import { inr } from '../../../utils/format.utils';
-import { TRUCK_TYPES } from '../../../constants/master.constants';
+import { PACKAGE_UNITS, TRUCK_TYPES } from '../../../constants/master.constants';
 import { insertTrip, previewBooking, readBooking, recordNewTrip } from '../../trips/booking.service';
 import type { ActionDefinition, SummaryLine } from '../assistant.types';
 import { matchAddress, option, OPTION_LIMIT, str, where } from '../tools/booking.tools';
@@ -18,6 +18,8 @@ const FIELDS = {
   pickupDate: { type: 'string', description: 'Pickup date, YYYY-MM-DD' },
   truckType: { type: 'string', enum: [...TRUCK_TYPES] },
   material: { type: 'string', description: 'What is being moved' },
+  packageQty: { type: 'number', description: 'How many packages of the material, a whole number' },
+  packageUnit: { type: 'string', enum: [...PACKAGE_UNITS] },
   weightTonnes: { type: 'number', description: 'Weight in tonnes, e.g. 14' },
   receiverContact: { type: 'string' },
   reference: { type: 'string', description: "The shipper's own reference" },
@@ -35,11 +37,11 @@ export const createBookingAction: ActionDefinition = {
     name: 'prepare_booking',
     label: 'Preparing the booking',
     description:
-      'Prepare a booking for the user to confirm. Creates nothing: the user must press Confirm on the card. Call it only when pickup, drop, pickupDate, truckType, material and weightTonnes are all known. Returns what will happen, or problems to ask the user about.',
+      'Prepare a booking for the user to confirm. Creates nothing: the user must press Confirm on the card. Call it only when pickup, drop, pickupDate, truckType, material, packageQty, packageUnit and weightTonnes are all known. Returns what will happen, or problems to ask the user about.',
     parameters: {
       type: 'object',
       properties: FIELDS,
-      required: ['pickup', 'drop', 'pickupDate', 'truckType', 'material', 'weightTonnes'],
+      required: ['pickup', 'drop', 'pickupDate', 'truckType', 'material', 'packageQty', 'packageUnit', 'weightTonnes'],
     },
   },
 
@@ -76,6 +78,8 @@ export const createBookingAction: ActionDefinition = {
       pickupDate: str(args.pickupDate),
       truckType: str(args.truckType),
       material: str(args.material),
+      // The booking form takes a list of materials; the assistant books one.
+      materials: [{ name: str(args.material), packageQty: args.packageQty, packageUnit: str(args.packageUnit) }],
       weightTonnes: args.weightTonnes,
       receiverContact: str(args.receiverContact),
       reference: str(args.reference),
@@ -94,13 +98,13 @@ export const createBookingAction: ActionDefinition = {
       return { prepared: false, error: e.message, fields };
     }
 
-    const first = preview.offeredFirst;
+    const first = 'offeredFirst' in preview ? preview.offeredFirst : undefined;
     const lines: SummaryLine[] = [
       { label: 'Pickup', value: where(pickup!) },
       { label: 'Drop', value: where(drop!) },
       { label: 'Pickup date', value: body.pickupDate },
       { label: 'Truck', value: body.truckType },
-      { label: 'Material', value: body.material },
+      { label: 'Material', value: `${body.material} (${Number(args.packageQty)} ${str(args.packageUnit)})` },
       { label: 'Weight', value: `${Number(body.weightTonnes)} t` },
     ];
     const optional: [string, string][] = [
@@ -119,14 +123,14 @@ export const createBookingAction: ActionDefinition = {
   /** The date, contracts or addresses may have changed since the card was shown: the first offer must be the same. */
   async stale(ctx, payload, offerSnapshot) {
     const first = (await readBooking(payload, ctx.companyId)).candidates[0];
-    return offeredText(first.carrierName, first.rate) !== (offerSnapshot ?? null);
+    return (first ? offeredText(first.carrierName, first.rate) : null) !== (offerSnapshot ?? null);
   },
 
   async confirm(tx, ctx, payload) {
     const booking = await readBooking(payload, ctx.companyId);
     const trip = await insertTrip(booking, { id: ctx.user.id, companyId: ctx.companyId }, tx);
     return {
-      result: { message: `Booked ${trip.number}`, href: `/trips/${trip.id}`, tripId: trip.id, tripNumber: trip.number },
+      result: { message: `Booked ${trip.number}`, href: `/shipments/${trip.id}`, tripId: trip.id, tripNumber: trip.number },
       // Audits and the first carrier's notification: the trip exists and is never undone.
       afterCommit: (meta) => recordNewTrip(trip, booking, ctx.user.id, 'assistant', meta),
     };

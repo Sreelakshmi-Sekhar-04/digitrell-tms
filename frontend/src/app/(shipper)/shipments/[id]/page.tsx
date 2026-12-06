@@ -1,5 +1,6 @@
 'use client';
 
+import { truckLabel } from '@/constants/master.constants';
 import Link from 'next/link';
 import { useApi } from '@/hooks/useApi';
 import { tonnes } from '@/utils/format.utils';
@@ -56,7 +57,7 @@ export default function TripPage({ params }: { params: { id: string } }) {
             <TripStatusChip status={trip.status} />
           </div>
           <p className="mt-1.5 text-sm text-ink-muted">
-            {trip.number} · {trip.truckType} · {tonnes(trip.weightTonnes)} · Pickup {dateShort(trip.pickupDate)}
+            {trip.number} · {truckLabel(trip.truckType)} · {tonnes(trip.weightTonnes)} · Pickup {dateShort(trip.pickupDate)}
           </p>
           <ul className="mt-1 text-sm text-ink-muted" aria-label="Materials">
             {materialLines(trip).map((l) => (
