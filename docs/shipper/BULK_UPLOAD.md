@@ -51,7 +51,7 @@ Implementation: `backend/src/lib/bulk.ts` (reading files, templates, reports, th
 ### Carriers
 Carrier name\*, Owner's mobile\*, Contact person, Contact mobile, Email, City, Office address, GSTIN, PAN, Notes.
 - Key: carrier name. Already in your list (same name or owner's mobile) → `DUPLICATE`.
-- On DigitRell but not in your list → `NEW`, note "Already on DigitRell: added to your list as is".
+- Already registered (by another shipper or by the carrier) but not in your list → `NEW`, note "Already registered: added to your list as is".
 - Owner's mobile belongs to a carrier with another name → `INVALID`.
 - Same validation as the form (Indian mobile, GSTIN, PAN, email).
 

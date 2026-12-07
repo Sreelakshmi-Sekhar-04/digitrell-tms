@@ -30,7 +30,7 @@ export async function uploadTruckDoc(
       headers: authHeader(),
     });
   } catch {
-    throw new ApiError(0, { code: 'NETWORK', message: "Can't reach DigitRell. Check your connection and try again." });
+    throw new ApiError(0, { code: 'NETWORK', message: "Can't reach the server. Check your connection and try again." });
   }
   const data = await res.json().catch(() => null);
   if (!res.ok)

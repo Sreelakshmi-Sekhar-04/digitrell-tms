@@ -118,7 +118,7 @@ export async function updateCarrier(
       throw badRequest(
         'Please fix the highlighted fields.',
         identity.name && dup.name.toLowerCase() === identity.name.toLowerCase()
-          ? { name: `${dup.name} is already on DigitRell.` }
+          ? { name: `${dup.name} is already registered.` }
           : { phone: `This number belongs to ${dup.name}.` },
       );
     }

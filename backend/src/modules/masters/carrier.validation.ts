@@ -54,14 +54,14 @@ export function parseCarrierUpdate(body: Record<string, unknown>, current: Carri
   const view = toCarrierView(current);
   const canEditIdentity = view.canEditIdentity;
   if (v.has('name') && body.name !== current.carrier.name) {
-    if (!canEditIdentity) v.fail('name', 'The name is set by the carrier on DigitRell and cannot be changed here.');
+    if (!canEditIdentity) v.fail('name', 'The name is set by the carrier company and cannot be changed here.');
     else identity.name = v.text('name', 'the carrier company name', { required: true, max: 80 }) ?? undefined;
   }
   if (v.has('phone')) {
     const p = v.phone('phone', "the owner's mobile", { required: true });
     if (p && p !== current.carrier.phone) {
       if (!canEditIdentity)
-        v.fail('phone', "The owner's mobile is set by the carrier on DigitRell and cannot be changed here.");
+        v.fail('phone', "The owner's mobile is set by the carrier company and cannot be changed here.");
       else identity.phone = p;
     }
   }

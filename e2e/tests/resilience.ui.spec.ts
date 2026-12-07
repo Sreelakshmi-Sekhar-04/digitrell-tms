@@ -10,7 +10,7 @@ test.describe('When the network or server fails', () => {
     await page.route('**/api/trips?**', (route) => route.abort());
     await page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('link', { name: /^Shipments/ }).click();
     await expect(page.getByRole('heading', { name: "Couldn't load shipments" })).toBeVisible();
-    await expect(page.getByText("Can't reach DigitRell. Check your connection and try again.")).toBeVisible();
+    await expect(page.getByText("Can't reach the server. Check your connection and try again.")).toBeVisible();
     await page.unroute('**/api/trips?**');
     await page.getByRole('button', { name: 'Try again' }).click();
     await expect(page.getByRole('table', { name: 'Shipments' })).toBeVisible();

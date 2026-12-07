@@ -53,7 +53,7 @@ export default function HomePage() {
   const subtitle = !d
     ? 'Your month and decisions at a glance.'
     : d.firstTime
-      ? 'Welcome to DigitRell. Finish setup, then book your first truck.'
+      ? `Welcome${user?.companyName ? `, ${user.companyName}` : ''}. Finish setup, then book your first truck.`
       : d.approvalsCount
         ? `${d.approvalsCount} decision${d.approvalsCount === 1 ? ' is' : 's are'} waiting for you.`
         : 'Nothing needs you right now. Everything is moving.';

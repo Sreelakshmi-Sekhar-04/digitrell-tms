@@ -9,7 +9,7 @@ async function assertUniqueDriverPhone(phone: unknown, exceptId?: string) {
   if (typeof phone !== 'string') return;
   const dup = await prisma.driver.findFirst({ where: { phone, NOT: exceptId ? { id: exceptId } : undefined } });
   if (dup)
-    throw conflict('A driver with this mobile is already on DigitRell.', {
+    throw conflict('A driver with this mobile is already registered.', {
       phone: 'This mobile is already used by a driver.',
     });
 }

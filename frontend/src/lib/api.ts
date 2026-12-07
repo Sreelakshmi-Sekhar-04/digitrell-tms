@@ -63,7 +63,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   try {
     res = await fetch(`${API_URL}${path}`, { ...init, headers, body });
   } catch {
-    throw new ApiError(0, { code: 'NETWORK', message: "Can't reach DigitRell. Check your connection and try again." });
+    throw new ApiError(0, { code: 'NETWORK', message: "Can't reach the server. Check your connection and try again." });
   }
   if (res.status === 204) return undefined as T;
   if (!res.ok) throw await errorFrom(res);
@@ -103,7 +103,7 @@ export async function downloadPost(path: string, json: unknown, filename: string
   try {
     res = await fetch(`${API_URL}${path}`, { method: 'POST', headers, body: JSON.stringify(json) });
   } catch {
-    throw new ApiError(0, { code: 'NETWORK', message: "Can't reach DigitRell. Check your connection and try again." });
+    throw new ApiError(0, { code: 'NETWORK', message: "Can't reach the server. Check your connection and try again." });
   }
   if (!res.ok)
     throw new ApiError(res.status, {
@@ -133,7 +133,7 @@ export async function apiStream(path: string, json: unknown, signal?: AbortSigna
     res = await fetch(`${API_URL}${path}`, { method: 'POST', headers, body: JSON.stringify(json), signal });
   } catch (e) {
     if (signal?.aborted) throw e;
-    throw new ApiError(0, { code: 'NETWORK', message: "Can't reach DigitRell. Check your connection and try again." });
+    throw new ApiError(0, { code: 'NETWORK', message: "Can't reach the server. Check your connection and try again." });
   }
   if (!res.ok) throw await errorFrom(res);
   return res;
@@ -152,7 +152,7 @@ export function uploadFile<T>(
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(Math.round((e.loaded / e.total) * 100));
     xhr.onerror = () =>
-      reject(new ApiError(0, { code: 'NETWORK', message: "Can't reach DigitRell. Check your connection and try again." }));
+      reject(new ApiError(0, { code: 'NETWORK', message: "Can't reach the server. Check your connection and try again." }));
     xhr.onabort = () => reject(new DOMException('aborted', 'AbortError'));
     xhr.onload = () => {
       let data: any = null;
