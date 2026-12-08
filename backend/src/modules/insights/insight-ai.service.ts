@@ -1,4 +1,10 @@
-import { answerQuestion, generateInsights, type AiAnswerResult, type AiInsightOf, type AiInsightsResult } from '../../lib/ai-insights';
+import {
+  answerQuestion,
+  generateInsights,
+  type AiAnswerResult,
+  type AiInsightOf,
+  type AiInsightsResult,
+} from '../../lib/ai-insights';
 import {
   buildAtRiskFacts,
   buildCarrierFacts,
@@ -7,6 +13,7 @@ import {
   buildTodayFacts,
 } from './insight-facts.service';
 import { periodOf } from './insight.service';
+import { shipperIntelligence } from './intelligence.service';
 
 export type AiTarget = 'rate-cards' | 'scorecard' | 'reports' | 'pods' | 'approvals' | 'shipments' | 'none';
 export type AiInsight = AiInsightOf<AiTarget>;
@@ -28,10 +35,10 @@ Rules:
 - Never suggest awarding, approving or paying anything automatically. Do not give advice beyond what the data shows.`;
 
 export const QUESTIONS = [
-  { id: 'today', label: "Today's summary" },
-  { id: 'at-risk', label: 'Shipments at risk of delay' },
-  { id: 'over-budget', label: 'Where am I over budget?' },
-  { id: 'carriers', label: 'How are my carriers performing?' },
+  { id: 'today', label: 'Daily logistics summary' },
+  { id: 'at-risk', label: 'Shipments at risk' },
+  { id: 'over-budget', label: 'Freight spend and budget analysis' },
+  { id: 'carriers', label: 'Carrier performance' },
 ] as const;
 export type QuestionId = (typeof QUESTIONS)[number]['id'];
 export const isQuestionId = (x: unknown): x is QuestionId => QUESTIONS.some((q) => q.id === x);
@@ -39,8 +46,21 @@ export const isQuestionId = (x: unknown): x is QuestionId => QUESTIONS.some((q) 
 const FACTS: Record<QuestionId, (shipperId: string) => Promise<unknown>> = {
   today: buildTodayFacts,
   'at-risk': buildAtRiskFacts,
-  'over-budget': buildOverBudgetFacts,
-  carriers: buildCarrierFacts,
+  // Spend report: totals, budget, contract vs spot, lanes and carriers, plus the weekly spend trend.
+  'over-budget': async (id) => {
+    const [over, d] = await Promise.all([buildOverBudgetFacts(id), shipperIntelligence(id, 'month', 'week')]);
+    return {
+      period: d.period.label,
+      ...d.financial,
+      overBudget: over,
+      weeklySpend: d.trends.buckets.map((b) => ({ week: b.label, spend: b.spend })),
+    };
+  },
+  // Carrier report: scorecard plus offer acceptance per carrier.
+  carriers: async (id) => {
+    const [card, d] = await Promise.all([buildCarrierFacts(id), shipperIntelligence(id, 'month', 'week')]);
+    return { ...card, acceptance: d.operational.carrierAcceptance, onTimeChange: d.operational.carrierChanges };
+  },
 };
 
 const ASK_PROMPT = `You answer one fixed question for a shipper's logistics team in India. The user message is JSON with the question and "figures" that were calculated from the shipper's own trip records.

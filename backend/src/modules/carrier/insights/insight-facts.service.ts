@@ -22,7 +22,15 @@ const DOC_LABEL: Record<string, string> = {
 };
 
 /** Quote outcome from this carrier's own row only: never who won, never another carrier's price. */
-function outcome(q: { status: string; isWinner: boolean; amount: unknown; trip: { carrierId: string | null; cancelledAt: Date | null } }, me: string) {
+function outcome(
+  q: {
+    status: string;
+    isWinner: boolean;
+    amount: unknown;
+    trip: { carrierId: string | null; cancelledAt: Date | null };
+  },
+  me: string,
+) {
   if (q.isWinner) return 'won';
   if (q.status === 'DECLINED' || q.status === 'EXPIRED') return 'passed';
   if (q.amount == null || q.trip.cancelledAt) return 'other';
@@ -72,7 +80,16 @@ export async function buildCarrierFacts(carrierId: string) {
     }),
     prisma.truck.findMany({
       where: { carrierId, isActive: true },
-      select: { id: true, number: true, truckType: true, rcExpiry: true, insuranceExpiry: true, permitExpiry: true, fitnessExpiry: true, pucExpiry: true },
+      select: {
+        id: true,
+        number: true,
+        truckType: true,
+        rcExpiry: true,
+        insuranceExpiry: true,
+        permitExpiry: true,
+        fitnessExpiry: true,
+        pucExpiry: true,
+      },
     }),
     prisma.driver.findMany({ where: { carrierId, isActive: true }, select: { licenceExpiry: true } }),
     prisma.trip.findMany({
@@ -116,8 +133,8 @@ export async function buildCarrierFacts(carrierId: string) {
     const l = lanes.get(`${from} → ${to}`) ?? { quotes: 0, won: 0, lost: 0, wonAmts: [], lostAmts: [] };
     l.quotes++;
     const o = outcome(q, carrierId);
-    if (o === 'won') (l.won++, l.wonAmts.push(toNumber(q.amount)!));
-    if (o === 'lost') (l.lost++, l.lostAmts.push(toNumber(q.amount)!));
+    if (o === 'won') l.won++, l.wonAmts.push(toNumber(q.amount)!);
+    if (o === 'lost') l.lost++, l.lostAmts.push(toNumber(q.amount)!);
     lanes.set(`${from} → ${to}`, l);
   }
   const byLane = [...lanes.entries()]
@@ -144,7 +161,9 @@ export async function buildCarrierFacts(carrierId: string) {
   };
 
   // Fleet.
-  const busyIds = new Set(truckTrips.filter((t) => (BUSY as readonly string[]).includes(t.status)).map((t) => t.truckId));
+  const busyIds = new Set(
+    truckTrips.filter((t) => (BUSY as readonly string[]).includes(t.status)).map((t) => t.truckId),
+  );
   const lastUse = new Map<string, number>();
   for (const t of truckTrips) {
     const at = (t.deliveredAt ?? t.pickupDate ?? t.createdAt).getTime();
@@ -197,7 +216,9 @@ export async function buildCarrierFacts(carrierId: string) {
   const noPod = delivered.filter((t) => !hasPod.has(t.id));
   const podsMissing = {
     count: noPod.length,
-    oldestDeliveredDaysAgo: noPod.length ? days1(Math.max(...noPod.map((t) => (t.deliveredAt ? (now - t.deliveredAt.getTime()) / DAY_MS : 0)))) : null,
+    oldestDeliveredDaysAgo: noPod.length
+      ? days1(Math.max(...noPod.map((t) => (t.deliveredAt ? (now - t.deliveredAt.getTime()) / DAY_MS : 0))))
+      : null,
     awardedAmountHeldUp: rupees(noPod.reduce((s, t) => s + (toNumber(t.awardedAmount) ?? 0), 0)),
   };
 
@@ -209,7 +230,9 @@ export async function buildCarrierFacts(carrierId: string) {
     unpaidAmount: rupees(unpaid.reduce((s, i) => s + toNumber(i.total)!, 0)),
     overdueCount: overdue.length,
     overdueAmount: rupees(overdue.reduce((s, i) => s + toNumber(i.total)!, 0)),
-    oldestDaysOverdue: overdue.length ? days1(Math.max(...overdue.map((i) => (now - i.dueDate.getTime()) / DAY_MS))) : null,
+    oldestDaysOverdue: overdue.length
+      ? days1(Math.max(...overdue.map((i) => (now - i.dueDate.getTime()) / DAY_MS)))
+      : null,
     queriedByShipperCount: invoices.filter((i) => i.status === 'QUERIED').length,
     queriedAmount: rupees(invoices.filter((i) => i.status === 'QUERIED').reduce((s, i) => s + toNumber(i.total)!, 0)),
   };
@@ -262,7 +285,8 @@ export async function buildTodayFacts(carrierId: string) {
     openQuoteRequests: f.openQuoteRequests,
     tripsToPickUpToday: trips.filter((t) => t.status !== 'IN_TRANSIT' && t.pickupDate && t.pickupDate < end).length,
     tripsInTransit: inTransit.length,
-    tripsDueToDeliverToday: inTransit.filter((t) => t.promisedEta && t.promisedEta >= start && t.promisedEta < end).length,
+    tripsDueToDeliverToday: inTransit.filter((t) => t.promisedEta && t.promisedEta >= start && t.promisedEta < end)
+      .length,
     approvalsWaiting: approvals.length,
     podsToUpload: f.deliveredWithoutPod.count,
   };

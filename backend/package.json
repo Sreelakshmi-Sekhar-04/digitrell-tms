@@ -13,6 +13,7 @@
     "demo:load": "ts-node prisma/demo/index.ts load",
     "demo:reset": "ts-node prisma/demo/index.ts reset",
     "demo:remove": "ts-node prisma/demo/index.ts remove",
+    "demo:insights": "ts-node prisma/demo/insights-history.ts",
     "seed:demo": "ts-node prisma/seed-demo.ts",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write \"src/**/*.ts\" \"prisma/**/*.ts\"",

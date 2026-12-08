@@ -802,3 +802,36 @@ model AssistantAction {
   @@index([userId, status])
   @@index([conversationId])
 }
+
+/// One AI insight per company, side and issue (code + entity), kept across runs for its lifecycle and history.
+/// Status: NEW -> ACKNOWLEDGED -> RESOLVED (automatically, when the detector no longer finds the issue).
+/// A resolved issue found again is reopened as NEW with recurrences + 1 (shown as "Recurring").
+model InsightRecord {
+  id               String    @id @default(cuid())
+  companyId        String
+  side             String // SHIPPER | CARRIER
+  code             String // detector code, e.g. DELAYED_SHIPMENTS
+  entityKey        String    @default("all") // what the issue is about: "all", a carrier, a lane, a truck
+  category         String
+  severity         String // CRITICAL | HIGH | MEDIUM | LOW
+  positive         Boolean   @default(false)
+  status           String    @default("NEW")
+  recurrences      Int       @default(0)
+  title            String
+  /// Figures from the detector: main metric, comparison, facts, sample size, period, target.
+  metrics          Json
+  /// Wording: whatHappened, whyItMatters, rootCause, recommendation (AI-written when valid, else our template).
+  content          Json
+  fingerprint      String // hash of the figures; wording is regenerated only when it changes
+  aiWritten        Boolean   @default(false)
+  firstDetectedAt  DateTime  @default(now())
+  lastDetectedAt   DateTime  @default(now())
+  acknowledgedAt   DateTime?
+  acknowledgedById String?
+  resolvedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([companyId, side, code, entityKey])
+  @@index([companyId, side, status])
+}
