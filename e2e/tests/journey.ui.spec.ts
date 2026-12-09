@@ -107,8 +107,13 @@ test('end-to-end shipper journey: booking to paid and closed', async ({ page, re
   for (const s of ['Booked on the web', `${carrierA.name} passed — “No truck free”`, `Awarded to ${awardedTo} at ₹19,500 (contract rate)`, 'Truck TN 59 AB 1234 confirmed', 'Problem reported: breakdown', 'Back on the road', 'Delivered: 149 good, 1 damaged', `Claim ${claimNo} raised`, 'POD accepted', `Invoice INV-${number} approved`, 'Paid ₹', 'Shipment closed']) {
     await expect(log.getByText(s).first()).toBeVisible();
   }
-  await page.goto('/');
-  await expect(page.getByRole('table', { name: 'Active shipments' }).getByText(number)).toHaveCount(0);
+  // A closed shipment is in none of the live Home views (in transit, exceptions, PODs to review).
+  for (const view of ['in_transit', 'exceptions', 'pods_pending']) {
+    await page.goto(`/shipments?view=${view}&q=${number}`);
+    await expect(page.getByText(/^Showing:/)).toBeVisible();
+    await expect(page.getByText(/No shipments|nothing matches|no results/i).first()).toBeVisible();
+    await expect(page.getByRole('row', { name: new RegExp(number) })).toHaveCount(0);
+  }
   } finally {
     await own.restore();
   }

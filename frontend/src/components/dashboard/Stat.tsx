@@ -10,6 +10,8 @@ export function Stat({
   tone,
   icon,
   tint = 'teal',
+  extra,
+  large,
 }: {
   label: string;
   value: string;
@@ -17,20 +19,32 @@ export function Stat({
   tone?: 'good' | 'warn' | 'muted';
   icon?: GlyphName;
   tint?: Tint;
+  extra?: ReactNode;
+  /** Home tiles: more padding and a bigger number. */
+  large?: boolean;
 }) {
   const noteClass = tone === 'good' ? 'text-tone-success' : tone === 'warn' ? 'text-tone-action' : 'text-ink-muted';
   return (
-    <div className="h-full rounded-xl border border-line bg-white px-3.5 py-3">
+    <div className={`h-full rounded-xl border border-line bg-white ${large ? 'px-5 py-4' : 'px-3.5 py-3'}`}>
       <div className="flex items-center gap-2">
-        {icon && <IconTile name={icon} tint={tint} box={26} size={15} />}
-        <div className="min-w-0 text-[12.5px] leading-tight text-ink-muted">{label}</div>
+        {icon && <IconTile name={icon} tint={tint} box={large ? 34 : 26} size={large ? 18 : 15} />}
+        <div
+          className={`min-w-0 leading-tight text-ink-muted ${large ? 'text-[13.5px] font-medium' : 'text-[12.5px]'}`}
+        >
+          {label}
+        </div>
       </div>
-      <div className="tabular mt-1.5 font-display text-[20px] font-bold leading-tight">{value}</div>
+      <div
+        className={`tabular font-display font-bold leading-tight ${large ? 'mt-3 text-[28px]' : 'mt-1.5 text-[20px]'}`}
+      >
+        {value}
+      </div>
       {note && (
         <div className={`mt-0.5 truncate text-xs ${noteClass}`} title={note}>
           {note}
         </div>
       )}
+      {extra && <div className="mt-0.5">{extra}</div>}
     </div>
   );
 }

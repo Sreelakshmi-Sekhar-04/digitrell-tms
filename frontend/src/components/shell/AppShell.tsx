@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '@/lib/auth';
 import { homeFor } from '@/utils/auth.utils';
 import { ROLE_LABELS } from '@/constants/auth.constants';
@@ -14,6 +14,7 @@ import { AccountMenu } from '@/components/shell/AccountMenu';
 import { Glyph } from '@/components/dashboard/Glyph';
 import { NavIcon } from '@/components/shell/NavIcon';
 import { NotificationBell } from '@/components/trips/NotificationBell';
+import { AssistantPopup } from '@/components/assistant/AssistantPopup';
 
 function initials(name: string) {
   return name
@@ -40,6 +41,38 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [approvals, setApprovals] = useState(0);
   const [search, setSearch] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [collapsed, setCollapsed] = useState(false);
+
+  // Sidebar collapsed or not is remembered on this device only.
+  useEffect(() => {
+    try {
+      setCollapsed(localStorage.getItem('dtms:sidebar') === 'collapsed');
+    } catch {
+      /* storage blocked: keep it open */
+    }
+  }, []);
+  const toggleSidebar = () =>
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem('dtms:sidebar', c ? 'open' : 'collapsed');
+      } catch {
+        /* ignore */
+      }
+      return !c;
+    });
+
+  // Ctrl+K (Cmd+K on Mac) jumps to the shipment search.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => setMoreOpen(false), [pathname]);
 
@@ -114,12 +147,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           <label className="flex min-h-[44px] w-full items-center gap-2 rounded-btn border border-line-strong bg-[#FAFBFB] px-3.5">
             <Glyph name="search" size={18} className="text-ink-muted" />
             <input
+              ref={searchRef}
               aria-label="Search all shipments"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search shipment, city, carrier, ref."
               className="w-full bg-transparent text-sm outline-none"
             />
+            <kbd className="hidden shrink-0 rounded-md border border-line-strong bg-white px-1.5 py-0.5 font-sans text-[11px] font-semibold text-ink-muted lg:inline">
+              Ctrl K
+            </kbd>
           </label>
         </form>
         <div className="flex items-center gap-2 sm:gap-3">
@@ -137,7 +174,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex flex-1">
         <nav
           aria-label="Main"
-          className="sticky top-[66px] hidden h-[calc(100vh-66px)] w-56 shrink-0 flex-col gap-1.5 self-start overflow-y-auto border-r border-line bg-white px-3 py-4 md:flex"
+          className={`sticky top-[66px] hidden h-[calc(100vh-66px)] shrink-0 flex-col gap-1.5 self-start border-r border-line bg-white py-4 transition-[width] md:flex ${collapsed ? 'z-20 w-[72px] overflow-visible px-2.5' : 'w-56 overflow-y-auto px-3'}`}
         >
           {NAV.map((n) => {
             const active = isActive(pathname, n.href);
@@ -146,18 +183,56 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={n.href}
                 href={n.href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-[44px] items-center gap-3 rounded-btn px-3 text-[15px] font-medium ${active ? 'bg-brand-tint text-brand' : 'text-ink-soft hover:bg-[#F1F5F4]'}`}
+                className={`group relative flex min-h-[44px] items-center gap-3 rounded-btn px-3 text-[15px] font-medium ${active ? 'bg-brand-tint text-brand' : 'text-ink-soft hover:bg-[#F1F5F4]'}`}
               >
                 <NavIcon name={n.icon} />
-                <span>{n.label}</span>
-                {badge(n.href)}
+                <span className={collapsed ? 'sr-only' : ''}>{n.label}</span>
+                {collapsed && <SideTip>{n.label}</SideTip>}
+                {collapsed
+                  ? n.href === approvalsHref &&
+                    approvals > 0 && (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          data-testid="approvals-badge"
+                          className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-attention"
+                        />
+                        <span className="sr-only">, {approvals} waiting</span>
+                      </>
+                    )
+                  : badge(n.href)}
               </Link>
             );
           })}
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-expanded={!collapsed}
+            className="group relative mt-auto flex min-h-[44px] items-center gap-3 rounded-btn border-t border-line px-3 pt-2 text-[13.5px] font-medium text-ink-muted hover:text-brand-dark"
+          >
+            {collapsed && <SideTip>Expand sidebar</SideTip>}
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className={collapsed ? 'rotate-180' : ''}
+            >
+              <path d="M11 17l-5-5 5-5M18 17l-5-5 5-5" />
+            </svg>
+            <span className={collapsed ? 'sr-only' : ''}>{collapsed ? 'Expand sidebar' : 'Collapse sidebar'}</span>
+          </button>
         </nav>
 
         <main className="min-w-0 flex-1 px-4 pb-28 pt-6 md:px-7 md:pb-12">{children}</main>
       </div>
+
+      <AssistantPopup carrier={isCarrier} />
 
       {/* Phone: 4 bottom tabs; "More" opens the rest. */}
       <nav
@@ -223,5 +298,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Label beside a collapsed sidebar icon, on hover or keyboard focus. Screen readers use the item's own text. */
+function SideTip({ children }: { children: ReactNode }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 hidden -translate-y-1/2 whitespace-nowrap rounded-lg bg-ink px-3 py-1.5 text-[13px] font-semibold text-white shadow-float group-hover:block group-focus-visible:block"
+    >
+      <span className="absolute -left-1 top-1/2 h-2 w-2 -translate-y-1/2 rotate-45 bg-ink" />
+      {children}
+    </span>
   );
 }

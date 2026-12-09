@@ -8,6 +8,7 @@ import { getPolicy } from '../policies/policy.service';
 import { cancelPreview, editRules } from './exception.service';
 import { sourcingActions, toActivityRow, tripDetail, tripSummary } from './trip.mapper';
 import { GROUPS, PAGE_SIZE } from './trip.constants';
+import { isTripView, tripIdsForView } from './trip-attention';
 import type { TripListQuery } from './trip.validation';
 
 /** Moves on any offers whose response time has passed, so lists and inboxes are current. */
@@ -35,12 +36,15 @@ function groupWhere(tab: string): Prisma.TripWhereInput {
 }
 
 /** One page of the shipper's trips for a tab, search and filters, with the count behind each tab. */
-export async function listTrips(shipperId: string, { tab, q, laneId, days, page }: TripListQuery) {
+export async function listTrips(shipperId: string, { tab, q, laneId, days, page, view }: TripListQuery) {
   await syncDueTrips(shipperId);
   const policy = await getPolicy(shipperId);
+  // A Home view (in transit, delayed, ...) is a list of ids from the same rules the Home counts use.
+  const viewIds = isTripView(view) ? await tripIdsForView(shipperId, view) : null;
 
   const base: Prisma.TripWhereInput = {
     shipperId,
+    ...(viewIds ? { id: { in: viewIds } } : {}),
     ...(laneId ? { laneId } : {}),
     ...(days > 0 ? { createdAt: { gte: new Date(Date.now() - days * DAY_MS) } } : {}),
     ...(q

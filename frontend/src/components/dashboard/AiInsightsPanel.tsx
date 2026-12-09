@@ -2,100 +2,90 @@
 
 import Link from 'next/link';
 import { useApi } from '@/hooks/useApi';
-import type { AiInsight, AiInsightsData } from '@/types/dashboard.types';
 import { Card, Skeleton } from '@/components/ui/Card';
-import { SEVERITY, Sparkle, TargetLink, sortInsights } from './AiInsightParts';
+import { IconTile, type GlyphName, type Tint } from '@/components/dashboard/Glyph';
+import { severityOf } from '@/components/insights/InsightFeedParts';
+import type { InsightFeed, InsightItem } from '@/types/intelligence.types';
+import { Sparkle, TargetLink } from './AiInsightParts';
 
-const ICON_TONE: Record<AiInsight['severity'], string> = {
-  act: 'bg-tone-action-bg text-tone-action',
-  watch: 'bg-tone-danger-bg text-tone-danger',
-  good: 'bg-tone-success-bg text-tone-success',
-};
+/** Icon and tint per insight: red alert for critical, orange clock for high, grey for the rest, green for good news. */
+const look = (i: InsightItem): { icon: GlyphName; tint: Tint } =>
+  i.positive
+    ? { icon: 'percent', tint: 'green' }
+    : i.severity === 'CRITICAL'
+      ? { icon: 'alert', tint: 'red' }
+      : i.severity === 'HIGH'
+        ? { icon: 'clock', tint: 'orange' }
+        : { icon: 'clock', tint: 'blue' };
 
-function SeverityIcon({ severity }: { severity: AiInsight['severity'] }) {
-  return (
-    <span
-      title={SEVERITY[severity].label}
-      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${ICON_TONE[severity]}`}
-    >
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        {severity === 'good' ? (
-          <path d="M5 12.5l4.5 4.5L19 7.5" />
-        ) : severity === 'watch' ? (
-          <>
-            <path d="M12 4l9 16H3L12 4z" />
-            <path d="M12 10v4M12 17.5v.01" />
-          </>
-        ) : (
-          <>
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 7.5v5M12 16v.01" />
-          </>
-        )}
-      </svg>
-      <span className="sr-only">{SEVERITY[severity].label}</span>
-    </span>
-  );
-}
-
-/** Compact "important insights" column for Home. Shows the few that matter most; the page has the rest. */
+/**
+ * Compact AI insights preview for Home: the 3 most important open insights (problems by severity, good news
+ * last), each with a short explanation and where to act. The AI insights page has the rest.
+ */
 export function AiInsightsPanel({
   endpoint,
   targetHref,
   pageHref,
-  max = 2,
+  max = 3,
 }: {
+  /** `/insights/feed` or `/carrier/insights/feed`. */
   endpoint: string;
   targetHref: Record<string, string>;
   pageHref: string;
   max?: number;
 }) {
-  const res = useApi<AiInsightsData>(endpoint);
+  const res = useApi<InsightFeed>(endpoint);
   const d = res.data;
-  if (d && !d.enabled) return null;
-
-  const top = sortInsights(d?.insights ?? []).slice(0, max);
+  const top = (d?.insights ?? []).slice(0, max);
 
   return (
-    <Card className="p-4">
-      <div className="mb-3 flex items-center gap-2">
+    <Card className="p-0">
+      <div className="flex items-center gap-2 border-b border-line px-4 py-3.5">
         <Sparkle size={20} />
-        <h2 className="text-[15px] font-semibold">AI Insights</h2>
-        <Link href={pageHref} className="ml-auto text-[13px] font-semibold text-brand-dark hover:underline">
+        <h2 className="text-[17px] font-semibold">AI insights</h2>
+        <Link href={pageHref} className="ml-auto text-[13.5px] font-semibold text-brand-dark hover:underline">
           View all
         </Link>
       </div>
 
-      {!d && res.loading && <Skeleton lines={3} />}
-      {!d && res.error && <p className="text-[13px] text-ink-muted">Insights are unavailable right now.</p>}
-      {d?.error && <p className="text-[13px] text-ink-muted">Insights are unavailable right now.</p>}
-      {d && !d.error && top.length === 0 && (
-        <p className="text-[13px] font-semibold text-tone-success">All clear — nothing needs attention.</p>
-      )}
+      <div className="px-4 py-3">
+        {!d && res.loading && <Skeleton lines={3} />}
+        {!d && res.error && <p className="text-[13px] text-ink-muted">Insights are unavailable right now.</p>}
+        {d && top.length === 0 && (
+          <p className="text-[13px]">
+            <span className="font-semibold text-tone-success">All clear.</span>{' '}
+            <span className="text-ink-muted">No open issues in your data.</span>
+          </p>
+        )}
 
-      {top.length > 0 && (
-        <ul className="flex flex-col divide-y divide-line">
-          {top.map((i) => (
-            <li key={i.title} className="flex gap-2.5 py-2.5 first:pt-0 last:pb-0">
-              <SeverityIcon severity={i.severity} />
-              <div className="flex min-w-0 flex-col items-start gap-0.5">
-                <p className="text-sm font-bold leading-snug">{i.title}</p>
-                <TargetLink target={i.action.target} label={i.action.label} targetHref={targetHref} variant="text" />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+        {top.length > 0 && (
+          <ul className="flex flex-col divide-y divide-line">
+            {top.map((i) => {
+              const l = look(i);
+              return (
+                <li key={i.id} className="flex gap-3 py-3 first:pt-1 last:pb-1">
+                  <IconTile name={l.icon} tint={l.tint} box={34} size={18} />
+                  <div className="flex min-w-0 flex-col items-start gap-1">
+                    <p className="text-[14.5px] font-semibold leading-snug">
+                      <span className="sr-only">{severityOf(i).label}: </span>
+                      {i.title}
+                    </p>
+                    <p className="line-clamp-2 text-[13px] leading-snug text-ink-muted">{i.whatHappened}</p>
+                    {targetHref[i.target] && (
+                      <span className="inline-flex items-center gap-1">
+                        <TargetLink target={i.target} label="Open" targetHref={targetHref} variant="text" />
+                        <span aria-hidden="true" className="text-brand-dark">
+                          →
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </Card>
   );
 }

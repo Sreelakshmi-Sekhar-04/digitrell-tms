@@ -184,7 +184,7 @@ export default function CarrierPoliciesPage() {
             inputMode="decimal"
             disabled={!canEdit}
             value={form.maxAdvancePct}
-            onChange={(e) => setForm({ ...form, maxAdvancePct: e.target.value.replace(/[^d.]/g, '') })}
+            onChange={(e) => setForm({ ...form, maxAdvancePct: e.target.value.replace(/[^\d.]/g, '') })}
             error={errors.maxAdvancePct}
             help="Between 1 and 100. All advances on one shipment together stay under this share of the amount you agreed."
           />

@@ -1,6 +1,13 @@
-import { answerQuestion, generateInsights, type AiAnswerResult, type AiInsightOf, type AiInsightsResult } from '../../../lib/ai-insights';
+import {
+  answerQuestion,
+  generateInsights,
+  type AiAnswerResult,
+  type AiInsightOf,
+  type AiInsightsResult,
+} from '../../../lib/ai-insights';
 import { periodOf } from '../../insights/insight.service';
-import { buildCarrierFacts, buildIdleTruckFacts, buildMoneyFacts, buildQuoteFacts, buildTodayFacts } from './insight-facts.service';
+import { buildCarrierFacts, buildIdleTruckFacts, buildMoneyFacts, buildTodayFacts } from './insight-facts.service';
+import { carrierIntelligence } from './intelligence.service';
 
 export type CarrierAiTarget = 'quotes' | 'rates' | 'fleet' | 'documents' | 'pods' | 'invoices' | 'shipments' | 'none';
 export type CarrierAiInsight = AiInsightOf<CarrierAiTarget>;
@@ -34,19 +41,47 @@ export const carrierAiInsights = (carrierId: string, refresh = false): Promise<C
   });
 
 export const CARRIER_QUESTIONS = [
-  { id: 'today', label: "Today's summary" },
-  { id: 'quotes', label: 'Why am I losing quotes?' },
-  { id: 'idle-trucks', label: 'Which trucks are idle?' },
-  { id: 'money', label: 'What money is held up?' },
+  { id: 'today', label: 'Daily trip operations' },
+  { id: 'fleet', label: 'Fleet utilisation' },
+  { id: 'revenue', label: 'Revenue and financial summary' },
+  { id: 'compliance', label: 'Fleet compliance and expiring documents' },
 ] as const;
 export type CarrierQuestionId = (typeof CARRIER_QUESTIONS)[number]['id'];
 export const isCarrierQuestionId = (x: unknown): x is CarrierQuestionId => CARRIER_QUESTIONS.some((q) => q.id === x);
 
 const FACTS: Record<CarrierQuestionId, (carrierId: string) => Promise<unknown>> = {
   today: buildTodayFacts,
-  quotes: buildQuoteFacts,
-  'idle-trucks': buildIdleTruckFacts,
-  money: buildMoneyFacts,
+  // Fleet: trucks on trip, available, idle, blocked, utilisation now and per week, drivers.
+  fleet: async (id) => {
+    const [legacy, d] = await Promise.all([buildIdleTruckFacts(id), carrierIntelligence(id, 'month', 'week')]);
+    const o = d.operational;
+    return {
+      period: d.period.label,
+      fleet: o.fleet,
+      drivers: o.drivers,
+      idleDetail: legacy,
+      weeklyUtilisationPct: d.trends.buckets.map((b) => ({ week: b.label, utilisationPct: b.utilisationPct })),
+    };
+  },
+  // Money: agreed revenue, per trip, by lane, invoices, overdue, advances and recorded expenses.
+  revenue: async (id) => {
+    const [money, d] = await Promise.all([buildMoneyFacts(id), carrierIntelligence(id, 'month', 'week')]);
+    return {
+      period: d.period.label,
+      ...d.financial,
+      settlements: d.operational.settlements,
+      podsMissing: money.deliveredWithoutPod,
+    };
+  },
+  // Compliance: truck documents expired or due within 30 days, blocked trucks, driver licences.
+  compliance: async (id) => {
+    const d = await carrierIntelligence(id, 'month', 'week');
+    return {
+      documents: d.operational.documents,
+      blockedTrucks: d.operational.fleet.blockedByDocuments,
+      activeTrucks: d.operational.fleet.trucks,
+    };
+  },
 };
 
 const ASK_PROMPT = `You answer one fixed question for a trucking company (carrier) in India. The user message is JSON with the question and "figures" that were calculated from the carrier's own quotes, trips, fleet and invoices.
@@ -62,7 +97,10 @@ Rules:
 - Never mention other carriers, competitors, who won a load, or the shipper's budget. Never suggest accepting, sending or paying anything automatically. Do not give advice beyond what the figures show.`;
 
 /** AI-worded answer to one of the fixed carrier questions. Never throws. */
-export const carrierAsk = (carrierId: string, questionId: CarrierQuestionId): Promise<AiAnswerResult<CarrierAiTarget>> =>
+export const carrierAsk = (
+  carrierId: string,
+  questionId: CarrierQuestionId,
+): Promise<AiAnswerResult<CarrierAiTarget>> =>
   answerQuestion({
     cacheKey: `carrier:${carrierId}`,
     questionId,

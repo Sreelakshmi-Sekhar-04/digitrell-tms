@@ -171,8 +171,10 @@ async function generate(facts: unknown, systemPrompt: string, targets: readonly 
 /** Logs the failure without any user data. */
 function logAiError(err: unknown) {
   if (err instanceof OpenAI.RateLimitError) console.error('[ai-insights] rate limited');
-  else if (err instanceof OpenAI.AuthenticationError) console.error('[ai-insights] authentication failed, check the Azure OpenAI key');
-  else if (err instanceof OpenAI.NotFoundError) console.error('[ai-insights] not found, check the endpoint and deployment name');
+  else if (err instanceof OpenAI.AuthenticationError)
+    console.error('[ai-insights] authentication failed, check the Azure OpenAI key');
+  else if (err instanceof OpenAI.NotFoundError)
+    console.error('[ai-insights] not found, check the endpoint and deployment name');
   else if (err instanceof OpenAI.APIError) console.error(`[ai-insights] API error ${err.status ?? ''}`);
   else console.error('[ai-insights] failed:', err instanceof Error ? err.message : 'unknown');
 }
@@ -312,7 +314,12 @@ export async function generateInsights<T extends string>(o: GenerateOptions<T>):
   const fresh = hit && hit.period === periodLabel && Date.now() - hit.at.getTime() < CACHE_MS;
   const canRefresh = Date.now() - (lastRefresh.get(cacheKey) ?? 0) >= REFRESH_GAP_MS;
   if (fresh && !(o.refresh && canRefresh)) {
-    return { enabled: true, generatedAt: hit.at.toISOString(), periodLabel, insights: hit.insights as AiInsightOf<T>[] };
+    return {
+      enabled: true,
+      generatedAt: hit.at.toISOString(),
+      periodLabel,
+      insights: hit.insights as AiInsightOf<T>[],
+    };
   }
 
   if (o.refresh) lastRefresh.set(cacheKey, Date.now());
@@ -323,6 +330,111 @@ export async function generateInsights<T extends string>(o: GenerateOptions<T>):
     return { enabled: true, generatedAt: at.toISOString(), periodLabel, insights: insights as AiInsightOf<T>[] };
   } catch (err) {
     logAiError(err);
-    return { enabled: true, generatedAt: null, periodLabel, insights: [], error: 'AI insights are unavailable right now.' };
+    return {
+      enabled: true,
+      generatedAt: null,
+      periodLabel,
+      insights: [],
+      error: 'AI insights are unavailable right now.',
+    };
   }
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Wording for detected insights. Our detectors decide WHAT is flagged and compute every figure; the AI
+ * only rewrites the text fields. Each item is checked on its own: any number not in that item's figures
+ * rejects the AI text for that item, and our template text is kept instead.
+ * ---------------------------------------------------------------------------------------------- */
+
+export interface WordingInput {
+  code: string;
+  /** Everything the AI may quote: main metric, comparison and supporting figures. */
+  figures: unknown;
+  /** Our template text, used as-is when the AI is off or its text fails a check. */
+  draft: {
+    title: string;
+    whatHappened: string;
+    whyItMatters: string;
+    recommendation: string;
+    rootCause: string | null;
+  };
+}
+export type Wording = WordingInput['draft'];
+
+const wordingSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['items'],
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['code', 'title', 'whatHappened', 'whyItMatters', 'recommendation', 'rootCause'],
+        properties: {
+          code: { type: 'string' },
+          title: { type: 'string' },
+          whatHappened: { type: 'string' },
+          whyItMatters: { type: 'string' },
+          recommendation: { type: 'string' },
+          rootCause: { type: 'string' },
+        },
+      },
+    },
+  },
+};
+
+/** True when AI wording can be requested at all. */
+export const aiConfigured = () => configured();
+
+/** AI-polished wording per item, falling back to the draft item by item. Never throws. */
+export async function wordInsights(
+  items: WordingInput[],
+  systemPrompt: string,
+): Promise<Map<string, { wording: Wording; ai: boolean }>> {
+  const out = new Map(items.map((i) => [i.code, { wording: i.draft, ai: false }]));
+  if (!items.length || !configured()) return out;
+  try {
+    const response = await getClient().chat.completions.create({
+      model: deployment()!,
+      max_completion_tokens: 8000,
+      response_format: { type: 'json_schema', json_schema: { name: 'wording', strict: true, schema: wordingSchema } },
+      messages: [
+        { role: 'system', content: systemPrompt },
+        {
+          role: 'user',
+          content: JSON.stringify(items.map((i) => ({ code: i.code, figures: i.figures, draft: i.draft }))),
+        },
+      ],
+    });
+    const choice = response.choices[0];
+    if (!choice?.message.content || choice.finish_reason === 'length' || choice.message.refusal)
+      throw new Error('AI gave no usable wording');
+    const parsed = JSON.parse(choice.message.content) as { items?: Record<string, unknown>[] };
+    for (const w of parsed.items ?? []) {
+      const src = items.find((i) => i.code === w.code);
+      if (!src) continue;
+      const fields = ['title', 'whatHappened', 'whyItMatters', 'recommendation', 'rootCause'] as const;
+      if (!fields.every((f) => typeof w[f] === 'string')) continue;
+      const allowed = allowedNumbers({ figures: src.figures, draft: src.draft });
+      const text = fields.map((f) => w[f] as string);
+      if (!text.every((t) => textOk(t, allowed))) continue;
+      if (!(w.title as string).trim() || !(w.recommendation as string).trim()) continue;
+      out.set(src.code, {
+        ai: true,
+        wording: {
+          title: (w.title as string).slice(0, 120),
+          whatHappened: w.whatHappened as string,
+          whyItMatters: w.whyItMatters as string,
+          recommendation: w.recommendation as string,
+          // A root cause only where our detector found one in the data; the AI may not add one.
+          rootCause: src.draft.rootCause ? (w.rootCause as string) || src.draft.rootCause : null,
+        },
+      });
+    }
+  } catch (err) {
+    logAiError(err);
+  }
+  return out;
 }
