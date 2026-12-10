@@ -156,6 +156,12 @@ export function BookingConfirmCard({ form, preview, pickup, drop, busy, onConfir
             ? ` (by ${timeIST(preview.respondBy)}).`
             : ` per carrier (first one by ${timeIST(preview.respondBy)}). Set in Policies.`}
         </dd>
+        {form.consigneeId && (
+          <>
+            <dt className="text-ink-muted">Consignee</dt>
+            <dd>{form.consigneeLabel}</dd>
+          </>
+        )}
         {receiverLine(form) && (
           <>
             <dt className="text-ink-muted">Receiver</dt>

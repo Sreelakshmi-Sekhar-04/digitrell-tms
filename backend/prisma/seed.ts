@@ -12,6 +12,12 @@
  *   suresh@kaveri.test        / Carrier@123   Accounts, Kaveri Roadlines
  *   inactive@kaveri.test      / Carrier@123   Deactivated carrier user — login must fail
  *   arjun@northstar.test      / Carrier@123   Owner, NorthStar Logistics (a second carrier, for data-isolation tests)
+ *   ramesh@kaveri.test        / Driver@123    Driver app login of Ramesh K (Kaveri driver)
+ *   harish@northstar.test     / Driver@123    Driver app login of Harish B (NorthStar driver, for isolation tests)
+ *   selvam@kaveri.test        / Driver@123    Revoked driver login (Selvam P) — login must fail
+ *   receiving@medchal.test    / Consignee@123 Consignee login of Medchal DC Receiving (Sunrise consignee)
+ *   stores@kochipaints.test   / Consignee@123 Consignee login of Kochi Paint Mart (Coastal Paints consignee)
+ *   former@receiver.test      / Consignee@123 Revoked consignee login — login must fail
  *
  * Carrier sample data (Kaveri): 5 trucks (one expiring, one blocked), 3 drivers (one blocked), 4 rate cards
  * (one expired), company profile and LR series KR from 482.
@@ -512,6 +518,7 @@ async function main() {
   }
 
   await carrierFleetAndRates(kaveri.id, northstar.id, sunrise.id);
+  await fieldAppLogins(kaveri.id, northstar.id, sunrise.id, coastal.id);
 
   for (const c of [kaveri, northstar, deccan, sai]) {
     await prisma.carrierPolicy.upsert({
@@ -522,6 +529,76 @@ async function main() {
   }
 
   console.log('Seed complete.');
+}
+
+/**
+ * Driver and consignee app logins (driver and consignee modules). Drivers link to seeded Driver rows; consignees are
+ * seeded in the Consignee master. One revoked login of each kind is kept for the security tests.
+ */
+async function fieldAppLogins(kaveriId: string, northstarId: string, sunriseId: string, coastalId: string) {
+  const drivers: [string, string, string, boolean][] = [
+    ['+919800000121', 'ramesh@kaveri.test', kaveriId, true],
+    ['+919800000141', 'harish@northstar.test', northstarId, true],
+    ['+919800000131', 'selvam@kaveri.test', kaveriId, false],
+  ];
+  for (const [phone, email, companyId, active] of drivers) {
+    const d = await prisma.driver.findUniqueOrThrow({ where: { phone } });
+    const u = await user(companyId, email, d.name, 'DRIVER', 'Driver@123', { isActive: active });
+    await prisma.driver.update({ where: { id: d.id }, data: { userId: u.id } });
+  }
+
+  const consignees: {
+    companyId: string;
+    name: string;
+    login: [string, boolean] | null;
+    data: Record<string, string>;
+  }[] = [
+    {
+      companyId: sunriseId,
+      name: 'Medchal DC Receiving',
+      login: ['receiving@medchal.test', true],
+      data: {
+        contactName: 'Ravi Teja',
+        email: 'receiving@medchal.test',
+        mobile: '+919400000031',
+        altPhone: '+919400000032',
+        line1: 'Survey 45, Medchal Industrial Area',
+        city: 'Hyderabad',
+        state: 'Telangana',
+        postalCode: '501401',
+        deliveryNotes: 'Dock 3. Receiving 08:00–18:00. Call Ravi 30 minutes before arrival.',
+      },
+    },
+    {
+      companyId: sunriseId,
+      name: 'Hosur Plant Stores',
+      login: null,
+      data: { contactName: 'Gate office', mobile: '+918000000056', line1: 'SIPCOT Phase 2, Hosur Road', city: 'Bengaluru', state: 'Karnataka', postalCode: '635126' },
+    },
+    {
+      companyId: sunriseId,
+      name: 'Old Receiver Pvt Ltd',
+      login: ['former@receiver.test', false],
+      data: { contactName: 'Former Contact', mobile: '+919400000099', city: 'Pune', state: 'Maharashtra' },
+    },
+    {
+      companyId: coastalId,
+      name: 'Kochi Paint Mart',
+      login: ['stores@kochipaints.test', true],
+      data: { contactName: 'Anil Kumar', mobile: '+919400000041', line1: 'MG Road', city: 'Kochi', state: 'Kerala', postalCode: '682016' },
+    },
+  ];
+  for (const c of consignees) {
+    const existing = await prisma.consignee.findFirst({ where: { companyId: c.companyId, name: c.name } });
+    const row = existing
+      ? await prisma.consignee.update({ where: { id: existing.id }, data: c.data })
+      : await prisma.consignee.create({ data: { companyId: c.companyId, name: c.name, ...c.data } });
+    if (c.login) {
+      const [email, active] = c.login;
+      const u = await user(c.companyId, email, c.data.contactName ?? c.name, 'CONSIGNEE', 'Consignee@123', { isActive: active });
+      await prisma.consignee.update({ where: { id: row.id }, data: { userId: u.id, loginEnabled: active } });
+    }
+  }
 }
 
 main()

@@ -44,6 +44,7 @@ export const MASTER_TABS: { id: MasterTabId; label: string; add: string }[] = [
   { id: 'rate-cards', label: 'Rate cards', add: 'rate card' },
   { id: 'lanes', label: 'Lanes', add: 'lane' },
   { id: 'addresses', label: 'Addresses', add: 'address' },
+  { id: 'consignees', label: 'Consignees', add: 'consignee' },
   { id: 'users', label: 'Users and roles', add: 'user' },
 ];
 

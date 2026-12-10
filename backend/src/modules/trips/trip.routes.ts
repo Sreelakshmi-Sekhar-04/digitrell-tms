@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { requirePermission } from '../../middleware/auth.middleware';
 import * as tripController from './trip.controller';
 
 export const tripsRouter = Router();
@@ -29,3 +30,8 @@ tripsRouter.patch('/:id', tripController.edit);
 tripsRouter.post('/:id/extend', tripController.extend);
 tripsRouter.post('/:id/exception/approve', tripController.approveFix);
 tripsRouter.post('/:id/exception/reject', tripController.rejectFix);
+
+// Consignee (audited change), driver report photos and consignee receipt photos
+tripsRouter.put('/:id/consignee', requirePermission('shipment.assign_consignee'), tripController.consignee);
+tripsRouter.get('/:id/driver-reports/:reportId/file', tripController.driverReportFile);
+tripsRouter.get('/:id/receipt/photos/:photoId', tripController.receiptPhoto);

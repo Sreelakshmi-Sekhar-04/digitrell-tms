@@ -35,6 +35,10 @@ export interface BookingForm {
   weightUnit: WeightUnit;
   receiverName: string;
   receiverPhone: string;
+  /** Consignee master record ('' = none); older drafts may not have it. */
+  consigneeId?: string;
+  /** Shown on the confirm step (not sent). */
+  consigneeLabel?: string;
   notes: string;
   /** Optional budget in rupees, as typed (Indian grouping). */
   budget: string;

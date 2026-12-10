@@ -16,6 +16,8 @@ import { LIST_LIMIT, RANK } from './load.constants';
 import { toLoadDetail } from './load-detail.mapper';
 import { myQuoteOf, summary, toActivity } from './load.mapper';
 import type { ExtrasMap } from './load.types';
+import { toConsigneeRef } from '../../consignees/consignee.mapper';
+import { listFieldReports } from '../../field-reports/field-report.service';
 
 /**
  * The carrier's view of a trip. Built from the shared trip, but never exposes the shipper's budget,
@@ -203,8 +205,12 @@ export async function getLoadDetail(carrierId: string, id: string) {
     : null;
   const rows = await prisma.auditLog.findMany({ where: { tripId: t.id }, orderBy: { createdAt: 'desc' }, take: 100 });
   const activity = toActivity(t, carrierId, rows);
+  const [consignee, driverReports] = mine ? [toConsigneeRef(t.consignee), await listFieldReports(t.id)] : [null, []];
   return {
-    load: toLoadDetail({
+    load: {
+      consignee,
+      driverReports,
+      ...toLoadDetail({
       t,
       mine,
       base,
@@ -219,7 +225,8 @@ export async function getLoadDetail(carrierId: string, id: string) {
       ex,
       lastReminder,
       activity,
-    }),
+      }),
+    },
   };
 }
 

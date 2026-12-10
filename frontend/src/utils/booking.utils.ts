@@ -35,6 +35,7 @@ export const bookingBody = (form: BookingForm) => {
     sourcingMode: _m,
     carrierIds: _ids,
     quoteWindowHours: _h,
+    consigneeLabel: _cl,
     ...rest
   } = form;
   // Old drafts may still carry a reference, a combined contact or a tonnes-only weight; none is asked for any more.
@@ -52,6 +53,7 @@ export const bookingBody = (form: BookingForm) => {
     weightTonnes: toTonnes(form.weight, form.weightUnit),
     budget: budgetNumber(form.budget) ?? undefined,
     bodyType: form.bodyType || undefined,
+    consigneeId: form.consigneeId || undefined,
     sourcingMode: form.sourcingMode || undefined,
     carrierIds: form.sourcingMode === 'CONTRACT' ? form.carrierIds : undefined,
     quoteWindowHours:

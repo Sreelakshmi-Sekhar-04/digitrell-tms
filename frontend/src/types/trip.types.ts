@@ -1,3 +1,4 @@
+import type { ConsigneeReceipt, ConsigneeRef, DriverReport } from '@/types/consignee.types';
 import type { MaterialLine } from '@/types/booking.types';
 
 export interface TripSummary {
@@ -88,6 +89,9 @@ export interface TripDetail extends TripSummary {
   canApprove?: boolean;
   quotes: QuoteRow[];
   activity: { at: string; actor: string; action: string; text: string }[];
+  consignee?: ConsigneeRef | null;
+  consigneeReceipt?: ConsigneeReceipt | null;
+  driverReports?: DriverReport[];
   truck: { number: string; driverName: string | null; driverPhone: string | null } | null;
   eta: string | null;
   lastLocation: string | null;

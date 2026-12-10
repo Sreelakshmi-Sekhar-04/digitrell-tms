@@ -10,6 +10,9 @@ import { sourcingActions, toActivityRow, tripDetail, tripSummary } from './trip.
 import { GROUPS, PAGE_SIZE } from './trip.constants';
 import { isTripView, tripIdsForView } from './trip-attention';
 import type { TripListQuery } from './trip.validation';
+import { toConsigneeRef } from '../consignees/consignee.mapper';
+import { receiptView } from '../consignee-app/consignee-app.service';
+import { listFieldReports } from '../field-reports/field-report.service';
 
 /** Moves on any offers whose response time has passed, so lists and inboxes are current. */
 export async function syncDueTrips(_shipperId?: string) {
@@ -116,6 +119,9 @@ export async function getTripDetail(shipperId: string, role: string, id: string)
         freeWaitingHours: policy.freeWaitingHours,
       }),
       ...extra,
+      consignee: toConsigneeRef(trip.consignee),
+      consigneeReceipt: await receiptView(trip),
+      driverReports: await listFieldReports(trip.id),
     },
   };
 }

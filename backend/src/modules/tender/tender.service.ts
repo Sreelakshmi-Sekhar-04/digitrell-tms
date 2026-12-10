@@ -33,7 +33,10 @@ export const tripInclude = {
   documents: { orderBy: { createdAt: 'asc' as const } },
   claims: { orderBy: { createdAt: 'asc' as const } },
   invoices: { orderBy: { createdAt: 'desc' as const } },
-  exceptions: { orderBy: { createdAt: 'desc' as const } },
+  // Desk exceptions only; driver field reports (source DRIVER) never change the trip and are read separately.
+  exceptions: { where: { source: 'CARRIER' }, orderBy: { createdAt: 'desc' as const } },
+  consignee: true,
+  consigneeReceipt: true,
 } satisfies Prisma.TripInclude;
 export type TripFull = Prisma.TripGetPayload<{ include: typeof tripInclude }>;
 

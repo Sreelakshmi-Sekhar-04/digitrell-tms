@@ -9,6 +9,8 @@ export interface AuthUser {
   companyName: string;
   companyType: 'SHIPPER' | 'CARRIER';
   approvalLimit: number | null;
+  /** What the user may do (constants/permission.constants.ts), from every role held. */
+  permissions: string[];
 }
 
 /** Who did something: stored in audit rows and notifications. */
@@ -24,6 +26,10 @@ declare global {
     interface Request {
       user?: AuthUser;
       sessionToken?: string;
+      /** Set by requireDriver: the Driver record linked to this login. */
+      driverId?: string;
+      /** Set by requireConsignee: the Consignee record linked to this login. */
+      consigneeId?: string;
     }
   }
 }

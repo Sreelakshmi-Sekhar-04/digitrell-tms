@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { EmptyState, Skeleton } from '@/components/ui/Card';
 import { Drawer } from '@/components/ui/Drawer';
+import { PortalLoginPanel } from '@/components/masters/ConsigneeLoginPanel';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { DataTable, td } from '@/components/masters/Table';
 import { FormError, useDrawerForm } from '@/hooks/useDrawerForm';
@@ -337,6 +338,19 @@ export function DriversTab({
             }
           />
         </fieldset>
+        {cur && cur.isActive && (
+          <PortalLoginPanel
+            key={cur.id}
+            who="driver"
+            base={`/carrier/drivers/${cur.id}`}
+            name={cur.name}
+            defaultEmail={null}
+            login={cur.login ?? null}
+            enabled={!!cur.login && cur.login.state !== 'REVOKED'}
+            canManage={canManage}
+            onChanged={list.reload}
+          />
+        )}
       </Drawer>
     </>
   );

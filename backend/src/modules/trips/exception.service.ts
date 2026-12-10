@@ -8,6 +8,7 @@ import { toNumber } from '../../utils/number.utils';
 import { loadTrip, restartOffers, type TripFull } from '../tender/tender.service';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from './trip.tx';
 import { notifyCarrier, notifyOfferToCarrier } from '../notifications/notification.service';
+import { notifyTripField } from '../notifications/notification.service';
 
 /*
  * Phase 5: when things don't go to plan (BRD §4.9, §5 "On hold" / "Cancelled", §6 Bids).
@@ -122,6 +123,7 @@ export async function cancelTripTx(
         title: `${trip.number} was cancelled by the shipper`,
         body: reason,
       });
+    await notifyTripField(trip.id, { driver: true, consignee: true }, { kind: 'TRIP_CANCELLED', title: `${trip.number} was cancelled` });
   };
 }
 

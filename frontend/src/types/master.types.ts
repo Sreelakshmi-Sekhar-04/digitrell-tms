@@ -108,7 +108,7 @@ export type UserForm = {
   language: string;
 };
 
-export type MasterTabId = 'carriers' | 'rate-cards' | 'lanes' | 'addresses' | 'users';
+export type MasterTabId = 'carriers' | 'rate-cards' | 'lanes' | 'addresses' | 'consignees' | 'users';
 export type AddressForm = {
   name: string;
   city: string;

@@ -24,7 +24,15 @@ export const OFFER_LABEL: Record<string, string> = {
 };
 
 /** The audit actions whose reason is shown after the activity text. */
-export const REASON_SHOWN_FOR = ['ACCEPTANCE_REJECTED', 'AWARD_REJECTED', 'INVOICE_QUERIED', 'TRIP_CANCELLED', 'FIX_REJECTED'];
+export const REASON_SHOWN_FOR = [
+  'ACCEPTANCE_REJECTED',
+  'AWARD_REJECTED',
+  'INVOICE_QUERIED',
+  'TRIP_CANCELLED',
+  'FIX_REJECTED',
+  'CONSIGNEE_REASSIGNED',
+  'CONSIGNEE_CONFIRMED',
+];
 
 /** Plain-words activity line for each audit action. */
 export const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string> = {
@@ -85,6 +93,17 @@ export const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string>
   FIX_APPROVED: (d) => `Fix approved: ${d.label}`,
   FIX_REJECTED: (d) => `Fix rejected: ${d.label}`,
   EXCEPTION_RESOLVED: (d) => `Back on the road${d.truck ? ` with truck ${d.truck}` : ''}`,
+  // Driver app and consignee (driver and consignee modules)
+  DRIVER_ACKNOWLEDGED: (d) => `Driver acknowledged the trip${d.driver ? ` (${d.driver})` : ''}`,
+  TRACK_LOADING_STARTED: () => 'Loading started',
+  TRACK_LOADING_DONE: () => 'Loading completed',
+  DRIVER_REPORT: (d) => `Driver reported: ${String(d.kindLabel ?? d.kind)} — ${d.description}`,
+  DRIVER_REPORT_ACKNOWLEDGED: (d) => `Driver report acknowledged${d.by ? ` by ${d.by}` : ''}`,
+  CONSIGNEE_ASSIGNED: (d) => `Consignee set to ${d.to}`,
+  CONSIGNEE_REASSIGNED: (d) => `Consignee changed from ${d.from ?? 'none'} to ${d.to ?? 'none'}`,
+  CONSIGNEE_READY: (d) => `Consignee ready to receive${d.note ? ` — “${d.note}”` : ''}`,
+  CONSIGNEE_CONFIRMED: (d) =>
+    `Consignee ${d.decision === 'REJECTED' ? 'rejected' : 'accepted'} the delivery: ${d.receivedQty} received${Number(d.shortageQty) ? `, ${d.shortageQty} short` : ''}${Number(d.damagedQty) ? `, ${d.damagedQty} damaged` : ''}`,
 };
 export const AGENTS: Record<string, string> = {
   'tender-agent': 'Tender agent',

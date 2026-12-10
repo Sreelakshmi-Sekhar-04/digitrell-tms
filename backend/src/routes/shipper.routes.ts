@@ -1,6 +1,7 @@
 import { Router } from 'express';
-import { requireAuth, requireShipper } from '../middleware/auth.middleware';
+import { requireAuth, requirePermission, requireShipper } from '../middleware/auth.middleware';
 import { addressesRouter } from '../modules/masters/address.routes';
+import { consigneesRouter } from '../modules/consignees/consignee.routes';
 import { carriersRouter } from '../modules/masters/carrier.routes';
 import { lanesRouter } from '../modules/masters/lane.routes';
 import { rateCardsRouter } from '../modules/masters/rate-card.routes';
@@ -36,13 +37,14 @@ shipperRoutes.use('/lanes/bulk', shipper, bulkRouter(lanesBulk));
 shipperRoutes.use('/bookings/bulk', shipper, bulkRouter(bookingsBulk));
 
 shipperRoutes.use('/addresses', shipper, addressesRouter);
+shipperRoutes.use('/consignees', shipper, consigneesRouter);
 shipperRoutes.use('/carriers', shipper, carriersRouter);
 shipperRoutes.use('/lanes', shipper, lanesRouter);
 shipperRoutes.use('/rate-cards', shipper, rateCardsRouter);
 shipperRoutes.use('/users', shipper, usersRouter);
 shipperRoutes.use('/policies', shipper, policiesRouter);
-shipperRoutes.use('/bookings', shipper, bookingsRouter);
-shipperRoutes.use('/trips', shipper, tripsRouter);
+shipperRoutes.use('/bookings', shipper, requirePermission('shipment.create'), bookingsRouter);
+shipperRoutes.use('/trips', shipper, requirePermission('shipment.view'), tripsRouter);
 shipperRoutes.use('/approvals', shipper, approvalsRouter);
 shipperRoutes.use('/insights', shipper, insightsRouter);
 shipperRoutes.use('/activity', shipper, activityRouter);

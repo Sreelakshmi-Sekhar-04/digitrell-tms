@@ -21,8 +21,26 @@ export const CARRIER_NAV: NavItem[] = [
   { href: '/carrier/policies', label: 'Policies', icon: 'policies' },
 ];
 
+/** Driver app (mobile first): five tabs, always in the bottom bar. */
+export const DRIVER_NAV: NavItem[] = [
+  { href: '/driver', label: 'Home', icon: 'home' },
+  { href: '/driver/trips', label: 'My trips', icon: 'shipments' },
+  { href: '/driver/history', label: 'Trip history', icon: 'history' },
+  { href: '/driver/notifications', label: 'Notifications', icon: 'bell' },
+  { href: '/driver/profile', label: 'Profile', icon: 'profile' },
+];
+
+/** Consignee app (mobile first): five tabs, always in the bottom bar. */
+export const CONSIGNEE_NAV: NavItem[] = [
+  { href: '/consignee', label: 'Home', icon: 'home' },
+  { href: '/consignee/shipments', label: 'Incoming', icon: 'shipments' },
+  { href: '/consignee/history', label: 'Delivery history', icon: 'history' },
+  { href: '/consignee/notifications', label: 'Notifications', icon: 'bell' },
+  { href: '/consignee/profile', label: 'Profile', icon: 'profile' },
+];
+
 /** Each workspace's Home is active only on its own page. */
-export const HOMES = ['/', '/carrier'];
+export const HOMES = ['/', '/carrier', '/driver', '/consignee'];
 
 /** Pages without a menu item of their own, highlighted under the item they belong to. */
 export const SECTION_OF: Record<string, string> = { '/shipments/new': '/shipments' };

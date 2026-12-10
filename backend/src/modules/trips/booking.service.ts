@@ -9,6 +9,7 @@ import { getPolicy } from '../policies/policy.service';
 import { broadcastRows, contractRows, noContractRate, offerCandidates, offerRows } from '../tender/tender.service';
 import { broadcastEligible, contractList, findLane, type BroadcastEligible } from '../tender/sourcing.service';
 import { notifyOfferToCarrier } from '../notifications/notification.service';
+import { consigneeAssigned } from './consignee-assignment.service';
 import { toCarrierOptions, toLaneRef, toRecentBooking } from './booking.mapper';
 import {
   checkPickupDate,
@@ -36,10 +37,12 @@ export async function readBooking(body: Record<string, unknown>, companyId: stri
 
   checkPickupDate(v, pickupDate);
   const reportingAt = parseReportingAt(v, f.reportingRaw);
-  const [pickup, drop] = await Promise.all([
+  const [pickup, drop, consignee] = await Promise.all([
     pickupAddressId ? prisma.address.findFirst({ where: { id: pickupAddressId, companyId, isActive: true } }) : null,
     dropAddressId ? prisma.address.findFirst({ where: { id: dropAddressId, companyId, isActive: true } }) : null,
+    f.consigneeId ? prisma.consignee.findFirst({ where: { id: f.consigneeId, companyId, isActive: true } }) : null,
   ]);
+  if (f.consigneeId && !consignee) v.fail('consigneeId', 'Choose one of your active consignees.');
   if (pickupAddressId && (!pickup || pickup.kind === 'DROP'))
     v.fail('pickupAddressId', 'Choose a saved pickup address.');
   if (dropAddressId && (!drop || drop.kind === 'PICKUP')) v.fail('dropAddressId', 'Choose a saved drop address.');
@@ -88,6 +91,7 @@ export async function readBooking(body: Record<string, unknown>, companyId: stri
     oversized,
     weight,
     receiverContact: f.receiverContact,
+    consignee,
     reference: f.reference,
     notes: f.notes,
     reportingAt,
@@ -221,6 +225,7 @@ export async function insertTrip(
       materials: { create: toMaterialCreates(b.materials) },
       weightKg: new Prisma.Decimal(Math.round(b.weight * 1000)),
       receiverContact: b.receiverContact,
+      consigneeId: b.consignee?.id ?? null,
       reference: b.reference,
       notes: b.notes,
       reportingAt: b.reportingAt,
@@ -258,6 +263,7 @@ export async function recordNewTrip(
     },
     { tripId: trip.id },
   );
+  if (b.consignee) await consigneeAssigned(trip.id, b.consignee, userId);
   if (mode) {
     const names =
       mode === 'CONTRACT' ? b.chosen.map((c) => c.name) : b.broadcast!.carriers.map((c) => c.carrierName);

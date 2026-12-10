@@ -8,6 +8,7 @@ import { shipperRoutes } from './shipper.routes';
 import { carrierRoutes } from './carrier.routes';
 import { loadVehicleMasters } from '../modules/masters/vehicle-type.service';
 import { vehicleTypesRouter } from '../modules/masters/vehicle-type.routes';
+import { portalRoutes } from './portal.routes';
 
 /** Every API route, mounted under /api by app.ts. */
 export const apiRoutes = Router();
@@ -18,6 +19,7 @@ apiRoutes.use(loadVehicleMasters);
 apiRoutes.use(publicRoutes);
 apiRoutes.use(shipperRoutes);
 apiRoutes.use(carrierRoutes);
+apiRoutes.use(portalRoutes);
 
 // The bell: any signed-in user, rows scoped to their own user and company (shipper and carrier alike).
 apiRoutes.use('/notifications', requireAuth, notificationsRouter);

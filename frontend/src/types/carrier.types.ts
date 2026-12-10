@@ -1,3 +1,4 @@
+import type { ConsigneeRef, DriverReport } from '@/types/consignee.types';
 import type { Tone } from '@/components/ui/Chip';
 import { lrNumber } from '@/utils/format.utils';
 
@@ -48,6 +49,8 @@ export interface Driver {
   isActive: boolean;
   status: 'INACTIVE' | 'BLOCKED' | 'ON_TRIP' | 'FREE';
   note: string;
+  /** The driver app login linked to this driver, if one was ever enabled. */
+  login?: { email: string | null; state: 'ACTIVE' | 'INVITED' | 'REVOKED'; invitePath: string | null } | null;
 }
 
 export interface RateCard {
@@ -218,6 +221,8 @@ export interface InvoiceDraft {
 }
 
 export interface LoadDetail extends LoadSummary {
+  consignee?: ConsigneeRef | null;
+  driverReports?: DriverReport[];
   pickup: { name: string; city: string; line1: string } | null;
   drop: { name: string; city: string; line1: string | null } | null;
   /** Present while the offer awaits an answer, or after a quote that can still be revised. */

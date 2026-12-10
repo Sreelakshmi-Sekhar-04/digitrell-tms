@@ -7,6 +7,7 @@ import { DAY_MS } from '../../../constants/time.constants';
 import { rolesOf } from '../../../utils/carrier.utils';
 import { INVITE_DAYS } from './setup.constants';
 import { userView } from './user.mapper';
+import { INTERNAL_USER } from '../../../constants/permission.constants';
 
 const newInvite = () => ({
   inviteToken: newSessionToken(),
@@ -28,7 +29,7 @@ async function assertUniqueContact(email: string | null, phone: string | null, e
 }
 
 export async function listUsers(companyId: string) {
-  const users = await prisma.user.findMany({ where: { companyId }, orderBy: [{ isActive: 'desc' }, { name: 'asc' }] });
+  const users = await prisma.user.findMany({ where: { companyId, ...INTERNAL_USER }, orderBy: [{ isActive: 'desc' }, { name: 'asc' }] });
   return users.map(userView);
 }
 
@@ -47,7 +48,7 @@ export async function inviteUser(
 }
 
 export async function loadUser(id: string, companyId: string) {
-  const target = await prisma.user.findFirst({ where: { id, companyId } });
+  const target = await prisma.user.findFirst({ where: { id, companyId, ...INTERNAL_USER } });
   if (!target) throw notFound('That user no longer exists.');
   return target;
 }

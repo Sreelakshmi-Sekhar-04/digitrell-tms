@@ -9,6 +9,8 @@ export interface SessionUser {
   companyName: string;
   companyType: 'SHIPPER' | 'CARRIER';
   approvalLimit: number | null;
+  /** What the user may do (backend permission map). */
+  permissions?: string[];
 }
 
 /** What an invite link says about the person it is for. */

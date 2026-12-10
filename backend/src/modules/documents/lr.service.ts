@@ -2,6 +2,7 @@ import { prisma } from '../../lib/prisma';
 import { audit } from '../../lib/audit';
 import { HttpError } from '../../errors/http-error';
 import { loadTrip } from '../tender/tender.service';
+import { notifyTripField } from '../notifications/notification.service';
 
 /**
  * The carrier issues the LR (lorry receipt) once it has assigned a truck and driver.
@@ -93,6 +94,8 @@ export async function issueLr(
   });
   const ewayShown = eway ?? activeOf(trip.documents, 'EWAY_BILL')?.number ?? 'to follow';
   await audit(actor.id, 'DOCUMENTS_ISSUED', { lr: lrNumber, ewayBill: ewayShown, by: actor.name }, { tripId: trip.id });
+  if (!replaces)
+    await notifyTripField(trip.id, { driver: true }, { kind: 'TRIP_READY', title: `${trip.number} is ready for pickup (LR ${lrNumber})` });
   if (replaces) {
     await audit(
       actor.id,

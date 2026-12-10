@@ -9,6 +9,7 @@ import { loadTrip } from '../../tender/tender.service';
 import { auditWith, inTx, type After, type Db } from '../../trips/trip.tx';
 import { truckStatus } from '../fleet/fleet.mapper';
 import { BUSY } from '../fleet/fleet.constants';
+import { notifyUsers } from '../../notifications/notification.service';
 
 /**
  * Carrier phase 4: assign a truck and driver. The LR is issued by the carrier (trips/lr.service.ts).
@@ -214,6 +215,8 @@ export async function assignTruckTx(
 ): Promise<After> {
   const { trip, truck, driver, issues } = await checkAssignment(tripId, carrierId, by, d, db);
   const reassigned = !!trip.truckId;
+  const previousDriverId = trip.driverId;
+  const previousDriver = trip.driverName;
   await db.trip.update({
     where: { id: trip.id },
     data: {
@@ -232,9 +235,25 @@ export async function assignTruckTx(
     await audit(
       `carrier:${carrierId}`,
       'TRUCK_CONFIRMED',
-      { truck: formatTruckNumber(truck.number), driver: driver.name, by: by.name, reassigned },
+      {
+        truck: formatTruckNumber(truck.number),
+        driver: driver.name,
+        driverId: driver.id,
+        by: by.name,
+        reassigned,
+        ...(previousDriverId && previousDriverId !== driver.id ? { previousDriver, previousDriverId } : {}),
+      },
       { tripId: trip.id },
     );
+    // The driver app: the new driver gets the trip; a driver taken off it is told.
+    if (previousDriverId !== driver.id) {
+      const lane = `${trip.pickupAddress?.city ?? ''} → ${trip.dropAddress?.city ?? ''}`;
+      await notifyUsers([driver.userId], { kind: 'TRIP_ASSIGNED', tripId: trip.id, title: `New trip ${trip.number}: ${lane}` });
+      if (previousDriverId) {
+        const prev = await prisma.driver.findUnique({ where: { id: previousDriverId }, select: { userId: true } });
+        await notifyUsers([prev?.userId], { kind: 'TRIP_UNASSIGNED', tripId: trip.id, title: `${trip.number} was given to another driver` });
+      }
+    }
     if (issues.length) {
       await audit(
         by.id,

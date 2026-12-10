@@ -11,6 +11,7 @@ import { RateCardsTab } from '@/components/masters/RateCardsTab';
 import { LanesTab } from '@/components/masters/LanesTab';
 import { AddressesTab } from '@/components/masters/AddressesTab';
 import { UsersTab } from '@/components/masters/UsersTab';
+import { ConsigneesTab } from '@/components/masters/ConsigneesTab';
 import { BulkUpload } from '@/components/bulk/BulkUpload';
 import { MASTER_BULK, MASTER_TABS } from '@/constants/master.constants';
 import type { MasterTabId } from '@/types/master.types';
@@ -31,8 +32,8 @@ function MastersInner() {
     setBulkOpen(false);
     router.replace(`${pathname}?tab=${id}`, { scroll: false });
   };
-  // Anyone can add an address (they need it to book); carriers, rate cards, lanes and users are the logistics head's.
-  const canAdd = tab === 'addresses' || isHead;
+  // Anyone can add an address or consignee (they need them to book); carriers, rate cards, lanes and users are the logistics head's.
+  const canAdd = tab === 'addresses' || tab === 'consignees' || isHead;
   const def = MASTER_TABS.find((t) => t.id === tab)!;
   const bulk = canAdd ? MASTER_BULK[tab] : undefined;
 
@@ -43,7 +44,7 @@ function MastersInner() {
         subtitle={
           isHead
             ? 'Carriers, their rate cards, lanes, addresses and users. Edit a row to change it; every change is logged with your name.'
-            : 'You can add and edit addresses. Carriers, rate cards, lanes and users are managed by your logistics head.'
+            : 'You can add and edit addresses and consignees. Carriers, rate cards, lanes, users and consignee logins are managed by your logistics head.'
         }
         actions={
           canAdd ? (
@@ -81,6 +82,7 @@ function MastersInner() {
           )}
           {tab === 'lanes' && <LanesTab canManage={isHead} addSignal={addSignal} />}
           {tab === 'addresses' && <AddressesTab addSignal={addSignal} />}
+          {tab === 'consignees' && <ConsigneesTab addSignal={addSignal} canManageLogins={isHead} />}
           {tab === 'users' && <UsersTab canManage={isHead} addSignal={addSignal} />}
         </div>
       </Card>

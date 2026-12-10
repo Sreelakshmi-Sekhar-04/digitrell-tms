@@ -4,6 +4,7 @@ import { audit } from '../../../lib/audit';
 import { DEFAULT_CARRIER_AUTONOMY } from '../../../constants/carrier.constants';
 import { rolesOf } from '../../../utils/carrier.utils';
 import { toNumber } from '../../../utils/number.utils';
+import { INTERNAL_USER } from '../../../constants/permission.constants';
 
 /** The carrier's policy row, created with defaults the first time it's needed. */
 export async function getCarrierPolicy(companyId: string) {
@@ -15,7 +16,7 @@ export async function getCarrierPolicy(companyId: string) {
 
 export async function policyView(companyId: string) {
   const p = await getCarrierPolicy(companyId);
-  const approvers = await prisma.user.findMany({ where: { companyId, isActive: true }, orderBy: { name: 'asc' } });
+  const approvers = await prisma.user.findMany({ where: { companyId, isActive: true, ...INTERNAL_USER }, orderBy: { name: 'asc' } });
   return {
     bandPct: toNumber(p.bandPct),
     marginFloorPct: toNumber(p.marginFloorPct),

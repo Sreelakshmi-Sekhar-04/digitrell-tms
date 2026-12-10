@@ -33,6 +33,7 @@ export function parseBookingFields(v: Validator, body: Record<string, unknown>, 
     v.fail('weightTonnes', 'Enter the weight in tonnes, e.g. 14.');
   else if (weight <= 0 || weight > 60) v.fail('weightTonnes', 'Weight must be between 0.1 and 60 tonnes.');
   const receiverContact = v.text('receiverContact', 'the receiver contact', { max: 80 });
+  const consigneeId = v.text('consigneeId', 'the consignee', { max: 40 });
   const reference = v.text('reference', 'your reference', { max: 40 });
   const notes = v.text('notes', 'notes', { max: 200 });
   const deliveryOrderNo = v.text('deliveryOrderNo', 'the delivery order number', { max: 40 });
@@ -47,6 +48,7 @@ export function parseBookingFields(v: Validator, body: Record<string, unknown>, 
     oversized,
     weight,
     receiverContact,
+    consigneeId,
     reference,
     notes,
     deliveryOrderNo,

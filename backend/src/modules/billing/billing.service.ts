@@ -12,6 +12,7 @@ import { notifyCarrier } from '../notifications/notification.service';
 import { TRACKING_EVENTS } from '../../constants/trip.constants';
 import { issueLr } from '../documents/lr.service';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../trips/trip.tx';
+import { notifyTripField } from '../notifications/notification.service';
 
 /*
  * Trip execution, POD, claims and billing for the shipper (BRD §4.8–4.11, §6 "POD and billing").
@@ -158,6 +159,10 @@ export async function trackingEventTx(
   });
   return async (meta) => {
     await auditWith(meta)(by, `TRACK_${type}`, { location, eta }, { tripId: trip.id });
+    if (type === 'LOADED')
+      await notifyTripField(trip.id, { consignee: true }, { kind: 'SHIPMENT_DISPATCHED', title: `${trip.number} has left the pickup and is on the way` });
+    if (type === 'REACHED_DROP')
+      await notifyTripField(trip.id, { consignee: true }, { kind: 'SHIPMENT_ARRIVED', title: `${trip.number}: the truck has arrived at your location` });
   };
 }
 
@@ -196,6 +201,7 @@ export async function deliveredTx(
       { goodQty: d.goodQty, damagedQty: d.damagedQty, remarks: d.remarks },
       { tripId: trip.id },
     );
+    await notifyTripField(trip.id, { consignee: true }, { kind: 'SHIPMENT_DELIVERED', title: `${trip.number} delivered: please confirm the receipt` });
   };
 }
 

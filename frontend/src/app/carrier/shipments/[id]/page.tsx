@@ -15,11 +15,15 @@ import { OfferPanel } from '@/components/carrier/load/OfferPanel';
 import { StatusPanel } from '@/components/carrier/load/StatusPanel';
 import { LoadDetailsCard } from '@/components/carrier/load/LoadDetailsCard';
 import { LoadDocumentsCard } from '@/components/carrier/load/LoadDocumentsCard';
+import { LoadConsigneeCard } from '@/components/carrier/load/LoadConsigneeCard';
+import { DriverReportsCard } from '@/components/field/DriverReportsCard';
+import { useCanRun } from '@/hooks/useCanRun';
 import { LoadActivityCard } from '@/components/carrier/load/LoadActivityCard';
 
 export default function CarrierLoadPage() {
   const { id } = useParams<{ id: string }>();
   const res = useApi<{ load: LoadDetail }>(`/carrier/loads/${id}`);
+  const canRun = useCanRun();
 
   if (res.loading && !res.data) return <Skeleton lines={6} />;
   if (res.error || !res.data)
@@ -67,6 +71,8 @@ export default function CarrierLoadPage() {
       )}
       {l.panel === 'ready' && <ReadyExtras load={l} onDone={res.reload} />}
       {l.execution?.truckId && l.execution.driverId && <DriverAdvanceCard tripId={l.id} />}
+      <DriverReportsCard reports={l.driverReports} fileBase={`/carrier/loads/${l.id}`} canAcknowledge={canRun} onChanged={res.reload} />
+      <LoadConsigneeCard consignee={l.consignee} />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <LoadDetailsCard load={l} />

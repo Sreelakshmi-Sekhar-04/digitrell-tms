@@ -14,6 +14,10 @@ import { lrHtml } from '../documents/lr.service';
 import { sendPodPhoto } from '../documents/pod-photo.service';
 import { cancelTrip, decideFix, editBooking, extendDeadline } from './exception.service';
 import * as tripService from './trip.service';
+import { changeConsignee, parseConsigneeChange } from './consignee-assignment.service';
+import { scopedReport, sendFieldReportFile } from '../field-reports/field-report.service';
+import { sendReceiptPhoto } from '../consignee-app/consignee-app.service';
+import { actorOf } from '../../utils/request.utils';
 import { roleActorOf } from './trip.utils';
 import {
   parseAward,
@@ -129,4 +133,21 @@ export const approveFix = asyncHandler(async (req, res) => {
 export const rejectFix = asyncHandler(async (req, res) => {
   await decideFix(req.params.id, companyOf(req), roleActorOf(req), false, parseFixRejection(bodyOf(req)));
   res.json({ ok: true });
+});
+
+/** Change (or set) the consignee with a reason; audited, and the consignee logins concerned are told. */
+export const consignee = asyncHandler(async (req, res) => {
+  await changeConsignee(req.params.id, companyOf(req), actorOf(req), parseConsigneeChange(bodyOf(req)));
+  res.json({ ok: true });
+});
+
+/** The photo attached to a driver's report on one of this shipper's shipments. */
+export const driverReportFile = asyncHandler(async (req, res) => {
+  await scopedReport(req.params.reportId, { id: req.params.id, shipperId: companyOf(req) });
+  await sendFieldReportFile(res, req.params.reportId);
+});
+
+/** A photo the consignee attached to the receipt. */
+export const receiptPhoto = asyncHandler(async (req, res) => {
+  await sendReceiptPhoto(res, req.params.id, req.params.photoId, { shipperId: companyOf(req) });
 });

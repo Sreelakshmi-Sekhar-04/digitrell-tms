@@ -81,6 +81,7 @@ model Company {
   listedBy               ShipperCarrier[]        @relation("CarrierShippers")
   rateCardsHeld          RateCard[]              @relation("ShipperRateCards")
   rateCardsGiven         RateCard[]              @relation("CarrierRateCards")
+  consignees             Consignee[]
   createdAt              DateTime                @default(now())
 }
 
@@ -314,10 +315,12 @@ model Truck {
   @@index([carrierId])
 }
 
-// A carrier's driver (carrier spec C6). Drivers work on WhatsApp only; they have no login.
+// A carrier's driver (carrier spec C6). A driver may get a login to the driver app (role DRIVER);
+// userId links that login, and the driver sees only trips assigned to this driver.
 model Driver {
   id             String             @id @default(cuid())
   carrierId      String
+  userId         String?            @unique
   name           String
   phone          String             @unique
   licenceNumber  String?
@@ -436,6 +439,10 @@ model Trip {
   truckId           String?
   driverId          String?
   receiverContact   String?
+  // Who receives the cargo (Consignee master). Changes are audited (CONSIGNEE_ASSIGNED / CONSIGNEE_REASSIGNED).
+  consigneeId       String?
+  consignee         Consignee?         @relation(fields: [consigneeId], references: [id])
+  consigneeReceipt  ConsigneeReceipt?
   reference         String?
   notes             String?
   // Freight budget for this trip (₹), entered at booking. Quotes above it are flagged; auto-award never exceeds it.
@@ -488,6 +495,8 @@ model Trip {
 
   @@index([shipperId, status])
   @@index([shipperId, createdAt])
+  @@index([consigneeId])
+  @@index([driverId])
 }
 
 // One cargo line on a trip: what, how many packages, and optional per-package dimensions.
@@ -635,8 +644,14 @@ model TripException {
   id             String    @id @default(cuid())
   tripId         String
   trip           Trip      @relation(fields: [tripId], references: [id])
-  kind           String // BREAKDOWN | ACCIDENT | DELAY | OTHER
+  kind           String // BREAKDOWN | ACCIDENT | DELAY | OTHER; drivers also PICKUP_NOT_READY | DELIVERY_LOCATION_UNAVAILABLE | CARGO_ISSUE
   description    String
+  // CARRIER: raised by carrier ops through the exception flow. DRIVER: a field report from the driver app; it
+  // changes no trip status (status REPORTED → ACKNOWLEDGED) and the dispatcher decides whether to raise a problem.
+  source         String    @default("CARRIER")
+  reportedById   String?
+  location       String?
+  occurredAt     DateTime?
   // Proposed fix: { fix: SWAP|WAIT|REPAIR|TRANSHIP, label, newEta, extraCost, payer: CARRIER|SHIPPER }
   proposal       Json?
   // OPEN (carrier handling) | AWAITING_SHIPPER (extra cost to the shipper) | APPROVED | REJECTED | RESOLVED
@@ -649,6 +664,62 @@ model TripException {
   updatedAt      DateTime  @updatedAt
 
   @@index([tripId])
+}
+
+// A receiver on the shipper's side (Consignee master). A consignee may get a login (role CONSIGNEE, a user of the
+// shipper company); the login sees only shipments assigned to this consignee, without rates or internal notes.
+model Consignee {
+  id            String   @id @default(cuid())
+  // System ID shown to people, e.g. CN-1001 (never reused).
+  code          String   @unique @default(dbgenerated("'CN-' || nextval('consignee_code_seq')"))
+  companyId     String
+  company       Company  @relation(fields: [companyId], references: [id])
+  name          String
+  contactName   String?
+  email         String?
+  mobile        String?
+  altPhone      String?
+  line1         String?
+  line2         String?
+  city          String?
+  state         String?
+  country       String   @default("India")
+  postalCode    String?
+  // Gate, dock, receiving hours and other notes for the driver.
+  deliveryNotes String?
+  isActive      Boolean  @default(true)
+  loginEnabled  Boolean  @default(false)
+  userId        String?  @unique
+  createdById   String?
+  trips         Trip[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+// The consignee's own receipt of a shipment, separate from the driver's "Delivered" (which moves the trip status).
+// Readiness before arrival; then received time and quantities, shortage/damage, accept or reject with a reason.
+// Photos are FileUpload rows with ownerType CONSIGNEE_RECEIPT. Every change is audited.
+model ConsigneeReceipt {
+  id            String    @id @default(cuid())
+  tripId        String    @unique
+  trip          Trip      @relation(fields: [tripId], references: [id])
+  consigneeId   String
+  readyAt       DateTime?
+  readinessNote String?
+  receivedAt    DateTime?
+  receivedQty   Int?
+  shortageQty   Int       @default(0)
+  damagedQty    Int       @default(0)
+  remarks       String?
+  // ACCEPTED | REJECTED, null until confirmed.
+  decision      String?
+  rejectReason  String?
+  confirmedById String?
+  confirmedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 }
 
 // In-app notification for a shipper user (bell in the header). One row per user.

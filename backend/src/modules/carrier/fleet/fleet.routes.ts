@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireCarrierRole } from '../../../middleware/auth.middleware';
+import { requireCarrierRole, requirePermission } from '../../../middleware/auth.middleware';
 import { uploadSingle } from '../../../middleware/upload.middleware';
 import * as driverController from './driver.controller';
 import { MAX_FILE } from './fleet.constants';
@@ -40,3 +40,8 @@ fleetRouter.patch('/drivers/:id', canEditFleet, driverController.update);
 fleetRouter.post('/drivers/:id/upi/approve', canApproveUpi, driverController.approveUpi);
 fleetRouter.post('/drivers/:id/upi/reject', canRejectUpi, driverController.rejectUpi);
 fleetRouter.post('/drivers/:id/upi/verify', canVerifyUpi, driverController.verifyUpi);
+
+// Driver app login (owner or dispatcher): give or revoke; revoking ends the driver's sessions at once.
+const canManageDriverLogin = requirePermission('driver.manage');
+fleetRouter.post('/drivers/:id/login', canManageDriverLogin, driverController.enableLogin);
+fleetRouter.post('/drivers/:id/login/revoke', canManageDriverLogin, driverController.revokeLogin);

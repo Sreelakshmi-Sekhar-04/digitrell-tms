@@ -97,7 +97,7 @@ export async function reportTripException(
 ) {
   const trip = await tripByNumber(number);
   await reportException(trip.id, input.kind, input.description, input.proposal);
-  const ex = await prisma.tripException.findFirst({ where: { tripId: trip.id }, orderBy: { createdAt: 'desc' } });
+  const ex = await prisma.tripException.findFirst({ where: { tripId: trip.id, source: 'CARRIER' }, orderBy: { createdAt: 'desc' } });
   return ex?.id;
 }
 

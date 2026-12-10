@@ -2,6 +2,7 @@ import { asyncHandler } from '../../../utils/async-handler';
 import { actorOf, bodyOf, companyOf } from '../../../utils/request.utils';
 import * as driverService from './driver.service';
 import { parseUpiReference, readDriver } from './fleet.validation';
+import { parseLoginEmail } from '../../consignees/consignee.validation';
 
 export const list = asyncHandler(async (req, res) => {
   const drivers = await driverService.listDrivers(
@@ -37,4 +38,13 @@ export const verifyUpi = asyncHandler(async (req, res) => {
   const d = await driverService.loadDriverForVerify(carrierId, req.params.id);
   const reference = parseUpiReference(bodyOf(req));
   res.json({ driver: await driverService.verifyUpi(carrierId, actorOf(req).id, d, reference) });
+});
+
+export const enableLogin = asyncHandler(async (req, res) => {
+  const email = parseLoginEmail(bodyOf(req));
+  res.json(await driverService.enableDriverLogin(companyOf(req), actorOf(req).id, req.params.id, email));
+});
+
+export const revokeLogin = asyncHandler(async (req, res) => {
+  res.json(await driverService.revokeDriverLogin(companyOf(req), actorOf(req).id, req.params.id));
 });

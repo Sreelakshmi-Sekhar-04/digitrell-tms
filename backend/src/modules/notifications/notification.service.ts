@@ -4,6 +4,7 @@ import { notFound } from '../../errors/http-error';
 import { IST_TIME_ZONE } from '../../constants/time.constants';
 import { inr } from '../../utils/format.utils';
 import { toNumber } from '../../utils/number.utils';
+import { INTERNAL_USER } from '../../constants/permission.constants';
 
 type Tx = Prisma.TransactionClient;
 
@@ -15,9 +16,12 @@ export interface NotificationInput {
   body?: string;
 }
 
-/** Tells every active user of the shipper company (in-app bell). */
+/**
+ * Tells every active desk user of the shipper company (in-app bell). Driver and consignee logins are left out:
+ * these titles can carry amounts and internal detail; they get their own notices through notifyUsers.
+ */
 export async function notifyShipper(companyId: string, n: NotificationInput, tx: Tx | typeof prisma = prisma) {
-  const users = await tx.user.findMany({ where: { companyId, isActive: true }, select: { id: true } });
+  const users = await tx.user.findMany({ where: { companyId, isActive: true, ...INTERNAL_USER }, select: { id: true } });
   if (!users.length) return;
   await tx.notification.createMany({
     data: users.map((u) => ({
@@ -40,6 +44,57 @@ export async function notifyCarrier(
   if (!carrierCompanyId) return;
   try {
     await notifyShipper(carrierCompanyId, n, tx);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Notifies the given users (driver or consignee logins, or chosen desk users). Never throws. */
+export async function notifyUsers(
+  userIds: (string | null | undefined)[],
+  n: NotificationInput,
+  tx: Tx | typeof prisma = prisma,
+) {
+  const ids = Array.from(new Set(userIds.filter((x): x is string => !!x)));
+  if (!ids.length) return;
+  try {
+    const users = await tx.user.findMany({ where: { id: { in: ids }, isActive: true }, select: { id: true, companyId: true } });
+    if (!users.length) return;
+    await tx.notification.createMany({
+      data: users.map((u) => ({
+        companyId: u.companyId,
+        userId: u.id,
+        kind: n.kind,
+        tripId: n.tripId,
+        title: n.title,
+        body: n.body ?? null,
+      })),
+    });
+  } catch {
+    /* a notice must not fail a business action */
+  }
+}
+
+/**
+ * Tells the field apps about a trip: the assigned driver's login and/or the consignee's login (if it has one and
+ * login access is on). Titles must carry no rates or internal detail. Never throws.
+ */
+export async function notifyTripField(
+  tripId: string,
+  who: { driver?: boolean; consignee?: boolean },
+  n: Omit<NotificationInput, 'tripId'>,
+) {
+  try {
+    const t = await prisma.trip.findUnique({
+      where: { id: tripId },
+      select: { driverId: true, consignee: { select: { userId: true, loginEnabled: true, isActive: true } } },
+    });
+    if (!t) return;
+    const ids: (string | null)[] = [];
+    if (who.driver && t.driverId)
+      ids.push((await prisma.driver.findUnique({ where: { id: t.driverId }, select: { userId: true } }))?.userId ?? null);
+    if (who.consignee && t.consignee?.loginEnabled && t.consignee.isActive) ids.push(t.consignee.userId);
+    await notifyUsers(ids, { ...n, tripId });
   } catch {
     /* ignore */
   }

@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { requireCarrierRole } from '../../../middleware/auth.middleware';
+import { requireCarrierRole, requirePermission } from '../../../middleware/auth.middleware';
+import * as driverReportController from './driver-report.controller';
 import { uploadSingle } from '../../../middleware/upload.middleware';
 import { POD_MAX_FILE } from '../../documents/pod-photo.service';
 import * as advanceController from './advance.controller';
@@ -49,18 +50,22 @@ loadsRouter.post('/loads/:id/decline', canQuote, loadController.decline);
 loadsRouter.post('/loads/:id/pass', canQuote, loadController.decline);
 
 // Truck and driver (phase 4) and the LR (carrier-issued)
-loadsRouter.post('/loads/:id/assign', canExecute, executionController.assign);
+loadsRouter.post('/loads/:id/assign', canExecute, requirePermission('trip.assign_driver'), executionController.assign);
 loadsRouter.post('/loads/:id/lr', canExecute, executionController.issue);
 loadsRouter.post('/loads/:id/lr/reissue', canExecute, executionController.reissue);
 loadsRouter.get('/loads/:id/lr', executionController.printLr);
 
 // Phase 5: on the road
-loadsRouter.post('/loads/:id/events', canRun, executionController.event);
-loadsRouter.post('/loads/:id/delivered', canRun, executionController.delivered);
-loadsRouter.post('/loads/:id/exceptions', canRun, executionController.reportException);
+loadsRouter.post('/loads/:id/events', canRun, requirePermission('trip.update_status'), executionController.event);
+loadsRouter.post('/loads/:id/delivered', canRun, requirePermission('trip.update_status'), executionController.delivered);
+loadsRouter.post('/loads/:id/exceptions', canRun, requirePermission('trip.report_exception'), executionController.reportException);
 loadsRouter.post('/exceptions/:id/proposal', canRun, executionController.proposeFix);
 loadsRouter.post('/exceptions/:id/resolve', canRun, executionController.resolveException);
-loadsRouter.post('/loads/:id/pod', canRun, podUpload, executionController.pod);
+loadsRouter.post('/loads/:id/pod', canRun, requirePermission('pod.upload'), podUpload, executionController.pod);
+
+// Driver field reports (from the driver app): view the photo, acknowledge.
+loadsRouter.get('/loads/:id/driver-reports/:reportId/file', driverReportController.file);
+loadsRouter.post('/driver-reports/:id/acknowledge', requirePermission('trip.update_status'), driverReportController.acknowledge);
 loadsRouter.get('/loads/:id/pod/photo', executionController.podPhoto);
 loadsRouter.post('/claims/:id/respond', canRun, executionController.claimResponse);
 

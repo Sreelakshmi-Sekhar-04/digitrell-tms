@@ -50,7 +50,16 @@ export const truckView = (t: Truck, onTrip: string | null, drivers: Map<string, 
   };
 };
 
-export function driverView(d: Driver, onTrip: string | null, names: Map<string, string>, me: string) {
+/** The driver app login linked to a driver, if any (from portal-login.service loginStatus). */
+export type DriverLogin = { email: string | null; state: 'ACTIVE' | 'INVITED' | 'REVOKED'; invitePath: string | null };
+
+export function driverView(
+  d: Driver,
+  onTrip: string | null,
+  names: Map<string, string>,
+  me: string,
+  login: DriverLogin | null = null,
+) {
   const licenceState: DocState = docState(d.licenceExpiry);
   const blocked = !d.licenceNumber || !d.licenceClass || licenceState === 'EXPIRED' || licenceState === 'MISSING';
   let status: 'INACTIVE' | 'BLOCKED' | 'ON_TRIP' | 'FREE';
@@ -89,5 +98,6 @@ export function driverView(d: Driver, onTrip: string | null, names: Map<string, 
     isActive: d.isActive,
     status,
     note,
+    login,
   };
 }

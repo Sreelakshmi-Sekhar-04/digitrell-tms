@@ -1,6 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import * as assistantController from './assistant.controller';
 import { attachmentHandlers } from './attachments';
+import { isPortalUser } from '../../middleware/auth.middleware';
 
 /**
  * The chat assistant for both workspaces. One router; the toolset and system prompt come from the signed-in
@@ -21,7 +22,8 @@ assistantRouter.post('/actions/:id/cancel', assistantController.cancelAction);
 
 /** Serves the assistant to one company type and lets every other request fall through to the next module. */
 const assistantFor = (type: 'SHIPPER' | 'CARRIER') => (req: Request, res: Response, next: NextFunction) =>
-  req.user?.companyType === type ? assistantRouter(req, res, next) : next();
+  // Driver and consignee logins fall through (and are refused by the carrier mount's requireCarrier).
+  req.user?.companyType === type && !isPortalUser(req.user) ? assistantRouter(req, res, next) : next();
 
 export const shipperAssistant = assistantFor('SHIPPER');
 export const carrierAssistant = assistantFor('CARRIER');
