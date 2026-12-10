@@ -1,7 +1,8 @@
 import { prisma } from '../../../lib/prisma';
 import { HttpError } from '../../../errors/http-error';
 import { inr } from '../../../utils/format.utils';
-import { PACKAGE_UNITS, TRUCK_TYPES } from '../../../constants/master.constants';
+import { PACKAGE_UNITS } from '../../../constants/master.constants';
+import { truckTypeNames } from '../../masters/vehicle-type.service';
 import { insertTrip, previewBooking, readBooking, recordNewTrip } from '../../trips/booking.service';
 import type { ActionDefinition, SummaryLine } from '../assistant.types';
 import { matchAddress, option, OPTION_LIMIT, str, where } from '../tools/booking.tools';
@@ -16,7 +17,10 @@ const FIELDS = {
   pickup: { type: 'string', description: 'Saved pickup address: its name or city, as listed by list_addresses' },
   drop: { type: 'string', description: 'Saved drop address: its name or city, as listed by list_addresses' },
   pickupDate: { type: 'string', description: 'Pickup date, YYYY-MM-DD' },
-  truckType: { type: 'string', enum: [...TRUCK_TYPES] },
+  // Read when the tool list is sent, so it follows the TruckType master data.
+  get truckType() {
+    return { type: 'string', enum: truckTypeNames() };
+  },
   material: { type: 'string', description: 'What is being moved' },
   packageQty: { type: 'number', description: 'How many packages of the material, a whole number' },
   packageUnit: { type: 'string', enum: [...PACKAGE_UNITS] },

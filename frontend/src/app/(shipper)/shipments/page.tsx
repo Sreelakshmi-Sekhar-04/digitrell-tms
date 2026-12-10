@@ -1,6 +1,6 @@
 'use client';
 
-import { truckLabel } from '@/constants/master.constants';
+import { useVehicleTypes } from '@/hooks/useVehicleTypes';
 import Link from 'next/link';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -30,6 +30,7 @@ const VIEW_LABEL: Record<string, string> = {
 };
 
 function TripsInner() {
+  const { truckLabel } = useVehicleTypes();
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -222,7 +223,7 @@ function TripsInner() {
                   href="/shipments/new"
                   className="inline-flex min-h-[44px] items-center rounded-btn bg-brand px-[18px] text-sm font-semibold text-white"
                 >
-                  Book your first truck
+                  + Book a shipment
                 </Link>
               }
             >

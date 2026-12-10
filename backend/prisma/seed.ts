@@ -21,6 +21,7 @@ import { PrismaClient, CompanyType, Prisma } from '@prisma/client';
 import { hashPassword } from '../src/lib/password';
 import { DEFAULT_AUTONOMY } from '../src/modules/policies/policy.constants';
 import { DEFAULT_CARRIER_AUTONOMY } from '../src/constants/carrier.constants';
+import { seedVehicleMasters } from './master-data';
 
 const prisma = new PrismaClient();
 
@@ -343,6 +344,7 @@ async function carrierFleetAndRates(kaveriId: string, northstarId: string, sunri
 }
 
 async function main() {
+  await seedVehicleMasters(prisma);
   const sunrise = await company('Sunrise Foods Pvt Ltd', 'SHIPPER');
   const coastal = await company('Coastal Paints', 'SHIPPER');
   // Carriers number their own LRs; any old shipper-keyed series rows are removed.

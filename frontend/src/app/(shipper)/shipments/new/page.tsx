@@ -16,6 +16,7 @@ import { useToast } from '@/components/ui/Toast';
 import { BookingFormCard } from '@/components/bookings/BookingFormCard';
 import { BookingConfirmCard } from '@/components/bookings/BookingConfirmCard';
 import { RecentBookings } from '@/components/bookings/RecentBookings';
+import { NO_CONTRACT_CARRIERS, NO_TRUCKS } from '@/components/bookings/OfferOrder';
 import { BulkUpload } from '@/components/bulk/BulkUpload';
 import { Button } from '@/components/ui/Button';
 import type { Address } from '@/types/master.types';
@@ -46,6 +47,7 @@ export default function NewBookingPage() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [preview, setPreview] = useState<BookingPreview | null>(null);
   const [laneInfo, setLaneInfo] = useState<LaneInfo | null>(null);
+  const [laneLoading, setLaneLoading] = useState(false);
 
   useEffect(() => {
     if (restoredMore) setShowMore(true);
@@ -55,11 +57,20 @@ export default function NewBookingPage() {
   // The budget is sent too so over-budget carriers are flagged; typing it waits a moment before asking again.
   const laneKey = [form.pickupAddressId, form.dropAddressId, form.truckType, form.pickupDate].join('|');
   const lastLane = useRef('');
+  const shownLane = useRef('');
   useEffect(() => {
     const { pickupAddressId: p, dropAddressId: d, truckType: t, pickupDate: when } = form;
     if (!p || !d || !t || !when) {
       setLaneInfo(null);
+      setLaneLoading(false);
+      shownLane.current = '';
       return;
+    }
+    // A new route: drop the old route's carriers at once, so nothing stale is shown while the new list loads.
+    if (shownLane.current !== laneKey) {
+      shownLane.current = laneKey;
+      setLaneInfo(null);
+      setLaneLoading(true);
     }
     let live = true;
     const query = new URLSearchParams({ pickupAddressId: p, dropAddressId: d, truckType: t, pickupDate: when });
@@ -70,8 +81,9 @@ export default function NewBookingPage() {
         .then((info) => {
           if (!live) return;
           setLaneInfo(info);
-          // Keep the mode and ticks valid for this list. A new lane starts from the suggested carrier;
-          // a budget change keeps what the shipper ticked.
+          setLaneLoading(false);
+          // Keep the ticks valid for this list. A new lane starts from the suggested carrier; a budget change
+          // keeps what the shipper ticked. The chosen method stays: an empty one shows what to do next.
           const fresh = lastLane.current !== laneKey;
           lastLane.current = laneKey;
           const ids = info.contract.carriers.map((c) => c.id);
@@ -81,17 +93,16 @@ export default function NewBookingPage() {
               const top = info.contract.carriers.find((c) => c.recommended);
               carrierIds = top ? [top.id] : [];
             }
-            let sourcingMode = f.sourcingMode;
-            if (sourcingMode === 'CONTRACT' && info.noContractRate) sourcingMode = '';
-            if (sourcingMode === 'BROADCAST' && info.broadcast.count === 0) sourcingMode = '';
             const same =
-              sourcingMode === f.sourcingMode &&
-              carrierIds.length === f.carrierIds.length &&
-              carrierIds.every((id, i) => id === f.carrierIds[i]);
-            return same ? f : { ...f, carrierIds, sourcingMode };
+              carrierIds.length === f.carrierIds.length && carrierIds.every((id, i) => id === f.carrierIds[i]);
+            return same ? f : { ...f, carrierIds };
           });
         })
-        .catch(() => live && setLaneInfo(null)); // a reference only; the review step reports real problems
+        .catch(() => {
+          if (!live) return; // a reference only; the review step reports real problems
+          setLaneInfo(null);
+          setLaneLoading(false);
+        });
     }, 300);
     return () => {
       live = false;
@@ -153,6 +164,15 @@ export default function NewBookingPage() {
       setErrors((x) => ({ ...x, sourcingMode: 'Choose how to find a carrier.' }));
       return;
     }
+    // A method with nobody for this route stays selectable, but cannot be sent: say what to do instead.
+    if (laneInfo?.ready && form.sourcingMode === 'CONTRACT' && !laneInfo.contract.carriers.length) {
+      setErrors((x) => ({ ...x, sourcingMode: `${NO_CONTRACT_CARRIERS} Use Broadcast or change the route.` }));
+      return;
+    }
+    if (laneInfo?.ready && form.sourcingMode === 'BROADCAST' && !laneInfo.broadcast.count) {
+      setErrors((x) => ({ ...x, sourcingMode: `${NO_TRUCKS} Use Contract or change the route.` }));
+      return;
+    }
     if (form.sourcingMode === 'CONTRACT' && !form.carrierIds.length) {
       setErrors((x) => ({ ...x, carrierIds: 'Tick at least one carrier to offer the load to.' }));
       return;
@@ -189,6 +209,7 @@ export default function NewBookingPage() {
       pickupAddressId: r.pickupAddressId,
       dropAddressId: r.dropAddressId,
       truckType: r.truckType,
+      bodyType: r.bodyType ?? '',
       // Names carry over; quantity and unit are asked again for every booking.
       materials: (r.materials?.length ? r.materials.map((m) => m.name) : [r.material]).map((name) => ({
         ...emptyMaterial(),
@@ -299,6 +320,7 @@ export default function NewBookingPage() {
             pickups={pickups}
             drops={drops}
             laneInfo={laneInfo}
+            laneLoading={laneLoading}
             formError={formError}
             isLogisticsHead={user?.role === 'LOGISTICS_HEAD'}
             showMore={showMore}

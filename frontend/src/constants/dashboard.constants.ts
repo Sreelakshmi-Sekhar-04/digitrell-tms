@@ -16,5 +16,9 @@ export const SETUP_TEXT: Record<string, { text: string; href: string; cta: strin
     cta: 'Approve carriers',
   },
   limits: { text: 'Who approves awards and payments, and up to what amount.', href: '/policies', cta: 'Check limits' },
-  booking: { text: 'Book your first truck. The shipment shows up here.', href: '/shipments/new', cta: 'Book now' },
+  booking: {
+    text: 'Your first shipment shows up here once it is booked.',
+    href: '/shipments/new',
+    cta: 'Book a shipment',
+  },
 };

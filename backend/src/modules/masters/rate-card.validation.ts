@@ -1,5 +1,5 @@
 import { Validator } from '../../validation/validator';
-import { truckOptions } from '../../constants/master.constants';
+import { truckOptions } from './vehicle-type.service';
 import { cityCase } from './master.utils';
 
 export interface RateLineInput {

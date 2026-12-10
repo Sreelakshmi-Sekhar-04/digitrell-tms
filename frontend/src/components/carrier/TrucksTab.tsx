@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useApi } from '@/hooks/useApi';
 import { prettyPhone } from '@/utils/format.utils';
-import { truckLabel, truckSelectOptions } from '@/constants/master.constants';
+import { useVehicleTypes } from '@/hooks/useVehicleTypes';
 import { prettyDate } from '@/utils/format.utils';
 import { DOC_STATE_UI, EMPTY_TRUCK_FORM, TRUCK_DOC_FIELDS, TRUCK_STATUS_UI } from '@/constants/carrier.constants';
 import type { DocPick, Truck, TruckForm } from '@/types/carrier.types';
@@ -22,6 +22,7 @@ import { pickKeys, removeTruckDoc, uploadPicks, validatePicks, viewTruckDoc } fr
 import { useToast } from '@/components/ui/Toast';
 
 export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSignal: number }) {
+  const { truckChipsFor, truckLabel } = useVehicleTypes();
   const [showInactive, setShowInactive] = useState(false);
   const list = useApi<{ trucks: Truck[]; counts: { total: number; ready: number } }>(
     `/carrier/trucks?includeInactive=${showInactive}`,
@@ -250,7 +251,7 @@ export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSig
         <ChoiceChips
           label="Truck type"
           required
-          options={truckSelectOptions(d.form.truckType)}
+          options={truckChipsFor(d.form.truckType)}
           value={d.form.truckType}
           onChange={(v) => d.set('truckType', v)}
           error={d.errors.truckType}

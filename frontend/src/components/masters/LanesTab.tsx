@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
 import { formErrors, useApi } from '@/hooks/useApi';
 import { laneToForm } from '@/utils/master.utils';
-import { EMPTY_LANE_FORM, truckLabel, truckSelectOptions } from '@/constants/master.constants';
+import { EMPTY_LANE_FORM } from '@/constants/master.constants';
+import { useVehicleTypes } from '@/hooks/useVehicleTypes';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { EmptyState, Skeleton } from '@/components/ui/Card';
@@ -17,6 +18,7 @@ import { LaneStatusChip } from '@/components/masters/LaneStatusChip';
 import type { Address, Carrier, Lane, LaneForm } from '@/types/master.types';
 
 export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSignal: number }) {
+  const { truckChipsFor, truckLabel } = useVehicleTypes();
   const lanes = useApi<{ lanes: Lane[] }>('/lanes');
   const carriers = useApi<{ carriers: Carrier[] }>('/carriers');
   const addresses = useApi<{ addresses: Address[] }>('/addresses');
@@ -225,7 +227,7 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
         <ChoiceChips
           label="Truck type"
           required
-          options={truckSelectOptions(form.truckType)}
+          options={truckChipsFor(form.truckType)}
           value={form.truckType}
           onChange={(v) => set('truckType', v)}
           error={errors.truckType}

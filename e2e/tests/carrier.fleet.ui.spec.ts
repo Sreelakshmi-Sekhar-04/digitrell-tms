@@ -41,7 +41,7 @@ test.describe('Carrier management: trucks', () => {
 
     const n = truckNo();
     await drawer.getByRole('textbox', { name: 'Truck number' }).fill(n.toLowerCase());
-    await drawer.getByText('32ft MXL', { exact: true }).click();
+    await drawer.getByText('32 ft MXL', { exact: true }).click();
     await drawer.getByLabel('RC valid to').fill(day(900));
     await drawer.getByLabel('Insurance valid to').fill(day(5));
     await expect(drawer.getByText('Expiring soon')).toBeVisible();
@@ -158,7 +158,7 @@ test.describe('Carrier management: rate cards, users and profile', () => {
     const city = `Trichy${uniq()}`;
     await drawer.getByRole('textbox', { name: 'From city' }).fill('Chennai');
     await drawer.getByRole('textbox', { name: 'To city' }).fill(city);
-    await drawer.getByText('20ft SXL', { exact: true }).click();
+    await drawer.getByText('20 ft SXL', { exact: true }).click();
     await drawer.getByRole('textbox', { name: 'Rate per shipment (₹)' }).fill('30000');
     await expect(drawer.getByRole('textbox', { name: 'Rate per shipment (₹)' })).toHaveValue('30,000');
     await expect(drawer.getByText('Quotes from ₹28,500 to ₹31,500 go without you.')).toBeVisible();

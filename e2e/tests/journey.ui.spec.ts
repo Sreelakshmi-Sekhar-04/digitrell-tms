@@ -31,7 +31,7 @@ test('end-to-end shipper journey: booking to paid and closed', async ({ page, re
   await field(page, 'Drop').selectOption({ label: `${drop.name}, ${drop.city}` });
   await field(page, 'Weight').fill('7');
   await field(page, 'Reporting time').fill(reportAt());
-  await page.getByText('17ft', { exact: true }).click();
+  await page.getByText('17 ft', { exact: true }).click();
     await field(page, 'Material name').fill('Rice bags');
   await field(page, 'Qty').fill('10');
   await page.getByLabel(/^Unit/).first().selectOption('Cartons');

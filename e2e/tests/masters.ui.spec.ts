@@ -14,7 +14,7 @@ test.describe('Lanes (logistics head)', () => {
   test('lists seeded lanes with carriers and status; no budget column and no award rule', async ({ page }) => {
     await openMasters(page, USERS.shipperHead, 'lanes');
     const row = page.getByRole('row', { name: /Chennai → Bengaluru/ });
-    await expect(row).toContainText('32ft MXL');
+    await expect(row).toContainText('32 ft MXL');
     await expect(row).toContainText('Kaveri Roadlines, NorthStar Logistics, Deccan Freight Carriers, Sai Ganesh Transport');
     await expect(row).not.toContainText('Ask me');
   await expect(page.getByRole('columnheader', { name: /rule|award/i })).toHaveCount(0);
@@ -39,7 +39,7 @@ test.describe('Lanes (logistics head)', () => {
     await expect(field(page, 'Budget per trip (₹)')).toHaveCount(0);
     await field(page, 'Pickup city').fill('Coimbatore');
     await field(page, 'Drop city').fill('Kochi');
-    await drawer(page).getByText('19ft', { exact: true }).click();
+    await drawer(page).getByText('19 ft (Eicher)', { exact: true }).click();
     await expect(drawer(page).getByText('Lowest within budget')).toHaveCount(0);
     await expect(drawer(page).getByText('Ask me')).toHaveCount(0);
 
@@ -65,7 +65,7 @@ test.describe('Lanes (logistics head)', () => {
     await page.getByRole('button', { name: '+ Add lane' }).click();
     await field(page, 'Pickup city').fill('chennai');
     await field(page, 'Drop city').fill('bengaluru');
-    await drawer(page).getByText('32ft MXL', { exact: true }).click();
+    await drawer(page).getByText('32 ft MXL', { exact: true }).click();
     await drawer(page).getByRole('button', { name: 'Save lane' }).click();
     await expect(drawer(page).getByText('This lane already exists. Edit it instead.')).toBeVisible();
   });

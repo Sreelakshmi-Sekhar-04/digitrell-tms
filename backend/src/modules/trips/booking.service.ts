@@ -3,7 +3,7 @@ import { prisma } from '../../lib/prisma';
 import { Validator } from '../../validation/validator';
 import { HttpError } from '../../errors/http-error';
 import { audit } from '../../lib/audit';
-import { TRUCK_TYPES } from '../../constants/master.constants';
+import { truckTypeNames } from '../masters/vehicle-type.service';
 import { istToday } from '../../utils/date.utils';
 import { getPolicy } from '../policies/policy.service';
 import { broadcastRows, contractRows, noContractRate, offerCandidates, offerRows } from '../tender/tender.service';
@@ -83,6 +83,7 @@ export async function readBooking(body: Record<string, unknown>, companyId: stri
     budget,
     pickupDate: pickupDate!,
     truckType: truckType!,
+    bodyType: f.bodyType,
     materials,
     oversized,
     weight,
@@ -116,7 +117,7 @@ export async function laneInfo(companyId: string, q: LaneInfoQuery) {
     prisma.address.findFirst({ where: { id: q.dropAddressId, companyId, isActive: true } }),
   ]);
   const truckType = q.truckType;
-  if (!pickup || !drop || !(TRUCK_TYPES as readonly string[]).includes(truckType))
+  if (!pickup || !drop || !truckTypeNames().includes(truckType))
     return {
       ready: false,
       lane: null,
@@ -167,6 +168,7 @@ export async function previewBooking(companyId: string, body: Record<string, unk
   const base = {
     lane: b.lane ? { id: b.lane.id, origin: b.lane.origin, destination: b.lane.destination } : null,
     route: { origin: b.pickup.city, destination: b.drop.city, truckType: b.truckType },
+    bodyType: b.bodyType,
     mode: b.sourcingMode,
     budget: b.budget,
     respondHours: b.respondHours,
@@ -213,6 +215,7 @@ export async function insertTrip(
       dropAddressId: b.drop.id,
       pickupDate: new Date(`${b.pickupDate}T00:00:00.000Z`),
       truckType: b.truckType,
+      bodyType: b.bodyType,
       material: materialSummary(b.materials),
       oversized: b.oversized,
       materials: { create: toMaterialCreates(b.materials) },

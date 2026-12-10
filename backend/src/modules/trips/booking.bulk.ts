@@ -1,7 +1,8 @@
 import { prisma } from '../../lib/prisma';
 import { HttpError } from '../../errors/http-error';
 import { byName, fieldsOf, type BulkSpec, type Checked } from '../../lib/bulk';
-import { DIMENSION_UNITS, PACKAGE_UNITS, TRUCK_TYPES } from '../../constants/master.constants';
+import { DIMENSION_UNITS, PACKAGE_UNITS } from '../../constants/master.constants';
+import { truckTypeNames } from '../masters/vehicle-type.service';
 import { createTrip, readBooking, type ReadBooking } from './booking.service';
 
 /**
@@ -95,9 +96,13 @@ export const bookingsBulk: BulkSpec<ReadBooking> = {
       key: 'truckType',
       header: 'Truck type',
       required: true,
-      example: TRUCK_TYPES[0],
+      get example() {
+        return truckTypeNames()[0] ?? '';
+      },
       help: 'Choose from the list.',
-      options: TRUCK_TYPES,
+      get options() {
+        return truckTypeNames();
+      },
     },
     {
       key: 'material',

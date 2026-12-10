@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/Button';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { toRupeeInput } from '@/components/ui/Choice';
-import { truckSelectOptions } from '@/constants/master.constants';
+import { truckOptionText, useVehicleTypes } from '@/hooks/useVehicleTypes';
 import type { RateLineForm } from '@/types/master.types';
 
 interface Props {
@@ -15,6 +15,7 @@ interface Props {
 
 /** The rate rows of a rate card: lane, truck type, freight, detention and transit. */
 export function RateLinesEditor({ lines, errors, canManage, onChange, onRemove, onAdd }: Props) {
+  const { truckTypes } = useVehicleTypes();
   return (
     <div>
       <h3 className="mb-1 text-[13px] font-semibold text-ink-soft">Rates</h3>
@@ -61,9 +62,9 @@ export function RateLinesEditor({ lines, errors, canManage, onChange, onRemove, 
                 error={errors[`lines.${i}.truckType`]}
               >
                 <option value="">Choose</option>
-                {truckSelectOptions(l.truckType).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
+                {truckTypes.map((t) => (
+                  <option key={t.id} value={t.name}>
+                    {truckOptionText(t)}
                   </option>
                 ))}
               </SelectField>

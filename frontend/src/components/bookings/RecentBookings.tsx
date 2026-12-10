@@ -1,4 +1,4 @@
-import { truckLabel } from '@/constants/master.constants';
+import { useVehicleTypes } from '@/hooks/useVehicleTypes';
 import { Card } from '@/components/ui/Card';
 import type { RecentBooking } from '@/types/booking.types';
 
@@ -10,6 +10,7 @@ export function RecentBookings({
   recent: RecentBooking[] | undefined;
   onRepeat: (r: RecentBooking) => void;
 }) {
+  const { truckLabel } = useVehicleTypes();
   return (
     <Card className="p-5">
       <h2 className="mb-2.5 text-base font-semibold">Repeat a recent shipment</h2>

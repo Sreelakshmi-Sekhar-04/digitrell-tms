@@ -63,7 +63,7 @@ test.describe('Cancel and edit from the trip page', () => {
     await expect(warning).toBeVisible();
     await drawer.getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByRole('heading', { name: 'Offered to Deccan Freight Carriers' })).toBeVisible();
-    await expect(page.getByText(`${trip.number} · 32ft MXL · 16 t`)).toBeVisible();
+    await expect(page.getByText(`${trip.number} · 32 ft MXL · 16 t`)).toBeVisible();
     await expect(page.getByRole('list', { name: 'Materials' }).getByText('Biscuits (packed cartons) – 10 Cartons')).toBeVisible();
     await expect(page.locator('dd').filter({ hasText: 'PO-EDIT-1' })).toBeVisible();
   });

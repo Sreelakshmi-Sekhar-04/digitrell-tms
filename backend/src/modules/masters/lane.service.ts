@@ -3,7 +3,7 @@ import { conflict, notFound } from '../../errors/http-error';
 import { audit } from '../../lib/audit';
 import type { Prisma } from '@prisma/client';
 import { Validator } from '../../validation/validator';
-import { truckOptions } from '../../constants/master.constants';
+import { truckOptions } from './vehicle-type.service';
 import { cityCase } from './master.utils';
 import { laneInclude, toLaneView, type LaneRow } from './lane.mapper';
 

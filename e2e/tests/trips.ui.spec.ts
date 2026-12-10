@@ -25,7 +25,7 @@ test.describe('Book a shipment', () => {
     await field(page, 'Drop').selectOption({ label: 'Hosur Plant, Bengaluru' });
     await field(page, 'Weight').fill('14');
     await field(page, 'Reporting time').fill(reportAt());
-    await page.getByText('32ft MXL', { exact: true }).click();
+    await page.getByText('32 ft MXL', { exact: true }).click();
     await field(page, 'Material name').fill('Biscuits (packed cartons)');
   await field(page, 'Qty').fill('10');
   await page.getByLabel(/^Unit/).first().selectOption('Cartons');
@@ -66,17 +66,19 @@ test.describe('Book a shipment', () => {
     await field(page, 'Drop').selectOption({ label: 'Medchal DC, Hyderabad' });
     await field(page, 'Weight').fill('5');
     await field(page, 'Reporting time').fill(reportAt());
-    await page.getByText('14ft', { exact: true }).click();
+    await page.getByText('14 ft', { exact: true }).click();
     await field(page, 'Material name').fill('Snacks');
   await field(page, 'Qty').fill('10');
   await page.getByLabel(/^Unit/).first().selectOption('Cartons');
-    // Neither mode can be used: Contract is disabled with a pointer to Broadcast, and nobody can be asked to quote either.
-    await expect(page.getByRole('radio', { name: /^Contract/ })).toBeDisabled();
-    await expect(page.getByText('No contract carriers available for this route. Please use Broadcast.')).toBeVisible();
-    await expect(page.getByRole('radio', { name: /^Broadcast/ })).toBeDisabled();
-    await expect(page.getByText('No carriers can be asked for this route yet.')).toBeVisible();
+    // Nobody serves this route either way: both methods stay selectable and each says what to do next.
     await page.getByRole('button', { name: 'Review and confirm' }).click();
     await expect(page.getByText('Choose how to find a carrier.')).toBeVisible();
+    await page.getByRole('radio', { name: /^Contract/ }).check();
+    await expect(page.getByText('No contract carriers for this route yet.')).toBeVisible();
+    await page.getByRole('radio', { name: /^Broadcast/ }).check();
+    await expect(page.getByText('No trucks available for this route yet.')).toBeVisible();
+    await page.getByRole('button', { name: 'Review and confirm' }).click();
+    await expect(page.getByText('No trucks available for this route yet. Use Contract or change the route.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toHaveCount(0);
     await expect(field(page, 'Material name')).toHaveValue('Snacks');
   });
@@ -97,7 +99,7 @@ test.describe('Book a shipment', () => {
     const repeat = page.getByRole('button', { name: /Chennai → Bengaluru/ }).first();
     await repeat.click();
     await expect(field(page, 'Pickup')).toHaveValue(/.+/);
-    await expect(page.getByRole('radio', { name: '32ft MXL' })).toBeChecked();
+    await expect(page.getByRole('radio', { name: /^32 ft MXL/ })).toBeChecked();
     await field(page, 'Qty').fill('10'); // repeat keeps the material names; quantity and unit are re-entered
     await page.getByLabel(/^Unit/).first().selectOption('Cartons');
     await field(page, 'Reporting time').fill(reportAt());

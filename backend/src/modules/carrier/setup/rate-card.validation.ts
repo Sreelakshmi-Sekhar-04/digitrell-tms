@@ -1,5 +1,5 @@
 import { Prisma, type CarrierRate } from '@prisma/client';
-import { truckOptions } from '../../../constants/master.constants';
+import { truckOptions } from '../../masters/vehicle-type.service';
 import { toNumber } from '../../../utils/number.utils';
 import { Validator } from '../../../validation/validator';
 

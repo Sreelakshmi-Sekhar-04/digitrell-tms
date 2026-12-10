@@ -5,6 +5,8 @@ import { useId } from 'react';
 interface Option {
   value: string;
   label: string;
+  /** Secondary text in a chip, e.g. a capacity. */
+  hint?: string;
   help?: string;
   disabled?: boolean;
   title?: string;
@@ -56,7 +58,13 @@ export function ChoiceChips({
                 onChange={() => onChange(o.value)}
                 className="sr-only"
               />
-              {o.label}
+              <span>{o.label}</span>
+              {o.hint && (
+                <span className="ml-1.5 text-xs font-normal opacity-80">
+                  <span className="sr-only">, </span>
+                  {o.hint}
+                </span>
+              )}
             </label>
           );
         })}

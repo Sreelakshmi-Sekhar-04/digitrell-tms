@@ -51,6 +51,7 @@ export const bookingBody = (form: BookingForm) => {
     receiverContact: receiverLine(form),
     weightTonnes: toTonnes(form.weight, form.weightUnit),
     budget: budgetNumber(form.budget) ?? undefined,
+    bodyType: form.bodyType || undefined,
     sourcingMode: form.sourcingMode || undefined,
     carrierIds: form.sourcingMode === 'CONTRACT' ? form.carrierIds : undefined,
     quoteWindowHours:

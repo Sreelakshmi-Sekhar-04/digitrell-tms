@@ -19,7 +19,6 @@ import 'dotenv/config';
 import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../src/lib/prisma';
-import { TRUCK_TYPES } from '../../src/constants/master.constants';
 import { IST_OFFSET_MS } from '../../src/constants/time.constants';
 import { expiringSoon, validity } from '../../src/modules/masters/rate-card.utils';
 
@@ -65,7 +64,7 @@ function arg(name: string) {
 interface LaneDef {
   origin: string;
   destination: string;
-  truckType: (typeof TRUCK_TYPES)[number];
+  truckType: string; // a name from the TruckType master (prisma/master-data.ts)
   pickupCity: string;
   dropCity: string;
   base: number; // typical freight, rupees
@@ -74,7 +73,7 @@ interface LaneDef {
   weight: number; // share of trips
   cargo: string;
 }
-// Valid truck types come from constants/master.constants.ts (TRUCK_TYPES).
+// Valid truck types come from the TruckType master data (prisma/master-data.ts).
 const LANES: LaneDef[] = [
   { origin: 'Kochi', destination: 'Bengaluru', truckType: '19ft', pickupCity: 'Kochi', dropCity: 'Bengaluru', base: 39000, hours: 36, budget: 30000, weight: 0.32, cargo: 'Steel coils' },
   { origin: 'Chennai', destination: 'Bengaluru', truckType: '19ft', pickupCity: 'Chennai', dropCity: 'Bengaluru', base: 21000, hours: 14, budget: 21000, weight: 0.2, cargo: 'Packed foods' },

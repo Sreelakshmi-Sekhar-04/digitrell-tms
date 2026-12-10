@@ -5,7 +5,7 @@ test.describe('Home dashboard', () => {
   test('first-time shipper sees the setup checklist with what is done', async ({ page }) => {
     await loginUi(page, USERS.otherShipper);
     await expect(page.getByRole('heading', { name: 'Good morning, Meera' }).or(page.getByRole('heading', { name: /Good (afternoon|evening), Meera/ }))).toBeVisible();
-    await expect(page.getByText(/^Welcome, .+\. Finish setup, then book your first truck\.$/)).toBeVisible();
+    await expect(page.getByText(/^Welcome, .+\. Finish setup, then book a shipment\.$/)).toBeVisible();
     const setup = page.getByRole('heading', { name: 'Set up in five steps' }).locator('..');
     await expect(setup.getByText('Done')).toHaveCount(3); // addresses, lanes, carriers
     await setup.getByRole('link', { name: 'Check limits' }).click();
@@ -53,7 +53,7 @@ test.describe('Home dashboard', () => {
     await page.getByRole('link', { name: 'Repeat last shipment' }).click();
     await expect(page).toHaveURL(/\/shipments\/new\?repeat=last$/);
     await expect(page.getByLabel(/^Pickup( \*)?$/)).not.toHaveValue('');
-    await expect(page.getByLabel(/^Truck type/)).toHaveValue('32ft MXL'); // truck type is a select now, not radio buttons
+    await expect(page.getByRole('radio', { name: /^32 ft MXL/ })).toBeChecked();
   });
 
   test('header search finds a trip from any page', async ({ page, request }) => {
