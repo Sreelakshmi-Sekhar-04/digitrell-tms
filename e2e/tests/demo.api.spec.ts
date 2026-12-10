@@ -13,10 +13,12 @@ interface Trip { id: string; number: string; status: string; createdAt: string }
 test.describe('Demo data (API)', () => {
   test('the demo company covers every stage of the workflow', async ({ request }) => {
     const lakshmi = await asUser(request, USERS.demoHead);
+    // The loader's 31 trips all carry a PO-VAF reference; the chat assistant specs book more for this company.
+    expect((await (await lakshmi.get('/trips?q=PO-VAF')).json()).total).toBe(31);
     const { counts, total } = await (await lakshmi.get('/trips')).json();
-    expect(total).toBe(31);
+    expect(total).toBeGreaterThanOrEqual(31);
     // The Closed tab holds 16 paid and 2 cancelled trips as loaded; the UI journey test pays one more.
-    expect(counts.all).toBe(31);
+    expect(counts.all).toBe(total);
     expect([18, 19]).toContain(counts.closed);
     expect(counts.action).toBeGreaterThan(0);
     expect(counts.transit).toBeGreaterThan(0);
@@ -35,7 +37,7 @@ test.describe('Demo data (API)', () => {
   test('records are dated over the last three months and linked correctly', async ({ request }) => {
     const lakshmi = await asUser(request, USERS.demoHead);
     const trips: Trip[] = [];
-    for (let page = 1; trips.length < 31 && page < 10; page++) trips.push(...(await (await lakshmi.get(`/trips?page=${page}`)).json()).trips);
+    for (let page = 1; trips.length < 31 && page < 10; page++) trips.push(...(await (await lakshmi.get(`/trips?q=PO-VAF&page=${page}`)).json()).trips);
     expect(trips).toHaveLength(31);
     expect(new Set(trips.map((t) => t.number)).size).toBe(31);
 
@@ -83,7 +85,7 @@ test.describe('Demo data (API)', () => {
   test('loading again adds nothing, and the loader refuses to run in production', async ({ request }) => {
     expect(runLoader('load')).toContain('already loaded');
     const lakshmi = await asUser(request, USERS.demoHead);
-    expect((await (await lakshmi.get('/trips')).json()).total).toBe(31);
+    expect((await (await lakshmi.get('/trips?q=PO-VAF')).json()).total).toBe(31);
 
     let failed = '';
     try {

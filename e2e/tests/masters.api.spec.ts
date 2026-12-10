@@ -30,7 +30,7 @@ test.describe('Masters API: access', () => {
     const karthik = await asUser(request, USERS.shipperExec);
     const add = await karthik.post('/addresses', { name: `Guindy Store ${uniq()}`, city: 'Chennai', line1: 'Mount Road', kind: 'DROP' });
     expect(add.status()).toBe(201);
-    expect((await karthik.post('/lanes', { origin: 'Chennai', destination: 'Madurai', truckType: '14ft' })).status()).toBe(403);
+    expect((await karthik.post('/lanes', { origin: 'Chennai', destination: 'Madurai', truckType: '22ft container' })).status()).toBe(403);
     expect((await karthik.post('/carriers', { name: 'X', phone: '9876500000' })).status()).toBe(403);
     expect((await karthik.post('/users', { name: 'X', phone: '9876500001', role: 'BOOKING_EXECUTIVE' })).status()).toBe(403);
     expect((await karthik.put('/policies', { paymentApprovalAbove: 1, quoteWindowHours: 2, podRule: 'DIGITAL' })).status()).toBe(403);
@@ -79,10 +79,10 @@ test.describe('Lanes and carriers API', () => {
     const carriers = (await (await anita.get('/carriers')).json()).carriers;
     const kaveri = carriers.find((c: { name: string }) => c.name === 'Kaveri Roadlines');
     // A budget or award rule sent by an older client is ignored: prices come from the rate cards and awards need the shipper's approval.
-    const res = await anita.post('/lanes', { origin: 'chennai', destination: 'madurai', truckType: '14ft', budget: '18,500', awardRule: 'AUTO_LOWEST', carrierIds: [kaveri.id] });
+    const res = await anita.post('/lanes', { origin: 'chennai', destination: 'madurai', truckType: '22ft container', budget: '18,500', awardRule: 'AUTO_LOWEST', carrierIds: [kaveri.id] });
     expect(res.status()).toBe(201);
     const { lane } = await res.json();
-    expect(lane).toMatchObject({ origin: 'Chennai', destination: 'Madurai', truckType: '14ft' });
+    expect(lane).toMatchObject({ origin: 'Chennai', destination: 'Madurai', truckType: '22ft container' });
     expect(lane).not.toHaveProperty('budget');
     expect(lane).not.toHaveProperty('awardRule');
     expect(lane.carriers.map((c: { name: string }) => c.name)).toEqual(['Kaveri Roadlines']);
@@ -107,7 +107,7 @@ test.describe('Lanes and carriers API', () => {
 
   test('a lane can be saved without carriers: offers come from the rate cards, not from the lane', async ({ request }) => {
     const anita = await asUser(request, USERS.shipperHead);
-    const res = await anita.post('/lanes', { origin: 'Salem', destination: 'Erode', truckType: '17ft', awardRule: 'AUTO_LOWEST', carrierIds: [] });
+    const res = await anita.post('/lanes', { origin: 'Salem', destination: 'Erode', truckType: '19ft', awardRule: 'AUTO_LOWEST', carrierIds: [] });
     expect(res.status(), await res.text()).toBe(201);
     const { lane } = await res.json();
     expect(lane.carriers).toEqual([]);
@@ -130,14 +130,14 @@ test.describe('Lanes and carriers API', () => {
     const byName = (n: string) => carriers.find((c: { name: string }) => c.name === n).id;
     const deccan = { id: byName('Deccan Freight Carriers') };
     // Its own lane, so the seeded lanes stay as they are for the booking tests.
-    const created = await anita.post('/lanes', { origin: 'Nashik', destination: 'Surat', truckType: '22ft', carrierIds: [byName('Kaveri Roadlines'), byName('NorthStar Logistics')] });
+    const created = await anita.post('/lanes', { origin: 'Nashik', destination: 'Surat', truckType: '12-wheel open', carrierIds: [byName('Kaveri Roadlines'), byName('NorthStar Logistics')] });
     const { lane } = await created.json();
     const res = await anita.patch(`/lanes/${lane.id}`, { carrierIds: [deccan.id], isActive: false });
     expect(res.status()).toBe(200);
     const { lane: updated } = await res.json();
     expect(updated.carriers.map((c: { name: string }) => c.name)).toEqual(['Deccan Freight Carriers']);
     expect(updated.isActive).toBe(false);
-    expect(updated).toMatchObject({ origin: 'Nashik', destination: 'Surat', truckType: '22ft' }); // untouched fields stay
+    expect(updated).toMatchObject({ origin: 'Nashik', destination: 'Surat', truckType: '12-wheel open' }); // untouched fields stay
   });
 
   test('add a carrier not on DigitRell; duplicates by name or phone refused', async ({ request }) => {

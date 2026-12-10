@@ -176,7 +176,7 @@ test.describe('Carrier setup API: rate cards', () => {
   test('owner adds a rate; overlapping dates for the same lane are refused', async ({ request }) => {
     const vijay = await asUser(request, USERS.carrier);
     const city = `Salem${uniq()}`;
-    const base = { shipperId: null, origin: 'Chennai', destination: city, truckType: '20ft SXL', rate: '39,000', bandPct: 4, tripCost: 35000, validFrom: day(0), validTo: day(200) };
+    const base = { shipperId: null, origin: 'Chennai', destination: city, truckType: '32ft SXL', rate: '39,000', bandPct: 4, tripCost: 35000, validFrom: day(0), validTo: day(200) };
     const ok = await vijay.post('/carrier/rate-cards', base);
     expect(ok.status()).toBe(201);
     expect((await ok.json()).rateCard).toMatchObject({ rate: 39000, bandLow: 37440, bandHigh: 40560, marginPct: 10.3 });

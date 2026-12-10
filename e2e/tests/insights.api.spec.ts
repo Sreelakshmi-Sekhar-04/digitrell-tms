@@ -26,17 +26,17 @@ test.describe('Home dashboard API', () => {
     expect(d.activeTrips).toEqual([]);
   });
 
-  test('a busy shipper gets decisions (top 3 + count), active trips and this month', async ({ request }) => {
+  test('a busy shipper gets decisions (top 6 + count), active trips and this month', async ({ request }) => {
     const anita = await asUser(request, USERS.shipperHead);
     const r = await refs(anita);
     const trip = await book(anita, r);
     await carrierAccepts(request, trip.number, r.deccan);
     const d = await (await anita.get('/insights/dashboard')).json();
     expect(d.firstTime).toBe(false);
-    expect(d.approvals.length).toBeLessThanOrEqual(3);
+    expect(d.approvals.length).toBeLessThanOrEqual(6);
     expect(d.approvalsCount).toBeGreaterThanOrEqual(d.approvals.length);
     expect(d.approvalsCount).toBe((await (await anita.get('/approvals')).json()).count);
-    expect(d.activeTrips.length).toBeLessThanOrEqual(5);
+    expect(d.activeTrips.length).toBeGreaterThan(0); // Home lists every active trip on its board
     expect(d.activeTrips.every((t: { status: string }) => !['CLOSED', 'CANCELLED'].includes(t.status))).toBe(true);
     expect(d.month.trips).toBeGreaterThan(0);
     expect(d.setup.find((s: { id: string }) => s.id === 'booking').done).toBe(true);

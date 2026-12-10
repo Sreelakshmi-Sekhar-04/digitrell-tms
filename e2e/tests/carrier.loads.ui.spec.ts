@@ -88,16 +88,16 @@ test.describe('Carrier loads screens', () => {
     await expect(page.getByText('Awarded to you at ₹38,500')).toBeVisible();
   });
 
-  test('Home shows stats and active loads, with no approvals to decide', async ({ page, request }) => {
-    const { trip } = await newOffer(request);
+  test('Home shows stats and the decisions panel, with no approvals to decide', async ({ page, request }) => {
+    await newOffer(request);
     await loginUi(page, USERS.carrier);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Good (morning|afternoon|evening), Vijay/);
-    const stats = page.getByRole('region', { name: 'This month' });
+    const stats = page.getByRole('group', { name: 'Your numbers' });
     await expect(stats).toContainText('Quote requests open');
     await expect(stats).toContainText('Trucks free tomorrow');
     await expect(stats).toContainText('Average margin');
     await expect(page.getByTestId('approval-card')).toHaveCount(0);
-    await expect(page.getByRole('region', { name: 'Active shipments' }).getByRole('link', { name: new RegExp(trip.number) })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Needs your OK' })).toBeVisible();
     await page.getByRole('link', { name: 'Open quote requests' }).click();
     await expect(page).toHaveURL(/\/carrier\/shipments\?tab=action/);
   });

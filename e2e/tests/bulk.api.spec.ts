@@ -157,7 +157,7 @@ test.describe('Bulk upload: rate cards', () => {
 
     const file = await xlsxFile(HEAD.rateCards, [
       [name, A, B, '32ft MXL', 46000, 1500, 2, '2026-01-01', '2027-12-31'],
-      [name, C, D, '20ft SXL', 52000],
+      [name, C, D, '32ft SXL', 52000],
     ]);
     const chk = await check(c, 'rate-cards', file);
     expect(chk.counts).toEqual({ NEW: 2 });
@@ -191,10 +191,10 @@ test.describe('Bulk upload: rate cards', () => {
       [name, A, B, '99ft', 1000], // 3 truck type
       [name, A, B, '32ft MXL', 'abc'], // 4 number
       [name, A, B, '', 1000], // 5 missing truck
-      [name, A, A, '17ft', 1000], // 6 same city
-      [name, A, 'Madurai', '17ft', 1000, '', '', 'not-a-date'], // 7 date
-      [name, A, 'Salem', '17ft', 1000], // 8 ok
-      [name, A, 'Salem', '17ft', 2000], // 9 same key as 8
+      [name, A, A, '19ft', 1000], // 6 same city
+      [name, A, 'Madurai', '19ft', 1000, '', '', 'not-a-date'], // 7 date
+      [name, A, 'Salem', '19ft', 1000], // 8 ok
+      [name, A, 'Salem', '19ft', 2000], // 9 same key as 8
     ]));
     const row = (n: number) => bad.rows.find((x) => x.row === n)!;
     expect(cols(row(2))).toEqual(['Carrier']);
@@ -206,7 +206,7 @@ test.describe('Bulk upload: rate cards', () => {
     expect(cols(row(7))).toEqual(['Valid from']);
     expect(row(8).status).toBe('NEW');
     expect(row(9).errors[0].message).toContain('Same rate as row 8');
-    const mixed = await imp(c, 'rate-cards', csvFile(HEAD.rateCards, [[name, A, 'Salem', '17ft', 1000], [name, A, B, '99ft', 1000]]));
+    const mixed = await imp(c, 'rate-cards', csvFile(HEAD.rateCards, [[name, A, 'Salem', '19ft', 1000], [name, A, B, '99ft', 1000]]));
     expect(mixed.summary).toEqual({ created: 1, updated: 0, skipped: 0, failed: 1 });
   });
 });
@@ -222,7 +222,7 @@ test.describe('Bulk upload: lanes', () => {
     const mine = async () => (await lanes()).find((l) => l.origin.toLowerCase() === origin.toLowerCase());
     const seededBefore = (await lanes()).find((l) => l.origin === 'Chennai')!.carriers.length;
 
-    const f1 = csvFile(HEAD.lanes, [[origin, dest, '17ft', c1]]);
+    const f1 = csvFile(HEAD.lanes, [[origin, dest, '19ft', c1]]);
     expect((await check(c, 'lanes', f1)).counts).toEqual({ NEW: 1 });
     expect((await imp(c, 'lanes', f1)).summary.created).toBe(1);
     expect((await mine()).carriers.map((x: any) => x.name)).toEqual([c1]);
@@ -231,7 +231,7 @@ test.describe('Bulk upload: lanes', () => {
     expect((await imp(c, 'lanes', f1)).summary).toEqual({ created: 0, updated: 0, skipped: 1, failed: 0 });
 
     // UPDATE adds c2, keeps c1
-    const f2 = csvFile(HEAD.lanes, [[origin.toUpperCase(), dest, '17ft', `${c1}; ${c2}`]]);
+    const f2 = csvFile(HEAD.lanes, [[origin.toUpperCase(), dest, '19ft', `${c1}; ${c2}`]]);
     const u = await check(c, 'lanes', f2);
     expect(u.rows[0].status).toBe('UPDATE');
     expect(u.rows[0].note).toContain(c2);
@@ -242,12 +242,12 @@ test.describe('Bulk upload: lanes', () => {
 
     // a new lane with a carrier, and invalid rows
     const mixed = csvFile(HEAD.lanes, [
-      [`${origin}2`, dest, '22ft', c1], // 2 ok
-      [`${origin}3`, dest, '22ft', `Ghost ${t}`], // 3 unknown carrier
+      [`${origin}2`, dest, '12-wheel open', c1], // 2 ok
+      [`${origin}3`, dest, '12-wheel open', `Ghost ${t}`], // 3 unknown carrier
       [`${origin}4`, dest, '99ft', c1], // 4 truck
-      ['', dest, '22ft', c1], // 5 missing city
-      [`${origin}2`, dest, '22ft', c2], // 6 same as row 2
-      [`${origin}7`, `${origin}7`, '22ft', c1], // 7 same cities
+      ['', dest, '12-wheel open', c1], // 5 missing city
+      [`${origin}2`, dest, '12-wheel open', c2], // 6 same as row 2
+      [`${origin}7`, `${origin}7`, '12-wheel open', c1], // 7 same cities
     ]);
     const m = await check(c, 'lanes', mixed);
     const row = (n: number) => m.rows.find((x) => x.row === n)!;
@@ -263,7 +263,7 @@ test.describe('Bulk upload: lanes', () => {
     expect((await lanes()).find((x) => x.origin.toLowerCase() === `${origin}2`.toLowerCase()).carriers.map((x: any) => x.name)).toEqual([c1]);
 
     // A file made with the old template (with an "Award rule" column) still uploads; the column is ignored.
-    const old = csvFile(['Pickup city', 'Drop city', 'Truck type', 'Award rule', 'Approved carriers'], [[`${origin}8`, dest, '17ft', 'Ask me', c1]]);
+    const old = csvFile(['Pickup city', 'Drop city', 'Truck type', 'Award rule', 'Approved carriers'], [[`${origin}8`, dest, '19ft', 'Ask me', c1]]);
     expect((await imp(c, 'lanes', old)).summary.created).toBe(1);
 
     expect((await lanes()).find((x) => x.origin === 'Chennai')!.carriers.length).toBe(seededBefore);
@@ -323,7 +323,7 @@ test.describe('Bulk upload: bookings', () => {
     const trips = async (q: string) => ((await (await head.get(`/trips?q=${encodeURIComponent(q)}`)).json()).trips as any[]);
 
     const d1 = tomorrow();
-    const x = await xlsxFile(HEAD.bookings, [[`PO-${t}-1`, pick, drop, d1, '17ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7, 'Ravi 9876543210', 'Call first']]);
+    const x = await xlsxFile(HEAD.bookings, [[`PO-${t}-1`, pick, drop, d1, '19ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7, 'Ravi 9876543210', 'Call first']]);
     const chk = await check(head, 'bookings', x);
     expect(chk.counts).toEqual({ NEW: 1 });
     // Offered at the contract rates, cheapest carrier first (ownLane: ₹19,000, then ₹19,500).
@@ -339,8 +339,8 @@ test.describe('Bulk upload: bookings', () => {
     // csv with DD-MM-YYYY and DD/MM/YYYY dates
     const [y, mo, da] = d1.split('-');
     const csv = csvFile(HEAD.bookings, [
-      [`PO-${t}-2`, pick, drop, `${da}-${mo}-${y}`, '17ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7],
-      [`PO-${t}-3`, pick, drop, `${da}/${mo}/${y}`, '17ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7],
+      [`PO-${t}-2`, pick, drop, `${da}-${mo}-${y}`, '19ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7],
+      [`PO-${t}-3`, pick, drop, `${da}/${mo}/${y}`, '19ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7],
     ]);
     expect((await imp(head, 'bookings', csv)).summary.created).toBe(2);
     // repeat: all duplicates, no extra trips
@@ -349,24 +349,24 @@ test.describe('Bulk upload: bookings', () => {
     expect(await trips(`PO-${t}`)).toHaveLength(3);
 
     // Without a reference: key is the full booking details
-    const noRef = csvFile(HEAD.bookings, [['', pick, drop, d1, '17ft', `Salt ${t}`, 10, 'Cartons', '', '', '', '', 'No', 5]]);
+    const noRef = csvFile(HEAD.bookings, [['', pick, drop, d1, '19ft', `Salt ${t}`, 10, 'Cartons', '', '', '', '', 'No', 5]]);
     expect((await imp(head, 'bookings', noRef)).summary.created).toBe(1);
     expect((await imp(head, 'bookings', noRef)).summary.skipped).toBe(1);
 
     // Mixed invalid
     const mixed = csvFile(HEAD.bookings, [
-      [`PO-${t}-4`, pick, drop, days(2), '17ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 2 ok
-      [`PO-${t}-5`, `Nowhere ${t}`, drop, d1, '17ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 3 unknown pickup
-      [`PO-${t}-6`, pick, `Nowhere ${t}`, d1, '17ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 4 unknown drop
-      [`PO-${t}-7`, pick, drop, d1, '20ft SXL', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 5 no contract rate for this truck type
-      [`PO-${t}-8`, pick, drop, days(-1), '17ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 6 past
-      [`PO-${t}-9`, pick, drop, days(90), '17ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 7 too far
-      [`PO-${t}-10`, pick, drop, 'soon', '17ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 8 bad date
-      [`PO-${t}-11`, pick, drop, d1, '17ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 'heavy'], // 9 weight
-      [`PO-${t}-12`, pick, drop, d1, '17ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 100], // 10 weight range
+      [`PO-${t}-4`, pick, drop, days(2), '19ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 2 ok
+      [`PO-${t}-5`, `Nowhere ${t}`, drop, d1, '19ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 3 unknown pickup
+      [`PO-${t}-6`, pick, `Nowhere ${t}`, d1, '19ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 4 unknown drop
+      [`PO-${t}-7`, pick, drop, d1, '32ft SXL', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 5 no contract rate for this truck type
+      [`PO-${t}-8`, pick, drop, days(-1), '19ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 6 past
+      [`PO-${t}-9`, pick, drop, days(90), '19ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 7 too far
+      [`PO-${t}-10`, pick, drop, 'soon', '19ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 8 bad date
+      [`PO-${t}-11`, pick, drop, d1, '19ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 'heavy'], // 9 weight
+      [`PO-${t}-12`, pick, drop, d1, '19ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 100], // 10 weight range
       [`PO-${t}-13`, pick, drop, d1, '99ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 11 truck
-      [`PO-${t}-14`, pick, drop, d1, '17ft', '', 10, 'Cartons', '', '', '', '', 'No', 3], // 12 material
-      [`PO-${t}-4`, pick, drop, d1, '17ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 13 same ref as row 2
+      [`PO-${t}-14`, pick, drop, d1, '19ft', '', 10, 'Cartons', '', '', '', '', 'No', 3], // 12 material
+      [`PO-${t}-4`, pick, drop, d1, '19ft', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3], // 13 same ref as row 2
     ]);
     const m = await check(head, 'bookings', mixed);
     const row = (n: number) => m.rows.find((rr) => rr.row === n)!;

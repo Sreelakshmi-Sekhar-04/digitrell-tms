@@ -1,6 +1,6 @@
 import path from 'path';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
-import { book, carrierAccepts, deliveredTrip, integration, refs, setPolicy } from './trips.helpers';
+import { book, carrierAccepts, deliveredTrip, integration, refs, reportAt, setPolicy } from './trips.helpers';
 
 /**
  * Captures the key shipper screens for the design check against the approved UI design.
@@ -46,13 +46,20 @@ test('capture key screens', async ({ page, request }) => {
   await shot('06-trip-invoice');
   await page.goto('/shipments/new?repeat=last');
   await expect(page.getByRole('radio', { name: /^32 ft MXL/ })).toBeChecked();
+  await page.getByRole('radio', { name: /^Contract/ }).check();
+  await expect(page.getByRole('checkbox', { name: /Suggested/ })).toBeChecked(); // the repeat and its carriers have loaded
+  // A repeat copies the route and truck, not the reporting time or packages.
+  await page.getByLabel(/^Reporting time/).fill(reportAt());
+  await page.getByLabel(/^Qty/).first().fill('10');
+  await expect(page.getByLabel(/^Qty/).first()).toHaveValue('10');
+  await page.getByLabel(/^Unit/).first().selectOption('Cartons');
   await page.getByRole('button', { name: 'Review and confirm' }).click();
   await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
   await shot('07-new-booking-confirm');
   await page.goto('/approvals');
   await expect(page.getByRole('table', { name: 'Approvals' })).toBeVisible();
   await shot('08-approvals');
-  await page.goto('/masters');
+  await page.goto('/masters?tab=lanes');
   await expect(page.getByRole('table', { name: 'Lanes' })).toBeVisible();
   await shot('09-carriers-and-lanes');
   await page.goto('/masters?tab=users');
@@ -63,7 +70,7 @@ test('capture key screens', async ({ page, request }) => {
   await expect(page.getByRole('heading', { name: 'Policies and approvals' })).toBeVisible();
   await shot('11-policies');
   await page.goto('/reports');
-  await expect(page.getByRole('table', { name: 'Carrier scorecard' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Carrier scorecard', exact: true })).toBeVisible();
   await shot('12-reports');
   await page.goto('/reports/activity');
   await expect(page.getByRole('table', { name: 'Activity' })).toBeVisible();

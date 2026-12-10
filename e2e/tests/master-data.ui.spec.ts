@@ -82,14 +82,14 @@ test('master data to booking: carrier → rate card → lane → booking asks th
   const rate1 = drawer(page).getByRole('listitem', { name: 'Rate 1' });
   await field(rate1, 'Pickup city').fill('Madurai');
   await field(rate1, 'Drop city').fill(dropCity);
-  await field(rate1, 'Truck type').selectOption('17ft');
+  await field(rate1, 'Truck type').selectOption('19ft');
   await field(rate1, 'Freight per shipment (₹)').fill('18500');
   await expect(field(rate1, 'Freight per shipment (₹)')).toHaveValue('18,500');
   await drawer(page).getByRole('button', { name: '+ Add another rate' }).click();
   const rate2 = drawer(page).getByRole('listitem', { name: 'Rate 2' });
   await field(rate2, 'Pickup city').fill('Madurai');
   await field(rate2, 'Drop city').fill('Trichy');
-  await field(rate2, 'Truck type').selectOption('14ft');
+  await field(rate2, 'Truck type').selectOption('22ft container');
   await field(rate2, 'Freight per shipment (₹)').fill('9000');
   await field(rate2, 'Transit days').fill('1');
   await drawer(page).getByRole('button', { name: 'Save rate card' }).click();
@@ -116,7 +116,7 @@ test('master data to booking: carrier → rate card → lane → booking asks th
   await expect(drawer(page).getByText('Lowest within budget')).toHaveCount(0); // no award rule or budget on a lane any more
   await field(drawer(page), 'Pickup city').fill('Madurai');
   await field(drawer(page), 'Drop city').fill(dropCity);
-  await drawer(page).getByText('17 ft', { exact: true }).click();
+  await drawer(page).getByText('19 ft (Eicher)', { exact: true }).click();
   await drawer(page).getByRole('checkbox', { name: new RegExp(carrierName) }).check();
   await drawer(page).getByRole('checkbox', { name: /Kaveri Roadlines/ }).check();
   await drawer(page).getByRole('button', { name: 'Save lane' }).click();
@@ -135,30 +135,30 @@ test('master data to booking: carrier → rate card → lane → booking asks th
   await field(page, 'Drop').selectOption({ label: `${drop.name}, ${dropCity}` });
   await field(page, 'Weight').fill('6');
   await field(page, 'Reporting time').fill(reportAt());
-  await page.getByText('17 ft', { exact: true }).click();
+  await page.getByText('19 ft (Eicher)', { exact: true }).click();
     await field(page, 'Material name').fill('Cotton yarn bales');
   await field(page, 'Qty').fill('10');
   await page.getByLabel(/^Unit/).first().selectOption('Cartons');
-  // The new carrier has not joined DigitRell yet, so it cannot be offered a contract load: Contract stays selectable
-  // and says so, with Broadcast as the next step. Broadcast reaches Kaveri (an active lane carrier) and counts the
-  // invited one as not joined.
+  // A carrier the shipper adds stays INVITED but is still asked: the new carrier's rate card makes it a contract
+  // carrier on this route, and Broadcast reaches it and Kaveri (both lane carriers), with none counted as not joined.
   await page.getByRole('radio', { name: /^Contract/ }).check();
-  await expect(page.getByText('No contract carriers for this route yet.')).toBeVisible();
-  await page.getByRole('button', { name: 'Use Broadcast' }).click();
-  await expect(page.getByRole('radio', { name: /^Broadcast/ })).toBeChecked();
-  await expect(page.getByText('This request will be sent to 1 carrier')).toBeVisible();
-  await expect(page.getByText('1 not yet joined DigitRell.')).toBeVisible();
+  await expect(page.getByText('No contract carriers for this route yet.')).toHaveCount(0);
+  await page.getByRole('radio', { name: /^Broadcast/ }).check();
+  await expect(page.getByText('This request will be sent to 2 carriers')).toBeVisible();
+  await expect(page.getByText('not yet joined DigitRell')).toHaveCount(0);
   await page.getByRole('button', { name: 'Review and confirm' }).click();
   await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
-  await expect(page.getByText('1 carriers')).toBeVisible();
+  await expect(page.getByText('2 carriers', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Confirm and request quotes' }).click();
   await expect(page).toHaveURL(new RegExp('/shipments/(?!new)[a-z0-9]+$'), { timeout: 60_000 });
   const tripId = page.url().split('/').pop()!;
 
-  // 5. The booking belongs to the lane and only Kaveri (active, on the lane) was asked; the invited carrier was not.
+  // 5. The booking belongs to the lane and both lane carriers were asked, the invited one included.
   const { trip } = await (await anita.get(`/trips/${tripId}`)).json();
-  expect(trip).toMatchObject({ origin: 'Madurai', destination: dropCity, truckType: '17ft', status: 'QUOTES_REQUESTED', sourcingMode: 'BROADCAST' });
-  expect(trip.quotes.map((q: { carrier: string; status: string; amount: number | null }) => [q.carrier, q.status, q.amount])).toEqual([['Kaveri Roadlines', 'REQUESTED', null]]);
+  expect(trip).toMatchObject({ origin: 'Madurai', destination: dropCity, truckType: '19ft', status: 'QUOTES_REQUESTED', sourcingMode: 'BROADCAST' });
+  type Qt = { carrier: string; status: string; amount: number | null };
+  expect(trip.quotes.map((q: Qt) => q.carrier).sort()).toEqual([carrierName, 'Kaveri Roadlines'].sort());
+  expect(trip.quotes.find((q: Qt) => q.carrier === 'Kaveri Roadlines')).toMatchObject({ status: 'REQUESTED', amount: null });
   const lane = (await (await anita.get('/lanes')).json()).lanes.find((l: { destination: string }) => l.destination === dropCity);
   expect((await (await anita.get(`/trips?laneId=${lane.id}`)).json()).trips.map((t: { id: string }) => t.id)).toEqual([tripId]);
 
@@ -167,5 +167,5 @@ test('master data to booking: carrier → rate card → lane → booking asks th
   expect((await vijay.post(`/carrier/loads/${tripId}/quote`, { amount: 19200 })).status()).toBe(200);
   await page.reload();
   await expect(page.getByText('1 quote received')).toBeVisible();
-  expect((await (await anita.get(`/trips/${tripId}`)).json()).trip.quotes[0]).toMatchObject({ status: 'QUOTED', amount: 19200 });
+  expect((await (await anita.get(`/trips/${tripId}`)).json()).trip.quotes.find((q: Qt) => q.carrier === 'Kaveri Roadlines')).toMatchObject({ status: 'QUOTED', amount: 19200 });
 });

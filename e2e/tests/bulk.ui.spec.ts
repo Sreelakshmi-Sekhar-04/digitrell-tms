@@ -143,7 +143,7 @@ test.describe('Bulk upload: masters screens', () => {
     expect((await head.upload('/carriers/bulk/import', csvFile(HEAD.carriers, [[name, mobile()]]))).status()).toBe(200);
     await openMasters(page, USERS.shipperHead, 'rate-cards');
     await openBulk(page, 'Bulk upload rate cards');
-    await choose(page, 'rates.csv', csvFile(HEAD.rateCards, [[name, from, 'Madurai', '17ft', 21000], [`Nobody ${uniq()}`, from, 'Madurai', '17ft', 21000]]));
+    await choose(page, 'rates.csv', csvFile(HEAD.rateCards, [[name, from, 'Madurai', '19ft', 21000], [`Nobody ${uniq()}`, from, 'Madurai', '19ft', 21000]]));
     await expect(chip(page, 'Ready to add: 1')).toBeVisible();
     await expect(chip(page, 'Need fixing: 1')).toBeVisible();
     await expect(drawer(page)).toContainText('not in your carrier list');
@@ -154,7 +154,7 @@ test.describe('Bulk upload: masters screens', () => {
     await expect(row).toContainText('₹21,000');
 
     await openBulk(page, 'Bulk upload rate cards');
-    await choose(page, 'rates2.xlsx', await xlsxFile(HEAD.rateCards, [[name, from, 'Madurai', '17ft', 23500]]));
+    await choose(page, 'rates2.xlsx', await xlsxFile(HEAD.rateCards, [[name, from, 'Madurai', '19ft', 23500]]));
     await expect(chip(page, 'Ready to update: 1')).toBeVisible();
     await drawer(page).getByRole('button', { name: 'Import 1 row', exact: true }).click();
     await expect(chip(page, 'Updated: 1')).toBeVisible();
@@ -257,10 +257,10 @@ test.describe('Bulk upload: bookings', () => {
     expect((await readXlsx(await readDownload(tpl))).sheets.Shipments[0]).toEqual(HEAD.bookings);
 
     await choose(page, 'bookings.csv', csvFile(HEAD.bookings, [
-      [`UI-PO-${t}-1`, pick, drop, tomorrow(), '17ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7],
-      [`UI-PO-${t}-2`, pick, drop, tomorrow(), '17ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 8],
-      [`UI-PO-${t}-3`, `Nowhere ${t}`, drop, tomorrow(), '17ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7],
-      [`UI-PO-${t}-4`, pick, drop, tomorrow(), '17ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 700],
+      [`UI-PO-${t}-1`, pick, drop, tomorrow(), '19ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7],
+      [`UI-PO-${t}-2`, pick, drop, tomorrow(), '19ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 8],
+      [`UI-PO-${t}-3`, `Nowhere ${t}`, drop, tomorrow(), '19ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7],
+      [`UI-PO-${t}-4`, pick, drop, tomorrow(), '19ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 700],
     ]));
     await expect(chip(page, 'Ready to add: 2')).toBeVisible();
     await expect(chip(page, 'Need fixing: 2')).toBeVisible();

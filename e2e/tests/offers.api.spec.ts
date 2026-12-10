@@ -76,7 +76,7 @@ test.describe('Contract-rate offers: who is offered first', () => {
     const anita = await asUser(request, USERS.shipperHead);
     const own = await ownLane(anita, 2);
     const [a, b] = own.carriers;
-    for (const c of [a, b]) await anita.put(`/rate-cards/${c.id}`, { lines: [{ origin: 'Madurai', destination: own.lane.destination, truckType: '17ft', rate: 18000 }] });
+    for (const c of [a, b]) await anita.put(`/rate-cards/${c.id}`, { lines: [{ origin: 'Madurai', destination: own.lane.destination, truckType: '19ft', rate: 18000 }] });
     const trip = await book(anita, await refs(anita), own.booking);
     expect(trip.offeredTo.name).toBe([a.name, b.name].sort()[0]);
   });
@@ -85,13 +85,13 @@ test.describe('Contract-rate offers: who is offered first', () => {
     const anita = await asUser(request, USERS.shipperHead);
     const r = await refs(anita);
     const own = await ownLane(anita, 1);
-    await anita.put(`/rate-cards/${own.carriers[0].id}`, { validFrom: '2020-01-01', validTo: '2020-12-31', lines: [{ origin: 'Madurai', destination: own.lane.destination, truckType: '17ft', rate: 15000 }] });
+    await anita.put(`/rate-cards/${own.carriers[0].id}`, { validFrom: '2020-01-01', validTo: '2020-12-31', lines: [{ origin: 'Madurai', destination: own.lane.destination, truckType: '19ft', rate: 15000 }] });
     const before = (await (await anita.get('/trips')).json()).total;
     const res = await anita.post('/bookings', { ...own.booking, pickupDate: tomorrow(), reportingAt: reportAt() });
     expect(res.status()).toBe(400);
     const { error } = await res.json();
     expect(error.code).toBe('NO_CONTRACT_RATE');
-    expect(error.message.toLowerCase()).toContain(`madurai → ${own.lane.destination.toLowerCase()}, 17ft`);
+    expect(error.message.toLowerCase()).toContain(`madurai → ${own.lane.destination.toLowerCase()}, 19ft`);
     expect(error.message).toContain('Rate cards');
 
     // Chennai → Hyderabad has no contract line at all.

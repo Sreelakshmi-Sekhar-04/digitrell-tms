@@ -15,7 +15,7 @@ test.describe('Carrier desk on a phone (390 × 844)', () => {
 
     await tabs.getByRole('button', { name: 'More' }).click();
     const more = page.locator('#more-menu');
-    await expect(more.getByRole('link')).toHaveText(['Carrier management', 'Reports', 'Policies']);
+    await expect(more.getByRole('link')).toHaveText(['Carrier management', 'Reports', 'AI insights', 'Policies']);
     await more.getByRole('link', { name: 'Carrier management' }).click();
     await expect(page).toHaveURL(/\/carrier\/fleet$/);
     await expect(more).toBeHidden();

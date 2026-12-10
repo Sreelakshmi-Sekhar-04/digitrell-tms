@@ -16,7 +16,7 @@ const PDF = Buffer.from('%PDF-1.1\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Roo
 
 async function newTruck(request: APIRequestContext) {
   const divya = await asUser(request, USERS.carrierTraffic);
-  const res = await divya.post('/carrier/trucks', { number: truckNo(), truckType: '20ft SXL', ownership: 'OWN', ...validDocs });
+  const res = await divya.post('/carrier/trucks', { number: truckNo(), truckType: '32ft SXL', ownership: 'OWN', ...validDocs });
   expect(res.status(), await res.text()).toBe(201);
   return (await res.json()).truck as { id: string };
 }

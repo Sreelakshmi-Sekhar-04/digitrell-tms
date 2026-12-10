@@ -66,7 +66,7 @@ test.describe('Book a shipment', () => {
     await field(page, 'Drop').selectOption({ label: 'Medchal DC, Hyderabad' });
     await field(page, 'Weight').fill('5');
     await field(page, 'Reporting time').fill(reportAt());
-    await page.getByText('14 ft', { exact: true }).click();
+    await page.getByText('22 ft Container', { exact: true }).click();
     await field(page, 'Material name').fill('Snacks');
   await field(page, 'Qty').fill('10');
   await page.getByLabel(/^Unit/).first().selectOption('Cartons');
