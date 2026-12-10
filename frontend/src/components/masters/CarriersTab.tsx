@@ -78,7 +78,7 @@ export function CarriersTab({
               tone: 'success',
               title: `${res.carrier.name} added.`,
               text: res.alreadyOnDigitRell
-                ? 'They are already on DigitRell. Add their rate card and approve them on lanes.'
+                ? 'They were already registered, so their details are kept. Add their rate card and approve them on lanes.'
                 : 'Next: add their rate card and approve them on lanes.',
             }
           : { tone: 'success', title: 'Carrier saved.' },
@@ -191,7 +191,7 @@ export function CarriersTab({
         title={editing === 'new' ? 'Add carrier' : 'Edit carrier'}
         subtitle={
           editing === 'new'
-            ? 'If the carrier is already on DigitRell, it is added to your list as is.'
+            ? 'If the carrier is already registered, it is added to your list as is.'
             : 'Contact details and notes here are yours; other shippers don’t see them.'
         }
         dirty={dirty}
@@ -230,7 +230,7 @@ export function CarriersTab({
           disabled={identityLocked}
           placeholder="98765 43210"
           help={
-            identityLocked ? 'Set by the carrier on DigitRell.' : 'Quote requests and shipment updates go to this number.'
+            identityLocked ? 'Set by the carrier company.' : 'Quote requests and shipment updates go to this number.'
           }
         />
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">

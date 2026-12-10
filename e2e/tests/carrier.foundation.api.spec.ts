@@ -40,7 +40,7 @@ test.describe('Carrier API: foundation and access', () => {
     for (const path of ['/carrier/me', '/carrier/approvals']) {
       const res = await anita.get(path);
       expect(res.status(), path).toBe(403);
-      expect((await res.json()).error.message).toBe('This part of DigitRell is for carrier users.');
+      expect((await res.json()).error.message).toBe('This part of the app is for carrier users.');
     }
   });
 

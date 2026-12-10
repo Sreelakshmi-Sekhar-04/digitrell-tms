@@ -68,7 +68,7 @@ export default function MyMessagesPage() {
     <div className="flex max-w-[900px] flex-col gap-5">
       <PageHeader
         title="My messages"
-        subtitle="Which updates DigitRell emails you, and when. Approvals always come through: they're how work moves."
+        subtitle="Which updates are emailed to you, and when. Approvals always come through: they're how work moves."
       />
       <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2">
         <Card className="flex flex-col gap-4 p-5">

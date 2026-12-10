@@ -30,13 +30,13 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
 
 /** Allows only users of a shipper company (this module is shipper-only). */
 export function requireShipper(req: Request, _res: Response, next: NextFunction) {
-  if (req.user?.companyType !== 'SHIPPER') return next(forbidden('This part of DigitRell is for shipper users.'));
+  if (req.user?.companyType !== 'SHIPPER') return next(forbidden('This part of the app is for shipper users.'));
   next();
 }
 
 /** Allows only users of a carrier company (the carrier desk). */
 export function requireCarrier(req: Request, _res: Response, next: NextFunction) {
-  if (req.user?.companyType !== 'CARRIER') return next(forbidden('This part of DigitRell is for carrier users.'));
+  if (req.user?.companyType !== 'CARRIER') return next(forbidden('This part of the app is for carrier users.'));
   next();
 }
 

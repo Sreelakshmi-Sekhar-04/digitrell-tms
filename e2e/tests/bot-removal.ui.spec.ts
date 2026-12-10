@@ -58,7 +58,7 @@ test.describe('WhatsApp bot removed (screens)', () => {
     await loginUi(page, USERS.shipperExec);
     await page.getByRole('link', { name: 'My messages' }).click();
     await expect(page.getByRole('heading', { name: 'My messages', level: 1 })).toBeVisible();
-    await expect(page.getByText('Which updates DigitRell emails you, and when.', { exact: false })).toBeVisible();
+    await expect(page.getByText('Which updates are emailed to you, and when.', { exact: false })).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Message language' })).toBeVisible();
     await expect(page.getByRole('combobox', { name: /Quiet hours/ })).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Send to' })).toHaveCount(0);

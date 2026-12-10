@@ -35,7 +35,7 @@ test.describe('Booking buttons', () => {
 
   test('a shipper with no shipments: the setup step and the empty list use the same words', async ({ page }) => {
     await loginUi(page, USERS.otherShipper);
-    await expect(page.getByText('Welcome to DigitRell. Finish setup, then book a shipment.')).toBeVisible();
+    await expect(page.getByText(/^Welcome, .+\. Finish setup, then book a shipment\.$/)).toBeVisible();
     const setup = page.getByRole('heading', { name: 'Set up in five steps' }).locator('..');
     await expect(setup.getByRole('link', { name: 'Book a shipment' })).toBeVisible();
     await expect(page.getByText(/book your first truck|book now/i)).toHaveCount(0);

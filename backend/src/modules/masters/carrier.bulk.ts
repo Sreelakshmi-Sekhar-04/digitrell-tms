@@ -24,14 +24,14 @@ export const carriersBulk: BulkSpec<CarrierData> = {
       header: 'Carrier name',
       required: true,
       example: 'NorthStar Logistics',
-      help: 'The carrier company name. A carrier already on DigitRell is added to your list as is.',
+      help: 'The carrier company name. A carrier that is already registered is added to your list as is.',
     },
     {
       key: 'phone',
       header: "Owner's mobile",
       required: true,
       example: '98765 43210',
-      help: '10-digit Indian mobile of the owner. It identifies the carrier on DigitRell.',
+      help: '10-digit Indian mobile of the owner. It identifies the carrier.',
     },
     { key: 'contactName', header: 'Contact person', example: 'R. Kumar', help: 'Who you deal with at the carrier.' },
     {
@@ -109,7 +109,7 @@ export const carriersBulk: BulkSpec<CarrierData> = {
         errors: {},
         key,
         data: p.value,
-        note: nameHit ? 'Already on DigitRell: added to your list as is' : undefined,
+        note: nameHit ? 'Already registered: added to your list as is' : undefined,
       };
     });
   },

@@ -36,7 +36,7 @@ export const ASSISTANT_ERROR_TEXT: Record<string, { message: string; retryable: 
     message: "You've reached today's assistant limit. It resets tomorrow.",
     retryable: false,
   },
-  NETWORK: { message: "Can't reach DigitRell. Check your connection and try again.", retryable: true },
+  NETWORK: { message: "Can't reach the server. Check your connection and try again.", retryable: true },
 };
 
 export const ASSISTANT_GENERIC_ERROR = 'The assistant could not answer just now. Please try again.';

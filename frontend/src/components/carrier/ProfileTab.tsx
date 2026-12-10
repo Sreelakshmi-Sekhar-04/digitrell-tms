@@ -84,12 +84,7 @@ export function ProfileTab({ canManage }: { canManage: boolean }) {
         <fieldset disabled={!canManage} className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <section className="flex flex-col gap-3.5 rounded-xl border border-line p-4">
             <h2 className="text-base font-bold">Company and tax</h2>
-            <TextField
-              label="Company name"
-              value={p.name}
-              readOnly
-              help="Ask DigitRell support to change the registered name."
-            />
+            <TextField label="Company name" value={p.name} readOnly help="Ask support to change the registered name." />
             <TextField
               label="Registered address"
               optional
