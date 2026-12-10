@@ -1,21 +1,38 @@
-import { TextField } from '@/components/ui/Field';
+import { SelectField, TextField } from '@/components/ui/Field';
 import { ChoiceChips, toRupeeInput } from '@/components/ui/Choice';
-import { TRUCK_TYPES } from '@/constants/master.constants';
+import { useVehicleTypes } from '@/hooks/useVehicleTypes';
 import type { SectionProps } from '@/components/bookings/RouteSection';
 import { MaterialsField } from '@/components/bookings/MaterialsField';
 
-/** Truck type, materials (with package counts and sizes) and delivery order number. */
+/** Truck type, body type, materials (with package counts and sizes) and delivery order number. */
 export function LoadSection({ form, errors, set, clearErrors }: SectionProps) {
+  const { truckChips, bodyTypes } = useVehicleTypes();
   return (
     <>
       <ChoiceChips
         label="Truck type"
         required
-        options={TRUCK_TYPES.map((t) => ({ value: t, label: t }))}
+        options={truckChips}
         value={form.truckType}
         onChange={(v) => set('truckType', v)}
         error={errors.truckType}
       />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <SelectField
+          label="Body type"
+          optional
+          value={form.bodyType ?? ''}
+          onChange={(e) => set('bodyType', e.target.value)}
+          error={errors.bodyType}
+        >
+          <option value="">Any body type</option>
+          {bodyTypes.map((b) => (
+            <option key={b.id} value={b.name}>
+              {b.name}
+            </option>
+          ))}
+        </SelectField>
+      </div>
       <MaterialsField
         materials={form.materials}
         oversized={form.oversized}

@@ -35,7 +35,7 @@ test.describe('Carrier management: truck papers', () => {
     await expect(drawer.getByText('Enter the expiry dates and upload a photo or PDF of each paper.')).toBeVisible();
     const n = truckNo();
     await drawer.getByRole('textbox', { name: 'Truck number' }).fill(n);
-    await drawer.getByText('32ft MXL', { exact: true }).click();
+    await drawer.getByText('32 ft MXL', { exact: true }).click();
     for (const [label, date] of [['RC', 900], ['Insurance', 300], ['Permit', 300], ['Fitness', 300], ['PUC', 200]] as const) await drawer.getByLabel(`${label} valid to`).fill(day(date));
 
     await drawer.getByTestId('papers-input').setInputFiles([named('rc-front.png'), named('puc-cert.pdf', pdf)]);
@@ -52,7 +52,7 @@ test.describe('Carrier management: truck papers', () => {
     await page.getByRole('button', { name: '+ Add truck' }).click();
     const drawer = page.getByRole('dialog', { name: 'Add truck' });
     await drawer.getByRole('textbox', { name: 'Truck number' }).fill(truckNo());
-    await drawer.getByText('32ft MXL', { exact: true }).click();
+    await drawer.getByText('32 ft MXL', { exact: true }).click();
     for (const [label, date] of [['RC', 900], ['Insurance', 300], ['Permit', 300], ['Fitness', 300], ['PUC', 200]] as const) await drawer.getByLabel(`${label} valid to`).fill(day(date));
 
     await drawer.getByTestId('papers-input').setInputFiles([named('scan-1.png'), named('rc-copy.png')]);

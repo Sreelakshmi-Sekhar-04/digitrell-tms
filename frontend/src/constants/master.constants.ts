@@ -1,7 +1,7 @@
 // Mirrors backend/src/constants/master.constants.ts. Keep the two in step.
 import type { AddressForm, CarrierForm, LaneForm, MasterBulkConfig, MasterTabId, UserForm } from '@/types/master.types';
 
-export const TRUCK_TYPES = ['14ft', '17ft', '19ft', '20ft SXL', '22ft', '24ft', '32ft SXL', '32ft MXL'] as const;
+// Truck types and body types come from the API (useVehicleTypes), not from a list here.
 
 export const ADDRESS_KIND_LABELS: Record<string, string> = { PICKUP: 'Pickup', DROP: 'Drop', BOTH: 'Pickup and drop' };
 

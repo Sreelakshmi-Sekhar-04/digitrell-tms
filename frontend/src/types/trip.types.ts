@@ -14,6 +14,7 @@ export interface TripSummary {
   oversized?: boolean;
   weightTonnes: number | null;
   truckType: string | null;
+  bodyType?: string | null;
   pickupDate: string | null;
   /** When the truck must be at the plant. */
   reportingAt?: string | null;

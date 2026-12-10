@@ -66,6 +66,12 @@ export function LoadDetailsCard({ load: l }: { load: LoadDetail }) {
         </dd>
         <dt className="text-ink-muted">Truck type</dt>
         <dd>{l.truckType}</dd>
+        {l.bodyType && (
+          <>
+            <dt className="text-ink-muted">Body type</dt>
+            <dd>{l.bodyType}</dd>
+          </>
+        )}
         {x?.awardedAmount != null && (
           <>
             <dt className="text-ink-muted">Freight</dt>

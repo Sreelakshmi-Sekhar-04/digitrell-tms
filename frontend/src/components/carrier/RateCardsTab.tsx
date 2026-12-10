@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useApi } from '@/hooks/useApi';
 import { rupees } from '@/utils/format.utils';
-import { TRUCK_TYPES } from '@/constants/master.constants';
+import { useVehicleTypes } from '@/hooks/useVehicleTypes';
 import { prettyDate } from '@/utils/format.utils';
 import { EMPTY_RATE_FORM, RATE_STATUS_UI } from '@/constants/carrier.constants';
 import type { RateCard, RateCardForm } from '@/types/carrier.types';
@@ -18,6 +18,7 @@ import { DataTable, td } from '@/components/masters/Table';
 import { FormError, useDrawerForm } from '@/hooks/useDrawerForm';
 
 export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; addSignal: number }) {
+  const { truckChips } = useVehicleTypes();
   const [showInactive, setShowInactive] = useState(false);
   const list = useApi<{ rateCards: RateCard[] }>(`/carrier/rate-cards?includeInactive=${showInactive}`);
   const shippers = useApi<{ shippers: { id: string; name: string }[] }>('/carrier/shippers');
@@ -212,7 +213,7 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
         <ChoiceChips
           label="Truck type"
           required
-          options={TRUCK_TYPES.map((t) => ({ value: t, label: t }))}
+          options={truckChips}
           value={d.form.truckType}
           onChange={(v) => d.set('truckType', v)}
           error={d.errors.truckType}

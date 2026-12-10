@@ -1,0 +1,65 @@
+import type { NextFunction, Request, Response } from 'express';
+import type { BodyType, TruckType } from '@prisma/client';
+import { prisma } from '../../lib/prisma';
+
+/**
+ * Truck type and body type master data (tables TruckType and BodyType). Validators are synchronous, so the
+ * active names are kept in memory and reloaded before a request when they are more than a few seconds old:
+ * a row added to the table is accepted everywhere without a code change or a restart.
+ */
+const MAX_AGE_MS = 5_000;
+let cache: { truckTypes: TruckType[]; bodyTypes: BodyType[]; at: number } = { truckTypes: [], bodyTypes: [], at: 0 };
+let loading: Promise<void> | null = null;
+
+async function load() {
+  const [truckTypes, bodyTypes] = await Promise.all([
+    prisma.truckType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
+    prisma.bodyType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
+  ]);
+  cache = { truckTypes, bodyTypes, at: Date.now() };
+}
+
+/** Reloads the lists if they are stale; concurrent callers share one load. */
+export async function refreshVehicleMasters(force = false) {
+  if (!force && Date.now() - cache.at < MAX_AGE_MS) return;
+  loading ??= load().finally(() => (loading = null));
+  await loading;
+}
+
+/** Express middleware: keeps the lists fresh for the request's validators. */
+export function loadVehicleMasters(_req: Request, _res: Response, next: NextFunction) {
+  refreshVehicleMasters().then(() => next(), next);
+}
+
+/** Active truck type names, in display order: the values the truckType columns hold. */
+export const truckTypeNames = (): string[] => cache.truckTypes.map((t) => t.name);
+
+/** Active body type names, in display order. */
+export const bodyTypeNames = (): string[] => cache.bodyTypes.map((b) => b.name);
+
+const tonnes = (kg: number) => String(Math.round((kg / 1000) * 10) / 10);
+
+/** "7 T" or "15–18 T"; null when no figure is recorded (the note, e.g. for ISO containers, is not shown). */
+export function capacityText(t: Pick<TruckType, 'capacityMinKg' | 'capacityMaxKg'>) {
+  const { capacityMinKg: min, capacityMaxKg: max } = t;
+  if (min != null && max != null) return min === max ? `${tonnes(min)} T` : `${tonnes(min)}–${tonnes(max)} T`;
+  if (min != null || max != null) return `${tonnes((min ?? max)!)} T`;
+  return null;
+}
+
+/** GET /vehicle-types: both lists for dropdowns, read fresh from the tables. */
+export async function listVehicleTypes() {
+  await refreshVehicleMasters(true);
+  return {
+    truckTypes: cache.truckTypes.map((t) => ({
+      id: t.id,
+      name: t.name,
+      label: t.label,
+      capacityMinKg: t.capacityMinKg,
+      capacityMaxKg: t.capacityMaxKg,
+      capacityNote: t.capacityNote,
+      capacity: capacityText(t),
+    })),
+    bodyTypes: cache.bodyTypes.map((b) => ({ id: b.id, name: b.name })),
+  };
+}

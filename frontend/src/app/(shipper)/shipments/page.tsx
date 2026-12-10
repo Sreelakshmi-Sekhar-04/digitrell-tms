@@ -194,7 +194,7 @@ function TripsInner() {
                   href="/shipments/new"
                   className="inline-flex min-h-[44px] items-center rounded-btn bg-brand px-[18px] text-sm font-semibold text-white"
                 >
-                  Book your first truck
+                  + Book a shipment
                 </Link>
               }
             >

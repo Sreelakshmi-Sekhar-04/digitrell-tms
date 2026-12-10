@@ -25,6 +25,8 @@ export interface BookingForm {
   reportingAt: string;
   deliveryOrderNo: string;
   truckType: string;
+  /** Body type from the master list (Open, Container, Reefer...); '' = not given. */
+  bodyType: string;
   materials: MaterialRow[];
   /** Oversized or dimension-sensitive cargo: every material then needs its dimensions. */
   oversized: boolean;
@@ -50,6 +52,7 @@ export interface RecentBooking {
   pickupName: string;
   dropName: string;
   truckType: string;
+  bodyType?: string | null;
   material: string;
   materials?: MaterialLine[];
   oversized?: boolean;

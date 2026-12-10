@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { formErrors } from '@/hooks/useApi';
-import { TRUCK_TYPES } from '@/constants/master.constants';
+import { useVehicleTypes } from '@/hooks/useVehicleTypes';
 import { closesText } from '@/utils/carrier.utils';
 import { nowIstLocal } from '@/utils/date.utils';
 import type { LoadDetail } from '@/types/carrier.types';
@@ -70,7 +70,8 @@ export function QuoteForm({ load, onDone }: { load: LoadDetail; onDone: () => vo
   const [fields, setFields] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
-  const trucks = Array.from(new Set([...(load.truckType ? [load.truckType] : []), ...TRUCK_TYPES]));
+  const { truckTypes, truckLabel } = useVehicleTypes();
+  const trucks = Array.from(new Set([...(load.truckType ? [load.truckType] : []), ...truckTypes.map((t) => t.name)]));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,7 +134,7 @@ export function QuoteForm({ load, onDone }: { load: LoadDetail; onDone: () => vo
         >
           {trucks.map((t) => (
             <option key={t} value={t}>
-              {t}
+              {truckLabel(t)}
               {t === load.truckType ? ' (requested)' : ''}
             </option>
           ))}

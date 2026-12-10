@@ -45,7 +45,7 @@ test('capture key screens', async ({ page, request }) => {
   await expect(page.getByRole('heading', { name: /^Invoice INV-0902/ })).toBeVisible();
   await shot('06-trip-invoice');
   await page.goto('/shipments/new?repeat=last');
-  await expect(page.getByRole('radio', { name: '32ft MXL' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: /^32 ft MXL/ })).toBeChecked();
   await page.getByRole('button', { name: 'Review and confirm' }).click();
   await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
   await shot('07-new-booking-confirm');
