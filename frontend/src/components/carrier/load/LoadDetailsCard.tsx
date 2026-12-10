@@ -1,3 +1,4 @@
+import { useVehicleTypes } from '@/hooks/useVehicleTypes';
 import { prettyPhone, rupees, tonnes } from '@/utils/format.utils';
 import { dateShort, timeIST } from '@/utils/date.utils';
 import type { LoadDetail } from '@/types/carrier.types';
@@ -6,6 +7,7 @@ import { Chip } from '@/components/ui/Chip';
 
 /** Pickup, drop, date, load and freight facts of a load. */
 export function LoadDetailsCard({ load: l }: { load: LoadDetail }) {
+  const { truckLabel } = useVehicleTypes();
   const x = l.execution;
   return (
     <Card className="p-5">
@@ -65,7 +67,7 @@ export function LoadDetailsCard({ load: l }: { load: LoadDetail }) {
           )}
         </dd>
         <dt className="text-ink-muted">Truck type</dt>
-        <dd>{l.truckType}</dd>
+        <dd>{truckLabel(l.truckType)}</dd>
         {l.bodyType && (
           <>
             <dt className="text-ink-muted">Body type</dt>

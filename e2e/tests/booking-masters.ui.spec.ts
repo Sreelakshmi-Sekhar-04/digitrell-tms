@@ -59,10 +59,10 @@ test.describe('Body type and truck types on the booking form', () => {
     await expect(page.getByText(/This request will be sent to \d+ carriers?/)).toBeVisible();
     await page.getByRole('button', { name: 'Review and confirm' }).click();
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
-    await expect(page.getByText(/32ft MXL · Reefer body/)).toBeVisible();
+    await expect(page.getByText(/32 ft MXL · Reefer body/)).toBeVisible();
     await page.getByRole('button', { name: 'Confirm and request quotes' }).click();
     await expect(page).toHaveURL(new RegExp('/shipments/(?!new)[a-z0-9]+$'), { timeout: 60_000 });
-    await expect(page.getByText(/· 32ft MXL · Reefer body ·/)).toBeVisible();
+    await expect(page.getByText(/· 32 ft MXL · Reefer body ·/)).toBeVisible();
 
     const anita = await asUser(request, USERS.shipperHead);
     const { trip } = await (await anita.get(`/trips/${page.url().split('/').pop()}`)).json();
@@ -83,8 +83,10 @@ test.describe('Body type and truck types on the booking form', () => {
       // The name reads "32 ft MXL, 15–18 T" (the comma is for screen readers only).
       await expect(group.getByRole('radio', { name: new RegExp(`^${label.replace(/[()]/g, '\\$&')}\\s*, ${cap}$`) })).toHaveCount(1);
     // No fixed capacity: just the name, no capacity text.
-    for (const name of ['14 ft', '20 ft ISO Container (EXIM)', '40 ft ISO Container (EXIM)'])
+    for (const name of ['20 ft ISO Container (EXIM)', '40 ft ISO Container (EXIM)'])
       await expect(group.getByRole('radio', { name, exact: true })).toHaveCount(1);
+    // Older types (14 ft, 17 ft, 20 ft SXL, 22 ft, 24 ft) are not offered for a new booking.
+    await expect(group.getByRole('radio', { name: /^(14|17|22|24) ft$|^20 ft SXL$/ })).toHaveCount(0);
     await expect(page.getByText('Based on configuration')).toHaveCount(0);
   });
 });

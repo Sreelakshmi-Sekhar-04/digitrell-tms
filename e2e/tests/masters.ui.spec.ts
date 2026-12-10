@@ -14,7 +14,7 @@ test.describe('Lanes (logistics head)', () => {
   test('lists seeded lanes with carriers and status; no budget column and no award rule', async ({ page }) => {
     await openMasters(page, USERS.shipperHead, 'lanes');
     const row = page.getByRole('row', { name: /Chennai → Bengaluru/ });
-    await expect(row).toContainText('32ft MXL');
+    await expect(row).toContainText('32 ft MXL');
     await expect(row).toContainText('Kaveri Roadlines, NorthStar Logistics, Deccan Freight Carriers, Sai Ganesh Transport');
     await expect(row).not.toContainText('Ask me');
   await expect(page.getByRole('columnheader', { name: /rule|award/i })).toHaveCount(0);

@@ -1,0 +1,172 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import { ApiError, api } from '@/lib/api';
+import { safeHref } from '@/utils/assistant.utils';
+import { Button } from '@/components/ui/Button';
+import type { ActionStatus, AssistantAction } from '@/types/assistant.types';
+
+interface Props {
+  action: AssistantAction;
+  onPatch: (id: string, patch: Partial<AssistantAction>) => void;
+  onRefresh: () => void;
+  onNavigate: () => void;
+}
+
+const EXPIRED_TEXT = 'This request expired — ask the assistant again.';
+const DANGER_TEXT = 'This cannot be undone.';
+
+/** Confirm card under an assistant message: all values are shown as plain text. */
+export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
+  const [busy, setBusy] = useState<'confirm' | 'cancel' | null>(null);
+  // `detail` set means "no retry": the person has to change something or ask again.
+  const [error, setError] = useState<{ message: string; retry?: 'confirm' | 'cancel'; detail?: string[] } | null>(null);
+
+  const expiredByClock = action.status === 'PENDING' && Date.parse(action.expiresAt) <= Date.now();
+  const status: ActionStatus = expiredByClock ? 'EXPIRED' : action.status;
+  const pending = status === 'PENDING';
+  const base = `/assistant/actions/${encodeURIComponent(action.id)}`;
+
+  async function run(kind: 'confirm' | 'cancel') {
+    if (busy) return;
+    setBusy(kind);
+    setError(null);
+    try {
+      const r = await api<{ status: ActionStatus; result?: AssistantAction['result'] }>(`${base}/${kind}`, {
+        method: 'POST',
+      });
+      onPatch(action.id, { status: r.status, ...(r.result ? { result: r.result } : {}) });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        if (e.body.code === 'ACTION_EXPIRED') onPatch(action.id, { status: 'EXPIRED' });
+        else if (e.body.code === 'ACTION_STALE') setError({ message: e.body.message, detail: [] });
+        else onRefresh();
+      } else if (e instanceof ApiError && e.status === 400) {
+        setError({
+          message: 'Ask the assistant to change these details.',
+          retry: kind,
+          detail: e.body.fields ? Object.values(e.body.fields) : e.body.message ? [e.body.message] : [],
+        });
+      } else if (e instanceof ApiError && e.status === 403) {
+        setError({ message: e.body.message || "You don't have permission to do this.", detail: [] });
+      } else {
+        setError({ message: "That didn't go through. Please try again.", retry: kind });
+      }
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const detailOnly = error?.detail !== undefined;
+  const tripId = action.result?.tripId ?? action.tripId;
+  const tripNumber = action.result?.tripNumber ?? action.tripNumber;
+  const resultHref = safeHref(action.result?.href) ?? (tripId ? `/shipments/${encodeURIComponent(tripId)}` : null);
+
+  return (
+    <section
+      data-testid="assistant-action-card"
+      data-status={status}
+      aria-label={action.title}
+      className="mt-2 rounded-btn border border-line-strong bg-white px-3 py-3 text-ink"
+    >
+      <h4 className="text-sm font-bold">{action.title}</h4>
+      <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px]">
+        {action.lines.map((l, i) => (
+          <div key={`${l.label}-${i}`} data-testid="assistant-action-line" className="contents">
+            <dt className="text-ink-muted">{l.label}</dt>
+            <dd className="break-words font-medium">{l.value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {pending && (
+        <>
+          {action.danger && (
+            <p data-testid="assistant-action-warning" className="mt-2 text-[13px] font-semibold text-tone-danger">
+              {DANGER_TEXT}
+            </p>
+          )}
+          <p className="mt-2 text-[13px] text-ink-muted">Confirm within 15 min</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button
+              className={action.danger ? '!bg-tone-danger hover:opacity-90' : ''}
+              data-testid="assistant-action-confirm"
+              loading={busy === 'confirm'}
+              disabled={busy !== null}
+              onClick={() => void run('confirm')}
+            >
+              {action.confirmLabel || 'Confirm'}
+            </Button>
+            <Button
+              variant="secondary"
+              data-testid="assistant-action-cancel"
+              loading={busy === 'cancel'}
+              disabled={busy !== null}
+              onClick={() => void run('cancel')}
+            >
+              Cancel
+            </Button>
+          </div>
+        </>
+      )}
+
+      <div aria-live="polite" role="status" className="mt-2 text-[13px] empty:hidden">
+        {status === 'CONFIRMED' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-tone-success" data-testid="assistant-action-result">
+              {action.result?.message ?? (tripNumber ? 'Booked' : 'Done')}
+              {!action.result?.message && tripNumber && (
+                <>
+                  {' '}
+                  <Link
+                    href={resultHref ?? '#'}
+                    onClick={onNavigate}
+                    data-testid="assistant-action-result-link"
+                    className="underline"
+                  >
+                    {tripNumber}
+                  </Link>
+                </>
+              )}
+            </span>
+            {resultHref && (
+              <Link
+                href={resultHref}
+                onClick={onNavigate}
+                data-testid={action.result?.message ? 'assistant-action-result-link' : undefined}
+                className="inline-flex min-h-[44px] items-center justify-center rounded-btn border border-line-strong bg-white px-[18px] text-sm font-semibold hover:bg-[#F1F5F4]"
+              >
+                {action.kind === 'CREATE_BOOKING' ? 'View shipment' : 'View'}
+              </Link>
+            )}
+          </div>
+        )}
+        {status === 'CANCELLED' && <span className="font-semibold text-ink-muted">Cancelled</span>}
+        {status === 'EXPIRED' && <span className="font-semibold text-tone-danger">{EXPIRED_TEXT}</span>}
+      </div>
+
+      {error && pending && (
+        <div
+          role="alert"
+          data-testid="assistant-action-error"
+          className="mt-2 rounded-btn bg-tone-danger-bg px-3 py-2 text-[13px] text-tone-danger"
+        >
+          <p>{error.message}</p>
+          {error.detail && error.detail.length > 0 && (
+            <ul className="mt-1 list-disc pl-4">
+              {error.detail.map((d, i) => (
+                <li key={i}>{d}</li>
+              ))}
+            </ul>
+          )}
+          {!detailOnly && (
+            <Button variant="secondary" className="mt-2" onClick={() => void run(error.retry ?? 'confirm')}>
+              Try again
+            </Button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

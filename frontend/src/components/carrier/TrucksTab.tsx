@@ -22,7 +22,7 @@ import { pickKeys, removeTruckDoc, uploadPicks, validatePicks, viewTruckDoc } fr
 import { useToast } from '@/components/ui/Toast';
 
 export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSignal: number }) {
-  const { truckChips } = useVehicleTypes();
+  const { truckChipsFor, truckLabel } = useVehicleTypes();
   const [showInactive, setShowInactive] = useState(false);
   const list = useApi<{ trucks: Truck[]; counts: { total: number; ready: number } }>(
     `/carrier/trucks?includeInactive=${showInactive}`,
@@ -184,7 +184,7 @@ export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSig
                   <div className="whitespace-nowrap font-semibold tabular">{t.number}</div>
                   <div className="text-xs text-ink-muted">{t.make || '—'}</div>
                 </td>
-                <td className={`${td} whitespace-nowrap`}>{t.truckType}</td>
+                <td className={`${td} whitespace-nowrap`}>{truckLabel(t.truckType)}</td>
                 <td className={`${td} whitespace-nowrap tabular`}>{t.capacityKg ? `${t.capacityKg / 1000} t` : '—'}</td>
                 <td className={`${td} whitespace-nowrap`}>{docCell('insuranceExpiry')}</td>
                 <td className={`${td} whitespace-nowrap`}>{docCell('fitnessExpiry')}</td>
@@ -251,7 +251,7 @@ export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSig
         <ChoiceChips
           label="Truck type"
           required
-          options={truckChips}
+          options={truckChipsFor(d.form.truckType)}
           value={d.form.truckType}
           onChange={(v) => d.set('truckType', v)}
           error={d.errors.truckType}

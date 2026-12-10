@@ -12,7 +12,7 @@ test.describe('Home dashboard', () => {
     await expect(page).toHaveURL(/\/policies$/);
   });
 
-  test('decisions can be approved from Home; month tiles and active trips are shown', async ({ page, request }) => {
+  test('decisions can be approved from Home; the live tiles and exceptions are shown', async ({ page, request }) => {
     const anita = await asUser(request, USERS.shipperHead);
     const r = await refs(anita);
     // A decision for the shipper: a delivered trip whose invoice waits for approval.
@@ -22,13 +22,18 @@ test.describe('Home dashboard', () => {
     await integration.invoice(request, billed.number, { number: `INV-H${Date.now() % 100000}`, freight: 43800 });
     await loginUi(page, USERS.shipperHead);
     await expect(page.getByText(/decisions? (is|are) waiting for you\./)).toBeVisible();
-    for (const tile of ['Shipments booked', 'On time', 'Freight awarded', 'PODs to review']) await expect(page.getByText(tile, { exact: true })).toBeVisible();
-    await expect(page.getByRole('table', { name: 'Active shipments' })).toBeVisible();
+    const today = page.getByRole('group', { name: 'Today' });
+    for (const tile of ['In transit', 'Arriving today', 'Delayed / at risk', 'PODs to review']) await expect(today.getByText(tile, { exact: true })).toBeVisible();
+    // The month tiles, the month selector and the Active shipments table are gone.
+    for (const gone of ['Shipments booked', 'Freight awarded']) await expect(page.getByText(gone, { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('table', { name: 'Active shipments' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Shipment exceptions' })).toBeVisible();
 
-    const decisions = page.getByRole('heading', { name: 'Needs your decision' }).locator('..').locator('..');
+    const decisions = page.getByRole('region', { name: 'Needs your decision' });
     const badge = page.getByRole('navigation', { name: 'Main', exact: true }).getByTestId('approvals-badge');
     const before = Number(await badge.textContent());
-    const first = decisions.getByRole('listitem').filter({ has: page.getByTestId('approval-ref') }).first();
+    // The list mixes PODs, rate cards and approvals; only an approval row has an Approve button.
+    const first = decisions.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Approve' }) }).first();
     // The first line reads "<kind> · <ref>", e.g. "Carrier award · SH-24131" or "Payment · INV-0902".
     const ref = (await first.getByTestId('approval-ref').textContent())!;
     await first.getByRole('button', { name: 'Approve' }).click();
@@ -36,7 +41,7 @@ test.describe('Home dashboard', () => {
     // The badge shows the new count, or disappears when nothing is left.
     if (before > 1) {
       await expect(badge).toHaveText(String(before - 1));
-      await decisions.getByRole('link', { name: /^See all/ }).click();
+      await decisions.getByRole('link', { name: /^View all \d+ decisions?/ }).click();
       await expect(page).toHaveURL(/\/approvals$/);
     } else {
       await expect(badge).toHaveCount(0);
@@ -102,6 +107,7 @@ test.describe('Reports and activity log', () => {
 test.describe('My messages', () => {
   test('change language and message types, save, and it persists', async ({ page }) => {
     await loginUi(page, USERS.shipperExec);
+    await page.getByTestId('account-menu-button').click(); // My messages lives in the account menu
     await page.getByRole('link', { name: 'My messages' }).click();
     await expect(page.getByRole('heading', { name: 'My messages', level: 1 })).toBeVisible();
     const save = page.getByRole('button', { name: 'Save' });

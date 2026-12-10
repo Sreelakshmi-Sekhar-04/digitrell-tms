@@ -4,8 +4,9 @@ import { prisma } from '../../lib/prisma';
 
 /**
  * Truck type and body type master data (tables TruckType and BodyType). Validators are synchronous, so the
- * active names are kept in memory and reloaded before a request when they are more than a few seconds old:
- * a row added to the table is accepted everywhere without a code change or a restart.
+ * names are kept in memory and reloaded before a request when they are more than a few seconds old: a row
+ * added to the table is accepted everywhere without a code change or a restart. An inactive truck type (an
+ * older one such as 14ft) is never offered for a new record, but a record that already holds it may keep it.
  */
 const MAX_AGE_MS = 5_000;
 let cache: { truckTypes: TruckType[]; bodyTypes: BodyType[]; at: number } = { truckTypes: [], bodyTypes: [], at: 0 };
@@ -13,7 +14,7 @@ let loading: Promise<void> | null = null;
 
 async function load() {
   const [truckTypes, bodyTypes] = await Promise.all([
-    prisma.truckType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
+    prisma.truckType.findMany({ orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
     prisma.bodyType.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
   ]);
   cache = { truckTypes, bodyTypes, at: Date.now() };
@@ -31,8 +32,19 @@ export function loadVehicleMasters(_req: Request, _res: Response, next: NextFunc
   refreshVehicleMasters().then(() => next(), next);
 }
 
-/** Active truck type names, in display order: the values the truckType columns hold. */
-export const truckTypeNames = (): string[] => cache.truckTypes.map((t) => t.name);
+const activeTruckTypes = () => cache.truckTypes.filter((t) => t.isActive);
+
+/** Active truck type names, in display order: the values a new record may hold. */
+export const truckTypeNames = (): string[] => activeTruckTypes().map((t) => t.name);
+
+/** Every truck type name, older inactive ones included: for reading files and matching stored values. */
+export const allTruckTypeNames = (): string[] => cache.truckTypes.map((t) => t.name);
+
+/** Truck types a form may submit: the active list, plus any older type the record already holds. */
+export const truckOptions = (...keep: (string | null | undefined)[]): string[] => [
+  ...truckTypeNames(),
+  ...cache.truckTypes.filter((t) => !t.isActive && keep.includes(t.name)).map((t) => t.name),
+];
 
 /** Active body type names, in display order. */
 export const bodyTypeNames = (): string[] => cache.bodyTypes.map((b) => b.name);
@@ -51,7 +63,7 @@ export function capacityText(t: Pick<TruckType, 'capacityMinKg' | 'capacityMaxKg
 export async function listVehicleTypes() {
   await refreshVehicleMasters(true);
   return {
-    truckTypes: cache.truckTypes.map((t) => ({
+    truckTypes: activeTruckTypes().map((t) => ({
       id: t.id,
       name: t.name,
       label: t.label,

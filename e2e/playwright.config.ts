@@ -36,7 +36,7 @@ export default defineConfig({
       command: 'npx ts-node src/server.ts',
       cwd: '../backend',
       url: `http://localhost:${API_PORT}/health`,
-      env: { PORT: String(API_PORT), DATABASE_URL: testDatabaseUrl() },
+      env: { PORT: String(API_PORT), DATABASE_URL: testDatabaseUrl(), ASSISTANT_FAKE_MODEL: '1', ASSISTANT_RATE_PER_MIN: '1000', ASSISTANT_DAILY_QUOTA: '100000' },
       reuseExistingServer: false,
       timeout: 120_000,
     },

@@ -189,12 +189,14 @@ export async function previewBooking(companyId: string, body: Record<string, unk
 }
 
 /**
- * Creates the trip with its offers, writes the audit entries and tells the carriers asked. Shared by
- * the booking form and bulk upload (bulk is always the one-by-one waterfall: sourcingMode null).
+ * Inserts the trip with its offers (waterfall line, ticked contract carriers, or broadcast). `db` lets a
+ * caller do this inside its own transaction. Bulk upload is always the waterfall (sourcingMode null).
  */
-export async function createTrip(b: ReadBooking, user: { id: string; companyId: string }, channel = 'web') {
-  const companyId = user.companyId;
-  const userId = user.id;
+export async function insertTrip(
+  b: ReadBooking,
+  user: { id: string; companyId: string },
+  db: Prisma.TransactionClient = prisma,
+) {
   const mode = b.sourcingMode;
   const { rows, respondBy } =
     mode === 'CONTRACT'
@@ -205,9 +207,9 @@ export async function createTrip(b: ReadBooking, user: { id: string; companyId: 
       : mode === 'BROADCAST'
         ? broadcastRows(b.broadcast!.carriers, b.respondHours)
         : offerRows(b.candidates, b.respondHours);
-  const trip = await prisma.trip.create({
+  return db.trip.create({
     data: {
-      shipperId: companyId,
+      shipperId: user.companyId,
       laneId: b.lane?.id ?? null,
       pickupAddressId: b.pickup.id,
       dropAddressId: b.drop.id,
@@ -227,10 +229,21 @@ export async function createTrip(b: ReadBooking, user: { id: string; companyId: 
       sourcingMode: mode,
       status: 'QUOTES_REQUESTED',
       quoteDeadline: respondBy,
-      createdById: userId,
+      createdById: user.id,
       quotes: { create: rows },
     },
   });
+}
+
+/** After the trip exists: the audit entries and the notifications to the carriers asked. */
+export async function recordNewTrip(
+  trip: { id: string },
+  b: ReadBooking,
+  userId: string,
+  channel = 'web',
+  auditExtra: Record<string, string> = {},
+) {
+  const mode = b.sourcingMode;
   const warnings = budgetWarnings(b);
   await audit(
     userId,
@@ -241,6 +254,7 @@ export async function createTrip(b: ReadBooking, user: { id: string; companyId: 
       ...(mode ? { mode } : {}),
       ...(b.budget != null ? { budget: b.budget } : {}),
       ...(warnings.length ? { overBudget: warnings[0].carriers } : {}),
+      ...auditExtra,
     },
     { tripId: trip.id },
   );
@@ -250,7 +264,7 @@ export async function createTrip(b: ReadBooking, user: { id: string; companyId: 
     await audit('tender-agent', 'QUOTES_REQUESTED', { mode, carriers: names, hours: b.respondHours }, { tripId: trip.id });
     const ids = mode === 'CONTRACT' ? b.chosen.map((c) => c.id) : b.broadcast!.carriers.map((c) => c.carrierId);
     for (const id of ids) await notifyOfferToCarrier(trip.id, id);
-    return { trip, first: null };
+    return;
   }
   const first = b.candidates[0];
   await audit(
@@ -260,7 +274,16 @@ export async function createTrip(b: ReadBooking, user: { id: string; companyId: 
     { tripId: trip.id },
   );
   await notifyOfferToCarrier(trip.id, first.carrierId);
-  return { trip, first };
+}
+
+/**
+ * Creates the trip with its offers, writes the audit entries and tells the carriers asked. Shared by
+ * the booking form and bulk upload. `first` is the waterfall's first carrier (null in a sourcing mode).
+ */
+export async function createTrip(b: ReadBooking, user: { id: string; companyId: string }, channel = 'web') {
+  const trip = await insertTrip(b, user);
+  await recordNewTrip(trip, b, user.id, channel);
+  return { trip, first: b.sourcingMode ? null : b.candidates[0] };
 }
 
 /**

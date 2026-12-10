@@ -18,7 +18,7 @@ import { DataTable, td } from '@/components/masters/Table';
 import { FormError, useDrawerForm } from '@/hooks/useDrawerForm';
 
 export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; addSignal: number }) {
-  const { truckChips } = useVehicleTypes();
+  const { truckChipsFor, truckLabel } = useVehicleTypes();
   const [showInactive, setShowInactive] = useState(false);
   const list = useApi<{ rateCards: RateCard[] }>(`/carrier/rate-cards?includeInactive=${showInactive}`);
   const shippers = useApi<{ shippers: { id: string; name: string }[] }>('/carrier/shippers');
@@ -110,7 +110,7 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
                 <td className={`${td} whitespace-nowrap font-semibold`}>
                   {r.origin} → {r.destination}
                 </td>
-                <td className={`${td} whitespace-nowrap`}>{r.truckType}</td>
+                <td className={`${td} whitespace-nowrap`}>{truckLabel(r.truckType)}</td>
                 <td className={`${td} tabular font-semibold`}>{rupees(r.rate)}</td>
                 <td className={`${td} whitespace-nowrap`}>
                   ±{r.bandPct}%
@@ -213,7 +213,7 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
         <ChoiceChips
           label="Truck type"
           required
-          options={truckChips}
+          options={truckChipsFor(d.form.truckType)}
           value={d.form.truckType}
           onChange={(v) => d.set('truckType', v)}
           error={d.errors.truckType}

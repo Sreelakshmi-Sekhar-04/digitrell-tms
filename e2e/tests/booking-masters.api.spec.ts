@@ -13,16 +13,16 @@ const BODY_TYPES = ['Open', 'Closed Body', 'Container', 'Box Body', 'Reefer', 'F
 /** The eight truck types asked for, by stored name: label, capacity in kg (min, max) and the text shown. */
 const REQUIRED_TRUCKS: [string, string, number | null, number | null, string | null][] = [
   ['19ft', '19 ft (Eicher)', 7000, 7000, '7 T'],
-  ['22 ft Container', '22 ft Container', 10000, 10000, '10 T'],
+  ['22ft container', '22 ft Container', 10000, 10000, '10 T'],
   ['32ft SXL', '32 ft SXL', 7000, 9000, '7–9 T'],
   ['32ft MXL', '32 ft MXL', 15000, 18000, '15–18 T'],
-  ['12-Wheel Open', '12-Wheel Open', 25000, 25000, '25 T'],
-  ['40 ft Trailer', '40 ft Trailer', 25000, 32000, '25–32 T'],
-  ['20 ft ISO Container (EXIM)', '20 ft ISO Container (EXIM)', null, null, null],
-  ['40 ft ISO Container (EXIM)', '40 ft ISO Container (EXIM)', null, null, null],
+  ['12-wheel open', '12-Wheel Open', 25000, 25000, '25 T'],
+  ['40ft trailer', '40 ft Trailer', 25000, 32000, '25–32 T'],
+  ['20ft ISO container', '20 ft ISO Container (EXIM)', null, null, null],
+  ['40ft ISO container', '40 ft ISO Container (EXIM)', null, null, null],
 ];
-/** Truck types already used by lanes, trucks, rate cards and trips before the master table existed. */
-const EXISTING_TRUCKS = ['14ft', '17ft', '19ft', '20ft SXL', '22ft', '24ft', '32ft SXL', '32ft MXL'];
+/** Older truck types: kept in the table for records that hold them, never offered for new ones. */
+const OLDER_TRUCKS = ['14ft', '17ft', '20ft SXL', '22ft', '24ft'];
 
 const backend = path.join(__dirname, '..', '..', 'backend');
 const env = () => ({ ...process.env, DATABASE_URL: testDatabaseUrl() });
@@ -63,9 +63,9 @@ test.describe('Truck type and body type master data API', () => {
     }
     for (const iso of truckTypes.filter((t) => t.name.includes('ISO'))) expect(iso).toMatchObject({ capacityMinKg: null, capacityMaxKg: null, capacityNote: 'Based on configuration' });
     // Ranges are stored as two numbers, not as text.
-    expect(truckTypes.find((t) => t.name === '40 ft Trailer')).toMatchObject({ capacityMinKg: 25000, capacityMaxKg: 32000 });
-    // The truck types already in use are kept, so older lanes, trucks and trips still match one.
-    for (const name of EXISTING_TRUCKS) expect(truckTypes.map((t) => t.name)).toContain(name);
+    expect(truckTypes.find((t) => t.name === '40ft trailer')).toMatchObject({ capacityMinKg: 25000, capacityMaxKg: 32000 });
+    // Older types are not offered for new records (records that hold one keep it).
+    for (const name of OLDER_TRUCKS) expect(truckTypes.map((t) => t.name)).not.toContain(name);
     expect(new Set(truckTypes.map((t) => t.name)).size).toBe(truckTypes.length);
   });
 
@@ -96,16 +96,16 @@ test.describe('Truck type and body type master data API', () => {
 
   test('a new truck type from the master list is accepted by lanes, trucks and bookings', async ({ request }) => {
     const anita = await asUser(request, USERS.shipperHead);
-    const lane = await anita.post('/lanes', { origin: 'Madurai', destination: `Tuticorin ${uniq()}`, truckType: '40 ft Trailer', carrierIds: [] });
+    const lane = await anita.post('/lanes', { origin: 'Madurai', destination: `Tuticorin ${uniq()}`, truckType: '40ft trailer', carrierIds: [] });
     expect([201, 400]).toContain(lane.status());
     if (lane.status() === 400) expect((await lane.json()).error.fields?.truckType).toBeUndefined();
 
     const vijay = await asUser(request, USERS.carrier);
     const day = (n: number) => new Date(Date.now() + n * 86400_000).toISOString().slice(0, 10);
     const docs = { rcExpiry: day(900), insuranceExpiry: day(300), permitExpiry: day(300), fitnessExpiry: day(300), pucExpiry: day(100) };
-    const truck = await vijay.post('/carrier/trucks', { number: `TN 69 Q ${1000 + Math.floor(Math.random() * 8999)}`, truckType: '20 ft ISO Container (EXIM)', ownership: 'OWN', ...docs });
+    const truck = await vijay.post('/carrier/trucks', { number: `TN 69 Q ${1000 + Math.floor(Math.random() * 8999)}`, truckType: '20ft ISO container', ownership: 'OWN', ...docs });
     expect(truck.status(), await truck.text()).toBe(201);
-    expect((await truck.json()).truck.truckType).toBe('20 ft ISO Container (EXIM)');
+    expect((await truck.json()).truck.truckType).toBe('20ft ISO container');
 
     const bad = await vijay.post('/carrier/trucks', { number: 'TN 69 Q 1234', truckType: '99ft Rocket', ownership: 'OWN', ...docs });
     expect((await bad.json()).error.fields.truckType).toBe('Choose a valid truck type.');
@@ -117,12 +117,12 @@ test.describe('How to find a carrier: routes with and without carriers (API)', (
     const anita = await asUser(request, USERS.shipperHead);
     const r = await refs(anita);
     // Nobody carries Chennai → Bengaluru in a 40 ft trailer: no lane, no rate card, no carrier records.
-    const q = new URLSearchParams({ pickupAddressId: r.ambattur, dropAddressId: r.hosur, truckType: '40 ft Trailer', pickupDate: tomorrow() });
+    const q = new URLSearchParams({ pickupAddressId: r.ambattur, dropAddressId: r.hosur, truckType: '40ft trailer', pickupDate: tomorrow() });
     const info = await (await anita.get(`/bookings/lane-info?${q}`)).json();
     expect(info).toMatchObject({ ready: true, contract: { carriers: [] }, broadcast: { count: 0 }, noContractRate: true });
 
     const body = {
-      pickupAddressId: r.ambattur, dropAddressId: r.hosur, pickupDate: tomorrow(), reportingAt: reportAt(), truckType: '40 ft Trailer',
+      pickupAddressId: r.ambattur, dropAddressId: r.hosur, pickupDate: tomorrow(), reportingAt: reportAt(), truckType: '40ft trailer',
       materials: [{ name: 'Steel coils', packageQty: 4, packageUnit: 'Cartons' }], weightTonnes: 28,
     };
     const contract = await anita.post('/bookings/preview', { ...body, sourcingMode: 'CONTRACT', carrierIds: ['no-such-carrier'] });
@@ -140,7 +140,7 @@ test.describe('How to find a carrier: routes with and without carriers (API)', (
     const withTrucks = await (await anita.get(`/bookings/lane-info?${q('32ft MXL')}`)).json();
     expect(withTrucks.contract.carriers.length).toBeGreaterThan(0);
     expect(withTrucks.broadcast.count).toBeGreaterThan(0);
-    const without = await (await anita.get(`/bookings/lane-info?${q('12-Wheel Open')}`)).json();
+    const without = await (await anita.get(`/bookings/lane-info?${q('12-wheel open')}`)).json();
     expect(without).toMatchObject({ ready: true, contract: { carriers: [] }, broadcast: { count: 0 } });
   });
 });
@@ -153,7 +153,7 @@ test.describe('Master data seed', () => {
     const tripsBefore = (await (await anita.get('/trips?days=all')).json()).counts.all;
 
     // Someone renamed a label and set a capacity on a type the seed leaves empty: the seed must keep both.
-    db(`await p.truckType.update({where:{name:'24ft'},data:{label:'24 ft (edited)',capacityMinKg:12000,capacityMaxKg:12000}});`);
+    db(`await p.truckType.update({where:{name:'20ft ISO container'},data:{label:'20 ft ISO (edited)',capacityMinKg:12000,capacityMaxKg:12000}});`);
     try {
       expect(runSeed()).toContain('0 truck types and 0 body types added');
       expect(runSeed()).toContain('0 truck types and 0 body types added');
@@ -161,13 +161,13 @@ test.describe('Master data seed', () => {
       const after = await vehicleTypes(anita);
       expect(after.truckTypes.map((t) => [t.id, t.name])).toEqual(before.truckTypes.map((t) => [t.id, t.name]));
       expect(after.bodyTypes).toEqual(before.bodyTypes);
-      expect(after.truckTypes.find((t) => t.name === '24ft')).toMatchObject({ label: '24 ft (edited)', capacityMinKg: 12000, capacity: '12 T' });
+      expect(after.truckTypes.find((t) => t.name === '20ft ISO container')).toMatchObject({ label: '20 ft ISO (edited)', capacityMinKg: 12000, capacity: '12 T' });
       const counts = JSON.parse(db(`console.log(JSON.stringify({t:await p.truckType.count(),b:await p.bodyType.count()}))`));
       expect(counts).toEqual({ t: before.truckTypes.length, b: BODY_TYPES.length });
       expect((await (await anita.get('/lanes')).json()).lanes.length).toBe(lanesBefore);
       expect((await (await anita.get('/trips?days=all')).json()).counts.all).toBe(tripsBefore);
     } finally {
-      db(`await p.truckType.update({where:{name:'24ft'},data:{label:'24 ft',capacityMinKg:null,capacityMaxKg:null}});`);
+      db(`await p.truckType.update({where:{name:'20ft ISO container'},data:{label:'20 ft ISO Container (EXIM)',capacityMinKg:null,capacityMaxKg:null}});`);
     }
   });
 

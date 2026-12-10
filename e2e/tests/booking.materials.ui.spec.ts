@@ -40,7 +40,7 @@ test.describe('Booking form: materials', () => {
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
     await expect(page.getByText('Machine frames – 4 Crates (320×110×140 cm)')).toBeVisible();
     await expect(page.getByText('Spare rollers – 25 Pieces (120×30×30 cm)')).toBeVisible();
-    await expect(page.getByText(/12 t · 32ft MXL · Oversized/)).toBeVisible();
+    await expect(page.getByText(/12 t · 32 ft MXL · Oversized/)).toBeVisible();
     await page.getByRole('button', { name: 'Confirm and offer the shipment' }).click();
     await expect(page).toHaveURL(/\/shipments\/[a-z0-9]+$/);
     await expect(page.getByRole('list', { name: 'Materials' }).getByText('Machine frames – 4 Crates (320×110×140 cm)')).toBeVisible({ timeout: 60_000 });

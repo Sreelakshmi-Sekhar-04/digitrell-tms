@@ -18,7 +18,7 @@ import { LaneStatusChip } from '@/components/masters/LaneStatusChip';
 import type { Address, Carrier, Lane, LaneForm } from '@/types/master.types';
 
 export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSignal: number }) {
-  const { truckChips } = useVehicleTypes();
+  const { truckChipsFor, truckLabel } = useVehicleTypes();
   const lanes = useApi<{ lanes: Lane[] }>('/lanes');
   const carriers = useApi<{ carriers: Carrier[] }>('/carriers');
   const addresses = useApi<{ addresses: Address[] }>('/addresses');
@@ -150,7 +150,7 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
               <td className={`${td} font-semibold`}>
                 {l.origin} → {l.destination}
               </td>
-              <td className={td}>{l.truckType}</td>
+              <td className={td}>{truckLabel(l.truckType)}</td>
               <td className={td}>
                 {l.carriers.length ? (
                   l.carriers.map((c) => c.name).join(', ')
@@ -227,7 +227,7 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
         <ChoiceChips
           label="Truck type"
           required
-          options={truckChips}
+          options={truckChipsFor(form.truckType)}
           value={form.truckType}
           onChange={(v) => set('truckType', v)}
           error={errors.truckType}

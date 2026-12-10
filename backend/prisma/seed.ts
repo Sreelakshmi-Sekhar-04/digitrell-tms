@@ -230,7 +230,7 @@ async function carrierFleetAndRates(kaveriId: string, northstarId: string, sunri
       ownerPhone: '+919800000151',
       usualDriverId: ids['Murugan V'],
     }),
-    truck('MH12QW8841', '20ft SXL', 'OWN', [1500, 80, 260, 270, 90], {
+    truck('MH12QW8841', '32ft SXL', 'OWN', [1500, 80, 260, 270, 90], {
       make: 'Eicher Pro 3015',
       capacityKg: new Prisma.Decimal(9000),
       usualDriverId: ids['Ramesh K'],
@@ -269,7 +269,7 @@ async function carrierFleetAndRates(kaveriId: string, northstarId: string, sunri
       shipperId: null,
       origin: 'Pune',
       destination: 'Hyderabad',
-      truckType: '20ft SXL',
+      truckType: '32ft SXL',
       rate: 37000,
       bandPct: 7,
       tripCost: 33000,
@@ -280,7 +280,7 @@ async function carrierFleetAndRates(kaveriId: string, northstarId: string, sunri
       shipperId: sunriseId,
       origin: 'Chennai',
       destination: 'Vijayawada',
-      truckType: '20ft SXL',
+      truckType: '32ft SXL',
       rate: 36500,
       bandPct: 5,
       tripCost: 32500,
@@ -475,18 +475,18 @@ async function main() {
   });
 
   await lane(sunrise.id, 'Chennai', 'Bengaluru', '32ft MXL', 'ASK', [kaveri.id, northstar.id, deccan.id, sai.id]);
-  await lane(sunrise.id, 'Pune', 'Hyderabad', '20ft SXL', 'AUTO_LOWEST', [kaveri.id, northstar.id]);
+  await lane(sunrise.id, 'Pune', 'Hyderabad', '32ft SXL', 'AUTO_LOWEST', [kaveri.id, northstar.id]);
   await lane(coastal.id, 'Kochi', 'Coimbatore', '19ft', 'ASK', [deccan.id]);
 
   // Agreed rates (₹ per trip, detention ₹ per day, transit days). Sai Ganesh has no rate card yet.
   // Kaveri's card ends in 21 days: shows the expiry alert in Master data and on Home.
   await rateCard(sunrise.id, kaveri.id, fromToday(21).toISOString().slice(0, 10), [
     ['Chennai', 'Bengaluru', '32ft MXL', 44500, 1500, 1],
-    ['Pune', 'Hyderabad', '20ft SXL', 38500, 1200, 2],
+    ['Pune', 'Hyderabad', '32ft SXL', 38500, 1200, 2],
   ]);
   await rateCard(sunrise.id, northstar.id, null, [
     ['Chennai', 'Bengaluru', '32ft MXL', 45200, 1500, 1],
-    ['Pune', 'Hyderabad', '20ft SXL', 39000, null, 2],
+    ['Pune', 'Hyderabad', '32ft SXL', 39000, null, 2],
   ]);
   await rateCard(sunrise.id, deccan.id, null, [['Chennai', 'Bengaluru', '32ft MXL', 43800, 1000, 2]]);
   await rateCard(coastal.id, deccan.id, null, [['Kochi', 'Coimbatore', '19ft', 21000, 800, 1]]);

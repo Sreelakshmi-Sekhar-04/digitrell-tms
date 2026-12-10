@@ -3,7 +3,7 @@ import { conflict, notFound } from '../../errors/http-error';
 import { audit } from '../../lib/audit';
 import type { Prisma } from '@prisma/client';
 import { Validator } from '../../validation/validator';
-import { truckTypeNames } from './vehicle-type.service';
+import { truckOptions } from './vehicle-type.service';
 import { cityCase } from './master.utils';
 import { laneInclude, toLaneView, type LaneRow } from './lane.mapper';
 
@@ -29,7 +29,7 @@ export async function readLane(
     out.origin = v.text('origin', 'the pickup city', { required: true, max: 60 }) ?? undefined;
   if (!partial || v.has('destination'))
     out.destination = v.text('destination', 'the drop city', { required: true, max: 60 }) ?? undefined;
-  if (!partial || v.has('truckType')) out.truckType = v.oneOf('truckType', 'truck type', truckTypeNames()) ?? undefined;
+  if (!partial || v.has('truckType')) out.truckType = v.oneOf('truckType', 'truck type', truckOptions(current?.truckType)) ?? undefined;
   if (v.has('isActive')) out.isActive = Boolean(body.isActive);
   if (!partial || v.has('carrierIds')) {
     const ids = Array.isArray(body.carrierIds) ? [...new Set(body.carrierIds.map(String))] : [];

@@ -2,11 +2,13 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { CARRIER_PRIVATE_ACTIONS } from '../../constants/carrier.constants';
 import { DAY_MS } from '../../constants/time.constants';
+import { notFound } from '../../errors/http-error';
 import { expireOffers, loadTrip, tripInclude } from '../tender/tender.service';
 import { getPolicy } from '../policies/policy.service';
 import { cancelPreview, editRules } from './exception.service';
 import { sourcingActions, toActivityRow, tripDetail, tripSummary } from './trip.mapper';
 import { GROUPS, PAGE_SIZE } from './trip.constants';
+import { isTripView, tripIdsForView } from './trip-attention';
 import type { TripListQuery } from './trip.validation';
 
 /** Moves on any offers whose response time has passed, so lists and inboxes are current. */
@@ -34,12 +36,15 @@ function groupWhere(tab: string): Prisma.TripWhereInput {
 }
 
 /** One page of the shipper's trips for a tab, search and filters, with the count behind each tab. */
-export async function listTrips(shipperId: string, { tab, q, laneId, days, page }: TripListQuery) {
+export async function listTrips(shipperId: string, { tab, q, laneId, days, page, view }: TripListQuery) {
   await syncDueTrips(shipperId);
   const policy = await getPolicy(shipperId);
+  // A Home view (in transit, delayed, ...) is a list of ids from the same rules the Home counts use.
+  const viewIds = isTripView(view) ? await tripIdsForView(shipperId, view) : null;
 
   const base: Prisma.TripWhereInput = {
     shipperId,
+    ...(viewIds ? { id: { in: viewIds } } : {}),
     ...(laneId ? { laneId } : {}),
     ...(days > 0 ? { createdAt: { gte: new Date(Date.now() - days * DAY_MS) } } : {}),
     ...(q
@@ -113,4 +118,17 @@ export async function getTripDetail(shipperId: string, role: string, id: string)
       ...extra,
     },
   };
+}
+
+/** The company's trip id for a number as users say it ("SH-1042", "sh-1042" or just "1042"); 404 otherwise. */
+export async function findTripIdByNumber(shipperId: string, number: string) {
+  const candidates = /^\d+$/.test(number) ? [`SH-${number}`, number] : [number];
+  for (const n of candidates) {
+    const trip = await prisma.trip.findFirst({
+      where: { shipperId, number: { equals: n, mode: 'insensitive' } },
+      select: { id: true },
+    });
+    if (trip) return trip.id;
+  }
+  throw notFound(`No trip ${number} in your company.`);
 }

@@ -3,37 +3,26 @@
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
 import { useApi } from '@/hooks/useApi';
-import { rupees } from '@/utils/format.utils';
-import { dateShort, timeIST } from '@/utils/date.utils';
-import type { CarrierHomeRes } from '@/types/carrier.types';
+import { timeIST } from '@/utils/date.utils';
+import type { CarrierApproval, CarrierHomeRes } from '@/types/carrier.types';
 import { greeting, lakh } from '@/utils/carrier.utils';
 import { Button } from '@/components/ui/Button';
-import { Chip } from '@/components/ui/Chip';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Card';
+import { AiInsightsPanel } from '@/components/dashboard/AiInsightsPanel';
+import { CARRIER_TARGET_HREF } from '@/constants/carrier.insights';
+import { Stat, StatGrid } from '@/components/dashboard/Stat';
+import { Glyph, type GlyphName, type Tint } from '@/components/dashboard/Glyph';
+import { DecisionGroup } from '@/components/dashboard/DecisionsCard';
+import { DecisionShell, outlineBtn } from '@/components/dashboard/DecisionShell';
 import { ApprovalCard } from '@/components/carrier/ApprovalCard';
 
-function Stat({
-  label,
-  value,
-  note,
-  tone = 'muted',
-}: {
-  label: string;
-  value: string;
-  note: string;
-  tone?: 'muted' | 'warn' | 'good';
-}) {
-  const color = tone === 'warn' ? 'text-[#8A3B0B]' : tone === 'good' ? 'text-tone-success' : 'text-ink-muted';
-  return (
-    <Card className="p-4">
-      <div className="text-[13px] text-ink-muted">{label}</div>
-      <div className="mt-1 font-display text-[26px] font-bold tabular">{value}</div>
-      <div className={`text-xs ${color}`}>{note}</div>
-    </Card>
-  );
-}
+const KIND_LOOK: Record<string, { icon: GlyphName; tint: Tint; group: string }> = {
+  INVOICE: { icon: 'receipt', tint: 'teal', group: 'Invoice approval' },
+  DRIVER_ADVANCE: { icon: 'coins', tint: 'orange', group: 'Driver advance approval' },
+};
+const OTHER = { icon: 'alert' as GlyphName, tint: 'blue' as Tint, group: 'Other decisions' };
 
-/** Carrier Home (design + spec C2): what needs me now, money, and shipments on the go. */
+/** Carrier Home, same layout as the shipper's: header, 4 tiles, what needs your OK (grouped), AI insights. */
 export default function CarrierHomePage() {
   const { user } = useAuth();
   const res = useApi<CarrierHomeRes>('/carrier/home');
@@ -41,32 +30,45 @@ export default function CarrierHomePage() {
   const d = res.data;
   const s = d?.stats;
 
+  const decided = () => {
+    res.reload();
+    window.dispatchEvent(new Event('dtms:approvals-changed'));
+  };
+
+  const groups = new Map<string, CarrierApproval[]>();
+  for (const a of d?.approvals ?? []) {
+    const k = a.kind && KIND_LOOK[a.kind] ? a.kind : 'OTHER';
+    groups.set(k, [...(groups.get(k) ?? []), a]);
+  }
+
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div>
-          <h1 className="text-[26px] font-bold leading-tight">
+          <h1 className="text-[28px] font-bold leading-tight">
             {greeting()}, {first}
           </h1>
-          <p className="mt-1.5 text-[15px] text-ink-muted">
-            {!d
-              ? 'Loading your day…'
-              : d.approvalsCount
-                ? `${d.approvalsCount} ${d.approvalsCount === 1 ? 'decision is' : 'decisions are'} waiting for you. Everything else is moving.`
-                : 'Nothing needs your decision right now.'}
+          <p className="mt-1 text-sm text-ink-muted">
+            Here is your trip and fleet overview for today.{' '}
+            {d &&
+              (d.approvalsCount
+                ? `${d.approvalsCount} ${d.approvalsCount === 1 ? 'decision is' : 'decisions are'} waiting for you.`
+                : 'Nothing needs your decision right now.')}
           </p>
         </div>
-        <Link
-          href="/carrier/shipments?tab=action"
-          className="inline-flex min-h-[44px] items-center rounded-btn bg-brand px-[18px] text-sm font-semibold text-white hover:bg-brand-dark"
-        >
-          Open quote requests
-        </Link>
+        <div className="flex flex-wrap gap-2.5">
+          <Link
+            href="/carrier/shipments?tab=action"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-btn bg-brand px-[18px] text-sm font-semibold text-white hover:bg-brand-dark"
+          >
+            <Glyph name="inbox" />
+            Open quote requests
+          </Link>
+        </div>
       </div>
 
-      {res.loading && !d ? (
-        <Skeleton lines={5} />
-      ) : res.error || !d || !s ? (
+      {res.loading && !d && <Skeleton lines={5} />}
+      {!d && !res.loading && (
         <Card>
           <EmptyState
             title="Couldn't load Home"
@@ -79,10 +81,15 @@ export default function CarrierHomePage() {
             {res.error}
           </EmptyState>
         </Card>
-      ) : (
+      )}
+
+      {d && s && (
         <>
-          <section aria-label="This month" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatGrid label="Your numbers">
             <Stat
+              large
+              icon="inbox"
+              tint="teal"
               label="Quote requests open"
               value={String(s.openRequests.count)}
               note={
@@ -91,87 +98,109 @@ export default function CarrierHomePage() {
               tone={s.openRequests.count ? 'warn' : 'muted'}
             />
             <Stat
+              large
+              icon="truck"
+              tint="blue"
               label="Trucks free tomorrow"
               value={String(s.freeTomorrow.count)}
               note={`of ${s.freeTomorrow.of}, with valid documents`}
             />
             <Stat
+              large
+              icon="receipt"
+              tint="green"
               label="Unbilled after POD"
               value={lakh(s.unbilled.amount)}
               note={`${s.unbilled.trips} ${s.unbilled.trips === 1 ? 'shipment' : 'shipments'}`}
               tone={s.unbilled.trips ? 'warn' : 'muted'}
             />
             <Stat
+              large
+              icon="percent"
+              tint="purple"
               label="Average margin"
               value={s.margin.pct != null ? `${s.margin.pct}%` : '—'}
               note={`Floor ${s.margin.floorPct}%${s.margin.trips ? ` · ${s.margin.trips} shipments` : ''}`}
               tone={s.margin.pct != null && s.margin.pct >= s.margin.floorPct ? 'good' : 'warn'}
             />
-          </section>
+          </StatGrid>
 
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-            <section aria-labelledby="ok-title" className="flex flex-col gap-3">
-              <div className="flex items-baseline justify-between">
-                <h2 id="ok-title" className="text-lg font-bold">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <section aria-labelledby="ok-title" className="min-w-0 rounded-card border border-line bg-white">
+              <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3.5">
+                <h2 id="ok-title" className="text-[17px] font-semibold">
                   Needs your OK
                 </h2>
-                {d.approvalsCount > 3 && (
-                  <Link href="/carrier/approvals" className="text-sm font-semibold text-brand-dark hover:underline">
-                    All {d.approvalsCount}
+                {d.approvalsCount > 0 && (
+                  <Link
+                    href="/carrier/approvals"
+                    className="text-[13.5px] font-semibold text-brand-dark hover:underline"
+                  >
+                    See all ({d.approvalsCount})
                   </Link>
                 )}
               </div>
-              {d.approvals.length === 0 ? (
-                <Card>
-                  <EmptyState title="All clear">Truck swaps, invoices and other decisions appear here.</EmptyState>
-                </Card>
-              ) : (
-                d.approvals.map((a) => <ApprovalCard key={a.id} a={a} />)
+
+              {d.approvals.length === 0 && (
+                <p className="px-4 py-5 text-[13.5px] text-ink-muted">
+                  <span className="font-semibold text-ink">All clear.</span> Invoices, driver advances and other
+                  decisions appear here.
+                </p>
               )}
-              <Card className="p-4">
-                <div className="text-[13px] text-ink-muted">Invoices waiting for payment</div>
-                <div className="mt-1 font-display text-xl font-bold tabular">{lakh(s.unpaid.amount)}</div>
-                <div className="text-xs text-ink-muted">
-                  {s.unpaid.trips} {s.unpaid.trips === 1 ? 'invoice' : 'invoices'} · {s.onRoad}{' '}
-                  {s.onRoad === 1 ? 'shipment' : 'shipments'} on the road
-                </div>
-              </Card>
+
+              {[...groups.entries()].map(([kind, rows]) => {
+                const look = KIND_LOOK[kind] ?? OTHER;
+                return (
+                  <DecisionGroup
+                    key={kind}
+                    id={`group-${kind}`}
+                    icon={look.icon}
+                    tint={look.tint}
+                    title={look.group}
+                    count={`${rows.length} pending`}
+                  >
+                    {rows.map((a) => (
+                      <li key={a.id}>
+                        <ApprovalCard a={a} onDecided={decided} />
+                      </li>
+                    ))}
+                  </DecisionGroup>
+                );
+              })}
+
+              {s.unpaid.trips > 0 && (
+                <DecisionGroup
+                  id="group-payments"
+                  icon="bank"
+                  tint="green"
+                  title="Payments to collect"
+                  count={`${s.unpaid.trips} ${s.unpaid.trips === 1 ? 'invoice' : 'invoices'}`}
+                >
+                  <li>
+                    <DecisionShell
+                      icon="bank"
+                      tint="green"
+                      kind="Invoices"
+                      title={`${lakh(s.unpaid.amount)} waiting for payment from shippers`}
+                      sub={`${s.onRoad} ${s.onRoad === 1 ? 'shipment' : 'shipments'} on the road`}
+                      actions={
+                        <Link href="/carrier/shipments?tab=delivered" className={outlineBtn}>
+                          View invoices
+                        </Link>
+                      }
+                    />
+                  </li>
+                </DecisionGroup>
+              )}
             </section>
 
-            <section aria-labelledby="active-title">
-              <div className="mb-3 flex items-baseline justify-between">
-                <h2 id="active-title" className="text-lg font-bold">
-                  Active shipments
-                </h2>
-                <Link href="/carrier/shipments" className="text-sm font-semibold text-brand-dark hover:underline">
-                  All shipments
-                </Link>
-              </div>
-              <Card className="divide-y divide-line-faint">
-                {d.active.length === 0 ? (
-                  <EmptyState title="No active shipments">Quote requests from your shippers appear here.</EmptyState>
-                ) : (
-                  d.active.map((l) => (
-                    <Link
-                      key={l.id}
-                      href={`/carrier/shipments/${l.id}`}
-                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-[#FAFBFB]"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-semibold">
-                          {l.origin} → {l.destination}{' '}
-                          <span className="text-xs font-normal text-ink-muted">{l.number}</span>
-                        </div>
-                        <div className="text-[13px] text-ink-muted">
-                          {l.shipper} · {l.truckType} · pickup {dateShort(l.pickupDate)} · {l.nextStep}
-                        </div>
-                      </div>
-                      <Chip tone={l.tone}>{l.label}</Chip>
-                    </Link>
-                  ))
-                )}
-              </Card>
-            </section>
+            <div className="flex min-w-0 flex-col gap-4">
+              <AiInsightsPanel
+                endpoint="/carrier/insights/feed"
+                targetHref={CARRIER_TARGET_HREF}
+                pageHref="/carrier/ai-insights"
+              />
+            </div>
           </div>
         </>
       )}

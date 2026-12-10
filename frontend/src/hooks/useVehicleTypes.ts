@@ -29,6 +29,20 @@ export function useVehicleTypes() {
     bodyTypes: data?.bodyTypes ?? [],
     /** Chip options: the friendly name, with the capacity as a hint. */
     truckChips: truckTypes.map((t) => ({ value: t.name, label: t.label, hint: t.capacity ?? undefined })),
+    /**
+     * Chips for an edit form: the current types, plus the record's own value when it is an older type that is
+     * no longer offered (shown as "<value> (old type)"), so editing does not blank it.
+     */
+    truckChipsFor: (current?: string | null) => {
+      const chips: { value: string; label: string; hint?: string }[] = truckTypes.map((t) => ({
+        value: t.name,
+        label: t.label,
+        hint: t.capacity ?? undefined,
+      }));
+      if (current && data && !truckTypes.some((t) => t.name === current))
+        chips.push({ value: current, label: `${current} (old type)` });
+      return chips;
+    },
     /** Display name for a stored truck type value (falls back to the value itself). */
     truckLabel: (name: string | null | undefined) => truckTypes.find((t) => t.name === name)?.label ?? name ?? '',
   };

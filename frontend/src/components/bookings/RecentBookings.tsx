@@ -1,3 +1,4 @@
+import { useVehicleTypes } from '@/hooks/useVehicleTypes';
 import { Card } from '@/components/ui/Card';
 import type { RecentBooking } from '@/types/booking.types';
 
@@ -9,6 +10,7 @@ export function RecentBookings({
   recent: RecentBooking[] | undefined;
   onRepeat: (r: RecentBooking) => void;
 }) {
+  const { truckLabel } = useVehicleTypes();
   return (
     <Card className="p-5">
       <h2 className="mb-2.5 text-base font-semibold">Repeat a recent shipment</h2>
@@ -25,7 +27,7 @@ export function RecentBookings({
           >
             <span className="block font-semibold">{r.lane}</span>
             <span className="mt-0.5 block text-xs text-ink-muted">
-              {r.truckType} · {r.weightTonnes} t ·{' '}
+              {truckLabel(r.truckType)} · {r.weightTonnes} t ·{' '}
               {r.materials?.length ? r.materials.map((m) => m.name).join(', ') : r.material}
             </span>
           </button>

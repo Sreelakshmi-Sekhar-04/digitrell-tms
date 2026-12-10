@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '@/lib/auth';
 import { homeFor } from '@/utils/auth.utils';
 import { ROLE_LABELS } from '@/constants/auth.constants';
@@ -10,7 +10,11 @@ import { isActive } from '@/utils/nav.utils';
 import { CARRIER_NAV, SHIPPER_NAV } from '@/constants/nav.constants';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
+import { AccountMenu } from '@/components/shell/AccountMenu';
+import { Glyph } from '@/components/dashboard/Glyph';
+import { NavIcon } from '@/components/shell/NavIcon';
 import { NotificationBell } from '@/components/trips/NotificationBell';
+import { AssistantPopup } from '@/components/assistant/AssistantPopup';
 
 function initials(name: string) {
   return name
@@ -37,6 +41,38 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [approvals, setApprovals] = useState(0);
   const [search, setSearch] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [collapsed, setCollapsed] = useState(false);
+
+  // Sidebar collapsed or not is remembered on this device only.
+  useEffect(() => {
+    try {
+      setCollapsed(localStorage.getItem('dtms:sidebar') === 'collapsed');
+    } catch {
+      /* storage blocked: keep it open */
+    }
+  }, []);
+  const toggleSidebar = () =>
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem('dtms:sidebar', c ? 'open' : 'collapsed');
+      } catch {
+        /* ignore */
+      }
+      return !c;
+    });
+
+  // Ctrl+K (Cmd+K on Mac) jumps to the shipment search.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => setMoreOpen(false), [pathname]);
 
@@ -84,7 +120,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-white px-4 py-3 md:px-6">
+      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-line bg-white px-4 py-3 md:h-[66px] md:flex-nowrap md:py-0 md:px-6">
         <Link href={homeFor(user)} className="flex items-center gap-3 rounded-btn" aria-label="DigitRell TMS home">
           <span
             aria-hidden="true"
@@ -101,72 +137,44 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Link>
         <form
           role="search"
-          className="order-last hidden w-full md:order-none md:flex md:w-auto"
+          className="order-last hidden w-full md:order-none md:mx-6 md:flex md:max-w-[560px] md:flex-1"
           onSubmit={(e) => {
             e.preventDefault();
             const q = search.trim();
             router.push(q ? `/shipments?q=${encodeURIComponent(q)}&days=all` : '/shipments');
           }}
         >
-          <label className="flex min-h-[40px] w-full items-center gap-2 rounded-btn border border-line-strong bg-[#FAFBFB] px-3 md:w-[300px]">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="#52606D"
-              strokeWidth="2"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="M20 20l-3.5-3.5" />
-            </svg>
+          <label className="flex min-h-[44px] w-full items-center gap-2 rounded-btn border border-line-strong bg-[#FAFBFB] px-3.5">
+            <Glyph name="search" size={18} className="text-ink-muted" />
             <input
+              ref={searchRef}
               aria-label="Search all shipments"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search shipment, city, carrier, ref."
               className="w-full bg-transparent text-sm outline-none"
             />
+            <kbd className="hidden shrink-0 rounded-md border border-line-strong bg-white px-1.5 py-0.5 font-sans text-[11px] font-semibold text-ink-muted lg:inline">
+              Ctrl K
+            </kbd>
           </label>
         </form>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           <NotificationBell carrier={isCarrier} />
-          <span
-            aria-hidden="true"
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-tint text-[13px] font-bold text-brand-dark"
-          >
-            {initials(user.name)}
-          </span>
-          <span className="hidden text-[13px] leading-tight sm:block">
-            <span className="block font-semibold" data-testid="user-name">
-              {user.name}
-            </span>
-            <span className="block text-ink-muted">{ROLE_LABELS[user.role] ?? user.role}</span>
-          </span>
-          {/* Message preferences are a shipper page; the carrier desk has none yet. */}
-          {!isCarrier && (
-            <Link
-              href="/profile/messages"
-              className="hidden min-h-[36px] items-center rounded-lg px-3 text-[13px] font-semibold text-brand-dark hover:bg-brand-tint md:inline-flex"
-            >
-              My messages
-            </Link>
-          )}
-          <button
-            type="button"
-            onClick={signOut}
-            className="hidden min-h-[36px] rounded-lg px-3 text-[13px] font-semibold text-brand-dark hover:bg-brand-tint md:inline-flex md:items-center"
-          >
-            Sign out
-          </button>
+          <AccountMenu
+            name={user.name}
+            initials={initials(user.name)}
+            role={ROLE_LABELS[user.role] ?? user.role}
+            showMessages={!isCarrier}
+            onSignOut={signOut}
+          />
         </div>
       </header>
 
       <div className="flex flex-1">
         <nav
           aria-label="Main"
-          className="hidden w-60 shrink-0 flex-col gap-1 border-r border-line bg-white px-3 py-4 md:flex"
+          className={`sticky top-[66px] hidden h-[calc(100vh-66px)] shrink-0 flex-col gap-1.5 self-start border-r border-line bg-white py-4 transition-[width] md:flex ${collapsed ? 'z-20 w-[72px] overflow-visible px-2.5' : 'w-56 overflow-y-auto px-3'}`}
         >
           {NAV.map((n) => {
             const active = isActive(pathname, n.href);
@@ -175,17 +183,56 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={n.href}
                 href={n.href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-[44px] items-center rounded-btn px-3.5 text-sm ${active ? 'bg-brand-tint font-bold text-brand' : 'font-medium text-ink-soft hover:bg-[#F1F5F4]'}`}
+                className={`group relative flex min-h-[44px] items-center gap-3 rounded-btn px-3 text-[15px] font-medium ${active ? 'bg-brand-tint text-brand' : 'text-ink-soft hover:bg-[#F1F5F4]'}`}
               >
-                {n.label}
-                {badge(n.href)}
+                <NavIcon name={n.icon} />
+                <span className={collapsed ? 'sr-only' : ''}>{n.label}</span>
+                {collapsed && <SideTip>{n.label}</SideTip>}
+                {collapsed
+                  ? n.href === approvalsHref &&
+                    approvals > 0 && (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          data-testid="approvals-badge"
+                          className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-attention"
+                        />
+                        <span className="sr-only">, {approvals} waiting</span>
+                      </>
+                    )
+                  : badge(n.href)}
               </Link>
             );
           })}
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-expanded={!collapsed}
+            className="group relative mt-auto flex min-h-[44px] items-center gap-3 rounded-btn border-t border-line px-3 pt-2 text-[13.5px] font-medium text-ink-muted hover:text-brand-dark"
+          >
+            {collapsed && <SideTip>Expand sidebar</SideTip>}
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className={collapsed ? 'rotate-180' : ''}
+            >
+              <path d="M11 17l-5-5 5-5M18 17l-5-5 5-5" />
+            </svg>
+            <span className={collapsed ? 'sr-only' : ''}>{collapsed ? 'Expand sidebar' : 'Collapse sidebar'}</span>
+          </button>
         </nav>
 
         <main className="min-w-0 flex-1 px-4 pb-28 pt-6 md:px-7 md:pb-12">{children}</main>
       </div>
+
+      <AssistantPopup carrier={isCarrier} />
 
       {/* Phone: 4 bottom tabs; "More" opens the rest. */}
       <nav
@@ -251,5 +298,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Label beside a collapsed sidebar icon, on hover or keyboard focus. Screen readers use the item's own text. */
+function SideTip({ children }: { children: ReactNode }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 hidden -translate-y-1/2 whitespace-nowrap rounded-lg bg-ink px-3 py-1.5 text-[13px] font-semibold text-white shadow-float group-hover:block group-focus-visible:block"
+    >
+      <span className="absolute -left-1 top-1/2 h-2 w-2 -translate-y-1/2 rotate-45 bg-ink" />
+      {children}
+    </span>
   );
 }

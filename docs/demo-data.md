@@ -54,7 +54,7 @@ All passwords are `Demo@123`.
   | Lane | Truck | Budget | Award rule | Carriers |
   |---|---|---|---|---|
   | Chennai → Bengaluru | 32ft MXL | ₹45,000 | ask me | 4 |
-  | Mumbai → Pune | 20ft SXL | ₹16,000 | auto-award the lowest quote | 2 |
+  | Mumbai → Pune | 32ft SXL | ₹16,000 | auto-award the lowest quote | 2 |
   | Chennai → Hyderabad | 32ft SXL | ₹52,000 | ask me | 3 |
   | Bengaluru → Coimbatore | 19ft | ₹21,000 | ask me | 2 |
 - **Carriers, each with a track record:**

@@ -1,3 +1,4 @@
+import { useVehicleTypes } from '@/hooks/useVehicleTypes';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { rupees } from '@/utils/format.utils';
@@ -88,6 +89,7 @@ function WhoItGoesTo({ preview }: { preview: BookingPreview }) {
 
 /** The review step: how the shipment is sourced, who gets it, any over-budget warning, and the answer time. */
 export function BookingConfirmCard({ form, preview, pickup, drop, busy, onConfirm, onEdit }: Props) {
+  const { truckLabel } = useVehicleTypes();
   const key: ModeKey = preview.mode ?? 'WATERFALL';
   const hours = preview.respondHours;
   return (
@@ -133,7 +135,7 @@ export function BookingConfirmCard({ form, preview, pickup, drop, busy, onConfir
             ))}
           </ul>
           <span className="block">
-            {weightLabel(form)} · {form.truckType}
+            {weightLabel(form)} · {truckLabel(form.truckType)}
             {form.bodyType ? ` · ${form.bodyType} body` : ''}
             {form.oversized ? ' · Oversized' : ''}
           </span>

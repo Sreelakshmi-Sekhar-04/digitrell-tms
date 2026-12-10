@@ -7,6 +7,7 @@ import { getPolicy } from '../policies/policy.service';
 import { inr } from '../../utils/format.utils';
 import { broadcastEligible, matchContractLines } from './sourcing.service';
 import { notifyCarrier, notifyOfferToCarrier, notifyShipper, tripNumber } from '../notifications/notification.service';
+import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../trips/trip.tx';
 
 /*
  * Contract-rate offers. The shipper types no price. Trips have a sourcingMode: null (one-by-one waterfall,
@@ -41,8 +42,8 @@ export const OFFERING = ['QUOTES_REQUESTED', 'QUOTES_RECEIVED'] as const;
 
 export const OFFER_CLOSED = () => new HttpError(409, 'OFFER_CLOSED', 'This quote request is no longer open to you.');
 
-export async function loadTrip(tripId: string, shipperId?: string) {
-  const trip = await prisma.trip.findFirst({
+export async function loadTrip(tripId: string, shipperId?: string, db: Db = prisma) {
+  const trip = await db.trip.findFirst({
     where: { id: tripId, ...(shipperId ? { shipperId } : {}) },
     include: tripInclude,
   });
@@ -414,8 +415,9 @@ export async function closeRoundIfDone(
 }
 
 /** After closeRoundIfDone, outside the transaction: audit, then tell the shipper (and carriers on an auto-award). */
-export async function afterRoundClosed(tripId: string, r: RoundResult) {
+export async function afterRoundClosed(tripId: string, r: RoundResult, meta?: AuditMeta) {
   if (!r.closed) return;
+  const audit = auditWith(meta);
   const t = await prisma.trip.findUnique({
     where: { id: tripId },
     include: { pickupAddress: true, dropAddress: true, lane: true },
@@ -466,7 +468,13 @@ export async function afterRoundClosed(tripId: string, r: RoundResult) {
 }
 
 /** Waterfall: audit and tell the next carrier (or the shipper when the line is exhausted). */
-async function afterAdvance(tripId: string, result: Awaited<ReturnType<typeof offerNext>>, offered: number) {
+async function afterAdvance(
+  tripId: string,
+  result: Awaited<ReturnType<typeof offerNext>>,
+  offered: number,
+  meta?: AuditMeta,
+) {
+  const audit = auditWith(meta);
   if (result.offeredTo) {
     const o = result.offeredTo;
     await audit(
@@ -499,106 +507,109 @@ async function afterAdvance(tripId: string, result: Awaited<ReturnType<typeof of
  * carrier is WITHDRAWN and told. BROADCAST trips use carrier-quote.acceptContractRate instead (the
  * acceptance is a QUOTED price, not an award). No shipper approval; the shipper is notified.
  */
-export async function acceptOffer(tripId: string, carrierId: string, userId: string): Promise<void> {
+export async function acceptOfferTx(db: Db, tripId: string, carrierId: string, userId: string): Promise<After> {
   const now = new Date();
-  const done = await prisma.$transaction(async (tx) => {
-    await lockOpenTrip(tx, tripId, now);
-    const quote = await openOffer(tx, tripId, carrierId);
-    if (quote.trip.sourcingMode === 'BROADCAST')
-      throw new HttpError(409, 'USE_QUOTE', 'This shipment takes quotes: send your rate instead.');
-    if (quote.amount == null) throw OFFER_CLOSED();
-    const trip = await tx.trip.updateMany({
-      where: { id: tripId, status: 'QUOTES_REQUESTED', carrierId: null, cancelledAt: null },
-      data: {
-        status: 'AWARDED',
-        carrierId,
-        awardedAmount: quote.amount,
-        awardedAt: now,
-        awardedById: userId,
-        quotesClosedAt: now,
-      },
-    });
-    if (trip.count === 0) throw OFFER_CLOSED();
-    const upd = await tx.quote.updateMany({
-      where: { id: quote.id, status: 'REQUESTED' },
-      data: { status: 'AWARDED', isWinner: true, respondedById: userId, quotedAt: now },
-    });
-    if (upd.count === 0) throw OFFER_CLOSED(); // rolls the trip update back
-    const others = await tx.quote.findMany({
-      where: { tripId, id: { not: quote.id }, status: { in: ['QUEUED', 'REQUESTED'] } },
-      select: { carrierId: true, carrier: { select: { name: true } } },
-    });
-    await tx.quote.updateMany({
-      where: { tripId, id: { not: quote.id }, status: { in: ['QUEUED', 'REQUESTED'] } },
-      data: { status: 'WITHDRAWN' },
-    });
-    await tx.approval.updateMany({
-      where: { tripId, kind: 'AWARD', status: 'PENDING' },
-      data: { status: 'REJECTED', reason: 'Awarded on carrier acceptance', decidedAt: now },
-    });
-    const t = await tx.trip.findUniqueOrThrow({
-      where: { id: tripId },
-      include: { pickupAddress: true, dropAddress: true, lane: true },
-    });
-    const amount = toNumber(quote.amount)!;
-    await notifyShipper(
-      quote.trip.shipperId,
-      {
-        kind: 'OFFER_ACCEPTED',
-        tripId,
-        title: `${quote.carrier.name} accepted ${t.number} (${laneOf(t)}) at ${inr(amount)}`,
-        body: 'Awarded at the contract rate.',
-      },
-      tx,
-    );
-    return { carrier: quote.carrier.name, amount, number: t.number, withdrawn: others.map((o) => o.carrierId),
-      withdrawnNames: others.map((o) => o.carrier.name),
-    };
+  await lockOpenTrip(db, tripId, now);
+  const quote = await openOffer(db, tripId, carrierId);
+  if (quote.trip.sourcingMode === 'BROADCAST')
+    throw new HttpError(409, 'USE_QUOTE', 'This shipment takes quotes: send your rate instead.');
+  if (quote.amount == null) throw OFFER_CLOSED();
+  const trip = await db.trip.updateMany({
+    where: { id: tripId, status: 'QUOTES_REQUESTED', carrierId: null, cancelledAt: null },
+    data: {
+      status: 'AWARDED',
+      carrierId,
+      awardedAmount: quote.amount,
+      awardedAt: now,
+      awardedById: userId,
+      quotesClosedAt: now,
+    },
   });
-  await audit(userId, 'OFFER_ACCEPTED', { carrier: done.carrier, amount: done.amount }, { tripId });
-  await audit(
-    userId,
-    'AWARDED',
-    { carrier: done.carrier, amount: done.amount, withdrawn: done.withdrawnNames, lost: [] },
-    { tripId },
-  );
-  for (const id of done.withdrawn)
-    await notifyCarrier(id, {
-      kind: 'OFFER_WITHDRAWN',
+  if (trip.count === 0) throw OFFER_CLOSED();
+  const upd = await db.quote.updateMany({
+    where: { id: quote.id, status: 'REQUESTED' },
+    data: { status: 'AWARDED', isWinner: true, respondedById: userId, quotedAt: now },
+  });
+  if (upd.count === 0) throw OFFER_CLOSED(); // rolls the trip update back
+  const others = await db.quote.findMany({
+    where: { tripId, id: { not: quote.id }, status: { in: ['QUEUED', 'REQUESTED'] } },
+    select: { carrierId: true, carrier: { select: { name: true } } },
+  });
+  await db.quote.updateMany({
+    where: { tripId, id: { not: quote.id }, status: { in: ['QUEUED', 'REQUESTED'] } },
+    data: { status: 'WITHDRAWN' },
+  });
+  await db.approval.updateMany({
+    where: { tripId, kind: 'AWARD', status: 'PENDING' },
+    data: { status: 'REJECTED', reason: 'Awarded on carrier acceptance', decidedAt: now },
+  });
+  const t = await db.trip.findUniqueOrThrow({
+    where: { id: tripId },
+    include: { pickupAddress: true, dropAddress: true, lane: true },
+  });
+  const amount = toNumber(quote.amount)!;
+  await notifyShipper(
+    quote.trip.shipperId,
+    {
+      kind: 'OFFER_ACCEPTED',
       tripId,
-      title: `Offer for ${done.number} withdrawn: another carrier accepted first`,
-    });
+      title: `${quote.carrier.name} accepted ${t.number} (${laneOf(t)}) at ${inr(amount)}`,
+      body: 'Awarded at the contract rate.',
+    },
+    db,
+  );
+  const carrier = quote.carrier.name;
+  const withdrawnNames = others.map((o) => o.carrier.name);
+  return async (meta) => {
+    const audit = auditWith(meta);
+    await audit(userId, 'OFFER_ACCEPTED', { carrier, amount }, { tripId });
+    await audit(userId, 'AWARDED', { carrier, amount, withdrawn: withdrawnNames, lost: [] }, { tripId });
+    for (const o of others)
+      await notifyCarrier(o.carrierId, {
+        kind: 'OFFER_WITHDRAWN',
+        tripId,
+        title: `Offer for ${t.number} withdrawn: another carrier accepted first`,
+      });
+  };
 }
 
-/**
- * Carrier passes. Waterfall: the offer moves to the next carrier, or the request closes. New modes:
- * the row is DECLINED and the round closes when no REQUESTED row is left.
- */
-export async function declineOffer(tripId: string, carrierId: string, userId: string, reason?: string): Promise<void> {
+export const acceptOffer = (tripId: string, carrierId: string, userId: string): Promise<void> =>
+  inTx((db) => acceptOfferTx(db, tripId, carrierId, userId));
+
+/** Carrier passes; the offer moves to the next carrier, or the request closes. */
+export async function declineOfferTx(
+  db: Db,
+  tripId: string,
+  carrierId: string,
+  userId: string,
+  reason?: string,
+): Promise<After> {
   const now = new Date();
   const text = reason?.trim() ? reason.trim().slice(0, 200) : null;
-  const trip = await prisma.trip.findUnique({ where: { id: tripId }, select: { shipperId: true } });
+  const trip = await db.trip.findUnique({ where: { id: tripId }, select: { shipperId: true } });
   const hours = trip ? (await getPolicy(trip.shipperId)).quoteWindowHours : 4;
-  const r = await prisma.$transaction(async (tx) => {
-    await lockOpenTrip(tx, tripId, now);
-    const quote = await openOffer(tx, tripId, carrierId);
-    const upd = await tx.quote.updateMany({
-      where: { id: quote.id, status: 'REQUESTED' },
-      data: { status: 'DECLINED', respondedById: userId, declineReason: text, quotedAt: now },
-    });
-    if (upd.count === 0) throw OFFER_CLOSED();
-    const mode = quote.trip.sourcingMode;
-    return {
-      carrier: quote.carrier.name,
-      next: mode ? null : await offerNext(tx, tripId, hours, now),
-      round: mode ? await closeRoundIfDone(tx, { id: tripId, sourcingMode: mode }, now) : null,
-      total: await tx.quote.count({ where: { tripId } }),
-    };
+  await lockOpenTrip(db, tripId, now);
+  const quote = await openOffer(db, tripId, carrierId);
+  const upd = await db.quote.updateMany({
+    where: { id: quote.id, status: 'REQUESTED' },
+    data: { status: 'DECLINED', respondedById: userId, declineReason: text, quotedAt: now },
   });
-  await audit(userId, 'OFFER_DECLINED', { carrier: r.carrier, reason: text }, { tripId, reason: text ?? undefined });
-  if (r.round) await afterRoundClosed(tripId, r.round);
-  else if (r.next) await afterAdvance(tripId, r.next, r.total);
+  if (upd.count === 0) throw OFFER_CLOSED();
+  const carrier = quote.carrier.name;
+  const mode = quote.trip.sourcingMode;
+  // Waterfall moves the offer to the next carrier; the new modes close the round once nobody is left to answer.
+  const next = mode ? null : await offerNext(db, tripId, hours, now);
+  const round = mode ? await closeRoundIfDone(db, { id: tripId, sourcingMode: mode }, now) : null;
+  const total = await db.quote.count({ where: { tripId } });
+  return async (meta) => {
+    await auditWith(meta)(userId, 'OFFER_DECLINED', { carrier, reason: text }, { tripId, reason: text ?? undefined });
+    if (round) await afterRoundClosed(tripId, round, meta);
+    else if (next) await afterAdvance(tripId, next, total, meta);
+  };
 }
+
+export const declineOffer = (tripId: string, carrierId: string, userId: string, reason?: string): Promise<void> =>
+  inTx((db) => declineOfferTx(db, tripId, carrierId, userId, reason));
 
 /** Marks offers whose deadline has passed EXPIRED and moves each trip on. Returns how many expired. */
 export async function expireOffers(now: Date = new Date()): Promise<number> {
@@ -738,7 +749,8 @@ export async function awardQuote(
  * Awards a QUOTED row now: locks the trip, re-checks it is still open, QUOTED and valid, and awards. With
  * `approval` the AWARD approval is marked APPROVED in the same transaction.
  */
-export async function awardQuoteNow(
+export async function awardQuoteNowTx(
+  db: Db,
   tripId: string,
   actor: Actor,
   quoteId: string,
@@ -746,72 +758,88 @@ export async function awardQuoteNow(
   approval?: { id: string; requestedBy?: string },
 ) {
   const now = new Date();
-  const info = await prisma.$transaction(async (tx) => {
-    await lockOpenTrip(tx, tripId, now);
-    const q = await tx.quote.findFirst({ where: { id: quoteId, tripId } });
-    if (!q) throw notFound('That quote no longer exists.');
-    assertAwardable(q, now);
-    const r = await awardInTx(tx, tripId, quoteId, actor.id, now);
-    if (approval)
-      await tx.approval.updateMany({
-        where: { id: approval.id, status: { in: ['PENDING', 'REJECTED'] } },
-        data: { status: 'APPROVED', approverId: actor.id, reason: null, decidedAt: now },
-      });
-    return r;
-  });
-  await audit(
-    actor.id,
-    'AWARDED',
-    {
-      carrier: info.carrier,
-      amount: info.amount,
-      contract: info.isContract,
-      withdrawn: info.withdrawnNames,
-      lost: info.lostNames,
-      ...(approval ? { approvedAfterRequestBy: approval.requestedBy ?? null } : {}),
-    },
-    { tripId, reason: reason?.trim() || undefined },
-  );
-  await notifyAwardOutcome(tripId, info);
-  return { carrier: info.carrier, amount: info.amount };
+  await lockOpenTrip(db, tripId, now);
+  const q = await db.quote.findFirst({ where: { id: quoteId, tripId } });
+  if (!q) throw notFound('That quote no longer exists.');
+  assertAwardable(q, now);
+  const info = await awardInTx(db, tripId, quoteId, actor.id, now);
+  if (approval)
+    await db.approval.updateMany({
+      where: { id: approval.id, status: { in: ['PENDING', 'REJECTED'] } },
+      data: { status: 'APPROVED', approverId: actor.id, reason: null, decidedAt: now },
+    });
+  const after: After = async (meta) => {
+    await auditWith(meta)(
+      actor.id,
+      'AWARDED',
+      {
+        carrier: info.carrier,
+        amount: info.amount,
+        contract: info.isContract,
+        withdrawn: info.withdrawnNames,
+        lost: info.lostNames,
+        ...(approval ? { approvedAfterRequestBy: approval.requestedBy ?? null } : {}),
+      },
+      { tripId, reason: reason?.trim() || undefined },
+    );
+    await notifyAwardOutcome(tripId, info);
+  };
+  return { carrier: info.carrier, amount: info.amount, after };
+}
+
+export function awardQuoteNow(tripId: string, actor: Actor, quoteId: string, reason?: string | null) {
+  return inTxValue((db) => awardQuoteNowTx(db, tripId, actor, quoteId, reason));
 }
 
 /**
- * Approver says yes to a pending AWARD: checks the approver's limit, then awards through awardQuoteNow
- * (re-checks open, QUOTED, validUntil). If the round has moved on the approval is closed as REJECTED
- * with the reason, and the error (409) is passed on.
+ * Approver says yes to a pending AWARD: checks the approver's limit, then awards through awardQuoteNowTx
+ * (re-checks open, QUOTED, validUntil). For a caller's own transaction; the screen path closes the
+ * approval as REJECTED when the round has moved on (see closeLapsedAward).
  */
-export async function approveAward(approval: { id: string; tripId: string | null; payload: unknown }, actor: Actor) {
+export async function approveAwardTx(
+  db: Db,
+  approval: { id: string; tripId: string | null; payload: unknown },
+  actor: Actor,
+): Promise<After> {
   const p = approval.payload as { quoteId: string; amount: number; requestedBy?: string };
-  const u = await prisma.user.findUniqueOrThrow({ where: { id: actor.id }, select: { approvalLimit: true } });
+  const u = await db.user.findUniqueOrThrow({ where: { id: actor.id }, select: { approvalLimit: true } });
   const limit = toNumber(u.approvalLimit);
   if (limit == null) throw forbidden("Your role can't approve awards.");
   if (p.amount > limit) throw forbidden(`${inr(p.amount)} is above your approval limit of ${inr(limit)}.`);
-  try {
-    return await awardQuoteNow(approval.tripId!, actor, p.quoteId, null, { id: approval.id, requestedBy: p.requestedBy });
-  } catch (e) {
-    if (e instanceof HttpError) {
-      await prisma.approval.updateMany({
-        where: { id: approval.id, status: 'PENDING' },
-        data: { status: 'REJECTED', approverId: actor.id, reason: e.message, decidedAt: new Date() },
-      });
-    }
-    throw e;
-  }
+  const r = await awardQuoteNowTx(db, approval.tripId!, actor, p.quoteId, null, {
+    id: approval.id,
+    requestedBy: p.requestedBy,
+  });
+  return r.after;
+}
+
+/**
+ * After a failed award approval: when the award itself was refused (the round moved on, the quote lapsed
+ * or is gone; not a limit refusal), the approval closes as REJECTED with that reason.
+ */
+export async function closeLapsedAward(approvalId: string, actor: Actor, e: unknown) {
+  if (!(e instanceof HttpError) || e.status === 403) return;
+  await prisma.approval.updateMany({
+    where: { id: approvalId, kind: 'AWARD', status: 'PENDING' },
+    data: { status: 'REJECTED', approverId: actor.id, reason: e.message, decidedAt: new Date() },
+  });
 }
 
 /** Approver says no: the approval closes, the trip stays open and another quote can be chosen. */
-export async function rejectAward(
+export async function rejectAwardTx(
+  db: Db,
   approval: { id: string; tripId: string | null; payload: unknown },
   actor: Actor,
   reason: string,
-) {
-  await prisma.approval.update({
+): Promise<After> {
+  await db.approval.update({
     where: { id: approval.id },
     data: { status: 'REJECTED', approverId: actor.id, reason, decidedAt: new Date() },
   });
   const p = approval.payload as { amount?: number };
-  await audit(actor.id, 'AWARD_REJECTED', { amount: p.amount ?? null }, { tripId: approval.tripId!, reason });
+  return async (meta) => {
+    await auditWith(meta)(actor.id, 'AWARD_REJECTED', { amount: p.amount ?? null }, { tripId: approval.tripId!, reason });
+  };
 }
 
 // ---------- broadcast now ----------
@@ -929,12 +957,14 @@ const useBroadcast = () =>
 /**
  * Waterfall only. Throws NO_CONTRACT_RATE if the trip has no candidate for `pickupDay`; otherwise
  * replaces the offer list from the lowest carrier. Prices are re-read from the current rate cards.
- * Trips in a sourcing mode use broadcastNow instead (409 USE_BROADCAST).
+ * Trips in a sourcing mode use broadcastNow instead (409 USE_BROADCAST). `after` sends the audit and
+ * the first carrier's notification once committed.
  */
-export async function rebuildOffers(
+export async function restartOffers(
+  db: Db,
   trip: TripFull,
   pickupDay: string,
-): Promise<{ candidates: Candidate[]; respondBy: Date }> {
+): Promise<{ candidates: Candidate[]; respondBy: Date; after: After }> {
   if (trip.sourcingMode != null) throw useBroadcast();
   const origin = trip.pickupAddress?.city ?? trip.lane?.origin ?? '';
   const destination = trip.dropAddress?.city ?? trip.lane?.destination ?? '';
@@ -942,46 +972,64 @@ export async function rebuildOffers(
   if (!candidates.length) throw noContractRate(origin, destination, trip.truckType ?? '');
   const policy = await getPolicy(trip.shipperId);
   const { rows, respondBy } = offerRows(candidates, policy.quoteWindowHours);
-  await prisma.$transaction([
-    prisma.approval.updateMany({
-      where: { tripId: trip.id, kind: 'AWARD', status: 'PENDING' },
-      data: { status: 'REJECTED', reason: 'Offers restarted', decidedAt: new Date() },
-    }),
-    prisma.quote.deleteMany({ where: { tripId: trip.id } }),
-    prisma.quote.createMany({ data: rows.map((r) => ({ ...r, tripId: trip.id })) }),
-    prisma.trip.update({
-      where: { id: trip.id },
-      data: { status: 'QUOTES_REQUESTED', quotesClosedAt: null, quoteDeadline: respondBy },
-    }),
-  ]);
-  await audit(
-    'tender-agent',
-    'OFFER_SENT',
-    { carrier: candidates[0].carrierName, amount: candidates[0].rate, sequence: 1, of: candidates.length },
-    { tripId: trip.id },
-  );
-  await notifyOfferToCarrier(trip.id, candidates[0].carrierId);
-  return { candidates, respondBy };
+  await db.approval.updateMany({
+    where: { tripId: trip.id, kind: 'AWARD', status: 'PENDING' },
+    data: { status: 'REJECTED', reason: 'Offers restarted', decidedAt: new Date() },
+  });
+  await db.quote.deleteMany({ where: { tripId: trip.id } });
+  await db.quote.createMany({ data: rows.map((r) => ({ ...r, tripId: trip.id })) });
+  await db.trip.update({
+    where: { id: trip.id },
+    data: { status: 'QUOTES_REQUESTED', quotesClosedAt: null, quoteDeadline: respondBy },
+  });
+  return {
+    candidates,
+    respondBy,
+    after: async (meta) => {
+      await auditWith(meta)(
+        'tender-agent',
+        'OFFER_SENT',
+        { carrier: candidates[0].carrierName, amount: candidates[0].rate, sequence: 1, of: candidates.length },
+        { tripId: trip.id },
+      );
+      await notifyOfferToCarrier(trip.id, candidates[0].carrierId);
+    },
+  };
 }
 
-/** Shipper restarts the offers from the lowest carrier after "No carrier accepted" (waterfall trips only). */
-export async function sendAgain(tripId: string, shipperId: string, actor: Actor) {
-  const trip = await loadTrip(tripId, shipperId);
+export async function rebuildOffers(
+  trip: TripFull,
+  pickupDay: string,
+): Promise<{ candidates: Candidate[]; respondBy: Date }> {
+  return inTxValue((db) => restartOffers(db, trip, pickupDay)) as Promise<{ candidates: Candidate[]; respondBy: Date }>;
+}
+
+/** Offers can be sent again once every carrier has passed or not answered; the state change, for a caller's own transaction. */
+export async function sendAgainTx(db: Db, tripId: string, shipperId: string, actor: Actor) {
+  const trip = await loadTrip(tripId, shipperId, db);
   if (trip.sourcingMode != null) throw useBroadcast();
   if (trip.status !== 'QUOTES_REQUESTED' || !trip.quotesClosedAt)
     throw new HttpError(409, 'NOT_CLOSED', 'Offers can be sent again once every carrier has passed or not answered.');
   const day = (trip.pickupDate ?? new Date()).toISOString().slice(0, 10);
-  const r = await rebuildOffers(trip, day);
-  await audit(
-    actor.id,
-    'OFFERS_RESTARTED',
-    { carriers: r.candidates.length, first: r.candidates[0].carrierName, amount: r.candidates[0].rate },
-    { tripId: trip.id },
-  );
+  const r = await restartOffers(db, trip, day);
   return {
     offeredTo: r.candidates[0].carrierName,
     amount: r.candidates[0].rate,
     carriers: r.candidates.length,
     respondBy: r.respondBy,
+    after: async (meta?: AuditMeta) => {
+      await r.after(meta);
+      await auditWith(meta)(
+        actor.id,
+        'OFFERS_RESTARTED',
+        { carriers: r.candidates.length, first: r.candidates[0].carrierName, amount: r.candidates[0].rate },
+        { tripId: trip.id },
+      );
+    },
   };
+}
+
+/** Shipper restarts the offers from the lowest carrier after "No carrier accepted" (waterfall trips only). */
+export function sendAgain(tripId: string, shipperId: string, actor: Actor) {
+  return inTxValue((db) => sendAgainTx(db, tripId, shipperId, actor));
 }

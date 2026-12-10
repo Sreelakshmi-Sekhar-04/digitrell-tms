@@ -14,6 +14,7 @@
     "demo:load": "ts-node prisma/demo/index.ts load",
     "demo:reset": "ts-node prisma/demo/index.ts reset",
     "demo:remove": "ts-node prisma/demo/index.ts remove",
+    "demo:insights": "ts-node prisma/demo/insights-history.ts",
     "seed:demo": "ts-node prisma/seed-demo.ts",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write \"src/**/*.ts\" \"prisma/**/*.ts\"",
@@ -29,7 +30,8 @@
     "dotenv": "^16.4.5",
     "exceljs": "^4.4.0",
     "express": "^4.18.3",
-    "multer": "^2.5.0"
+    "multer": "^2.5.0",
+    "openai": "^7.69.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",

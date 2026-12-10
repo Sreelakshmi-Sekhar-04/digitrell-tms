@@ -41,8 +41,8 @@ export const PRIYA = { email: 'priya@sunrisefoods.test', password: 'Shipper@123'
 /** Assigned trip whose LR the carrier has issued: READY_FOR_PICKUP. */
 export async function readyTrip(request: APIRequestContext, client: Client, r: Awaited<ReturnType<typeof refs>>) {
   const trip = await assignedTrip(request, client, r);
-  const vijay = await asUser(request, USERS.carrier);
-  const res = await vijay.post(`/carrier/loads/${trip.id}/lr`, {});
+  // The carrier issues the LR now (POST /carrier/loads/:id/lr); `client` (the shipper) is kept for the signature.
+  const res = await (await asUser(request, USERS.carrier)).post(`/carrier/loads/${trip.id}/lr`, {});
   expect(res.status(), await res.text()).toBe(200);
   return { ...trip, lrNumber: (await res.json()).lrNumber as string };
 }

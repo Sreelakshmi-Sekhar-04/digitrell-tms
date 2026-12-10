@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { LANGUAGES } from '../../../constants/master.constants';
-import { truckTypeNames } from '../../masters/vehicle-type.service';
+import { allTruckTypeNames, truckTypeNames } from '../../masters/vehicle-type.service';
 import { LICENCE_CLASSES, TRUCK_DOCUMENTS, TRUCK_OWNERSHIP } from '../../../constants/carrier.constants';
 import { normaliseTruckNumber } from '../../../utils/carrier.utils';
 import { Validator } from '../../../validation/validator';
@@ -23,7 +23,7 @@ export async function readTruck(
       else out.number = n;
     }
   }
-  if (req || v.has('truckType')) out.truckType = v.oneOf('truckType', 'truck type', truckTypeNames())!;
+  if (req || v.has('truckType')) out.truckType = v.oneOf('truckType', 'truck type', partial ? allTruckTypeNames() : truckTypeNames())!;
   if (req || v.has('ownership')) out.ownership = v.oneOf('ownership', 'ownership (own or attached)', TRUCK_OWNERSHIP)!;
   if (v.has('make')) out.make = v.text('make', 'the make and model', { max: 60 });
   if (v.has('capacityKg')) {

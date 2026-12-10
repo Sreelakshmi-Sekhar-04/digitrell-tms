@@ -9,7 +9,9 @@
  * `prisma migrate deploy` has them too.
  *
  * Truck type `name` is the value already stored in the truckType columns (lanes, trucks, rate cards, trips),
- * so the older short names ("19ft", "32ft MXL") stay as they are and get a friendly `label` instead.
+ * so the short names ("19ft", "32ft MXL", "22ft container") stay as they are and get a friendly `label` instead.
+ * The older types (14ft, 17ft, 20ft SXL, 22ft, 24ft) are inactive: existing records keep them, new ones cannot
+ * pick them (see migration 20261210090000_truck_type_names).
  */
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
@@ -22,6 +24,7 @@ export interface TruckTypeSeed {
   capacityMaxKg: number | null;
   capacityNote: string | null;
   sortOrder: number;
+  isActive: boolean;
 }
 
 const t = (
@@ -32,24 +35,28 @@ const t = (
   max: number | null,
   sortOrder: number,
   capacityNote: string | null = null,
-): TruckTypeSeed => ({ id, name, label, capacityMinKg: min, capacityMaxKg: max, capacityNote, sortOrder });
+  isActive = true,
+): TruckTypeSeed => ({ id, name, label, capacityMinKg: min, capacityMaxKg: max, capacityNote, sortOrder, isActive });
+
+/** An older type: kept so existing records still read and save, never offered for new ones. */
+const old = (id: string, name: string, label: string, sortOrder: number) => t(id, name, label, null, null, sortOrder, null, false);
 
 const CONFIGURED = 'Based on configuration';
 
 export const TRUCK_TYPE_SEED: TruckTypeSeed[] = [
-  t('tt_14ft', '14ft', '14 ft', null, null, 10),
-  t('tt_17ft', '17ft', '17 ft', null, null, 20),
+  old('tt_14ft', '14ft', '14 ft', 10),
+  old('tt_17ft', '17ft', '17 ft', 20),
   t('tt_19ft', '19ft', '19 ft (Eicher)', 7000, 7000, 30),
-  t('tt_20ft_sxl', '20ft SXL', '20 ft SXL', null, null, 40),
-  t('tt_22ft', '22ft', '22 ft', null, null, 50),
-  t('tt_22ft_container', '22 ft Container', '22 ft Container', 10000, 10000, 55),
-  t('tt_24ft', '24ft', '24 ft', null, null, 60),
+  old('tt_20ft_sxl', '20ft SXL', '20 ft SXL', 40),
+  old('tt_22ft', '22ft', '22 ft', 50),
+  t('tt_22ft_container', '22ft container', '22 ft Container', 10000, 10000, 55),
+  old('tt_24ft', '24ft', '24 ft', 60),
   t('tt_32ft_sxl', '32ft SXL', '32 ft SXL', 7000, 9000, 70),
   t('tt_32ft_mxl', '32ft MXL', '32 ft MXL', 15000, 18000, 80),
-  t('tt_12_wheel_open', '12-Wheel Open', '12-Wheel Open', 25000, 25000, 90),
-  t('tt_40ft_trailer', '40 ft Trailer', '40 ft Trailer', 25000, 32000, 100),
-  t('tt_20ft_iso', '20 ft ISO Container (EXIM)', '20 ft ISO Container (EXIM)', null, null, 110, CONFIGURED),
-  t('tt_40ft_iso', '40 ft ISO Container (EXIM)', '40 ft ISO Container (EXIM)', null, null, 120, CONFIGURED),
+  t('tt_12_wheel_open', '12-wheel open', '12-Wheel Open', 25000, 25000, 90),
+  t('tt_40ft_trailer', '40ft trailer', '40 ft Trailer', 25000, 32000, 100),
+  t('tt_20ft_iso', '20ft ISO container', '20 ft ISO Container (EXIM)', null, null, 110, CONFIGURED),
+  t('tt_40ft_iso', '40ft ISO container', '40 ft ISO Container (EXIM)', null, null, 120, CONFIGURED),
 ];
 
 export const BODY_TYPE_SEED = [

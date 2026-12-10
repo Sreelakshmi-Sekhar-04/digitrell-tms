@@ -1,5 +1,6 @@
 'use client';
 
+import { useVehicleTypes } from '@/hooks/useVehicleTypes';
 import Link from 'next/link';
 import { useApi } from '@/hooks/useApi';
 import { tonnes } from '@/utils/format.utils';
@@ -17,6 +18,7 @@ import { TripActivityCard } from '@/components/trips/TripActivityCard';
 import { materialLines } from '@/utils/booking.utils';
 
 export default function TripPage({ params }: { params: { id: string } }) {
+  const { truckLabel } = useVehicleTypes();
   const res = useApi<{ trip: TripDetail }>(`/trips/${params.id}`);
   const trip = res.data?.trip;
 
@@ -56,7 +58,7 @@ export default function TripPage({ params }: { params: { id: string } }) {
             <TripStatusChip status={trip.status} />
           </div>
           <p className="mt-1.5 text-sm text-ink-muted">
-            {trip.number} · {trip.truckType}
+            {trip.number} · {truckLabel(trip.truckType)}
             {trip.bodyType ? ` · ${trip.bodyType} body` : ''} · {tonnes(trip.weightTonnes)} · Pickup{' '}
             {dateShort(trip.pickupDate)}
           </p>
