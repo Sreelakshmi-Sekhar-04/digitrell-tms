@@ -294,7 +294,7 @@ test.describe('Carrier assistant actions (API)', () => {
     const f = await freshFleet(request);
 
     const expired = await vijay.post('/carrier/trucks', {
-      number: `TN${10 + Math.floor(Math.random() * 89)}EX${1000 + Math.floor(Math.random() * 8999)}`, truckType: '20ft SXL', ownership: 'OWN', capacityKg: 9000,
+      number: `TN${10 + Math.floor(Math.random() * 89)}EX${1000 + Math.floor(Math.random() * 8999)}`, truckType: '32ft SXL', ownership: 'OWN', capacityKg: 9000,
       rcExpiry: '2030-01-01', insuranceExpiry: '2030-01-01', permitExpiry: '2030-01-01', fitnessExpiry: '2030-01-01', pucExpiry: '2020-01-01',
     });
     expect(expired.status(), await expired.text()).toBe(201);
@@ -384,8 +384,8 @@ test.describe('Carrier assistant actions (API)', () => {
   test("carrier A cannot touch carrier B's load: not found, no card", async ({ request }) => {
     const { anita, trip } = await offered(request); // Kaveri holds the offer
     const arjun = await asUser(request, USERS.otherCarrier);
-    await refused(arjun, `ACCEPT_OFFER: number=${trip.number}`, /no load .* found/i);
-    await refused(arjun, `DECLINE_OFFER: number=${trip.number}`, /no load .* found/i);
+    await refused(arjun, `ACCEPT_OFFER: number=${trip.number}`, /no (load|shipment) .* found/i);
+    await refused(arjun, `DECLINE_OFFER: number=${trip.number}`, /no (load|shipment) .* found/i);
     expect((await shipperTrip(anita, trip.id)).status).not.toBe('AWARDED');
 
     // A card prepared by Kaveri cannot be confirmed or cancelled by NorthStar.

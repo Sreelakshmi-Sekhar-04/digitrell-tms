@@ -19,8 +19,8 @@ export const USERS = {
 };
 
 // New booking is started from Trips (and Home), not the menu; master data lives under one item.
-export const NAV = ['Home', 'Shipments', 'Approvals', 'Master data', 'Reports', 'Policies'];
-export const CARRIER_NAV = ['Home', 'Shipments', 'Approvals', 'Carrier management', 'Reports', 'Policies'];
+export const NAV = ['Home', 'Shipments', 'Approvals', 'Master data', 'Reports', 'AI insights', 'Policies'];
+export const CARRIER_NAV = ['Home', 'Shipments', 'Approvals', 'Carrier management', 'Reports', 'AI insights', 'Policies'];
 
 /**
  * `test` with a guard that fails any UI test which logs a browser console error or an

@@ -175,7 +175,7 @@ test.describe('Shipper chat assistant (API)', () => {
     const done = events[events.length - 1]!;
     expect(done.event).toBe('done');
     expect(done.data.toolsUsed).toContain('get_trip');
-    expect(done.data.trips).toContainEqual({ number: asked.number, id: asked.id, href: `/trips/${asked.id}` });
+    expect(done.data.trips).toContainEqual({ number: asked.number, id: asked.id, href: `/shipments/${asked.id}` });
     expect(deltas.map((d) => d.data.text).join('')).toBe(done.data.reply);
     expect(events.some((e) => e.event === 'error')).toBe(false);
 
@@ -223,8 +223,11 @@ const bookMessage = (extra: Record<string, string> = {}) =>
     pickup: 'Sriperumbudur Plant',
     drop: 'Kompally DC',
     pickupDate: futureDate(),
+    reportingAt: `${futureDate()}T10:00`,
     truckType: '32ft SXL',
     material: 'Packed rice bags',
+    packageQty: '10',
+    packageUnit: 'Cartons',
     weightTonnes: '14',
     ...extra,
   })
@@ -253,7 +256,7 @@ test.describe('Shipper chat assistant: book a truck (API)', () => {
     expect(lines['Drop']).toContain('Kompally DC');
     expect(lines['Truck']).toBe('32ft SXL');
     expect(lines['Weight']).toBe('14 t');
-    expect(lines['Material']).toBe('Packed rice bags');
+    expect(lines['Material']).toBe('Packed rice bags (10 Cartons)');
     expect((await (await lakshmi.get('/trips')).json()).trips.length).toBe(before);
     await lakshmi.post(`/assistant/actions/${body.action.id}/cancel`);
   });
@@ -349,8 +352,8 @@ test.describe('Shipper chat assistant: book a truck (API)', () => {
 
   test('a truck type with no contract rate on the lane does not create a bookable action', async ({ request }) => {
     const lakshmi = await asUser(request, USERS.demoHead);
-    // The lane's contract rates are for 32ft SXL; a 14ft truck has none.
-    const body = await prepare(lakshmi, { truckType: '14ft' });
+    // The lane's contract rates are for 32ft SXL; a 22ft container truck has none.
+    const body = await prepare(lakshmi, { truckType: '22ft container' });
     expect(body.action ?? null).toBeNull();
     expect(body.reply).toMatch(/rate|carrier|truck/i);
   });

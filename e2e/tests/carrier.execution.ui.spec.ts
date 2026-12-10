@@ -14,7 +14,7 @@ const licence = () => `TN09${String(Math.floor(Math.random() * 1e11)).padStart(1
 
 async function fleet(request: APIRequestContext, truckOver: Record<string, unknown> = {}, driverOver: Record<string, unknown> = {}) {
   const vijay = await asUser(request, USERS.carrier);
-  const t = (await (await vijay.post('/carrier/trucks', { number: truckNo(), truckType: '20ft SXL', ownership: 'OWN', capacityKg: 9000, ...validDocs, ...truckOver })).json()).truck;
+  const t = (await (await vijay.post('/carrier/trucks', { number: truckNo(), truckType: '32ft SXL', ownership: 'OWN', capacityKg: 9000, ...validDocs, ...truckOver })).json()).truck;
   const d = (await (await vijay.post('/carrier/drivers', { name: `Ui Driver ${uniq()}`, phone: mobile(), licenceNumber: licence(), licenceClass: 'HGV', licenceExpiry: day(700), ...driverOver })).json()).driver;
   return { truck: t as { id: string; number: string }, driver: d as { id: string; name: string } };
 }

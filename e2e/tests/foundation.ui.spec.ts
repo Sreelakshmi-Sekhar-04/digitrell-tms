@@ -72,6 +72,7 @@ test.describe('Access control', () => {
   test('sign out ends the session and protects screens again', async ({ page }) => {
     await loginUi(page, USERS.shipperHead);
     await expect(page.getByTestId('user-name')).toBeVisible();
+    await page.getByTestId('account-menu-button').click(); // Sign out lives in the account menu
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/login/);
     await page.goto('/shipments');
@@ -104,6 +105,7 @@ test.describe('App shell and navigation', () => {
       Approvals: { url: /\/approvals$/, heading: 'Approvals' },
       'Master data': { url: /\/masters$/, heading: 'Master data' },
       Reports: { url: /\/reports$/, heading: 'Reports' },
+      'AI insights': { url: /\/ai-insights$/, heading: 'AI Insights' },
       Policies: { url: /\/policies$/, heading: 'Policies and approvals' },
       Home: { url: /\/$/, heading: /Good (morning|afternoon|evening), Anita/ },
     };

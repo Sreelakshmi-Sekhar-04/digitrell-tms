@@ -1,14 +1,14 @@
 import { USERS, expect, loginUi, test } from './helpers';
 
 test.describe('Chat assistant on a tablet (768 × 1024)', () => {
-  test('the panel opens as a side panel and a question can be sent', async ({ page }) => {
+  test('the panel opens as a floating panel on the right and a question can be sent', async ({ page }) => {
     await loginUi(page, USERS.demoHead);
     await page.getByTestId('assistant-open').click();
     const panel = page.getByTestId('assistant-panel');
     await expect(panel).toBeVisible();
     const box = (await panel.boundingBox())!;
     expect(box.width).toBeLessThanOrEqual(480);
-    expect(Math.round(box.x + box.width)).toBe(768); // docked to the right edge
+    expect(Math.round(box.x + box.width)).toBe(768 - 24); // floats 24 px in from the right edge
 
     await page.getByTestId('assistant-input').fill('Any approvals waiting for me?');
     await page.getByTestId('assistant-send').click();

@@ -45,6 +45,7 @@ test.describe('Carrier login and access', () => {
     await page.reload();
     await expect(page.getByTestId('user-name')).toHaveText('Suresh M');
     await expect(page.getByText('Accounts', { exact: true })).toBeVisible();
+    await page.getByTestId('account-menu-button').click(); // Sign out lives in the account menu
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/login/);
     await page.goto('/carrier/shipments');
@@ -63,7 +64,7 @@ test.describe('Carrier app shell and navigation', () => {
     await expect(page.getByTestId('user-name')).toBeVisible();
   });
 
-  test('sidebar lists the 6 carrier items in design order', async ({ page }) => {
+  test('sidebar lists the 7 carrier items in design order', async ({ page }) => {
     const nav = page.getByRole('navigation', { name: 'Main', exact: true });
     await expect(nav.getByRole('link')).toHaveText(CARRIER_NAV.map((n) => new RegExp(`^${n}`)));
   });
@@ -75,6 +76,7 @@ test.describe('Carrier app shell and navigation', () => {
       Approvals: { url: /\/carrier\/approvals$/, heading: 'Approvals' },
       'Carrier management': { url: /\/carrier\/fleet$/, heading: 'Carrier management' },
       Reports: { url: /\/carrier\/reports$/, heading: 'Reports' },
+      'AI insights': { url: /\/carrier\/ai-insights$/, heading: 'AI Insights' },
       Policies: { url: /\/carrier\/policies$/, heading: 'Policies' },
       Home: { url: /\/carrier$/, heading: /Good (morning|afternoon|evening), Vijay/ },
     };

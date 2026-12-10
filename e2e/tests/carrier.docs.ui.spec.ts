@@ -20,7 +20,7 @@ const row = (page: Page, n: string) => page.getByRole('table', { name: 'Trucks' 
 async function savedTruck(request: APIRequestContext) {
   const divya = await asUser(request, USERS.carrierTraffic);
   const n = truckNo();
-  const res = await divya.post('/carrier/trucks', { number: n, truckType: '20ft SXL', ownership: 'OWN', rcExpiry: day(900), insuranceExpiry: day(300), permitExpiry: day(300), fitnessExpiry: day(300), pucExpiry: day(100) });
+  const res = await divya.post('/carrier/trucks', { number: n, truckType: '32ft SXL', ownership: 'OWN', rcExpiry: day(900), insuranceExpiry: day(300), permitExpiry: day(300), fitnessExpiry: day(300), pucExpiry: day(100) });
   expect(res.status()).toBe(201);
   return n;
 }

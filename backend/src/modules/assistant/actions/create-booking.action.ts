@@ -41,11 +41,11 @@ export const createBookingAction: ActionDefinition = {
     name: 'prepare_booking',
     label: 'Preparing the booking',
     description:
-      'Prepare a booking for the user to confirm. Creates nothing: the user must press Confirm on the card. Call it only when pickup, drop, pickupDate, truckType, material, packageQty, packageUnit and weightTonnes are all known. Returns what will happen, or problems to ask the user about.',
+      'Prepare a booking for the user to confirm. Creates nothing: the user must press Confirm on the card. Call it only when pickup, drop, pickupDate, reportingAt, truckType, material, packageQty, packageUnit and weightTonnes are all known. Returns what will happen, or problems to ask the user about.',
     parameters: {
       type: 'object',
       properties: FIELDS,
-      required: ['pickup', 'drop', 'pickupDate', 'truckType', 'material', 'packageQty', 'packageUnit', 'weightTonnes'],
+      required: ['pickup', 'drop', 'pickupDate', 'reportingAt', 'truckType', 'material', 'packageQty', 'packageUnit', 'weightTonnes'],
     },
   },
 
