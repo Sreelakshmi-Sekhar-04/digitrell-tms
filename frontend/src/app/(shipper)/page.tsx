@@ -65,7 +65,7 @@ export default function HomePage() {
   const subtitle = !d
     ? overview
     : d.firstTime
-      ? 'Welcome to DigitRell. Finish setup, then book your first truck.'
+      ? `Welcome${user?.companyName ? `, ${user.companyName}` : ''}. Finish setup, then book your first truck.`
       : !d.decisions
         ? overview
         : count

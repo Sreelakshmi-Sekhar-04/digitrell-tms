@@ -12,7 +12,7 @@ async function assertUniqueTruck(number: unknown, exceptId?: string) {
   if (typeof number !== 'string') return;
   const dup = await prisma.truck.findFirst({ where: { number, NOT: exceptId ? { id: exceptId } : undefined } });
   if (dup)
-    throw conflict(`${formatTruckNumber(number)} is already on DigitRell.`, {
+    throw conflict(`${formatTruckNumber(number)} is already registered.`, {
       number: 'This truck is already added. Edit it instead.',
     });
 }

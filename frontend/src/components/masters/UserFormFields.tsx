@@ -101,7 +101,7 @@ export function UserFormFields({ form, errors, formError, set, isNew, editingSel
           <strong>Preview of the invite</strong>
           <br />
           <span className="text-ink-muted">
-            {me?.name} added you to {me?.companyName} on DigitRell as {roleText}
+            {me?.name} added you to {me?.companyName} as {roleText}
             {needsLimit && form.approvalLimit ? ` (up to ₹${form.approvalLimit})` : ''}. Open the link to set your
             password.
           </span>

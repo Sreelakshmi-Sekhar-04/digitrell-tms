@@ -21,8 +21,8 @@ async function assertUniqueContact(email: string | null, phone: string | null, e
   const dup = await prisma.user.findFirst({ where: { OR: or, NOT: exceptId ? { id: exceptId } : undefined } });
   if (!dup) return;
   if (email && dup.email === email)
-    throw conflict('Someone already uses this email on DigitRell.', { email: 'This email is already in use.' });
-  throw conflict('Someone already uses this mobile number on DigitRell.', {
+    throw conflict('Someone already uses this email.', { email: 'This email is already in use.' });
+  throw conflict('Someone already uses this mobile number.', {
     phone: 'This mobile number is already in use.',
   });
 }

@@ -228,8 +228,8 @@ export function DriversTab({
           <div className="rounded-xl bg-brand-soft p-3.5 text-sm">
             <strong>Verify {cur.upi.id} before the first advance.</strong>
             <p className="mb-2.5 mt-1 text-[13px] text-ink-muted">
-              Send ₹1 to this UPI ID from your bank app and enter the UPI reference here. Payments from DigitRell come
-              once a payment provider is connected.
+              Send ₹1 to this UPI ID from your bank app and enter the UPI reference here. Payments to the driver from
+              the app come once a payment provider is connected.
             </p>
             <div className="flex flex-wrap items-end gap-2">
               <div className="min-w-[200px] flex-1">
