@@ -18,8 +18,8 @@ test.describe('Navigation', () => {
     await mainNav(page).getByRole('link', { name: 'Master data' }).click();
     await expect(page).toHaveURL(/\/masters$/);
     await expect(page.getByRole('heading', { name: 'Master data', level: 1 })).toBeVisible();
-    await expect(page.getByRole('tab')).toHaveText(['Carriers', 'Rate cards', 'Lanes', 'Addresses', 'Users and roles']);
-    for (const [tab, button] of [['Carriers', '+ Add carrier'], ['Rate cards', '+ Add rate card'], ['Lanes', '+ Add lane'], ['Addresses', '+ Add address'], ['Users and roles', '+ Add user']]) {
+    await expect(page.getByRole('tab')).toHaveText(['Carriers', 'Rate cards', 'Lanes', 'Addresses', 'Consignees', 'Users and roles']);
+    for (const [tab, button] of [['Carriers', '+ Add carrier'], ['Rate cards', '+ Add rate card'], ['Lanes', '+ Add lane'], ['Addresses', '+ Add address'], ['Consignees', '+ Add consignee'], ['Users and roles', '+ Add user']]) {
       await page.getByRole('tab', { name: tab }).click();
       await expect(page.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true');
       await expect(page.getByRole('button', { name: button })).toBeVisible();
