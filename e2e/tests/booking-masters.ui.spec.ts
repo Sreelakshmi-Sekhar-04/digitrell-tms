@@ -27,7 +27,7 @@ const broadcast = (page: Page) => page.getByRole('radio', { name: /^Broadcast/ }
 test.describe('Booking buttons', () => {
   test('Home and the Shipments header say "Book a shipment"', async ({ page }) => {
     await loginUi(page, USERS.shipperHead);
-    await expect(page.getByRole('link', { name: '+ Book a shipment' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Book a shipment', exact: true })).toBeVisible(); // Home's action button
     await page.goto('/shipments');
     await expect(page.getByRole('link', { name: '+ Book a shipment' })).toHaveCount(1);
     await expect(page.getByText(/book your first truck|book now/i)).toHaveCount(0);

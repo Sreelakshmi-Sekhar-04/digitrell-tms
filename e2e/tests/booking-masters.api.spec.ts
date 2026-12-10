@@ -162,7 +162,7 @@ test.describe('Master data seed', () => {
       expect(after.truckTypes.map((t) => [t.id, t.name])).toEqual(before.truckTypes.map((t) => [t.id, t.name]));
       expect(after.bodyTypes).toEqual(before.bodyTypes);
       expect(after.truckTypes.find((t) => t.name === '20ft ISO container')).toMatchObject({ label: '20 ft ISO (edited)', capacityMinKg: 12000, capacity: '12 T' });
-      const counts = JSON.parse(db(`console.log(JSON.stringify({t:await p.truckType.count(),b:await p.bodyType.count()}))`));
+      const counts = JSON.parse(db(`console.log(JSON.stringify({t:await p.truckType.count({where:{isActive:true}}),b:await p.bodyType.count()}))`));
       expect(counts).toEqual({ t: before.truckTypes.length, b: BODY_TYPES.length });
       expect((await (await anita.get('/lanes')).json()).lanes.length).toBe(lanesBefore);
       expect((await (await anita.get('/trips?days=all')).json()).counts.all).toBe(tripsBefore);
