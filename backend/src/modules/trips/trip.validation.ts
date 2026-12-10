@@ -11,9 +11,11 @@ export interface TripListQuery {
   laneId: string;
   days: number;
   page: number;
+  /** Optional Home view (see trips/trip-attention.ts). */
+  view?: string;
 }
 
-/** The Trips list's query string: tab, search text, lane, "last N days" and page. */
+/** The Trips list's query string: tab, search text, lane, "last N days", page and an optional Home view. */
 export function parseTripListQuery(query: Record<string, unknown>): TripListQuery {
   return {
     tab: String(query.tab ?? 'all'),
@@ -21,6 +23,7 @@ export function parseTripListQuery(query: Record<string, unknown>): TripListQuer
     laneId: String(query.laneId ?? ''),
     days: Number(query.days ?? 0),
     page: Math.max(1, Number(query.page ?? 1) || 1),
+    view: String(query.view ?? ''),
   };
 }
 

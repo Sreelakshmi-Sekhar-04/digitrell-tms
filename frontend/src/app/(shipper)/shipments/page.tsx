@@ -19,14 +19,26 @@ import type { Lane } from '@/types/master.types';
 import { TRIP_TABS } from '@/constants/trip.constants';
 import type { TripListRes, TripTab } from '@/types/trip.types';
 
+const VIEW_LABEL: Record<string, string> = {
+  in_transit: 'In transit',
+  arriving_today: 'Arriving today',
+  delayed: 'Delayed',
+  at_risk: 'At risk',
+  late: 'Delayed or at risk',
+  exceptions: 'Shipment exceptions',
+  pods_pending: 'PODs to review',
+};
+
 function TripsInner() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
   const tab = (TRIP_TABS.find((t) => t.id === params.get('tab'))?.id ?? 'all') as TripTab;
+  const view = params.get('view') ?? '';
   const q = params.get('q') ?? '';
   const laneId = params.get('laneId') ?? '';
-  const days = params.get('days') ?? '30';
+  // A Home view (from a Home tile) lists by its own rule, so the "last N days" window is off.
+  const days = params.get('days') ?? (view ? 'all' : '30');
   const page = Number(params.get('page') ?? 1);
   const [search, setSearch] = useState(q);
   const searchTimer = useRef<number | undefined>(undefined);
@@ -82,12 +94,13 @@ function TripsInner() {
     laneId,
     days: days === 'all' ? '0' : days,
     page: String(page),
+    ...(view ? { view } : {}),
   }).toString();
   const list = useApi<TripListRes>(`/trips?${query}`);
   const lanes = useApi<{ lanes: Lane[] }>('/lanes');
   const data = list.data;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
-  const filtered = !!(q || laneId || days !== '30');
+  const filtered = !!(q || laneId || view || days !== (view ? 'all' : '30'));
 
   return (
     <div className="flex flex-col gap-5">
@@ -103,6 +116,20 @@ function TripsInner() {
           </Link>
         }
       />
+      {view && (
+        <div className="flex items-center gap-2 text-[13px]">
+          <span className="rounded-full bg-brand-tint px-2.5 py-1 font-semibold text-brand-dark">
+            Showing: {VIEW_LABEL[view] ?? view}
+          </span>
+          <button
+            type="button"
+            onClick={() => setParams({ view: '' })}
+            className="min-h-[32px] font-semibold text-brand-dark hover:underline"
+          >
+            Clear
+          </button>
+        </div>
+      )}
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line">
           <Tabs

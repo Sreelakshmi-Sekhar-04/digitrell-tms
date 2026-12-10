@@ -133,15 +133,15 @@ export async function ownLane(client: Client, carriers = 1) {
   // A city of its own per call: lanes are unique per pickup city, drop city and truck type.
   const city = `Karur ${tag}`;
   const to = (await (await client.post('/addresses', { name: `Karur DC ${tag}`, city, line1: 'Thanthonimalai', kind: 'DROP' })).json()).address;
-  const lane = (await (await client.post('/lanes', { origin: 'Madurai', destination: city, truckType: '17ft', carrierIds: made.slice(0, carriers).map((c) => c.id) })).json()).lane;
+  const lane = (await (await client.post('/lanes', { origin: 'Madurai', destination: city, truckType: '19ft', carrierIds: made.slice(0, carriers).map((c) => c.id) })).json()).lane;
   // Contract rates drive the offers: carrier 0 is cheapest (₹19,000), each next one ₹500 more; the spare carrier has none.
   const rates: number[] = [];
   for (let i = 0; i < carriers; i++) {
     rates.push(19000 + i * 500);
-    const put = await client.put(`/rate-cards/${made[i].id}`, { lines: [{ origin: 'Madurai', destination: city, truckType: '17ft', rate: rates[i], transitDays: 1 }] });
+    const put = await client.put(`/rate-cards/${made[i].id}`, { lines: [{ origin: 'Madurai', destination: city, truckType: '19ft', rate: rates[i], transitDays: 1 }] });
     expect(put.status(), await put.text()).toBe(201);
   }
-  return { lane, carriers: made, rates, spare: made[carriers], booking: { pickupAddressId: from.id, dropAddressId: to.id, truckType: '17ft', materials: [{ name: 'Rice bags', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 7 } };
+  return { lane, carriers: made, rates, spare: made[carriers], booking: { pickupAddressId: from.id, dropAddressId: to.id, truckType: '19ft', materials: [{ name: 'Rice bags', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 7 } };
 }
 
 // ---------- Sourcing modes: CONTRACT and BROADCAST ----------

@@ -50,7 +50,7 @@ export function Sparkle({ size = 18, className = 'text-brand-dark' }: { size?: n
 }
 
 /** Our own wording per target, so links read the same everywhere whatever the AI wrote. */
-const TARGET_LABEL: Record<string, string> = {
+export const TARGET_LABEL: Record<string, string> = {
   'rate-cards': 'View rate cards',
   scorecard: 'View scorecard',
   reports: 'View reports',
@@ -73,17 +73,22 @@ export function TargetLink({
   label,
   targetHref,
   variant = 'button',
+  className = '',
+  arrow = false,
 }: {
   target: string;
   label: string;
   targetHref: Record<string, string>;
   variant?: 'button' | 'text';
+  className?: string;
+  arrow?: boolean;
 }) {
   if (target === 'none' || !targetHref[target]) return null;
   const text = TARGET_LABEL[target] ?? label;
   return (
-    <Link href={targetHref[target]} className={variant === 'text' ? textLinkCls : linkCls}>
+    <Link href={targetHref[target]} className={`${variant === 'text' ? textLinkCls : linkCls} ${className}`}>
       {text}
+      {arrow && <span aria-hidden="true">&nbsp;→</span>}
     </Link>
   );
 }

@@ -42,12 +42,18 @@ export interface DashboardData {
   setup: { id: string; title: string; done: boolean }[];
   approvals: DashboardApproval[];
   approvalsCount: number;
+  /** Pending approvals per kind (PAYMENT, AWARD, CLAIM, EXCEPTION). */
+  approvalsByKind?: Record<string, number>;
   /** Rate cards ending within 30 days. */
   rateCardAlerts?: { carrierId: string; carrier: string; validTo: string; daysToExpiry: number }[];
   /** Most urgent first, max 50. */
   activeTrips: ActiveTripRow[];
   activeStats: ActiveStats;
   month: {
+    /** For example "December 2026" and "2026-12"; current = this month so far. */
+    label?: string;
+    key?: string;
+    current?: boolean;
     trips: number;
     awarded: number;
     spend: number;
@@ -56,6 +62,8 @@ export interface DashboardData {
     onTimePct: number | null;
     avgPodDays: number | null;
     podsPending: number;
+    /** The same days of last month, for the change line. */
+    previous?: { trips: number; onTimePct: number | null; spend: number };
   };
 }
 
@@ -110,4 +118,83 @@ export interface AiAnswerData {
   generatedAt: string | null;
   answer: AiAnswer | null;
   error?: string;
+}
+
+// ---- GET /insights/home (shipper Home: what needs attention today) ----
+
+export interface HomeToday {
+  /** Status IN_TRANSIT. */
+  inTransit: number;
+  movingAsExpected: number;
+  /** Promised ETA falls today (India time), not yet delivered. */
+  arrivingToday: number;
+  deliveredToday: number;
+  /** Past promised ETA and not delivered. Missing tracking is not a delay. */
+  delayed: number;
+  /** In transit, not delayed, due within 6 hours. */
+  atRisk: number;
+  /** Delivered, POD not yet reviewed. */
+  podsPending: number;
+}
+
+export type HomeExceptionType = 'DELAYED' | 'MISSED_PICKUP' | 'NO_TRUCK_DRIVER' | 'NO_TRACKING' | 'MISSING_DOCS';
+
+export interface HomeExceptionRow {
+  tripId: string;
+  number: string;
+  origin: string | null;
+  destination: string | null;
+  carrier: string | null;
+  types: HomeExceptionType[];
+  expectedDelivery: string | null;
+  delayedByHours: number | null;
+  /** Whole hours since the last tracking update; null = none received yet. */
+  trackingStaleHours: number | null;
+  missingDocs: string[];
+}
+
+export type HomePriority = 'urgent' | 'high' | 'normal';
+export type HomeDecisionGroup = 'AWARD' | 'PAYMENT' | 'CLAIM' | 'EXCEPTION' | 'RATE_CARD' | 'POD';
+
+export interface HomeDecision {
+  id: string;
+  group: HomeDecisionGroup;
+  priority: HomePriority;
+  title: string;
+  detail: string | null;
+  ref: string;
+  tripId: string | null;
+  carrier: string | null;
+  amount: number | null;
+  approvalId: string | null;
+  waitingSince: string | null;
+  dueDate: string | null;
+}
+
+export interface HomeActivity {
+  id: string;
+  at: string;
+  who: string;
+  isPerson: boolean;
+  text: string;
+  ref: string | null;
+  tripId: string | null;
+}
+
+export interface HomeData {
+  firstTime: boolean;
+  setup: { id: string; title: string; done: boolean }[];
+  today: HomeToday | null;
+  exceptions: { total: number; items: HomeExceptionRow[] } | null;
+  decisions: {
+    count: number;
+    approvalsCount: number;
+    approvalsByKind: Record<string, number>;
+    rateCardCount: number;
+    podsPending: number;
+    items: HomeDecision[];
+  } | null;
+  activity: HomeActivity[] | null;
+  /** Sections that failed on the server (their value above is null). */
+  errors: Partial<Record<'setup' | 'today' | 'exceptions' | 'decisions' | 'activity', string>>;
 }

@@ -14,6 +14,18 @@ async function assertUniqueDriverPhone(phone: unknown, exceptId?: string) {
     });
 }
 
+/** One licence belongs to one person, so no two drivers on DigitRell may share a number (stored normalised). */
+async function assertUniqueLicence(licenceNumber: unknown, exceptId?: string) {
+  if (typeof licenceNumber !== 'string' || !licenceNumber) return;
+  const dup = await prisma.driver.findFirst({
+    where: { licenceNumber, NOT: exceptId ? { id: exceptId } : undefined },
+  });
+  if (dup)
+    throw conflict('A driver with this licence number is already registered.', {
+      licenceNumber: 'This licence number is already used by another driver.',
+    });
+}
+
 export async function loadDriver(id: string, carrierId: string) {
   const d = await prisma.driver.findFirst({ where: { id, carrierId } });
   if (!d) throw notFound('That driver no longer exists.');
@@ -40,6 +52,7 @@ export async function listDrivers(carrierId: string, me: string, includeInactive
 
 export async function createDriver(carrierId: string, me: string, data: Prisma.DriverUncheckedUpdateInput) {
   await assertUniqueDriverPhone(data.phone);
+  await assertUniqueLicence(data.licenceNumber);
   const d = await prisma.driver.create({ data: { ...(data as Prisma.DriverUncheckedCreateInput), carrierId } });
   await audit(me, 'DRIVER_ADDED', { id: d.id, name: d.name });
   return viewOf(d, carrierId, me);
@@ -52,6 +65,7 @@ export async function updateDriver(
   data: Prisma.DriverUncheckedUpdateInput & { upiId?: string | null },
 ) {
   await assertUniqueDriverPhone(data.phone, existing.id);
+  await assertUniqueLicence(data.licenceNumber, existing.id);
   const busy = await busyTrips(carrierId);
   if (data.isActive === false && busy.driver.has(existing.id)) {
     throw badRequest(`This driver is on ${busy.driver.get(existing.id)}. Deactivate them after the shipment.`);

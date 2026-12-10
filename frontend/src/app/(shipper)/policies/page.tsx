@@ -217,7 +217,7 @@ export default function PoliciesPage() {
               inputMode="numeric"
               disabled={!canEdit}
               value={form.freeWaitingHours}
-              onChange={(e) => setForm({ ...form, freeWaitingHours: e.target.value.replace(/[^d]/g, '').slice(0, 2) })}
+              onChange={(e) => setForm({ ...form, freeWaitingHours: e.target.value.replace(/[^\d]/g, '').slice(0, 2) })}
               error={errors.freeWaitingHours}
               help="Detention starts after this. A rate card line can set its own."
             />
@@ -227,7 +227,7 @@ export default function PoliciesPage() {
               inputMode="numeric"
               disabled={!canEdit}
               value={form.paymentTermsDays}
-              onChange={(e) => setForm({ ...form, paymentTermsDays: e.target.value.replace(/[^d]/g, '').slice(0, 3) })}
+              onChange={(e) => setForm({ ...form, paymentTermsDays: e.target.value.replace(/[^\d]/g, '').slice(0, 3) })}
               error={errors.paymentTermsDays}
               help="Days after the invoice that you pay."
             />

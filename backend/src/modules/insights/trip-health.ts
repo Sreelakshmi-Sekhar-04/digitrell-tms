@@ -1,4 +1,7 @@
 export const HOUR_MS = 3600_000;
+/** Fixed thresholds of the health rule (shared with the Home dashboard rules). */
+export const AT_RISK_HOURS = 6;
+export const STALE_TRACKING_HOURS = 12;
 export type TripHealth = 'on-track' | 'at-risk' | 'delayed';
 
 /**
@@ -14,8 +17,8 @@ export function tripHealth(
   const last = t.lastUpdateAt?.getTime() ?? null;
   if (t.status !== 'IN_TRANSIT') return { health: 'on-track', reasons: [], due, last };
   const reasons: string[] = [];
-  if (due != null && due - now <= 6 * HOUR_MS) reasons.push(due < now ? 'past promised ETA' : 'within 6 hours of promised ETA');
-  if (last == null || now - last >= 12 * HOUR_MS) reasons.push('no location update for 12 hours or more');
+  if (due != null && due - now <= AT_RISK_HOURS * HOUR_MS) reasons.push(due < now ? 'past promised ETA' : 'within 6 hours of promised ETA');
+  if (last == null || now - last >= STALE_TRACKING_HOURS * HOUR_MS) reasons.push('no location update for 12 hours or more');
   const health: TripHealth = due != null && due < now ? 'delayed' : reasons.length ? 'at-risk' : 'on-track';
   return { health, reasons, due, last };
 }

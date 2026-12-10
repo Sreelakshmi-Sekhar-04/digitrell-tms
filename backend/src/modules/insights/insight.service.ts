@@ -127,7 +127,10 @@ const HEALTH_RANK = { delayed: 0, 'at-risk': 1, 'on-track': 2 } as const;
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
 /** Active trips for the Home table (most urgent first, max 50) plus counts by the fixed health rule. */
-function activeBoard(active: Awaited<ReturnType<typeof prisma.trip.findMany<{ include: typeof tripInclude }>>>, podRule: string) {
+function activeBoard(
+  active: Awaited<ReturnType<typeof prisma.trip.findMany<{ include: typeof tripInclude }>>>,
+  podRule: string,
+) {
   const now = Date.now();
   const all = active.map((t) => ({ t, h: tripHealth(t, now) }));
   const late = all.filter((x) => x.h.health === 'delayed');
@@ -164,8 +167,55 @@ function activeBoard(active: Awaited<ReturnType<typeof prisma.trip.findMany<{ in
   return { rows, stats };
 }
 
+/** Rate cards ending within 30 days (info card on Home; expired cards keep their existing behaviour). */
+export async function rateCardAlertsFor(shipperId: string) {
+  const cards = await prisma.rateCard.findMany({
+    where: { shipperId, validTo: { not: null } },
+    include: { carrier: { select: { id: true, name: true } } },
+  });
+  return cards
+    .filter(expiringSoon)
+    .map((c) => ({
+      carrierId: c.carrier.id,
+      carrier: c.carrier.name,
+      validTo: isoDate(c.validTo)!,
+      daysToExpiry: daysToExpiry(c)!,
+    }))
+    .sort((a, b) => a.daysToExpiry - b.daysToExpiry);
+}
+
+/** First-time setup checklist (Home shows it until the first shipment is booked). */
+export async function setupSteps(shipperId: string, updatedById: string | null, tripCount: number) {
+  const [laneCount, lanesWithCarriers, addresses] = await Promise.all([
+    prisma.lane.count({ where: { shipperId, isActive: true } }),
+    prisma.lane.count({ where: { shipperId, isActive: true, carriers: { some: {} } } }),
+    prisma.address.count({ where: { companyId: shipperId, isActive: true } }),
+  ]);
+  return [
+    { id: 'addresses', title: 'Save your addresses', done: addresses > 0 },
+    { id: 'lanes', title: 'Add your lanes', done: laneCount > 0 },
+    { id: 'carriers', title: 'Approve carriers', done: lanesWithCarriers > 0 },
+    { id: 'limits', title: 'Check approval limits', done: !!updatedById },
+    { id: 'booking', title: 'Book a shipment', done: tripCount > 0 },
+  ];
+}
+
 /** The Home dashboard: setup checklist, approvals, rate-card alerts, active trips and this month's figures. */
-export async function dashboard(shipperId: string) {
+/** Months the Home tiles can show: this month and the 5 before it (offset 0 to -5). */
+export const DASHBOARD_MONTHS = 6;
+export function monthOffsetOf(key: unknown) {
+  const m = /^(d{4})-(d{2})$/.exec(String(key ?? ''));
+  if (!m) return 0;
+  const nowIst = new Date(Date.now() + IST_OFFSET_MS);
+  const diff = (Number(m[1]) - nowIst.getUTCFullYear()) * 12 + (Number(m[2]) - 1 - nowIst.getUTCMonth());
+  return diff <= 0 && diff > -DASHBOARD_MONTHS ? diff : 0;
+}
+
+export async function dashboard(shipperId: string, offset = 0) {
+  // This month so far is compared with the same days of last month; a past month with the whole month before.
+  const from = monthStart(offset);
+  const to = offset === 0 ? new Date(Date.now() + DAY_MS) : monthStart(offset + 1);
+  const span = offset === 0 ? Date.now() - from.getTime() : to.getTime() - from.getTime();
   const [approvals, policy, laneCount, lanesWithCarriers, tripCount, active, m, podsPending] = await Promise.all([
     listApprovals(shipperId),
     getPolicy(shipperId),
@@ -176,23 +226,14 @@ export async function dashboard(shipperId: string) {
       where: { shipperId, status: { notIn: ['CLOSED', 'CANCELLED'] } },
       include: tripInclude,
     }),
-    metrics(shipperId, monthStart(0), new Date(Date.now() + DAY_MS)),
+    metrics(shipperId, from, to),
     prisma.trip.count({ where: { shipperId, status: 'DELIVERED' } }),
   ]);
-  // Rate cards ending within 30 days (info card on Home; expired cards keep their existing behaviour).
-  const cards = await prisma.rateCard.findMany({
-    where: { shipperId, validTo: { not: null } },
-    include: { carrier: { select: { id: true, name: true } } },
-  });
-  const rateCardAlerts = cards
-    .filter(expiringSoon)
-    .map((c) => ({
-      carrierId: c.carrier.id,
-      carrier: c.carrier.name,
-      validTo: isoDate(c.validTo)!,
-      daysToExpiry: daysToExpiry(c)!,
-    }))
-    .sort((a, b) => a.daysToExpiry - b.daysToExpiry);
+  const prevFrom = monthStart(offset - 1);
+  const before = await metrics(shipperId, prevFrom, new Date(Math.min(prevFrom.getTime() + span, from.getTime())));
+  const byKind: Record<string, number> = {};
+  for (const a of approvals) byKind[a.kind] = (byKind[a.kind] ?? 0) + 1;
+  const rateCardAlerts = await rateCardAlertsFor(shipperId);
   const board = activeBoard(active, policy.podRule);
   const addresses = await prisma.address.count({ where: { companyId: shipperId, isActive: true } });
   const setup = [
@@ -205,12 +246,20 @@ export async function dashboard(shipperId: string) {
   return {
     firstTime: tripCount === 0,
     setup,
-    approvals: approvals.slice(0, 3),
+    approvals: approvals.slice(0, 6),
     approvalsCount: approvals.length,
+    approvalsByKind: byKind,
     rateCardAlerts,
     activeTrips: board.rows,
     activeStats: board.stats,
-    month: { ...m.kpis, podsPending },
+    month: {
+      label: monthLabel(from),
+      key: new Date(from.getTime() + IST_OFFSET_MS).toISOString().slice(0, 7),
+      current: offset === 0,
+      ...m.kpis,
+      podsPending,
+      previous: { trips: before.kpis.trips, onTimePct: before.kpis.onTimePct, spend: before.kpis.spend },
+    },
   };
 }
 

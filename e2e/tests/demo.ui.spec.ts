@@ -5,17 +5,24 @@ const field = (page: Page, label: string) =>
   page.getByLabel(new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\*| \\(optional\\))?$`));
 
 test.describe('Demo data on screen', () => {
-  test('Home shows the decisions waiting, this month and the active trips', async ({ page, request }) => {
+  test('Home shows the decisions waiting, the live tiles and the shipment exceptions', async ({ page, request }) => {
     const lakshmi = await asUser(request, USERS.demoHead);
-    const dash = await (await lakshmi.get('/insights/dashboard')).json();
+    const home = await (await lakshmi.get('/insights/home')).json();
     await loginUi(page, USERS.demoHead);
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Lakshmi');
     await expect(page.getByRole('heading', { name: 'Needs your decision' })).toBeVisible();
     await expect(page.getByText('Nothing waiting for you')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Set up in five steps' })).toHaveCount(0);
-    const active = page.getByRole('table', { name: 'Active shipments' });
-    await expect(active.getByRole('row')).not.toHaveCount(1);
-    for (const t of dash.activeTrips.slice(0, 3)) await expect(active.getByText(t.number)).toBeVisible();
+    // Each tile shows the number the API reports for today.
+    const today = page.getByRole('group', { name: 'Today' });
+    await expect(today.getByRole('link', { name: /^In transit/ })).toContainText(String(home.today.inTransit));
+    await expect(today.getByRole('link', { name: /^PODs to review/ })).toContainText(String(home.today.podsPending));
+    await expect(page.getByRole('table', { name: 'Active shipments' })).toHaveCount(0);
+    // The demo data has shipments in exception: the top ones are listed, each shipment once.
+    expect(home.exceptions.total).toBeGreaterThan(0);
+    const exceptions = page.getByRole('region', { name: 'Shipment exceptions' });
+    await expect(exceptions.getByRole('link', { name: `View all (${home.exceptions.total})` })).toBeVisible();
+    for (const e of home.exceptions.items.slice(0, 3)) await expect(exceptions.getByRole('link', { name: new RegExp(e.number) })).toBeVisible();
   });
 
   test('Trips: tab counts match the data, and search finds a demo trip by its PO reference', async ({ page, request }) => {
