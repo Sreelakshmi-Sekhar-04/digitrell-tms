@@ -10,9 +10,10 @@ import { truckTypeNames } from '../masters/vehicle-type.service';
 import { CANCEL_REASON_LABEL, EXCEPTION_KINDS, FIX_KINDS } from '../trips/exception.service';
 import { where } from './tools/booking.tools';
 import { canonCities } from './assistant.places';
+import { completeBookingForm, MODE_LABEL, WEIGHT_UNITS } from './assistant.booking';
 import type { Tool, ToolContext } from './assistant.types';
 
-export const FORM_KINDS = ['choice', 'date', 'datetime', 'number', 'text'] as const;
+export const FORM_KINDS = ['choice', 'multi', 'date', 'datetime', 'number', 'text'] as const;
 export type FormFieldKind = (typeof FORM_KINDS)[number];
 
 export interface FormField {
@@ -45,6 +46,8 @@ const title = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 const SIMPLE_SOURCES: Record<string, () => string[]> = {
   truckType: () => truckTypeNames(),
   packageUnit: () => [...PACKAGE_UNITS],
+  weightUnit: () => WEIGHT_UNITS.map((u) => u.label),
+  sourcingMode: () => Object.values(MODE_LABEL),
   paymentMode: () => ['UPI', 'Bank'],
   claimType: () => ['Damage', 'Shortage'],
   cancelReason: () => Object.values(CANCEL_REASON_LABEL),
@@ -168,7 +171,7 @@ export async function buildForm(ctx: ToolContext, args: Record<string, unknown>)
     } else if (Array.isArray(f.options)) {
       options = [...new Set(f.options.map((o) => clean(o, MAX_OPTION)).filter(Boolean))].slice(0, MAX_FORM_OPTIONS);
     }
-    if (kind === 'choice') {
+    if (kind === 'choice' || kind === 'multi') {
       // A choice with no real options (empty master data, bad source) can only be typed.
       if (options?.length) options = options.slice(0, MAX_FORM_OPTIONS);
       else (kind = 'text'), (options = undefined);
@@ -181,6 +184,8 @@ export async function buildForm(ctx: ToolContext, args: Record<string, unknown>)
     } else if (f.value !== undefined && f.value !== null && f.value !== '') {
       const s = clean(String(f.value), MAX_VALUE);
       if (kind === 'choice') value = matchOption(options!, s);
+      // Several options in one ", "-joined string (an option may hold a comma, such as a rupee amount): keep the ones contained in it.
+      else if (kind === 'multi') value = options!.filter((o) => s.includes(o)).join(', ') || undefined;
       else if (kind === 'date') value = DATE.test(s) ? s : undefined;
       else if (kind === 'datetime') value = DATETIME.test(s) ? s : undefined;
       else value = s || undefined;
@@ -267,6 +272,7 @@ export const REQUEST_DETAILS_TOOL: Tool = {
   label: 'Preparing a form',
   async run(ctx, args) {
     const form = await buildForm(ctx, args);
+    if (form) await completeBookingForm(ctx, form);
     if (!form)
       return { error: 'The form was not valid. Ask the user for these details in a short plain message instead.' };
     // Everything required is already known (and no prepare_ call was rejected this turn): ask nothing, go on to the prepare_ tool.
@@ -287,4 +293,5 @@ export const REQUEST_DETAILS_TOOL: Tool = {
 export const FORM_PROMPT = `Collecting details: when you need information, call request_details instead of asking in text, alone in its turn with at most one short line. One form per action with ALL missing fields (optional ones required:false). Labels are short plain names, no hints like (optional) or (YYYY-MM-DD). Use source for choices (never invent options). Kinds: date (YYYY-MM-DD), datetime (YYYY-MM-DDTHH:mm, India time), number (with unit), text only for truly free input.
 Prefill value ONLY with what the user said in ANY message (typed or spoken), never a default or guess (no date unless a day was named). For choices give the closest option; pass a place as the user said it, even an old or informal name (Bombay, Madras, Poona): the server maps it to the saved address. Translate goods named in Indian languages (gehu ka atta, chawal, cheeni, arisi) to English (Wheat atta, Rice, Sugar) before matching options. The booking reporting time is required: prefill it as the pickup date at 09:00 once the date is known, also when asking again.
 If every required value is known, NEVER show a form: call the prepare_ tool directly (the card is the confirmation). Ask only for what is missing or invalid.
-A message may answer an open form (see "[form asked: ...; already known: ...]" in the previous assistant message): "Label: value" lines, typed text, and a last line "Spoken: ..." (speech). Combine them with the earlier known details; newer or spoken values override older ones. Submitted lines like "Pickup: Kochi Plant, Kochi" go straight to the prepare_ tool (map labels to arguments, for example Payment mode Bank is BANK). If a prepare_ tool returns problems, call request_details for only those fields, with the options it gave.`;
+A message may answer an open form (see "[form asked: ...; already known: ...]" in the previous assistant message): "Label: value" lines, typed text, and a last line "Spoken: ..." (speech). Combine them with the earlier known details; newer or spoken values override older ones. Submitted lines like "Pickup: Kochi Plant, Kochi" go straight to the prepare_ tool (map labels to arguments, for example Payment mode Bank is BANK). If a prepare_ tool returns problems, call request_details for only those fields, with the options it gave.
+Booking weight is two fields: weight (number) and weightUnit (source weightUnit: tonnes, kg or pounds). Prefill weightUnit only when the user said a unit ("10 ton", "5000 kg", "dus hazaar kilo"); a bare number never means tonnes, leave the unit empty so the user is asked. Booking also has sourcingMode (source sourcingMode: Contract or Broadcast), "How to find a carrier": prefill it only when the user said contract or broadcast. If a prepare_ tool says a form is already on screen, say nothing more.`;

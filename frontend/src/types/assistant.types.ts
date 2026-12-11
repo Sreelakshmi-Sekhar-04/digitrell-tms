@@ -42,13 +42,16 @@ export interface PendingAttachment {
   error?: string;
 }
 
+export type FormFieldKind = 'choice' | 'multi' | 'date' | 'datetime' | 'number' | 'text';
+
 export interface AssistantFormField {
   key: string;
   label: string;
-  kind: 'choice' | 'date' | 'datetime' | 'number' | 'text';
+  kind: FormFieldKind;
   options?: string[];
   required?: boolean;
-  value?: string | number;
+  /** For 'multi': an array of option labels, or a ", "-joined string, to pre-tick. */
+  value?: string | number | string[];
   unit?: string;
 }
 
