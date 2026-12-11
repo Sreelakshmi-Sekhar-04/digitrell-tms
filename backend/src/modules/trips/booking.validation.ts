@@ -31,7 +31,7 @@ export function parseBookingFields(v: Validator, body: Record<string, unknown>, 
   const weight = typeof weightRaw === 'number' ? weightRaw : Number(String(weightRaw ?? '').replace(',', '.'));
   if (weightRaw == null || weightRaw === '' || !Number.isFinite(weight))
     v.fail('weightTonnes', 'Enter the weight in tonnes, e.g. 14.');
-  else if (weight <= 0 || weight > 60) v.fail('weightTonnes', 'Weight must be between 0.1 and 60 tonnes.');
+  else if (weight <= 0 || weight > MAX_WEIGHT_TONNES) v.fail('weightTonnes', 'Weight must be between 0.1 and 60 tonnes.');
   const receiverContact = v.text('receiverContact', 'the receiver contact', { max: 80 });
   const reference = v.text('reference', 'your reference', { max: 40 });
   const notes = v.text('notes', 'notes', { max: 200 });
@@ -53,6 +53,9 @@ export function parseBookingFields(v: Validator, body: Record<string, unknown>, 
     reportingRaw,
   };
 }
+
+/** The heaviest cargo a booking accepts, in tonnes (the booking page checks the same limit). */
+export const MAX_WEIGHT_TONNES = 60;
 
 /** Pickup date rules: a real date, not in the past, at most MAX_DAYS_AHEAD days ahead. */
 export function checkPickupDate(v: Validator, pickupDate: string | null) {

@@ -27,7 +27,7 @@ const ACTION_TOOL: Record<string, string> = {
   query_invoice: 'prepare_query_invoice',
   pay: 'prepare_record_payment',
 };
-const NUMERIC_KEYS = ['hours', 'qty', 'unitValue', 'weightTonnes', 'amount'];
+const NUMERIC_KEYS = ['hours', 'qty', 'unitValue', 'weightTonnes', 'weight', 'amount'];
 const ACTION_LINE = new RegExp(`^\s*(${Object.keys(ACTION_TOOL).join('|')})\s*:(.*)$`, 'is');
 
 /** "key=value; key=value" to an object (tests only). */
@@ -51,8 +51,10 @@ const BOOKING_FORM = {
     { key: 'material', label: 'Material', kind: 'choice', source: 'material' },
     { key: 'packageQty', label: 'Packages', kind: 'number' },
     { key: 'packageUnit', label: 'Unit', kind: 'choice', source: 'packageUnit' },
-    { key: 'weightTonnes', label: 'Weight', kind: 'number', unit: 'tonnes' },
+    { key: 'weight', label: 'Weight', kind: 'number' },
+    { key: 'weightUnit', label: 'Weight unit', kind: 'choice', source: 'weightUnit' },
     { key: 'reportingAt', label: 'Reporting time', kind: 'datetime' },
+    { key: 'sourcingMode', label: 'How to find a carrier', kind: 'choice', source: 'sourcingMode' },
     { key: 'reference', label: 'Reference', kind: 'text', required: false },
   ],
 };
@@ -64,7 +66,13 @@ const BOOKING_LABELS: Record<string, string> = {
   material: 'material',
   packages: 'packageQty',
   unit: 'packageUnit',
-  weight: 'weightTonnes',
+  'package unit': 'packageUnit',
+  weight: 'weight',
+  'weight unit': 'weightUnit',
+  'how to find a carrier': 'sourcingMode',
+  'contract carriers': 'carriers',
+  'quote window': 'quoteWindowHours',
+  budget: 'budget',
   'reporting time': 'reportingAt',
   reference: 'reference',
 };
@@ -77,9 +85,16 @@ function bookingFromForm(text: string): Record<string, unknown> {
     const key = i > 0 ? BOOKING_LABELS[line.slice(0, i).trim().toLowerCase()] : undefined;
     if (!key) continue;
     const v = line.slice(i + 1).trim();
-    out[key] = key === 'packageQty' || key === 'weightTonnes' ? Number(v.replace(/[^\d.]/g, '')) : v;
+    out[key] = ['packageQty', 'weight', 'budget', 'quoteWindowHours'].includes(key) ? Number(v.replace(/[^\d.]/g, '')) : v;
   }
   return out;
+}
+
+/** Weight with its unit word, and Contract or Broadcast, from a sentence (tests only). */
+function weightAndMode(s: string): Record<string, string | number> {
+  const w = s.match(/(d+(?:.d+)?)s*(ton|tonne|tonnes|kg|kilo|kilos|pounds|lbs?)/i);
+  const m = s.match(/(contract|broadcast)/i);
+  return { ...(w ? { weight: Number(w[1]), weightUnit: w[2].toLowerCase() } : {}), ...(m ? { sourcingMode: m[1].toLowerCase() } : {}) };
 }
 
 /** Deterministic suggested replies for tests: none after an error, Yes/No after a question, else next steps. */
@@ -95,11 +110,7 @@ function fakeSuggestions(content: string, card = false): string[] {
 /** True when the last message is a successful prepare_ result (an action card is on its way to the user). */
 const cardShown = (messages: ChatMessage[]) => {
   const last = messages[messages.length - 1];
-  return (
-    last?.role === 'tool' &&
-    !!last.toolName?.startsWith('prepare_') &&
-    !/"prepared":\s*false|"error"/.test(last.content)
-  );
+  return last?.role === 'tool' && !!last.toolName?.startsWith('prepare_') && !/"prepared":\s*false|"error"/.test(last.content);
 };
 
 /**
@@ -153,25 +164,13 @@ export class FakeChatModel implements ChatModel {
       const q = s.match(/(\d+)\s*(bags?|cartons?|boxes)/i);
       const t = s.match(/(\d+\s*(?:ft|feet)\s*\w+)/i);
       const rep = s.match(/reporting\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?/i);
-      if (w) known.weightTonnes = Number(w[1]);
-      if (q)
-        (known.packageQty = Number(q[1])),
-          (known.packageUnit = q[2].replace(/s$/i, '').replace(/^./, (c) => c.toUpperCase()) + 's');
+      Object.assign(known, weightAndMode(s));
+      if (q) (known.packageQty = Number(q[1])), (known.packageUnit = q[2].replace(/s$/i, '').replace(/^./, (c) => c.toUpperCase()) + 's');
       if (t) known.truckType = t[1];
       if (/tomorrow|kal/i.test(s)) known.pickupDate = istToday(1);
       if (rep && typeof known.pickupDate === 'string')
         known.reportingAt = `${known.pickupDate}T${rep[1].padStart(2, '0')}:${rep[2] ?? '00'}`;
-      const need = [
-        'pickup',
-        'drop',
-        'pickupDate',
-        'truckType',
-        'material',
-        'packageQty',
-        'packageUnit',
-        'weightTonnes',
-        'reportingAt',
-      ];
+      const need = ['pickup', 'drop', 'pickupDate', 'truckType', 'material', 'packageQty', 'packageUnit', 'weight', 'weightUnit', 'reportingAt', 'sourcingMode'];
       if (need.every((k) => known[k] !== undefined && known[k] !== '')) return call('prepare_booking', known);
       return call('request_details', {
         ...BOOKING_FORM,
@@ -182,11 +181,11 @@ export class FakeChatModel implements ChatModel {
     const isVoice = messages.some((m) => m.role === 'system' && /speech transcript/.test(m.content));
     if (isVoice && /book a truck/i.test(text)) {
       const r = text.match(/from\s+(.+?)\s+to\s+([A-Za-z]+)/i);
-      const w = text.match(/(\d+(?:\.\d+)?)\s*(?:ton|tonne|tonnes)/i);
+      const wm = weightAndMode(text);
       const q = text.match(/(\d+)\s*(bags?|cartons?|boxes)\s+(?:of\s+)?([A-Za-z ]+?)(?:,|\s+\d|$)/i);
       const t = text.match(/,\s*([^,]*?(?:ft|feet)[^,]*?)\s*,/i);
       const rep = text.match(/reporting\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?/i);
-      if (r && w && q && t && rep && /tomorrow|kal/i.test(text))
+      if (r && wm.weight && wm.weightUnit && wm.sourcingMode && q && t && rep && /tomorrow|kal/i.test(text))
         return call('prepare_booking', {
           pickup: r[1],
           drop: r[2],
@@ -195,21 +194,18 @@ export class FakeChatModel implements ChatModel {
           material: q[3].trim(),
           packageQty: Number(q[1]),
           packageUnit: q[2].replace(/s$/i, '').replace(/^./, (c) => c.toUpperCase()) + 's',
-          weightTonnes: Number(w[1]),
+          ...wm,
           reportingAt: `${istToday(1)}T${rep[1].padStart(2, '0')}:${rep[2] ?? '00'}`,
         });
     }
     // A voice transcript (the service adds the voice note): the form comes back pre-filled with what was heard.
-    if (
-      /book a truck/i.test(text) &&
-      messages.some((m) => m.role === 'system' && /speech transcript/.test(m.content))
-    ) {
+    if (/book a truck/i.test(text) && messages.some((m) => m.role === 'system' && /speech transcript/.test(m.content))) {
       const route = text.match(/from\s+(.+?)\s+to\s+([A-Za-z]+)/i);
       const weight = text.match(/(\d+(?:\.\d+)?)\s*(?:ton|tonne|tonnes)/i);
       const prefill: Record<string, string | number> = {
         ...(route ? { pickup: route[1], drop: route[2] } : {}),
         ...(/tomorrow|kal/i.test(text) ? { pickupDate: istToday(1) } : {}),
-        ...(weight ? { weightTonnes: Number(weight[1]) } : {}),
+        ...weightAndMode(text),
       };
       return call('request_details', {
         ...BOOKING_FORM,

@@ -30,13 +30,26 @@ const isValid = (f: AssistantFormField, raw: string) => {
   if (f.kind === 'number') return Number.isFinite(Number(v)) && Number(v) > 0;
   return true;
 };
-const shown = (f: AssistantFormField, v: string) => `${v.replace('T', ' ')}${f.unit ? ' ' + f.unit : ''}`;
+// Multi answers are held as one string, ticked labels joined by SEP, so a label may contain ", ".
+const SEP = '\u001f';
+const ALL_RE = /^all(\s|$)/i;
+const listOf = (v: string) => (v ? v.split(SEP).filter(Boolean) : []);
+/** The answer as sent and shown: "a, b, c" for multi, the raw value otherwise. */
+const plain = (f: AssistantFormField, v: string) => (f.kind === 'multi' ? listOf(v).join(', ') : v);
+const shown = (f: AssistantFormField, v: string) => `${plain(f, v).replace('T', ' ')}${f.unit ? ' ' + f.unit : ''}`;
 const NEXT_CLASS =
   'inline-flex min-h-[44px] items-center justify-center rounded-btn bg-brand px-5 text-[14px] font-semibold text-white hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50';
 const BACK_CLASS =
   'inline-flex min-h-[44px] items-center justify-center rounded-btn px-3 text-[14px] font-medium text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
 
-const initial = (f: AssistantFormField) => (f.value === undefined || f.value === null ? '' : String(f.value));
+const initial = (f: AssistantFormField) => {
+  if (f.value === undefined || f.value === null) return '';
+  if (f.kind !== 'multi') return String(f.value);
+  const opts = f.options ?? [];
+  const parts = Array.isArray(f.value) ? f.value.map(String) : String(f.value).split(', ').map((s) => s.trim());
+  const hit = opts.filter((o) => parts.includes(o) || (!Array.isArray(f.value) && String(f.value).includes(o)));
+  return (hit.length ? hit : parts.filter((p) => opts.length === 0 && p)).join(SEP);
+};
 
 interface Props {
   form: FormSpec | undefined;
@@ -93,7 +106,7 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
     const read = () =>
       (form?.fields ?? [])
         .filter((x) => (valuesRef.current[x.key] ?? '').trim() !== '')
-        .map((x) => `${x.label}: ${valuesRef.current[x.key]!.trim()}${x.unit ? ' ' + x.unit : ''}`)
+        .map((x) => `${x.label}: ${plain(x, valuesRef.current[x.key]!.trim())}${x.unit ? ' ' + x.unit : ''}`)
         .join('\n');
     answersRef.current = read;
     return () => {
@@ -151,7 +164,7 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
     if (!ready) return;
     const lines = form.fields
       .filter((f) => (values[f.key] ?? '').trim() !== '')
-      .map((f) => `${f.label}: ${values[f.key]!.trim()}${f.unit ? ' ' + f.unit : ''}`);
+      .map((f) => `${f.label}: ${plain(f, values[f.key]!.trim())}${f.unit ? ' ' + f.unit : ''}`);
     onSubmit(lines.join('\n'));
   };
 
@@ -218,6 +231,40 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
           />
         )}
       </>
+    );
+  };
+
+  const renderMulti = (f: AssistantFormField) => {
+    const options = f.options ?? [];
+    const ticked = listOf(values[f.key] ?? '');
+    const allOpt = options.find((o) => ALL_RE.test(o.trim()));
+    const toggle = (o: string) => {
+      let next: string[];
+      if (o === allOpt) {
+        next = ticked.includes(o) ? [] : [...options];
+      } else {
+        next = ticked.includes(o) ? ticked.filter((t) => t !== o) : [...ticked, o];
+        // Any manual change leaves "All" off; ticking the last remaining carrier turns it on.
+        next = next.filter((t) => t !== allOpt);
+        if (allOpt && options.filter((x) => x !== allOpt).every((x) => next.includes(x))) next = [...options];
+      }
+      set(f.key, options.filter((x) => next.includes(x)).join(SEP));
+    };
+    return (
+      <div role="group" aria-label={f.label} className="flex flex-wrap gap-2">
+        {options.map((o) => (
+          <button
+            key={o}
+            type="button"
+            aria-pressed={ticked.includes(o)}
+            data-testid="assistant-form-option"
+            onClick={() => toggle(o)}
+            className={pill(ticked.includes(o))}
+          >
+            {o}
+          </button>
+        ))}
+      </div>
     );
   };
 
@@ -327,6 +374,7 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
   const renderBody = (f: AssistantFormField, auto?: () => void) => (
     <>
       {f.kind === 'choice' && renderChoice(f, auto)}
+      {f.kind === 'multi' && renderMulti(f)}
       {f.kind === 'date' && renderDate(f, auto)}
       {f.kind === 'datetime' && renderDateTime(f, auto)}
       {f.kind === 'number' && renderNumber(f)}
