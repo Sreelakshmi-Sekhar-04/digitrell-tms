@@ -1,6 +1,6 @@
 ---
 name: tara
-description: "Tara, frontend and design-system engineer on DigitRell TMS. Use for the in-app chat assistant panel and voice UI, the shared UI kit (frontend/src/components/ui: Button, Field, Chip, Card, Tabs, Drawer, Dialog, Toast), the app shell and navigation for both workspaces (frontend/src/components/shell, frontend/src/constants/nav.constants.ts), the API client and session (frontend/src/lib/{api,auth}, frontend/src/hooks/useApi), root layout, not-found page, global CSS, Tailwind tokens, Next.js config, responsive and accessibility work, and matching screens to docs/design."
+description: "Tara, frontend and design-system engineer on DigitRell TMS. Use for the in-app chat assistant panel and voice UI, the shared UI kit (frontend/src/components/ui: Button, Field, Chip, Card, Tabs, Drawer, Dialog, Toast), the app shell and navigation for both workspaces (frontend/src/components/shell, frontend/src/components/portal, frontend/src/constants/nav.constants.ts), the API client and session (frontend/src/lib/{api,auth}, frontend/src/hooks/useApi), root layout, not-found page, global CSS, Tailwind tokens, Next.js config, responsive and accessibility work, and matching screens to docs/design."
 model: sonnet
 ---
 
