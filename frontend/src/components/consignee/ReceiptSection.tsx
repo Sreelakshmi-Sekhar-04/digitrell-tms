@@ -23,7 +23,10 @@ export function ReceiptSection({ s, onChange }: { s: ConsigneeShipment; onChange
   const ready = async () => {
     setBusy('ready');
     try {
-      const r = await api<{ shipment: ConsigneeShipment }>(`/consignee/shipments/${s.id}/ready`, { method: 'POST', json: {} });
+      const r = await api<{ shipment: ConsigneeShipment }>(`/consignee/shipments/${s.id}/ready`, {
+        method: 'POST',
+        json: {},
+      });
       onChange(r.shipment);
       toast({ tone: 'success', title: 'Noted. The carrier can see you are ready.' });
     } catch (e) {
@@ -58,19 +61,39 @@ export function ReceiptSection({ s, onChange }: { s: ConsigneeShipment; onChange
         )}
         {s.canMarkReady && !s.canConfirmReceipt && (
           <div>
-            {readyDone && <p className="mb-2 text-sm text-ink-soft">You told the carrier you are ready. You can send this again if things change.</p>}
-            <Button variant="secondary" loading={busy === 'ready'} onClick={ready}>We&apos;re ready to receive</Button>
+            {readyDone && (
+              <p className="mb-2 text-sm text-ink-soft">
+                You told the carrier you are ready. You can send this again if things change.
+              </p>
+            )}
+            <Button variant="secondary" loading={busy === 'ready'} onClick={ready}>
+              We&apos;re ready to receive
+            </Button>
           </div>
         )}
         {s.canConfirmReceipt && !open && (
-          <Button onClick={() => setOpen(true)} className="w-full sm:w-auto sm:self-start">Confirm receipt</Button>
+          <Button onClick={() => setOpen(true)} className="w-full sm:w-auto sm:self-start">
+            Confirm receipt
+          </Button>
         )}
         {s.canConfirmReceipt && open && <ReceiptForm s={s} onDone={onChange} />}
         {canPhoto && (
           <div>
-            <p className="mb-2 text-xs text-ink-muted">Photos of shortage or damage help the shipper. JPG, PNG, WebP or PDF, up to 5 MB.</p>
-            <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" tabIndex={-1} aria-label="Choose a photo to upload" onChange={(e) => addPhoto(e.target.files?.[0])} />
-            <Button variant="secondary" loading={busy === 'photo'} onClick={() => fileRef.current?.click()}>Add photo</Button>
+            <p className="mb-2 text-xs text-ink-muted">
+              Photos of shortage or damage help the shipper. JPG, PNG, WebP or PDF, up to 5 MB.
+            </p>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,application/pdf"
+              className="sr-only"
+              tabIndex={-1}
+              aria-label="Choose a photo to upload"
+              onChange={(e) => addPhoto(e.target.files?.[0])}
+            />
+            <Button variant="secondary" loading={busy === 'photo'} onClick={() => fileRef.current?.click()}>
+              Add photo
+            </Button>
           </div>
         )}
       </div>

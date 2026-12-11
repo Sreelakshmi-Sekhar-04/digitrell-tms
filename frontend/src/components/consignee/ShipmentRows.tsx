@@ -14,10 +14,17 @@ export function StatusChip({ label, testId }: { label: string; testId?: string }
 
 /** One shipment as a tappable row; pending receipts get a prominent "Confirm receipt" link. */
 export function ShipmentRow({ s }: { s: ConsigneeShipmentRow }) {
-  const when = s.deliveredAt ? `Delivered ${dateTimeIST(s.deliveredAt)}` : s.expectedAt ? `Expected ${dateTimeIST(s.expectedAt)}` : 'Arrival time not set yet';
+  const when = s.deliveredAt
+    ? `Delivered ${dateTimeIST(s.deliveredAt)}`
+    : s.expectedAt
+      ? `Expected ${dateTimeIST(s.expectedAt)}`
+      : 'Arrival time not set yet';
   return (
     <li className="flex flex-col gap-2 px-4 py-3.5">
-      <Link href={`/consignee/shipments/${s.id}`} className="flex min-h-[44px] flex-col gap-1 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+      <Link
+        href={`/consignee/shipments/${s.id}`}
+        className="flex min-h-[44px] flex-col gap-1 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+      >
         <span className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[15px] font-semibold text-ink">{s.number}</span>
           <span className="flex flex-wrap gap-1.5">

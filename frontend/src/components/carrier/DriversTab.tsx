@@ -113,7 +113,7 @@ export function DriversTab({
           title="No drivers yet"
           action={canManage ? <Button onClick={() => d.open('new')}>Add a driver</Button> : undefined}
         >
-          Drivers get the shipment, LR and status buttons on WhatsApp. They can be given the driver app from their row.
+          Give a driver the driver app from their row to let them record trip steps, problems and the POD themselves.
         </EmptyState>
       ) : (
         <DataTable

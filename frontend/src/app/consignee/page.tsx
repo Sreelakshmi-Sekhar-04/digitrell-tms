@@ -36,7 +36,9 @@ export default function ConsigneeHomePage() {
         ))
       ) : (
         <Card>
-          <EmptyState title="Nothing needs you right now">When a shipment is on its way to you, it shows up here.</EmptyState>
+          <EmptyState title="Nothing needs you right now">
+            When a shipment is on its way to you, it shows up here.
+          </EmptyState>
         </Card>
       )}
     </div>

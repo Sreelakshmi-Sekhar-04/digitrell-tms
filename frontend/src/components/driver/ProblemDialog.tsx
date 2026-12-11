@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { DriverTrip } from '@/types/driver.types';
 import { ISSUE_REASONS } from '@/constants/driver.constants';
-import { localToIso, nowIstLocal } from '@/utils/date.utils';
+import { istLocalToIso, nowIstLocal } from '@/utils/date.utils';
 import { photoProblem } from '@/utils/driver.utils';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
@@ -36,7 +36,7 @@ export function ProblemDialog({
     f.append('reason', reason);
     f.append('description', description.trim());
     if (location.trim()) f.append('location', location.trim());
-    if (eta) f.append('newEta', localToIso(eta)!);
+    if (eta) f.append('newEta', istLocalToIso(eta)!);
     if (file) f.append('photo', file);
     if (await a.form('/issues', f, 'Problem reported. Your office has been told.')) {
       setReason('');

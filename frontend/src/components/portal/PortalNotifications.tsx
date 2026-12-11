@@ -44,7 +44,9 @@ export function PortalNotifications({ base }: { base: '/driver/trips' | '/consig
         </Card>
       ) : !data.notifications.length ? (
         <Card>
-          <EmptyState title="No notifications yet">New assignments and updates on your shipments show up here.</EmptyState>
+          <EmptyState title="No notifications yet">
+            New assignments and updates on your shipments show up here.
+          </EmptyState>
         </Card>
       ) : (
         <Card className="divide-y divide-line">

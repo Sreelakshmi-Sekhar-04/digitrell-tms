@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
 import { RECEIPT_CHOICES } from '@/constants/consignee.constants';
-import { localToIso, nowIstLocal } from '@/utils/date.utils';
+import { istLocalToIso, nowIstLocal } from '@/utils/date.utils';
 import type { ConsigneeShipment, ReceiptOutcome } from '@/types/consignee.types';
 
 const num = (v: string) => (v.trim() === '' ? undefined : Number(v));
@@ -32,7 +32,7 @@ export function ReceiptForm({ s, onDone }: { s: ConsigneeShipment; onDone: (s: C
     setBusy(true);
     setFields({});
     setMessage('');
-    const body: Record<string, unknown> = { outcome, receivedAt: localToIso(receivedAt) };
+    const body: Record<string, unknown> = { outcome, receivedAt: istLocalToIso(receivedAt) };
     if (outcome !== 'REJECTED') body.receivedQty = num(received);
     if (outcome === 'ACCEPTED_WITH_DISCREPANCY') {
       body.shortQty = num(short);
@@ -41,8 +41,15 @@ export function ReceiptForm({ s, onDone }: { s: ConsigneeShipment; onDone: (s: C
     }
     if (outcome === 'REJECTED') body.rejectReason = reason.trim() || undefined;
     try {
-      const r = await api<{ shipment: ConsigneeShipment }>(`/consignee/shipments/${s.id}/receipt`, { method: 'POST', json: body });
-      toast({ tone: 'success', title: 'Receipt recorded', text: 'Thank you. The shipper can now see your confirmation.' });
+      const r = await api<{ shipment: ConsigneeShipment }>(`/consignee/shipments/${s.id}/receipt`, {
+        method: 'POST',
+        json: body,
+      });
+      toast({
+        tone: 'success',
+        title: 'Receipt recorded',
+        text: 'Thank you. The shipper can now see your confirmation.',
+      });
       onDone(r.shipment);
     } catch (err) {
       const f = formErrors(err);
@@ -61,8 +68,17 @@ export function ReceiptForm({ s, onDone }: { s: ConsigneeShipment; onDone: (s: C
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-[13px] font-semibold text-ink-soft">What happened at delivery?</legend>
         {RECEIPT_CHOICES.map((c) => (
-          <label key={c.id} className={`flex min-h-[44px] cursor-pointer items-start gap-3 rounded-card border p-3 ${outcome === c.id ? 'border-brand bg-brand-soft' : 'border-line'}`}>
-            <input type="radio" name={`${gid}-outcome`} className="mt-1 h-4 w-4 accent-[#0F766E]" checked={outcome === c.id} onChange={() => setOutcome(c.id)} />
+          <label
+            key={c.id}
+            className={`flex min-h-[44px] cursor-pointer items-start gap-3 rounded-card border p-3 ${outcome === c.id ? 'border-brand bg-brand-soft' : 'border-line'}`}
+          >
+            <input
+              type="radio"
+              name={`${gid}-outcome`}
+              className="mt-1 h-4 w-4 accent-brand"
+              checked={outcome === c.id}
+              onChange={() => setOutcome(c.id)}
+            />
             <span>
               <span className="block text-[15px] font-semibold">{c.label}</span>
               <span className="block text-xs text-ink-muted">{c.help}</span>
@@ -70,39 +86,113 @@ export function ReceiptForm({ s, onDone }: { s: ConsigneeShipment; onDone: (s: C
           </label>
         ))}
       </fieldset>
-      <TextField label="Received at" type="datetime-local" required value={receivedAt} max={nowIstLocal()} onChange={(e) => setReceivedAt(e.target.value)} error={fields.receivedAt} help="India time. Cannot be in the future." />
+      <TextField
+        label="Received at"
+        type="datetime-local"
+        required
+        value={receivedAt}
+        max={nowIstLocal()}
+        onChange={(e) => setReceivedAt(e.target.value)}
+        error={fields.receivedAt}
+        help="India time. Cannot be in the future."
+      />
       {outcome !== 'REJECTED' && (
-        <TextField label="Units received" type="number" inputMode="numeric" min={0} value={received} onChange={(e) => setReceived(e.target.value)} error={fields.receivedQty} help={`${s.cargo.totalPackages} units were sent.`} />
+        <TextField
+          label="Units received"
+          type="number"
+          inputMode="numeric"
+          min={0}
+          value={received}
+          onChange={(e) => setReceived(e.target.value)}
+          error={fields.receivedQty}
+          help={`${s.cargo.totalPackages} units were sent.`}
+        />
       )}
       {outcome === 'ACCEPTED_WITH_DISCREPANCY' && (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
-            <TextField label="Units short" type="number" inputMode="numeric" min={0} value={short} onChange={(e) => setShort(e.target.value)} error={fields.shortQty} />
-            <TextField label="Units damaged" type="number" inputMode="numeric" min={0} value={damaged} onChange={(e) => setDamaged(e.target.value)} error={fields.damagedQty} />
+            <TextField
+              label="Units short"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              value={short}
+              onChange={(e) => setShort(e.target.value)}
+              error={fields.shortQty}
+            />
+            <TextField
+              label="Units damaged"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              value={damaged}
+              onChange={(e) => setDamaged(e.target.value)}
+              error={fields.damagedQty}
+            />
           </div>
           <TextArea label="Remarks" required value={remarks} onChange={setRemarks} error={fields.remarks} />
         </>
       )}
-      {outcome === 'REJECTED' && <TextArea label="Reason for rejecting" required value={reason} onChange={setReason} error={fields.rejectReason} />}
+      {outcome === 'REJECTED' && (
+        <TextArea
+          label="Reason for rejecting"
+          required
+          value={reason}
+          onChange={setReason}
+          error={fields.rejectReason}
+        />
+      )}
       {message && !Object.keys(fields).length && (
-        <p role="alert" className="text-sm font-semibold text-tone-danger">{message}</p>
+        <p role="alert" className="text-sm font-semibold text-tone-danger">
+          {message}
+        </p>
       )}
       {message && !!Object.keys(fields).length && (
-        <p role="alert" className="text-sm font-semibold text-tone-danger">Please fix the highlighted fields.</p>
+        <p role="alert" className="text-sm font-semibold text-tone-danger">
+          Please fix the highlighted fields.
+        </p>
       )}
-      <Button type="submit" loading={busy} className="w-full sm:w-auto sm:self-start">Submit receipt</Button>
+      <Button type="submit" loading={busy} className="w-full sm:w-auto sm:self-start">
+        Submit receipt
+      </Button>
     </form>
   );
 }
 
-function TextArea({ label, value, onChange, error, required }: { label: string; value: string; onChange: (v: string) => void; error?: string; required?: boolean }) {
+function TextArea({
+  label,
+  value,
+  onChange,
+  error,
+  required,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  error?: string;
+  required?: boolean;
+}) {
   const id = useId();
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-[13px] font-semibold text-ink-soft">{label}</label>
-      <textarea id={id} rows={3} required={required} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-err` : undefined}
-        className={`w-full rounded-btn border bg-white p-3 text-sm focus:border-brand focus:outline focus:outline-2 focus:outline-offset-1 focus:outline-brand ${error ? 'border-[#B91C1C]' : 'border-line-strong'}`} />
-      {error && <p id={`${id}-err`} role="alert" className="mt-1.5 text-xs font-semibold text-tone-danger">{error}</p>}
+      <label htmlFor={id} className="mb-1.5 block text-[13px] font-semibold text-ink-soft">
+        {label}
+      </label>
+      <textarea
+        id={id}
+        rows={3}
+        required={required}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-err` : undefined}
+        className={`w-full rounded-btn border bg-white p-3 text-sm focus:border-brand focus:outline focus:outline-2 focus:outline-offset-1 focus:outline-brand ${error ? 'border-[#B91C1C]' : 'border-line-strong'}`}
+      />
+      {error && (
+        <p id={`${id}-err`} role="alert" className="mt-1.5 text-xs font-semibold text-tone-danger">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

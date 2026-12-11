@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { DriverTrip } from '@/types/driver.types';
 import { DRIVER_STEP_UI } from '@/constants/driver.constants';
-import { localToIso, nowIstLocal, dateTimeIST } from '@/utils/date.utils';
+import { istLocalToIso, nowIstLocal, dateTimeIST } from '@/utils/date.utils';
 import { photoProblem } from '@/utils/driver.utils';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -68,7 +68,7 @@ export function NextStepCard({
           className={big}
           loading={a.busy}
           disabled={!trip.eta && !eta}
-          onClick={() => a.step({ step: s, ...(eta ? { eta: localToIso(eta) } : {}) }, 'Trip started.')}
+          onClick={() => a.step({ step: s, ...(eta ? { eta: istLocalToIso(eta) } : {}) }, 'Trip started.')}
         >
           {ui.button}
         </Button>

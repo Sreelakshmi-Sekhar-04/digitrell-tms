@@ -9,7 +9,15 @@ import { ShipmentList } from './ShipmentRows';
 import type { ConsigneeShipmentRow } from '@/types/consignee.types';
 
 /** Incoming or history list with search by shipment number. */
-export function ShipmentSearchList({ tab, title, empty }: { tab: 'incoming' | 'history'; title: string; empty: string }) {
+export function ShipmentSearchList({
+  tab,
+  title,
+  empty,
+}: {
+  tab: 'incoming' | 'history';
+  title: string;
+  empty: string;
+}) {
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
   useEffect(() => {

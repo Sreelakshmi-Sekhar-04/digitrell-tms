@@ -23,11 +23,17 @@ export default function ConsigneeProfilePage() {
           <Detail label="Consignee number">{p.number}</Detail>
           <Detail label="Ships to you">{p.shipper}</Detail>
           <Detail label="Contact">{p.contactName}</Detail>
-          <Detail label="Phone"><CallLink phone={p.phone} /></Detail>
+          <Detail label="Phone">
+            <CallLink phone={p.phone} />
+          </Detail>
           <Detail label="Email">{p.email && <span className="break-all">{p.email}</span>}</Detail>
           <Detail label="Signed in as">{p.you.name}</Detail>
-          <div className="sm:col-span-2"><Detail label="Address">{p.address}</Detail></div>
-          <div className="sm:col-span-2"><Detail label="Delivery notes">{p.deliveryNotes}</Detail></div>
+          <div className="sm:col-span-2">
+            <Detail label="Address">{p.address}</Detail>
+          </div>
+          <div className="sm:col-span-2">
+            <Detail label="Delivery notes">{p.deliveryNotes}</Detail>
+          </div>
         </dl>
         <p className="mt-4 text-xs text-ink-muted">To change these details, ask {p.shipper}.</p>
       </Section>

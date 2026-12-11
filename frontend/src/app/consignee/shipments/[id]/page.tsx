@@ -7,7 +7,13 @@ import { Card, Skeleton } from '@/components/ui/Card';
 import { ErrorPanel } from '@/components/portal/PortalBits';
 import { StatusChip } from '@/components/consignee/ShipmentRows';
 import { ReceiptSection } from '@/components/consignee/ReceiptSection';
-import { CargoSection, DeliverySection, DocumentsSection, DriverSection, TimelineSection } from '@/components/consignee/ShipmentSections';
+import {
+  CargoSection,
+  DeliverySection,
+  DocumentsSection,
+  DriverSection,
+  TimelineSection,
+} from '@/components/consignee/ShipmentSections';
 import type { ConsigneeShipment } from '@/types/consignee.types';
 
 export default function ConsigneeShipmentPage() {
@@ -24,7 +30,10 @@ export default function ConsigneeShipmentPage() {
   const update = (shipment: ConsigneeShipment) => setData({ shipment });
   return (
     <div className="flex flex-col gap-4">
-      <Link href="/consignee/incoming" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-brand-dark">
+      <Link
+        href="/consignee/incoming"
+        className="inline-flex min-h-[44px] items-center text-sm font-semibold text-brand-dark"
+      >
         &larr; Back to shipments
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-2">

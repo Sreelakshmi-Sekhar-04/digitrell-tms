@@ -20,14 +20,17 @@ export function DeliverySection({ s }: { s: ConsigneeShipment }) {
       <dl className="grid gap-3 sm:grid-cols-2">
         <Detail label="From">{s.origin ? `${s.origin.name}, ${s.origin.city}` : null}</Detail>
         <Detail label="To">
-          {s.destination && `${s.destination.name}, ${[s.destination.line1, s.destination.city].filter(Boolean).join(', ')}`}
+          {s.destination &&
+            `${s.destination.name}, ${[s.destination.line1, s.destination.city].filter(Boolean).join(', ')}`}
         </Detail>
         <Detail label="Expected">{s.expectedAt ? dateTimeIST(s.expectedAt) : 'Not set yet'}</Detail>
         <Detail label="Reporting time">{s.reportingAt ? dateTimeIST(s.reportingAt) : null}</Detail>
         {s.lastLocation && (
           <Detail label="Last known location">
             {s.lastLocation}
-            {s.lastUpdateAt && <span className="block text-xs text-ink-muted">Updated {dateTimeIST(s.lastUpdateAt)}</span>}
+            {s.lastUpdateAt && (
+              <span className="block text-xs text-ink-muted">Updated {dateTimeIST(s.lastUpdateAt)}</span>
+            )}
           </Detail>
         )}
         <Detail label="Delivery order">{s.deliveryOrderNo}</Detail>
@@ -38,7 +41,8 @@ export function DeliverySection({ s }: { s: ConsigneeShipment }) {
           <Detail label="Driver marked delivered">
             {dateTimeIST(s.driverDelivery.at)}
             <span className="block text-xs text-ink-muted">
-              Driver count: {qty(s.driverDelivery.goodQty)} good, {qty(s.driverDelivery.damagedQty)} damaged. Your own confirmation is separate.
+              Driver count: {qty(s.driverDelivery.goodQty)} good, {qty(s.driverDelivery.damagedQty)} damaged. Your own
+              confirmation is separate.
             </span>
           </Detail>
         )}
@@ -56,7 +60,9 @@ export function CargoSection({ s }: { s: ConsigneeShipment }) {
           {c.lines.map((l, i) => (
             <li key={i} className="flex justify-between gap-3 py-2">
               <span className="min-w-0 break-words">{l.name}</span>
-              <span className="shrink-0 font-semibold">{l.qty} {l.unit ?? ''}</span>
+              <span className="shrink-0 font-semibold">
+                {l.qty} {l.unit ?? ''}
+              </span>
             </li>
           ))}
         </ul>
@@ -76,7 +82,11 @@ export function DriverSection({ s }: { s: ConsigneeShipment }) {
     <Section title="Driver and vehicle">
       <dl className="grid gap-3 sm:grid-cols-2">
         {s.driver && <Detail label="Driver">{s.driver.name}</Detail>}
-        {s.driver && <Detail label="Driver phone"><CallLink phone={s.driver.phone} /></Detail>}
+        {s.driver && (
+          <Detail label="Driver phone">
+            <CallLink phone={s.driver.phone} />
+          </Detail>
+        )}
         {s.vehicle && <Detail label="Truck number">{s.vehicle.number}</Detail>}
         {s.vehicle?.truckType && <Detail label="Truck type">{s.vehicle.truckType}</Detail>}
       </dl>
@@ -96,22 +106,36 @@ export function DocumentsSection({ s }: { s: ConsigneeShipment }) {
   const d = s.documents;
   return (
     <Section title="Documents">
-      <dl className="mb-3"><Detail label="LR number">{d.lrNumber}</Detail></dl>
+      <dl className="mb-3">
+        <Detail label="LR number">{d.lrNumber}</Detail>
+      </dl>
       {!d.podAvailable && !d.files.length ? (
         <p className="text-sm text-ink-muted">No documents or photos yet.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {d.podAvailable && (
             <li>
-              <Button variant="secondary" loading={busy === 'pod'} onClick={() => open('pod', `/consignee/shipments/${s.id}/pod/photo`)}>
+              <Button
+                variant="secondary"
+                loading={busy === 'pod'}
+                onClick={() => open('pod', `/consignee/shipments/${s.id}/pod/photo`)}
+              >
                 View proof of delivery
               </Button>
             </li>
           )}
           {d.files.map((f) => (
             <li key={f.id} className="flex flex-wrap items-center justify-between gap-2">
-              <span className="min-w-0 break-all text-sm">{f.fileName} <span className="text-xs text-ink-muted">· {dateTimeIST(f.at)}</span></span>
-              <Button variant="secondary" size="sm" loading={busy === f.id} aria-label={`View ${f.fileName}`} onClick={() => open(f.id, `/consignee/shipments/${s.id}/files/${f.id}`)}>
+              <span className="min-w-0 break-all text-sm">
+                {f.fileName} <span className="text-xs text-ink-muted">· {dateTimeIST(f.at)}</span>
+              </span>
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={busy === f.id}
+                aria-label={`View ${f.fileName}`}
+                onClick={() => open(f.id, `/consignee/shipments/${s.id}/files/${f.id}`)}
+              >
                 View
               </Button>
             </li>
@@ -132,7 +156,10 @@ export function TimelineSection({ s }: { s: ConsigneeShipment }) {
           {[...s.timeline].reverse().map((t, i) => (
             <li key={i}>
               <p className="text-[15px] font-semibold">{t.label}</p>
-              <p className="text-xs text-ink-muted">{dateTimeIST(t.at)}{t.location && ` · ${t.location}`}</p>
+              <p className="text-xs text-ink-muted">
+                {dateTimeIST(t.at)}
+                {t.location && ` · ${t.location}`}
+              </p>
             </li>
           ))}
         </ol>
@@ -146,7 +173,9 @@ export function ReceiptSummary({ s }: { s: ConsigneeShipment }) {
   if (!r) return null;
   return (
     <div>
-      <Chip tone={r.outcome === 'REJECTED' ? 'danger' : r.outcome === 'ACCEPTED' ? 'success' : 'action'}>{r.label}</Chip>
+      <Chip tone={r.outcome === 'REJECTED' ? 'danger' : r.outcome === 'ACCEPTED' ? 'success' : 'action'}>
+        {r.label}
+      </Chip>
       <dl className="mt-3 grid gap-3 sm:grid-cols-2">
         <Detail label="Received at">{dateTimeIST(r.receivedAt)}</Detail>
         <Detail label="Recorded">{dateTimeIST(r.confirmedAt)}</Detail>

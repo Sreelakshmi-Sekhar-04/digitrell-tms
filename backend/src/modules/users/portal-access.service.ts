@@ -70,9 +70,11 @@ export async function grantDriverAccess(
     if (driver.user.isActive && driver.user.passwordHash && driver.user.email === email)
       throw conflict(`${driver.name} already has driver app access.`);
     await assertEmailFree(email, driver.user.id);
+    // A revoked login (or a new email) starts over with a fresh invite: the old password no longer works.
+    const keep = driver.user.isActive && !!driver.user.passwordHash && driver.user.email === email;
     user = await prisma.user.update({
       where: { id: driver.user.id },
-      data: { email, isActive: true, ...(driver.user.passwordHash && driver.user.email === email ? {} : newInvite()) },
+      data: { email, isActive: true, ...(keep ? {} : { passwordHash: null, ...newInvite() }) },
     });
   } else {
     await assertEmailFree(email);
@@ -122,9 +124,10 @@ export async function grantConsigneeAccess(
   let user: User;
   if (existing) {
     if (existing.isActive && existing.passwordHash) throw conflict(`${email} already has access for ${c.name}.`);
+    // Re-granting a revoked login sends a fresh invite: the old password no longer works.
     user = await prisma.user.update({
       where: { id: existing.id },
-      data: { isActive: true, name: name!, ...(existing.passwordHash ? {} : newInvite()) },
+      data: { isActive: true, name: name!, passwordHash: null, ...newInvite() },
     });
   } else {
     await assertEmailFree(email);
