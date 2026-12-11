@@ -197,9 +197,9 @@ test.describe('Users and invites', () => {
 });
 
 test.describe('Booking executive view', () => {
-  test('carriers, rate cards, lanes and users are read-only; addresses can be added', async ({ page }) => {
+  test('carriers, rate cards, lanes and users are read-only; addresses and consignees can be added', async ({ page }) => {
     await openMasters(page, USERS.shipperExec);
-    await expect(page.getByText('Carriers, rate cards, lanes and users are managed by your logistics head.')).toBeVisible();
+    await expect(page.getByText('Carriers, rate cards, lanes, users and consignee logins are managed by your logistics head.', { exact: false })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Carriers' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('row', { name: /Kaveri Roadlines/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /^\+ Add/ })).toHaveCount(0);
@@ -216,6 +216,8 @@ test.describe('Booking executive view', () => {
     await expect(page.getByRole('button', { name: /^Edit / })).toHaveCount(0);
     await page.getByRole('tab', { name: 'Addresses' }).click();
     await expect(page.getByRole('button', { name: '+ Add address' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Consignees' }).click();
+    await expect(page.getByRole('button', { name: '+ Add consignee' })).toBeVisible();
   });
 
   test('policies are visible but cannot be changed', async ({ page }) => {
