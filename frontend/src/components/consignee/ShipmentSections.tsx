@@ -179,9 +179,14 @@ export function ReceiptSummary({ s }: { s: ConsigneeShipment }) {
       <dl className="mt-3 grid gap-3 sm:grid-cols-2">
         <Detail label="Received at">{dateTimeIST(r.receivedAt)}</Detail>
         <Detail label="Recorded">{dateTimeIST(r.confirmedAt)}</Detail>
+        {r.expectedQty != null && <Detail label="Units sent">{r.expectedQty}</Detail>}
         {r.outcome !== 'REJECTED' && <Detail label="Units received">{qty(r.receivedQty)}</Detail>}
+        {r.differenceQty ? <Detail label="Difference">{r.differenceQty}</Detail> : null}
         {r.shortQty ? <Detail label="Units short">{r.shortQty}</Detail> : null}
         {r.damagedQty ? <Detail label="Units damaged">{r.damagedQty}</Detail> : null}
+        {r.wrongQty ? <Detail label="Wrong goods">{r.wrongQty}</Detail> : null}
+        {r.receiverName && <Detail label="Received by">{[r.receiverName, r.receiverContact].filter(Boolean).join(' · ')}</Detail>}
+        {r.discrepancyStatus && <Detail label="Issue status">{r.discrepancyStatus === 'OPEN' ? 'Open with the shipper' : 'Resolved'}</Detail>}
         {r.remarks && <Detail label="Remarks">{r.remarks}</Detail>}
         {r.rejectReason && <Detail label="Reason for rejecting">{r.rejectReason}</Detail>}
       </dl>

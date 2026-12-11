@@ -95,8 +95,35 @@ export const MASTER_BULK: Partial<Record<MasterTabId, MasterBulkConfig>> = {
   addresses: { base: '/addresses/bulk', noun: 'address', plural: 'addresses', columns: ['name', 'city', 'kind'] },
 };
 
+export const GST_REG_TYPE_OPTIONS = [
+  { value: 'REGULAR', label: 'Regular' },
+  { value: 'COMPOSITION', label: 'Composition' },
+  { value: 'SEZ', label: 'SEZ' },
+  { value: 'UNREGISTERED', label: 'Unregistered (no GSTIN)' },
+];
+
+export const CONTACT_ROLE_LABEL: Record<string, string> = {
+  RECEIVING: 'Receiving',
+  ACCOUNTS: 'Accounts',
+  OTHER: 'Other',
+};
+
 export const EMPTY_CONSIGNEE_FORM: ConsigneeForm = {
   name: '',
+  legalName: '',
+  tradeName: '',
+  businessType: '',
+  gstRegType: 'REGULAR',
+  gstin: '',
+  pan: '',
+  cin: '',
+  otherRegistration: '',
+  designation: '',
+  area: '',
+  district: '',
+  paymentTerms: '',
+  deliveryWindow: '',
+  remarks: '',
   contactName: '',
   email: '',
   phone: '',

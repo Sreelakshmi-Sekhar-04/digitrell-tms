@@ -1,22 +1,35 @@
 import { useState } from 'react';
 import { useTripAction } from '@/hooks/useTripAction';
 import { rupees } from '@/utils/format.utils';
-import { openShipperPodPhoto } from '@/utils/document.utils';
-import { STORED_POD_PHOTO } from '@/constants/trip.constants';
+import { useAuth } from '@/lib/auth';
+import { can } from '@/utils/auth.utils';
+import { dateTimeIST } from '@/utils/date.utils';
+import { useApi } from '@/hooks/useApi';
+import { PodHistory, PodPages } from '@/components/trips/panels/PodPages';
+import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Card } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
 import { ChoiceChips, fromRupeeInput, toRupeeInput } from '@/components/ui/Choice';
-import type { TripPanelProps } from '@/types/trip.types';
+import type { TripPanelProps, TripPod } from '@/types/trip.types';
 
 /** Delivered: wait for the POD photo, or review a POD that shows a problem and raise a claim. */
 export function PodReviewPanel({ trip, onChanged }: TripPanelProps) {
-  const { busy, run } = useTripAction(onChanged);
   const d = trip.delivery;
-  const pod = trip.documents.find((x) => x.kind === 'POD');
-  const remarks = trip.activity.find((a) => a.action === 'POD_RECEIVED')?.text;
+  const { user } = useAuth();
+  const pods = useApi<{ pods: TripPod[] }>(`/trips/${trip.id}/pods`);
+  const { busy, run } = useTripAction(() => {
+    pods.reload();
+    onChanged();
+  });
   const open = trip.claims.filter((c) => c.status === 'RAISED');
+  const [latest, ...earlier] = pods.data?.pods ?? [];
+  const pod = latest?.status === 'PENDING_VERIFICATION' ? latest : null;
+  const canVerify = can(user, 'pod.verify');
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState('');
   const [form, setForm] = useState({
     kind: 'DAMAGE',
     qty: String(d?.damagedQty || ''),
@@ -27,13 +40,19 @@ export function PodReviewPanel({ trip, onChanged }: TripPanelProps) {
   const amount = (Number(form.qty) || 0) * (fromRupeeInput(form.unitValue) ?? 0);
 
   if (!pod) {
+    const rejected = latest?.status === 'REJECTED' ? latest : null;
     return (
       <Card className="p-5">
-        <h2 className="text-lg font-semibold">Delivered · waiting for the POD photo</h2>
+        <h2 className="text-lg font-semibold">
+          {rejected ? 'Delivered · POD rejected, waiting for a new one' : 'Delivered · waiting for the POD'}
+        </h2>
         <p className="mt-1.5 text-sm text-ink-muted">
-          Receiver confirmed {d?.goodQty} received in good order{d?.damagedQty ? `, ${d.damagedQty} damaged` : ''}. The
-          driver has been asked for a photo of the signed LR.
+          Receiver confirmed {d?.goodQty} received in good order{d?.damagedQty ? `, ${d.damagedQty} damaged` : ''}.{' '}
+          {rejected
+            ? `You rejected the last POD${rejected.rejectReason ? `: ${rejected.rejectReason}` : ''}. The carrier and driver have been asked to upload it again.`
+            : 'The carrier or driver has been asked for the signed LR pages.'}
         </p>
+        <PodHistory pods={rejected ? [rejected, ...earlier] : earlier} />
       </Card>
     );
   }
@@ -52,35 +71,19 @@ export function PodReviewPanel({ trip, onChanged }: TripPanelProps) {
   return (
     <Card className="border-[#E9C9A0] p-5">
       <div className="flex flex-wrap justify-between gap-3">
-        <h2 className="text-lg font-semibold">Delivered · POD needs a look</h2>
-        <Chip tone="action">Your decision</Chip>
+        <h2 className="text-lg font-semibold">Delivered · POD waiting for verification</h2>
+        <Chip tone="action">{canVerify ? 'Your decision' : 'Waiting for an approver'}</Chip>
       </div>
       <p className="mt-1.5 text-sm text-ink-muted">
-        Receiver confirmed {d?.goodQty} good{d?.damagedQty ? `, ${d.damagedQty} damaged` : ''}. {remarks}
+        Receiver confirmed {d?.goodQty} good{d?.damagedQty ? `, ${d.damagedQty} damaged` : ''}. Uploaded{' '}
+        {dateTimeIST(pod.uploadedAt)}
+        {pod.uploadedBy ? ` by ${pod.uploadedBy}` : ''}. Check the pages against the LR, then approve or reject.
+        {pod.remarks ? ` Carrier note: “${pod.remarks}”.` : ''} The consignee’s receipt does not approve the POD.
       </p>
       <div className="mt-4 flex flex-wrap items-start gap-4">
-        {pod.fileUrl === STORED_POD_PHOTO ? (
-          <button
-            type="button"
-            onClick={() => openShipperPodPhoto(trip.id)}
-            className="flex h-[200px] w-[160px] items-center justify-center rounded-btn border border-dashed border-[#A7B4B0] bg-[#EEF2F1] text-center text-xs font-semibold text-ink-muted underline"
-          >
-            View POD photo
-          </button>
-        ) : pod.fileUrl ? (
-          <a
-            href={pod.fileUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="flex h-[200px] w-[160px] items-center justify-center rounded-btn border border-dashed border-[#A7B4B0] bg-[#EEF2F1] text-center text-xs text-ink-muted underline"
-          >
-            Open signed LR photo
-          </a>
-        ) : (
-          <div className="flex h-[200px] w-[160px] items-center justify-center rounded-btn border border-dashed border-[#A7B4B0] bg-[#EEF2F1] p-3 text-center text-xs text-ink-muted">
-            Signed LR photo (LR {pod.number})
-          </div>
-        )}
+        <div className="flex min-w-[200px] max-w-[260px] flex-col gap-2">
+          <PodPages pod={pod} />
+        </div>
         <div className="flex min-w-[260px] flex-1 flex-col gap-3">
           {open.map((c) => (
             <p key={c.id} className="rounded-xl bg-tone-progress-bg px-3.5 py-2.5 text-sm text-[#0B3F60]">
@@ -138,23 +141,73 @@ export function PodReviewPanel({ trip, onChanged }: TripPanelProps) {
               </Button>
             </div>
           )}
-          <Button
-            variant="secondary"
-            className="self-start"
-            loading={busy === 'accept'}
-            onClick={() =>
-              run(
-                'accept',
-                `/trips/${trip.id}/pod/accept`,
-                {},
-                { title: 'POD accepted.', text: 'The carrier can now invoice this shipment.' },
-              )
-            }
-          >
-            {open.length ? 'Accept POD' : 'Accept POD, no claim'}
-          </Button>
+          {canVerify ? (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                loading={busy === 'accept'}
+                onClick={() =>
+                  run(
+                    'accept',
+                    `/trips/${trip.id}/pod/accept`,
+                    {},
+                    { title: 'POD approved.', text: 'The carrier can now invoice this shipment.' },
+                  )
+                }
+              >
+                {open.length ? 'Approve POD' : 'Approve POD, no claim'}
+              </Button>
+              <Button variant="secondary" onClick={() => setRejecting(true)}>
+                Reject POD
+              </Button>
+            </div>
+          ) : (
+            <p className="text-sm text-ink-muted">Only a logistics head or an approver can approve or reject the POD.</p>
+          )}
         </div>
       </div>
+      <PodHistory pods={earlier} />
+      <Dialog
+        open={rejecting}
+        title="Reject this POD"
+        onClose={() => setRejecting(false)}
+        actions={
+          <>
+            <Button variant="secondary" data-autofocus onClick={() => setRejecting(false)}>
+              Keep it
+            </Button>
+            <Button
+              variant="danger"
+              loading={busy === 'reject'}
+              onClick={async () => {
+                if (!reason.trim()) return setReasonError('Say what is wrong so the carrier can fix it.');
+                const f = await run(
+                  'reject',
+                  `/trips/${trip.id}/pod/reject`,
+                  { reason: reason.trim() },
+                  { title: 'POD rejected.', text: 'The carrier and driver are asked to upload it again.' },
+                );
+                if (f.reason) return setReasonError(f.reason);
+                setRejecting(false);
+                setReason('');
+              }}
+            >
+              Reject POD
+            </Button>
+          </>
+        }
+      >
+        <TextField
+          label="Why is it rejected?"
+          required
+          value={reason}
+          onChange={(e) => {
+            setReason(e.target.value);
+            setReasonError('');
+          }}
+          error={reasonError}
+          placeholder="e.g. Signature missing on page 2"
+        />
+      </Dialog>
     </Card>
   );
 }

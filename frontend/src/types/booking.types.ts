@@ -36,6 +36,8 @@ export interface BookingForm {
   /** Optional consignee from the master; '' = none. The label is only for display. */
   consigneeId: string;
   consigneeLabel: string;
+  /** Optional receiving contact of that consignee; '' = none. */
+  consigneeContactId: string;
   receiverName: string;
   receiverPhone: string;
   notes: string;

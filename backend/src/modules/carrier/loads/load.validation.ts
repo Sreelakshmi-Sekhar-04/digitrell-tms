@@ -1,4 +1,5 @@
 import { ADVANCE_PURPOSES } from '../../../constants/carrier.constants';
+import { DRIVER_EXCEPTION_REASONS, type DriverExceptionReason } from '../../../constants/portal.constants';
 import { TRACKING_EVENTS } from '../../../constants/trip.constants';
 import { HttpError, badRequest } from '../../../errors/http-error';
 import { POD_FILE_TYPES } from '../../documents/pod-photo.service';
@@ -92,8 +93,10 @@ export function parseTrackingEvent(body: Record<string, unknown>) {
   const type = v.oneOf('type', 'a step', TRACKING_EVENTS);
   const location = v.text('location', 'the location', { max: 80, required: body.type === 'LOCATION' });
   const eta = isoDateTime(v, 'eta', 'the ETA');
+  // Optional note on the step (the photo, if any, comes as the `photo` file field).
+  const remarks = v.text('remarks', 'remarks', { max: 200 });
   v.done();
-  return { type: type!, location, eta };
+  return { type: type!, location, eta, remarks };
 }
 
 export function parseDelivered(body: Record<string, unknown>) {
@@ -142,11 +145,16 @@ function readFix(v: Validator, raw: unknown, prefix = ''): ProposalInput | null 
 /** Report a problem on the road; the fix may come with it. */
 export function parseException(body: Record<string, unknown>) {
   const v = new Validator(body);
-  const kind = v.oneOf('kind', 'a problem type', EXCEPTION_KINDS);
+  // The 9 problem categories (`reason`) set the kind; an older client may still send `kind` alone.
+  const reason = body.reason
+    ? v.oneOf('reason', 'what happened', Object.keys(DRIVER_EXCEPTION_REASONS) as DriverExceptionReason[])
+    : null;
+  const kind = reason ? DRIVER_EXCEPTION_REASONS[reason].kind : v.oneOf('kind', 'a problem type', EXCEPTION_KINDS);
   const description = v.text('description', 'what happened', { required: true, max: 200 });
+  const location = v.text('location', 'where the truck is', { max: 80 });
   const proposal = body.proposal != null ? readFix(v, body.proposal, 'proposal.') : null;
   v.done();
-  return { kind: kind!, description: description!, proposal };
+  return { kind: kind!, description: description!, proposal, reason, location };
 }
 
 /** The fix for an open problem (the whole body is the fix). */

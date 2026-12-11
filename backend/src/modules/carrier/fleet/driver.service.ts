@@ -3,7 +3,9 @@ import { prisma } from '../../../lib/prisma';
 import { audit } from '../../../lib/audit';
 import { badRequest, conflict, forbidden, notFound } from '../../../errors/http-error';
 import { driverView } from './fleet.mapper';
+import { formatTruckNumber } from '../../../utils/carrier.utils';
 import { busyTrips, userNames } from './fleet.service';
+import { liveLicenceFiles } from './driver-document.service';
 import { accessView, dropPortalSessions } from '../../users/portal-access.service';
 
 async function assertUniqueDriverPhone(phone: unknown, exceptId?: string) {
@@ -35,16 +37,38 @@ export async function loadDriver(id: string, carrierId: string) {
 
 /** The driver as the API returns it (busy trip and who asked for a UPI change filled in). */
 async function viewOf(d: Driver, carrierId: string, me: string) {
-  const [busy, names, user] = await Promise.all([
+  const [busy, names, user, trucks, files] = await Promise.all([
     busyTrips(carrierId),
     userNames(carrierId),
     prisma.user.findUnique({ where: { driverId: d.id } }),
+    prisma.truck.findMany({ where: { carrierId, usualDriverId: d.id }, select: { id: true, number: true } }),
+    liveLicenceFiles([d.id]),
   ]);
-  return { ...driverView(d, busy.driver.get(d.id) ?? null, names, me), access: accessView(user) };
+  return {
+    ...driverView(d, busy.driver.get(d.id) ?? null, names, me),
+    access: accessView(user),
+    usualTruck: trucks[0] ? { id: trucks[0].id, number: formatTruckNumber(trucks[0].number) } : null,
+    licenceFile: files.get(d.id) ?? null,
+  };
+}
+
+/** Make `truckId` this driver's usual truck (null clears it). A truck has one usual driver, so it moves from the old one. */
+async function setUsualTruck(carrierId: string, driverId: string, truckId: string | null) {
+  if (truckId) {
+    const t = await prisma.truck.findFirst({ where: { id: truckId, carrierId, isActive: true } });
+    if (!t) throw badRequest('Choose one of your active trucks.', { usualTruckId: 'Choose one of your active trucks.' });
+  }
+  await prisma.$transaction([
+    prisma.truck.updateMany({
+      where: { carrierId, usualDriverId: driverId, ...(truckId ? { NOT: { id: truckId } } : {}) },
+      data: { usualDriverId: null },
+    }),
+    ...(truckId ? [prisma.truck.update({ where: { id: truckId }, data: { usualDriverId: driverId } })] : []),
+  ]);
 }
 
 export async function listDrivers(carrierId: string, me: string, includeInactive: boolean) {
-  const [drivers, busy, names] = await Promise.all([
+  const [drivers, busy, names, trucks] = await Promise.all([
     prisma.driver.findMany({
       where: { carrierId, ...(includeInactive ? {} : { isActive: true }) },
       orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
@@ -52,17 +76,30 @@ export async function listDrivers(carrierId: string, me: string, includeInactive
     }),
     busyTrips(carrierId),
     userNames(carrierId),
+    prisma.truck.findMany({ where: { carrierId, usualDriverId: { not: null } }, select: { id: true, number: true, usualDriverId: true } }),
   ]);
-  return drivers.map(({ user, ...d }) => ({
-    ...driverView(d, busy.driver.get(d.id) ?? null, names, me),
-    access: accessView(user),
-  }));
+  const files = await liveLicenceFiles(drivers.map((d) => d.id));
+  return drivers.map(({ user, ...d }) => {
+    const t = trucks.find((x) => x.usualDriverId === d.id);
+    return {
+      ...driverView(d, busy.driver.get(d.id) ?? null, names, me),
+      access: accessView(user),
+      usualTruck: t ? { id: t.id, number: formatTruckNumber(t.number) } : null,
+      licenceFile: files.get(d.id) ?? null,
+    };
+  });
 }
 
-export async function createDriver(carrierId: string, me: string, data: Prisma.DriverUncheckedUpdateInput) {
+export async function createDriver(
+  carrierId: string,
+  me: string,
+  data: Prisma.DriverUncheckedUpdateInput,
+  usualTruckId?: string | null,
+) {
   await assertUniqueDriverPhone(data.phone);
   await assertUniqueLicence(data.licenceNumber);
   const d = await prisma.driver.create({ data: { ...(data as Prisma.DriverUncheckedCreateInput), carrierId } });
+  if (usualTruckId) await setUsualTruck(carrierId, d.id, usualTruckId);
   await audit(me, 'DRIVER_ADDED', { id: d.id, name: d.name });
   return viewOf(d, carrierId, me);
 }
@@ -72,6 +109,7 @@ export async function updateDriver(
   me: string,
   existing: Driver,
   data: Prisma.DriverUncheckedUpdateInput & { upiId?: string | null },
+  usualTruckId?: string | null,
 ) {
   await assertUniqueDriverPhone(data.phone, existing.id);
   await assertUniqueLicence(data.licenceNumber, existing.id);
@@ -98,6 +136,8 @@ export async function updateDriver(
     }
   }
   const d = await prisma.driver.update({ where: { id: existing.id }, data });
+  if (usualTruckId !== undefined) await setUsualTruck(carrierId, d.id, data.isActive === false ? null : usualTruckId);
+  else if (data.isActive === false) await setUsualTruck(carrierId, d.id, null);
   // A deactivated driver loses the driver app at once.
   if (data.isActive === false) await dropPortalSessions({ driverId: d.id });
   await audit(

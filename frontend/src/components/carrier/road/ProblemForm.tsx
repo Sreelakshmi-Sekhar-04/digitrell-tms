@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useCall } from '@/hooks/useCall';
-import { ERR_BOX, PROBLEM_KIND_OPTIONS } from '@/constants/carrier.constants';
+import { ERR_BOX, PROBLEM_REASON_OPTIONS } from '@/constants/carrier.constants';
 import { localToIso } from '@/utils/date.utils';
 import type { LoadDetail } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
@@ -19,14 +19,17 @@ export function ProblemForm({
   onCancel: () => void;
 }) {
   const c = useCall(onDone);
-  const [kind, setKind] = useState('BREAKDOWN');
+  const [reason, setReason] = useState('VEHICLE_BREAKDOWN');
+  const [place, setPlace] = useState('');
+  const kind = PROBLEM_REASON_OPTIONS.find((o) => o.value === reason)!.kind;
   const [description, setDescription] = useState('');
   const [eta, setEta] = useState('');
   const submit = () =>
     c.run(
       `/carrier/loads/${load.id}/exceptions`,
       {
-        kind,
+        reason,
+        location: place || undefined,
         description,
         proposal:
           kind === 'DELAY' && eta
@@ -46,8 +49,8 @@ export function ProblemForm({
         </p>
       )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <SelectField label="What happened" value={kind} error={c.fields.kind} onChange={(e) => setKind(e.target.value)}>
-          {PROBLEM_KIND_OPTIONS.map((o) => (
+        <SelectField label="What happened" value={reason} error={c.fields.reason} onChange={(e) => setReason(e.target.value)}>
+          {PROBLEM_REASON_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
@@ -60,6 +63,14 @@ export function ProblemForm({
           error={c.fields.description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="e.g. Clutch failure near Krishnagiri"
+        />
+        <TextField
+          label="Where"
+          optional
+          value={place}
+          error={c.fields.location}
+          onChange={(e) => setPlace(e.target.value)}
+          placeholder="e.g. Krishnagiri toll"
         />
         {kind === 'DELAY' && (
           <TextField

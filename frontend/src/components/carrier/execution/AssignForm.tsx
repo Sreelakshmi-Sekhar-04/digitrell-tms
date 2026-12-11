@@ -5,7 +5,7 @@ import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formErrors } from '@/hooks/useApi';
 import { useToast } from '@/components/ui/Toast';
-import { prettyPhone } from '@/utils/format.utils';
+import { prettyDate, prettyPhone } from '@/utils/format.utils';
 import { hasRole, licenceCovers } from '@/utils/carrier.utils';
 import { ERR_BOX, TRUCK_STATUS_UI } from '@/constants/carrier.constants';
 import type { LoadDetail } from '@/types/carrier.types';
@@ -139,18 +139,51 @@ export function AssignForm({ load, onDone, changing }: { load: LoadDetail; onDon
           </option>
           {readyDrivers.map((d) => (
             <option key={d.id} value={d.id}>
-              {d.name} · {d.licenceClass ?? 'no licence'}
+              {d.name} ({d.code}) · {d.licenceClass ?? 'no licence'}
             </option>
           ))}
         </SelectField>
-        <div className="text-sm">
-          <div className="text-xs text-ink-muted">Driver phone</div>
-          <div className="mt-1 font-semibold">{driver ? prettyPhone(driver.phone) : '—'}</div>
-          {truck && (
-            <div className="mt-1 text-xs text-ink-muted">
-              <Chip tone={TRUCK_STATUS_UI[truck.status].tone}>{TRUCK_STATUS_UI[truck.status].label}</Chip>{' '}
-              {truck.status === 'READY' ? 'All documents valid' : truck.note}
-            </div>
+        <div className="rounded-xl bg-brand-soft p-3 text-sm" data-testid="assign-truck-info">
+          <div className="text-xs text-ink-muted">Truck</div>
+          {truck ? (
+            <>
+              <div className="mt-1 font-semibold">
+                {truck.number} · {truck.truckType}
+              </div>
+              <div className="mt-1 text-xs text-ink-muted">
+                <Chip tone={TRUCK_STATUS_UI[truck.status].tone}>{TRUCK_STATUS_UI[truck.status].label}</Chip>{' '}
+                {truck.status === 'READY' ? 'All papers valid' : truck.note}
+              </div>
+              <ul className="mt-1.5 grid grid-cols-1 gap-x-3 text-xs text-ink-muted sm:grid-cols-2">
+                {truck.papers.map((p) => (
+                  <li key={p.label}>
+                    {p.label}: {p.expiry ? prettyDate(p.expiry) : 'missing'}
+                    {p.state === 'EXPIRED' && ' (expired)'}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <div className="mt-1 font-semibold">—</div>
+          )}
+        </div>
+        <div className="rounded-xl bg-brand-soft p-3 text-sm" data-testid="assign-driver-info">
+          <div className="text-xs text-ink-muted">Driver</div>
+          {driver ? (
+            <>
+              <div className="mt-1 font-semibold">
+                {driver.name} <span className="tabular text-xs font-normal text-ink-muted">{driver.code}</span>
+              </div>
+              <div className="mt-1 text-xs text-ink-muted">
+                {driver.countryCode} {prettyPhone(driver.phone)} · {driver.carrierName ?? 'Your company'}
+              </div>
+              <div className="mt-1 text-xs text-ink-muted">
+                Licence {driver.licenceClass ?? 'missing'}
+                {driver.licenceExpiry ? `, valid to ${prettyDate(driver.licenceExpiry)}` : ''} · {driver.note}
+              </div>
+            </>
+          ) : (
+            <div className="mt-1 font-semibold">—</div>
           )}
         </div>
       </div>

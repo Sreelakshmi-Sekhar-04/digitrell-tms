@@ -13,6 +13,9 @@ import { loadTrip, type TripFull } from '../tender/tender.service';
 import { inTxValue } from '../trips/trip.tx';
 import { reportExceptionTx, type Proposal } from '../trips/exception.service';
 import { markDelivered, recordEvent, uploadPod } from '../carrier/execution/on-road.service';
+import { annotateEvent } from '../carrier/execution/event-extras.service';
+import { driverAddExpense, listExpenses, readReceipt, type ExpenseInput } from '../carrier/execution/expense.service';
+import { podSummary, type PodPageFile } from '../documents/pod-page.service';
 import { notifyCarrier, notifyShipper } from '../notifications/notification.service';
 import { listTripFiles, saveTripFile, type readTripFile } from '../documents/trip-file.service';
 import { driverHomeView, driverTripRow, driverTripView, type StepFlags } from './driver-portal.mapper';
@@ -127,7 +130,7 @@ export async function driverTrips(ctx: DriverCtx, tab: 'current' | 'history') {
 
 export async function driverTripDetail(tripId: string, ctx: DriverCtx) {
   const trip = await myTrip(tripId, ctx);
-  const [flags, consignee, timeline, files] = await Promise.all([
+  const [flags, consignee, timeline, files, pod, exp] = await Promise.all([
     stepFlags([trip.id]),
     trip.consigneeId ? prisma.consignee.findUnique({ where: { id: trip.consigneeId } }) : null,
     prisma.auditLog.findMany({
@@ -145,10 +148,12 @@ export async function driverTripDetail(tripId: string, ctx: DriverCtx) {
       },
       orderBy: { createdAt: 'asc' },
     }),
-    listTripFiles(trip.id, ['DRIVER_ISSUE']),
+    listTripFiles(trip.id, ['DRIVER_ISSUE', 'EVENT']),
+    podSummary(trip.id),
+    listExpenses(trip.id, { driverId: ctx.driverId }),
   ]);
   const truck = trip.truckId ? await prisma.truck.findUnique({ where: { id: trip.truckId } }) : null;
-  return driverTripView(trip, flags.get(trip.id)!, consignee, truck, timeline, files, ctx.actor.id);
+  return driverTripView(trip, flags.get(trip.id)!, consignee, truck, timeline, files, ctx.actor.id, pod, exp);
 }
 
 async function openAssignment(tripId: string, ctx: DriverCtx, truckNumber: string | null) {
@@ -164,6 +169,9 @@ export type StepInput = {
   location: string | null;
   eta: Date | null;
   delivered: { goodQty: number; damagedQty: number; remarks: string | null } | null;
+  /** Optional note and photo on the step. */
+  remarks?: string | null;
+  photo?: NonNullable<ReturnType<typeof readTripFile>>;
 };
 
 /** One step of the trip, checked for order. Steps that change the trip use the carrier's own services. */
@@ -180,64 +188,80 @@ export async function recordDriverStep(tripId: string, ctx: DriverCtx, d: StepIn
       const a = await openAssignment(trip.id, ctx, trip.truckNumber);
       await prisma.driverAssignment.update({ where: { id: a.id }, data: { acknowledgedAt: new Date() } });
       await audit(by.id, 'DRIVER_ACKNOWLEDGED', { driver: by.name }, { tripId: trip.id });
+      await annotateEvent(trip.id, ctx.carrierId, by.id, 'DRIVER_ACKNOWLEDGED', 'ACKNOWLEDGE', d.location, d);
       break;
     }
     case 'ARRIVED_PICKUP':
       if (notDispatched)
         throw conflict('NOT_DISPATCHED', 'Your office has not issued the LR yet. Wait for it before going to pickup.');
-      await recordEvent(trip.id, ctx.carrierId, by, { type: 'REACHED_PICKUP', location: d.location, eta: null });
+      await recordEvent(trip.id, ctx.carrierId, by, { type: 'REACHED_PICKUP', location: d.location, eta: null, remarks: d.remarks, photo: d.photo });
       break;
     case 'LOADING_STARTED':
       if (trip.status !== 'READY_FOR_PICKUP') throw conflict('WRONG_STATE', 'Loading can be recorded only at pickup.');
       if (!f.arrivedPickup) throw conflict('OUT_OF_ORDER', 'Mark “Arrived at pickup” first.');
       if (f.loadingStarted) throw conflict('ALREADY_RECORDED', 'Loading start is already recorded.');
       await audit(by.id, 'DRIVER_LOADING_STARTED', { location: d.location }, { tripId: trip.id });
+      await annotateEvent(trip.id, ctx.carrierId, by.id, 'DRIVER_LOADING_STARTED', 'LOADING_STARTED', null, d);
       break;
     case 'LOADING_COMPLETED':
       if (trip.status !== 'READY_FOR_PICKUP') throw conflict('WRONG_STATE', 'Loading can be recorded only at pickup.');
       if (!f.loadingStarted) throw conflict('OUT_OF_ORDER', 'Mark “Loading started” first.');
       if (f.loadingCompleted) throw conflict('ALREADY_RECORDED', 'Loading is already marked complete.');
       await audit(by.id, 'DRIVER_LOADING_COMPLETED', { location: d.location }, { tripId: trip.id });
+      await annotateEvent(trip.id, ctx.carrierId, by.id, 'DRIVER_LOADING_COMPLETED', 'LOADING_COMPLETED', null, d);
       break;
     case 'DEPARTED':
       if (trip.status === 'READY_FOR_PICKUP' && !f.loadingCompleted)
         throw conflict('OUT_OF_ORDER', 'Mark “Loading completed” before you leave.');
-      await recordEvent(trip.id, ctx.carrierId, by, { type: 'LOADED', location: d.location, eta: d.eta });
+      await recordEvent(trip.id, ctx.carrierId, by, { type: 'LOADED', location: d.location, eta: d.eta, remarks: d.remarks, photo: d.photo });
       break;
     case 'LOCATION':
-      await recordEvent(trip.id, ctx.carrierId, by, { type: 'LOCATION', location: d.location, eta: d.eta });
+      await recordEvent(trip.id, ctx.carrierId, by, { type: 'LOCATION', location: d.location, eta: d.eta, remarks: d.remarks, photo: d.photo });
       break;
     case 'ARRIVED_DROP':
-      await recordEvent(trip.id, ctx.carrierId, by, { type: 'REACHED_DROP', location: d.location, eta: null });
+      await recordEvent(trip.id, ctx.carrierId, by, { type: 'REACHED_DROP', location: d.location, eta: null, remarks: d.remarks, photo: d.photo });
       break;
     case 'DELIVERED':
-      await markDelivered(trip.id, ctx.carrierId, by, d.delivered!);
+      await markDelivered(trip.id, ctx.carrierId, by, {
+        ...d.delivered!,
+        remarks: d.delivered!.remarks ?? d.remarks ?? null,
+        photo: d.photo,
+      });
       break;
   }
   return driverTripDetail(trip.id, ctx);
 }
 
-/** The signed POD photo. The LR number comes from the trip, so a matching photo is accepted by rule as usual. */
-export async function driverPod(
-  tripId: string,
-  ctx: DriverCtx,
-  remarks: string | null,
-  photo: NonNullable<ReturnType<typeof readTripFile>> | undefined,
-) {
+/** The signed POD, one or more pages. Uploading never approves it: a shipper user verifies, or rejects with a reason. */
+export async function driverPod(tripId: string, ctx: DriverCtx, remarks: string | null, pages: PodPageFile[]) {
   const trip = await myTrip(tripId, ctx);
-  if (!photo)
-    throw new HttpError(400, 'VALIDATION_FAILED', 'Take or choose a photo of the signed LR.', {
-      photo: 'Add the POD photo.',
-    });
   const lr = trip.documents.find((x) => x.kind === 'LR' && !x.isVoid);
-  await uploadPod(trip.id, ctx.carrierId, ctx.actor, { lrNumber: lr?.number ?? '', photoUrl: null, remarks, photo });
+  await uploadPod(trip.id, ctx.carrierId, ctx.actor, { lrNumber: lr?.number ?? '', photoUrl: null, remarks, pages });
   await notifyShipper(trip.shipperId, {
     kind: 'POD_UPLOADED',
     tripId: trip.id,
     title: `POD uploaded for ${trip.number}`,
-    body: `By driver ${ctx.actor.name}.`,
+    body: `By driver ${ctx.actor.name}. Waiting for your verification.`,
   });
   return driverTripDetail(trip.id, ctx);
+}
+
+/** The driver's expenses on this trip (their own only). */
+export async function driverExpenses(tripId: string, ctx: DriverCtx) {
+  const trip = await myTrip(tripId, ctx);
+  return listExpenses(trip.id, { driverId: ctx.driverId });
+}
+
+/** A new expense from the driver: SUBMITTED, waits for the carrier to approve. */
+export async function submitDriverExpense(
+  tripId: string,
+  ctx: DriverCtx,
+  d: ExpenseInput,
+  file: Express.Multer.File | undefined,
+) {
+  const trip = await myTrip(tripId, ctx);
+  await driverAddExpense(trip, ctx.actor, d, readReceipt(file));
+  return listExpenses(trip.id, { driverId: ctx.driverId });
 }
 
 /**

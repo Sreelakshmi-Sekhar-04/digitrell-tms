@@ -8,10 +8,11 @@ import { audit } from '../../lib/audit';
 import { getPolicy } from '../policies/policy.service';
 import { DEFAULT_AUTONOMY, type Autonomy } from '../policies/policy.constants';
 import { loadTrip, type TripFull } from '../tender/tender.service';
-import { notifyCarrier, notifyConsignee } from '../notifications/notification.service';
+import { notifyCarrier, notifyConsignee, notifyDriver, notifyShipper } from '../notifications/notification.service';
 import { IST_TIME_ZONE } from '../../constants/time.constants';
 import { TRACKING_EVENTS } from '../../constants/trip.constants';
 import { issueLr } from '../documents/lr.service';
+import { ROLE_PERMISSIONS } from '../../constants/permission.constants';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../trips/trip.tx';
 
 /*
@@ -228,37 +229,64 @@ export async function deliveredTx(
 export const delivered = (tripId: string, d: Parameters<typeof deliveredTx>[2], by?: string) =>
   inTx((db) => deliveredTx(db, tripId, d, by));
 
+/** POD documents that still count: not voided and not rejected (a rejected one may be followed by a new upload). */
+const blocksNewPod = (d: { kind: string; isVoid: boolean; podStatus: string | null }) =>
+  d.kind === 'POD' && !d.isVoid && d.podStatus !== 'REJECTED' && d.podStatus !== 'SUBMITTED';
+
 /**
- * Driver sends the signed-LR photo. The POD agent checks the QR matches the LR. A clean, matching
- * POD is accepted by rule; a POD with remarks or no QR match waits for a person (BRD §4.10).
+ * Carrier or driver sends the signed LR (one or more pages). The POD never accepts itself: it waits
+ * (PENDING_VERIFICATION) until a shipper user with pod.verify approves or rejects it. The QR match and
+ * remarks are kept in the audit for that person. `pageFileIds` are POD_PAGE files stored for this trip;
+ * they move to this POD. The optional fields keep older callers (photo link only) working.
  */
 export async function podReceivedTx(
   db: Db,
   tripId: string,
-  d: { qrMatched: boolean; remarks: string | null; photoUrl: string | null },
+  d: {
+    qrMatched: boolean;
+    remarks: string | null;
+    photoUrl: string | null;
+    pageFileIds?: string[];
+    uploadedById?: string | null;
+  },
   by = 'pod-agent',
 ): Promise<After> {
   const trip = await loadTrip(tripId, undefined, db);
   if (trip.status !== 'DELIVERED') throw conflict('WRONG_STATE', 'A POD can only be added after delivery.');
+  if (trip.documents.some(blocksNewPod))
+    throw conflict('DUPLICATE', 'A POD is already waiting for verification or approved for this shipment.');
   const lr = trip.documents.find((x) => x.kind === 'LR' && !x.isVoid);
-  await db.document.create({
-    data: { tripId: trip.id, kind: 'POD', number: lr?.number ?? null, fileUrl: d.photoUrl },
+  const doc = await db.document.create({
+    data: {
+      tripId: trip.id,
+      kind: 'POD',
+      number: lr?.number ?? null,
+      fileUrl: d.photoUrl,
+      podStatus: 'PENDING_VERIFICATION',
+      uploadedById: d.uploadedById ?? (by.includes('-agent') ? null : by),
+      remarks: d.remarks,
+    },
   });
-  const clean = d.qrMatched && !d.remarks && (trip.damagedQty ?? 0) === 0;
-  if (clean)
-    await db.trip.update({ where: { id: trip.id }, data: { status: 'POD_RECEIVED', podAcceptedAt: new Date() } });
+  if (d.pageFileIds?.length)
+    await db.fileUpload.updateMany({
+      where: { id: { in: d.pageFileIds }, ownerType: 'POD_PAGE', ownerId: trip.id },
+      data: { ownerId: doc.id },
+    });
   return async (meta) => {
-    const audit = auditWith(meta);
-    await audit(by, 'POD_RECEIVED', { qrMatched: d.qrMatched, remarks: d.remarks, clean }, { tripId: trip.id });
-    if (clean) {
-      await audit('pod-agent', 'POD_ACCEPTED', { by: 'rule: clean POD, QR matched' }, { tripId: trip.id });
-      await notifyCarrier(trip.carrierId, {
-        kind: 'POD_ACCEPTED',
-        tripId: trip.id,
-        title: `POD accepted for ${trip.number}`,
-        body: 'You can raise the invoice.',
-      });
-    }
+    await auditWith(meta)(
+      by,
+      'POD_RECEIVED',
+      { qrMatched: d.qrMatched, remarks: d.remarks, pages: d.pageFileIds?.length ?? 0, documentId: doc.id },
+      { tripId: trip.id },
+    );
+    await notifyShipper(trip.shipperId, {
+      kind: 'POD_PENDING',
+      tripId: trip.id,
+      title: `POD waiting for verification: ${trip.number}`,
+      body: d.qrMatched
+        ? 'The LR number matches. Check the pages and approve or reject.'
+        : 'Check the pages and approve or reject.',
+    });
   };
 }
 
@@ -376,12 +404,31 @@ async function assertLimit(db: Db, actor: Actor, amount: number, what: string) {
   if (amount > limit) throw forbidden(`${inr(amount)} is above your approval limit of ${inr(limit)}.`);
 }
 
-/** Shipper accepts a POD that needed review (remarks, damage, or no QR match). */
+/** The POD a shipper user can decide on: the newest one waiting for verification (older rows without a status count). */
+export async function pendingPod(db: Db, tripId: string) {
+  const pod = await db.document.findFirst({
+    where: { tripId, kind: 'POD', isVoid: false, OR: [{ podStatus: 'PENDING_VERIFICATION' }, { podStatus: null }] },
+    orderBy: { createdAt: 'desc' },
+  });
+  if (!pod) throw conflict('NO_POD', 'There is no POD waiting for verification.');
+  return pod;
+}
+
+function assertCanVerify(actor: Actor, what: string) {
+  if (!actor.role || !ROLE_PERMISSIONS[actor.role]?.includes('pod.verify'))
+    throw forbidden(`Only the logistics head or an approver can ${what} a POD.`);
+}
+
+/** Shipper approves the POD waiting for verification (permission pod.verify). The trip moves to POD received. */
 export async function acceptPodTx(db: Db, tripId: string, shipperId: string, actor: Actor): Promise<After> {
+  assertCanVerify(actor, 'approve');
   const trip = await loadTrip(tripId, shipperId, db);
   if (trip.status !== 'DELIVERED') throw conflict('WRONG_STATE', 'There is no POD waiting for review.');
-  if (!trip.documents.some((d) => d.kind === 'POD'))
-    throw conflict('NO_POD', 'The driver has not sent the POD photo yet.');
+  const pod = await pendingPod(db, trip.id);
+  await db.document.update({
+    where: { id: pod.id },
+    data: { podStatus: 'APPROVED', verifiedById: actor.id, verifiedAt: new Date(), rejectReason: null },
+  });
   await db.trip.update({
     where: { id: trip.id },
     data: { status: 'POD_RECEIVED', podAcceptedAt: new Date(), podAcceptedById: actor.id },
@@ -391,7 +438,7 @@ export async function acceptPodTx(db: Db, tripId: string, shipperId: string, act
     await audit(
       actor.id,
       'POD_ACCEPTED',
-      { claims: trip.claims.filter((c) => c.status === 'RAISED').length },
+      { documentId: pod.id, claims: trip.claims.filter((c) => c.status === 'RAISED').length },
       { tripId: trip.id },
     );
     await notifyCarrier(trip.carrierId, {
@@ -402,6 +449,38 @@ export async function acceptPodTx(db: Db, tripId: string, shipperId: string, act
     });
   };
 }
+
+/** Shipper rejects the POD with a reason. The shipment stays Delivered; the carrier and driver upload a new POD. */
+export async function rejectPodTx(
+  db: Db,
+  tripId: string,
+  shipperId: string,
+  actor: Actor,
+  reason: string,
+): Promise<After> {
+  assertCanVerify(actor, 'reject');
+  const trip = await loadTrip(tripId, shipperId, db);
+  if (trip.status !== 'DELIVERED') throw conflict('WRONG_STATE', 'There is no POD waiting for review.');
+  const pod = await pendingPod(db, trip.id);
+  await db.document.update({
+    where: { id: pod.id },
+    data: { podStatus: 'REJECTED', verifiedById: actor.id, verifiedAt: new Date(), rejectReason: reason },
+  });
+  return async (meta) => {
+    await auditWith(meta)(actor.id, 'POD_REJECTED', { documentId: pod.id }, { tripId: trip.id, reason });
+    const n = {
+      kind: 'POD_REJECTED',
+      tripId: trip.id,
+      title: `POD rejected for ${trip.number}`,
+      body: `${reason}. Upload the POD again.`,
+    };
+    await notifyCarrier(trip.carrierId, n);
+    await notifyDriver(trip.driverId, n);
+  };
+}
+
+export const rejectPod = (tripId: string, shipperId: string, actor: Actor, reason: string) =>
+  inTx((db) => rejectPodTx(db, tripId, shipperId, actor, reason));
 
 export const acceptPod = (tripId: string, shipperId: string, actor: Actor) =>
   inTx((db) => acceptPodTx(db, tripId, shipperId, actor));

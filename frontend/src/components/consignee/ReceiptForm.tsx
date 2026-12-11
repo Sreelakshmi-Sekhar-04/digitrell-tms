@@ -12,45 +12,74 @@ import type { ConsigneeShipment, ReceiptOutcome } from '@/types/consignee.types'
 
 const num = (v: string) => (v.trim() === '' ? undefined : Number(v));
 
-/** The consignee's own receipt. Separate from the driver's "delivered". */
-export function ReceiptForm({ s, onDone }: { s: ConsigneeShipment; onDone: (s: ConsigneeShipment) => void }) {
+/**
+ * The receipt entry shared by the consignee portal and the shipper's "record on behalf" form. It shows what was
+ * sent, what arrived and the difference as the numbers are typed. The server copies the shipped quantity again and
+ * checks the figures; the shipment itself is never edited.
+ */
+export function ReceiptEntryForm({
+  expected,
+  unit,
+  endpoint,
+  onDone,
+  intro,
+  doneText,
+}: {
+  expected: number | null;
+  unit: string | null;
+  endpoint: string;
+  onDone: (res: unknown) => void;
+  intro: string;
+  doneText: string;
+}) {
   const toast = useToast();
   const gid = useId();
+  const noun = unit ?? 'units';
   const [outcome, setOutcome] = useState<ReceiptOutcome>('ACCEPTED');
   const [receivedAt, setReceivedAt] = useState(nowIstLocal);
-  const [received, setReceived] = useState(String(s.cargo.totalPackages));
+  const [received, setReceived] = useState(expected != null ? String(expected) : '');
   const [short, setShort] = useState('');
   const [damaged, setDamaged] = useState('');
+  const [wrong, setWrong] = useState('');
+  const [receiverName, setReceiverName] = useState('');
+  const [receiverContact, setReceiverContact] = useState('');
   const [remarks, setRemarks] = useState('');
   const [reason, setReason] = useState('');
   const [fields, setFields] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const full = outcome === 'ACCEPTED';
+  const receivedN = full && expected != null ? expected : num(received);
+  const difference = expected != null && receivedN != null ? expected - receivedN : null;
+  // With the shipped quantity known, short is simply what did not arrive.
+  const shortN = expected != null ? Math.max(difference ?? 0, 0) : num(short);
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setFields({});
     setMessage('');
-    const body: Record<string, unknown> = { outcome, receivedAt: istLocalToIso(receivedAt) };
-    if (outcome !== 'REJECTED') body.receivedQty = num(received);
+    const body: Record<string, unknown> = {
+      outcome,
+      receivedAt: istLocalToIso(receivedAt),
+      receiverName: receiverName.trim() || undefined,
+      receiverContact: receiverContact.trim() || undefined,
+      remarks: remarks.trim() || undefined,
+    };
+    if (outcome !== 'REJECTED') {
+      body.receivedQty = receivedN;
+      if (outcome !== 'ACCEPTED') body.shortQty = shortN;
+    }
     if (outcome === 'ACCEPTED_WITH_DISCREPANCY') {
-      body.shortQty = num(short);
       body.damagedQty = num(damaged);
-      body.remarks = remarks.trim() || undefined;
+      body.wrongQty = num(wrong);
     }
     if (outcome === 'REJECTED') body.rejectReason = reason.trim() || undefined;
     try {
-      const r = await api<{ shipment: ConsigneeShipment }>(`/consignee/shipments/${s.id}/receipt`, {
-        method: 'POST',
-        json: body,
-      });
-      toast({
-        tone: 'success',
-        title: 'Receipt recorded',
-        text: 'Thank you. The shipper can now see your confirmation.',
-      });
-      onDone(r.shipment);
+      const r = await api<unknown>(endpoint, { method: 'POST', json: body });
+      toast({ tone: 'success', title: 'Receipt recorded', text: doneText });
+      onDone(r);
     } catch (err) {
       const f = formErrors(err);
       setFields(f.fields);
@@ -60,11 +89,13 @@ export function ReceiptForm({ s, onDone }: { s: ConsigneeShipment; onDone: (s: C
     }
   };
 
+  const numField = (label: string, value: string, set: (v: string) => void, key: string, extra: Record<string, unknown> = {}) => (
+    <TextField label={label} type="number" inputMode="numeric" min={0} value={value} onChange={(e) => set(e.target.value)} error={fields[key]} {...extra} />
+  );
+
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-      <p className="rounded-lg bg-brand-soft px-3 py-2 text-sm text-ink-soft">
-        This is your own confirmation of what arrived. It is separate from the driver marking the delivery as done.
-      </p>
+      <p className="rounded-lg bg-brand-soft px-3 py-2 text-sm text-ink-soft">{intro}</p>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-[13px] font-semibold text-ink-soft">What happened at delivery?</legend>
         {RECEIPT_CHOICES.map((c) => (
@@ -86,6 +117,11 @@ export function ReceiptForm({ s, onDone }: { s: ConsigneeShipment; onDone: (s: C
           </label>
         ))}
       </fieldset>
+      {fields.outcome && (
+        <p role="alert" className="text-xs font-semibold text-tone-danger">
+          {fields.outcome}
+        </p>
+      )}
       <TextField
         label="Received at"
         type="datetime-local"
@@ -97,65 +133,73 @@ export function ReceiptForm({ s, onDone }: { s: ConsigneeShipment; onDone: (s: C
         help="India time. Cannot be in the future."
       />
       {outcome !== 'REJECTED' && (
-        <TextField
-          label="Units received"
-          type="number"
-          inputMode="numeric"
-          min={0}
-          value={received}
-          onChange={(e) => setReceived(e.target.value)}
-          error={fields.receivedQty}
-          help={`${s.cargo.totalPackages} units were sent.`}
-        />
-      )}
-      {outcome === 'ACCEPTED_WITH_DISCREPANCY' && (
         <>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <TextField
-              label="Units short"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              value={short}
-              onChange={(e) => setShort(e.target.value)}
-              error={fields.shortQty}
-            />
-            <TextField
-              label="Units damaged"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              value={damaged}
-              onChange={(e) => setDamaged(e.target.value)}
-              error={fields.damagedQty}
-            />
+          <div role="group" aria-label="Sent and received" className="grid gap-3 rounded-xl bg-[#F1F4F3] p-3 text-sm sm:grid-cols-3">
+            <div>
+              <div className="text-xs text-ink-muted">Sent</div>
+              <div className="text-lg font-semibold">{expected != null ? `${expected} ${noun}` : 'Not known'}</div>
+            </div>
+            <div>
+              <div className="text-xs text-ink-muted">Received</div>
+              <div className="text-lg font-semibold">{receivedN != null ? `${receivedN} ${noun}` : '—'}</div>
+            </div>
+            <div aria-live="polite">
+              <div className="text-xs text-ink-muted">Difference</div>
+              <div className={`text-lg font-semibold ${difference ? 'text-tone-danger' : ''}`}>
+                {difference == null ? '—' : difference === 0 ? 'None' : difference > 0 ? `${difference} short` : `${-difference} extra`}
+              </div>
+            </div>
           </div>
-          <TextArea label="Remarks" required value={remarks} onChange={setRemarks} error={fields.remarks} />
+          {!full && numField(`${noun[0].toUpperCase()}${noun.slice(1)} received`, received, setReceived, 'receivedQty')}
+          {!full && expected == null && numField(`${noun[0].toUpperCase()}${noun.slice(1)} short`, short, setShort, 'shortQty')}
+          {fields.shortQty && expected != null && (
+            <p role="alert" className="text-xs font-semibold text-tone-danger">
+              {fields.shortQty}
+            </p>
+          )}
         </>
       )}
+      {outcome === 'ACCEPTED_WITH_DISCREPANCY' && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {numField(`${noun[0].toUpperCase()}${noun.slice(1)} damaged`, damaged, setDamaged, 'damagedQty')}
+          {numField('Wrong goods (units)', wrong, setWrong, 'wrongQty')}
+        </div>
+      )}
+      {(outcome === 'ACCEPTED_WITH_DISCREPANCY' || outcome === 'PARTIAL') && (
+        <TextArea label="Remarks" required={outcome === 'ACCEPTED_WITH_DISCREPANCY'} value={remarks} onChange={setRemarks} error={fields.remarks} />
+      )}
       {outcome === 'REJECTED' && (
-        <TextArea
-          label="Reason for rejecting"
-          required
-          value={reason}
-          onChange={setReason}
-          error={fields.rejectReason}
-        />
+        <TextArea label="Reason for rejecting" required value={reason} onChange={setReason} error={fields.rejectReason} />
       )}
-      {message && !Object.keys(fields).length && (
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField label="Received by (name)" optional value={receiverName} onChange={(e) => setReceiverName(e.target.value)} error={fields.receiverName} />
+        <TextField label="Receiver phone or email" optional value={receiverContact} onChange={(e) => setReceiverContact(e.target.value)} error={fields.receiverContact} />
+      </div>
+      {message && (
         <p role="alert" className="text-sm font-semibold text-tone-danger">
-          {message}
-        </p>
-      )}
-      {message && !!Object.keys(fields).length && (
-        <p role="alert" className="text-sm font-semibold text-tone-danger">
-          Please fix the highlighted fields.
+          {Object.keys(fields).length ? 'Please fix the highlighted fields.' : message}
         </p>
       )}
       <Button type="submit" loading={busy} className="w-full sm:w-auto sm:self-start">
         Submit receipt
       </Button>
     </form>
+  );
+}
+
+/** The consignee's own receipt. Separate from the driver's "delivered". */
+export function ReceiptForm({ s, onDone }: { s: ConsigneeShipment; onDone: (s: ConsigneeShipment) => void }) {
+  const lines = s.cargo.lines;
+  const units = new Set(lines.map((l) => l.unit));
+  return (
+    <ReceiptEntryForm
+      expected={s.cargo.totalPackages || null}
+      unit={units.size === 1 ? [...units][0] : lines.length ? 'packages' : null}
+      endpoint={`/consignee/shipments/${s.id}/receipt`}
+      onDone={(r) => onDone((r as { shipment: ConsigneeShipment }).shipment)}
+      intro="This is your own confirmation of what arrived. It is separate from the driver marking the delivery as done."
+      doneText="Thank you. The shipper can now see your confirmation."
+    />
   );
 }
 

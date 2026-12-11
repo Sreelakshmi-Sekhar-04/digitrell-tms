@@ -1,7 +1,9 @@
 import type { Prisma } from '@prisma/client';
-import { tripConsigneeView } from '../consignees/consignee.mapper';
+import { contactView, locationView, tripConsigneeView } from '../consignees/consignee.mapper';
 import { consigneeHistory } from '../consignees/consignee.service';
-import { receiptView } from '../consignee-portal/receipt.mapper';
+import { shipperReceiptView } from '../consignee-portal/receipt.mapper';
+import { expectedOf } from '../consignee-portal/receipt.service';
+import { listTripFiles } from '../documents/trip-file.service';
 import { driverHistory as driverAssignmentHistory } from '../carrier/execution/driver-history.service';
 import { prisma } from '../../lib/prisma';
 import { CARRIER_PRIVATE_ACTIONS } from '../../constants/carrier.constants';
@@ -114,16 +116,50 @@ export async function getTripDetail(shipperId: string, role: string, id: string)
     canApprove: false,
     ...sourcingActions(trip),
   };
-  const [consignee, receipt, driverHistory, consigneeChanges] = await Promise.all([
+  const [consignee, receipt, driverHistory, consigneeChanges, company, contact, receiptFiles] = await Promise.all([
     trip.consigneeId ? prisma.consignee.findUnique({ where: { id: trip.consigneeId } }) : null,
     prisma.deliveryConfirmation.findUnique({ where: { tripId: trip.id } }),
     driverAssignmentHistory(trip.id),
     consigneeHistory(trip.id),
+    prisma.company.findUnique({
+      where: { id: shipperId },
+      select: { name: true, gstin: true, pan: true, address: true },
+    }),
+    trip.consigneeContactId ? prisma.consigneeContact.findUnique({ where: { id: trip.consigneeContactId } }) : null,
+    listTripFiles(trip.id, ['RECEIPT']),
   ]);
+  const resolver = receipt?.resolvedById
+    ? await prisma.user.findUnique({ where: { id: receipt.resolvedById }, select: { name: true } })
+    : null;
+  const consigneeView = tripConsigneeView(consignee);
   return {
     trip: {
-      consignee: tripConsigneeView(consignee),
-      receipt: receiptView(receipt),
+      // Parties: who sends (consignor + pickup) and who receives (consignee + delivery location + contact).
+      consignor: company && {
+        name: company.name,
+        gstin: company.gstin,
+        pan: company.pan,
+        address: company.address,
+        pickup: trip.pickupAddress && locationView(trip.pickupAddress),
+      },
+      consignee: consigneeView && {
+        ...consigneeView,
+        deliveryLocation: trip.dropAddress && locationView(trip.dropAddress),
+        contact: contact && contactView(contact),
+      },
+      receipt: shipperReceiptView(receipt, resolver?.name),
+      receiptFiles: receiptFiles.map((f) => ({
+        id: f.id,
+        name: f.fileName,
+        mimeType: f.mimeType,
+        url: `/trips/${trip.id}/files/${f.id}`,
+      })),
+      // Shipment quantities as booked: what the receipt is compared with.
+      expected: expectedOf(trip.materials),
+      canRecordReceipt:
+        !receipt &&
+        !!trip.consigneeId &&
+        ['IN_TRANSIT', 'DELIVERED', 'POD_RECEIVED', 'INVOICED', 'CLOSED'].includes(trip.status),
       driverHistory,
       consigneeHistory: consigneeChanges,
       ...tripDetail(trip, activity, {

@@ -15,7 +15,8 @@ export const CONSIGNEE_STATUS_TONE: Record<string, Tone> = {
 
 export const RECEIPT_CHOICES: { id: ReceiptOutcome; label: string; help: string }[] = [
   { id: 'ACCEPTED', label: 'Received in full', help: 'Everything arrived and is in good condition.' },
-  { id: 'ACCEPTED_WITH_DISCREPANCY', label: 'Received with shortage or damage', help: 'Tell us how many units were short or damaged.' },
+  { id: 'PARTIAL', label: 'Received partly (short)', help: 'Some units did not arrive. Nothing was damaged or wrong.' },
+  { id: 'ACCEPTED_WITH_DISCREPANCY', label: 'Received with damage or wrong goods', help: 'Some units were damaged, or different goods arrived.' },
   { id: 'REJECTED', label: 'Reject delivery', help: 'You are not accepting this delivery.' },
 ];
 

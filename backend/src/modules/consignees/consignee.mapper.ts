@@ -1,4 +1,4 @@
-import type { Address, Consignee, User } from '@prisma/client';
+import type { Address, Consignee, ConsigneeContact, User } from '@prisma/client';
 
 /** One consignee as the shipper's master data screen sees it. */
 export function consigneeView(c: Consignee & { defaultAddress?: Address | null }, users: User[], shipments: number) {
@@ -7,6 +7,22 @@ export function consigneeView(c: Consignee & { defaultAddress?: Address | null }
     id: c.id,
     number: c.number,
     name: c.name,
+    legalName: c.legalName,
+    tradeName: c.tradeName,
+    businessType: c.businessType,
+    gstRegType: c.gstRegType,
+    gstin: c.gstin,
+    pan: c.pan,
+    gstStateCode: c.gstStateCode,
+    cin: c.cin,
+    otherRegistration: c.otherRegistration,
+    designation: c.designation,
+    area: c.area,
+    district: c.district,
+    stateCode: c.stateCode,
+    paymentTerms: c.paymentTerms,
+    deliveryWindow: c.deliveryWindow,
+    remarks: c.remarks,
     contactName: c.contactName,
     email: c.email,
     phone: c.phone,
@@ -37,9 +53,46 @@ export const tripConsigneeView = (c: Consignee | null) =>
         id: c.id,
         number: c.number,
         name: c.name,
+        legalName: c.legalName,
+        gstRegType: c.gstRegType,
+        gstin: c.gstin,
+        pan: c.pan,
         contactName: c.contactName,
         phone: c.phone,
         email: c.email,
+        line1: c.line1,
+        line2: c.line2,
+        area: c.area,
         city: c.city,
+        district: c.district,
+        state: c.state,
+        postalCode: c.postalCode,
       }
     : null;
+
+/** One delivery location (an Address row with consigneeId). */
+export const locationView = (a: Address) => ({
+  id: a.id,
+  name: a.name,
+  line1: a.line1,
+  line2: a.line2,
+  area: a.area,
+  city: a.city,
+  district: a.district,
+  state: a.state,
+  postalCode: a.postalCode,
+  contactName: a.contactName,
+  contactPhone: a.contactPhone,
+  instructions: a.instructions,
+  isActive: a.isActive,
+});
+
+export const contactView = (c: ConsigneeContact) => ({
+  id: c.id,
+  role: c.role,
+  name: c.name,
+  designation: c.designation,
+  phone: c.phone,
+  email: c.email,
+  isActive: c.isActive,
+});

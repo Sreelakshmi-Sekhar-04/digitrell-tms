@@ -51,6 +51,7 @@ export const bookingBody = (form: BookingForm) => {
     materials: materialsBody(form.materials, form.oversized),
     receiverContact: receiverLine(form),
     consigneeId: form.consigneeId || undefined,
+    consigneeContactId: form.consigneeId && form.consigneeContactId ? form.consigneeContactId : undefined,
     weightTonnes: toTonnes(form.weight, form.weightUnit),
     budget: budgetNumber(form.budget) ?? undefined,
     bodyType: form.bodyType || undefined,

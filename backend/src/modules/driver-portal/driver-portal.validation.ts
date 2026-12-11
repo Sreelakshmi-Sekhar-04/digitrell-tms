@@ -21,16 +21,17 @@ export function parseDriverStep(body: Record<string, unknown>) {
   const step = v.oneOf('step', 'a step', DRIVER_STEPS)!;
   const location = v.text('location', 'where you are', { max: 80, required: step === 'LOCATION' });
   const eta = dateTime(v, 'eta', 'the expected arrival');
+  // Optional note for any step (the photo comes as the `photo` file field).
+  const remarks = v.text('remarks', 'remarks', { max: 200 });
   let delivered: { goodQty: number; damagedQty: number; remarks: string | null } | null = null;
   if (step === 'DELIVERED') {
     const goodQty = v.int('goodQty', 'units handed over in good order', 0, 1_000_000);
     const damagedQty =
       body.damagedQty == null || body.damagedQty === '' ? 0 : v.int('damagedQty', 'damaged units', 0, 1_000_000);
-    const remarks = v.text('remarks', 'remarks', { max: 200 });
     if (goodQty != null && damagedQty != null) delivered = { goodQty, damagedQty, remarks };
   }
   v.done();
-  return { step, location, eta, delivered };
+  return { step, location, eta, delivered, remarks };
 }
 
 /** A problem reported by the driver (multipart fields or JSON). */

@@ -39,8 +39,18 @@ export interface DriverAccess {
 
 export interface Driver {
   id: string;
+  /** System driver ID, e.g. DR-1001. */
+  code: string;
   name: string;
   phone: string;
+  countryCode: string;
+  altPhone: string | null;
+  address: string | null;
+  associationType: string | null;
+  licenceIssuingState: string | null;
+  licenceIssueDate: string | null;
+  usualTruck: { id: string; number: string } | null;
+  licenceFile: { fileName: string; uploadedAt: string } | null;
   language: string;
   licenceNumber: string | null;
   licenceClass: string | null;
@@ -186,12 +196,16 @@ export interface AssignTruck {
   note: string;
   usualDriverId: string | null;
   capacityKg: number | null;
+  papers: { label: string; expiry: string | null; state: DocState }[];
 }
 
 export interface AssignDriver {
   id: string;
+  code: string;
   name: string;
   phone: string;
+  countryCode: string;
+  carrierName: string | null;
   licenceClass: string | null;
   licenceExpiry: string | null;
   status: 'FREE' | 'ON_TRIP' | 'BLOCKED';
@@ -205,6 +219,8 @@ export interface TrackEvent {
   location: string | null;
   eta: string | null;
   detail: string | null;
+  remarks?: string | null;
+  photo?: { id: string; fileName: string } | null;
 }
 
 export interface InvoiceDraft {
@@ -279,6 +295,13 @@ export interface LoadDetail extends LoadSummary {
     /** Trucks and drivers for a swap (on-hold loads only). */
     swapOptions: { trucks: AssignTruck[]; drivers: AssignDriver[] } | null;
     pod: { rule: string; uploaded: boolean; accepted: boolean; hardCopy: boolean; lrNumber: string | null } | null;
+    /** POD documents with status, reject reason and pages (Pending verification, Approved, Rejected). */
+    podDocs: {
+      current: PodDocView | null;
+      history: PodDocView[];
+      canUpload: boolean;
+    } | null;
+    lrState: LrDraftResponse['state'];
     billing: InvoiceDraft | null;
     receiverContact: string | null;
     documents: {
@@ -311,6 +334,9 @@ export interface LoadDetail extends LoadSummary {
       status: string;
       decisionReason: string | null;
       source?: 'CARRIER' | 'DRIVER';
+      reason?: string | null;
+      /** The category in words; older codes use their legacy labels. */
+      reasonLabel?: string | null;
       location?: string | null;
       proposal: {
         fix?: string;
@@ -403,12 +429,27 @@ export type PolicyForm = {
   autonomy: Record<PolicyAgent, number>;
 };
 
-export type LrSeries = { prefix: string; nextNumber: number; preview: string; inUse: boolean } | null;
+export type LrSeries = {
+  prefix: string;
+  nextNumber: number;
+  preview: string;
+  inUse: boolean;
+  terms: string | null;
+  bookingBranch: string | null;
+  defaultRisk: string | null;
+} | null;
 
 export type CarrierUserForm = { name: string; phone: string; email: string; roles: string[]; language: string };
 export type DriverForm = {
   name: string;
+  countryCode: string;
   phone: string;
+  altPhone: string;
+  address: string;
+  associationType: string;
+  licenceIssuingState: string;
+  licenceIssueDate: string;
+  usualTruckId: string;
   email: string;
   licenceNumber: string;
   licenceClass: string;
@@ -529,4 +570,128 @@ export interface TripMoney {
   driver: { id: string; name: string; upiId: string | null; upiVerified: boolean } | null;
   canGive: boolean;
   reasonCannotGive: string | null;
+}
+
+// ---------- Structured LR (working copy, prefill, history) ----------
+
+export interface LrItemRow {
+  packages: number;
+  packageType: string;
+  packingType: string | null;
+  description: string;
+  actualWeight: number | null;
+  chargedWeight: number | null;
+  weightUnit: string;
+  invoiceNo: string | null;
+  invoiceValue: number | null;
+  remarks: string | null;
+}
+
+export interface LrDraft {
+  copyLabels: string[];
+  bookingBranch: string | null;
+  deliveryBranch: string | null;
+  distanceKm: number | null;
+  freightAmount: number | null;
+  freightType: string;
+  paymentStatus: string;
+  gstPayer: string | null;
+  gstRatePct: number | null;
+  gstAmount: number | null;
+  freightRemarks: string | null;
+  riskType: string | null;
+  insurer: string | null;
+  policyNo: string | null;
+  insuredValue: number | null;
+  specialHandling: string | null;
+  remarks: string | null;
+  terms: string | null;
+  consignorAckName: string | null;
+  consignorAckAt: string | null;
+  carrierRepName: string | null;
+  ewayBill: string | null;
+  ewayValidUntil: string | null;
+  items: LrItemRow[];
+}
+
+export interface LrPrefill {
+  consignor: {
+    name: string;
+    gstin: string | null;
+    pan: string | null;
+    address: string;
+    pickupAddress: string;
+    contact: string | null;
+  };
+  consignee: {
+    name: string;
+    legalName: string;
+    gstin: string;
+    pan: string | null;
+    registeredAddress: string;
+    deliveryAddress: string;
+    contact: string | null;
+  };
+  route: { from: string; to: string; lane: string };
+  vehicle: { number: string; truckType: string; bodyType: string };
+  driver: { name: string; phone: string; licenceNumber: string };
+  carrier: { name: string; address: string; gstin: string | null; pan: string | null };
+  eway: { number: string | null; validUntil: string | null };
+  freight: { agreed: number | null; lr: number | null };
+  refs: { shipmentNo: string; bookingRef: string | null; deliveryOrderNo: string | null };
+}
+
+export interface LrDraftResponse {
+  draft: LrDraft;
+  prefill: LrPrefill;
+  missing: string[];
+  state: 'DRAFT' | 'GENERATED' | 'ISSUED' | 'POD_SUBMITTED' | 'POD_VERIFIED' | null;
+  lrNumber: string | null;
+  editable: boolean;
+}
+
+export interface LrHistoryResponse {
+  state: LrDraftResponse['state'];
+  current: { number: string | null; issuedAt: string; ewayBill: string | null; ewayValidUntil: string | null } | null;
+  history: {
+    id: string;
+    number: string | null;
+    issuedAt: string;
+    issuedBy: string | null;
+    isVoid: boolean;
+    voidReason: string | null;
+    voidedAt: string | null;
+  }[];
+}
+
+export interface PodDocView {
+  id: string;
+  status: 'SUBMITTED' | 'PENDING_VERIFICATION' | 'APPROVED' | 'REJECTED';
+  uploadedAt: string;
+  remarks: string | null;
+  rejectReason: string | null;
+  verifiedAt: string | null;
+  pages: { id: string; fileName: string; mimeType: string }[];
+}
+
+export interface LoadExpense {
+  id: string;
+  type: string;
+  amount: number | null;
+  currency: string;
+  expenseDate: string | null;
+  remarks: string | null;
+  source: 'DRIVER' | 'CARRIER';
+  status: 'SUBMITTED' | 'APPROVED' | 'REJECTED';
+  hasReceipt: boolean;
+  rejectReason: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+}
+export interface LoadExpenses {
+  expenses: LoadExpense[];
+  approvedTotal: number;
+  submittedTotal: number;
 }

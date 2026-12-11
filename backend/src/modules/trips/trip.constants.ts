@@ -64,8 +64,9 @@ export const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string>
   TRACK_REACHED_DROP: () => 'Driver reached drop',
   DELIVERED: (d) => `Delivered: ${d.goodQty} good${Number(d.damagedQty) ? `, ${d.damagedQty} damaged` : ''}`,
   POD_RECEIVED: (d) =>
-    `POD photo received${d.qrMatched ? ', QR matches LR' : ', QR did not match'}${d.remarks ? ` — “${d.remarks}”` : ''}`,
+    `POD received, waiting for verification${d.qrMatched ? ' (LR number matches)' : ' (LR number did not match)'}${d.remarks ? ` — “${d.remarks}”` : ''}`,
   POD_ACCEPTED: () => 'POD accepted',
+  POD_REJECTED: () => 'POD rejected',
   POD_HARD_COPY_RECEIVED: () => 'POD hard copy received',
   CLAIM_RAISED: (d) => `Claim ${d.claim} raised: ₹${Number(d.amount).toLocaleString('en-IN')}`,
   CLAIM_ACCEPTED: (d) => `Carrier accepted claim ${d.claim}`,
@@ -101,9 +102,18 @@ export const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string>
   CONSIGNEE_ASSIGNED: (d) => `Consignee set: ${d.to}`,
   CONSIGNEE_CHANGED: (d) => `Consignee changed from ${d.from} to ${d.to}`,
   CONSIGNEE_REMOVED: (d) => `Consignee ${d.from} removed`,
+  DELIVERY_DETAILS_CHANGED: (d) =>
+    `Delivery details changed${d.location ? `: location ${d.location}` : ''}${d.contact ? `, receiving contact ${d.contact}` : ''}`,
   CONSIGNEE_READY: (d) => `Consignee ready to receive${d.note ? ` — “${d.note}”` : ''}`,
-  RECEIPT_CONFIRMED: (d) =>
-    `Consignee confirmed receipt${Number(d.shortQty) || Number(d.damagedQty) ? ` with ${d.shortQty} short, ${d.damagedQty} damaged` : ''}`,
+  RECEIPT_CONFIRMED: (d) => {
+    const bits = [
+      Number(d.shortQty) && `${d.shortQty} short`,
+      Number(d.damagedQty) && `${d.damagedQty} damaged`,
+      Number(d.wrongQty) && `${d.wrongQty} wrong`,
+    ].filter(Boolean);
+    return `${d.onBehalf ? 'Receipt recorded by the shipper' : 'Consignee confirmed receipt'}${bits.length ? ` with ${bits.join(', ')}` : ''}`;
+  },
+  RECEIPT_DISCREPANCY_RESOLVED: () => 'Receipt discrepancy resolved',
   RECEIPT_REJECTED: (d) => `Consignee rejected the delivery${d.reason ? ` — “${d.reason}”` : ''}`,
 };
 export const AGENTS: Record<string, string> = {

@@ -12,6 +12,7 @@ import type { LoadDetail } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
+import { LrForm } from '@/components/carrier/execution/LrForm';
 import { NoSeries } from '@/components/carrier/execution/NoSeries';
 
 /** Ready for pickup: the LR number, view/print, and void and reissue (with a reason) until the truck leaves. */
@@ -105,6 +106,7 @@ export function ReadyExtras({ load, onDone }: { load: LoadDetail; onDone?: () =>
           </div>
         </div>
       )}
+      <LrForm load={load} mode="ready" onDone={() => onDone?.()} />
     </Card>
   );
 }

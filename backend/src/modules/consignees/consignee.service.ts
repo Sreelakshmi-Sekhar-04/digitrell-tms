@@ -5,12 +5,16 @@ import { HttpError, badRequest, notFound } from '../../errors/http-error';
 import { accessView, dropPortalSessions } from '../users/portal-access.service';
 import { notifyConsignee } from '../notifications/notification.service';
 import type { ConsigneeInput } from './consignee.validation';
-import { consigneeView } from './consignee.mapper';
+import { consigneeView, contactView, locationView } from './consignee.mapper';
+import { codeOfState, gstinProblem, panProblem } from '../../lib/tax-ids';
 
 /**
  * Consignee master (shipper master data) and the shipment's receiving party. A consignee belongs to one
  * shipper; the same company receiving many shipments is one record, so duplicates are refused.
  */
+
+/** Statuses before a carrier is awarded: the drop can still move (within the same city). */
+const PRE_AWARD = ['REQUEST_RECEIVED', 'BOOKED', 'QUOTES_REQUESTED', 'QUOTES_RECEIVED'];
 
 /** Statuses after which the receiving party can no longer change (the goods are already handed over). */
 const RECEIVED = ['DELIVERED', 'POD_RECEIVED', 'INVOICED', 'CLOSED', 'CANCELLED'];
@@ -18,28 +22,77 @@ const RECEIVED = ['DELIVERED', 'POD_RECEIVED', 'INVOICED', 'CLOSED', 'CANCELLED'
 /** "Acme Traders Pvt. Ltd." → "acmetraderspvtltd": the duplicate key. */
 export const nameKeyOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-/** Refuses a record that matches another of this shipper's consignees by name, email or mobile. */
-async function assertNotDuplicate(shipperId: string, d: ConsigneeInput, exceptId?: string) {
-  const or: Prisma.ConsigneeWhereInput[] = [];
-  if (d.name) or.push({ nameKey: nameKeyOf(d.name) });
-  if (d.email) or.push({ email: d.email });
-  if (d.phone) or.push({ phone: d.phone });
-  if (!or.length) return;
-  const dup = await prisma.consignee.findFirst({
-    where: { shipperId, OR: or, NOT: exceptId ? { id: exceptId } : undefined },
+/** What the duplicate check compares: names (name and legal name), GSTIN, PAN, mobile, email. */
+type DupKeys = Pick<ConsigneeInput, 'name' | 'legalName' | 'email' | 'phone' | 'gstin' | 'pan'>;
+
+/**
+ * Refuses a record that matches another of this shipper's consignees by GSTIN, name or legal name, email or mobile.
+ * The same PAN with a different GSTIN is one company with several state registrations: not refused, returned
+ * as `possibleDuplicates` instead.
+ */
+async function assertNotDuplicate(shipperId: string, d: DupKeys, exceptId?: string) {
+  const others = await prisma.consignee.findMany({
+    where: { shipperId, NOT: exceptId ? { id: exceptId } : undefined },
+    select: {
+      id: true,
+      number: true,
+      name: true,
+      nameKey: true,
+      legalName: true,
+      email: true,
+      phone: true,
+      gstin: true,
+      pan: true,
+      isActive: true,
+    },
   });
-  if (!dup) return;
-  const field =
-    d.name && dup.nameKey === nameKeyOf(d.name) ? 'name' : d.email && dup.email === d.email ? 'email' : 'phone';
-  const what = { name: 'name', email: 'email', phone: 'mobile number' }[field];
-  throw new HttpError(
-    409,
-    'DUPLICATE_CONSIGNEE',
-    `${dup.name} (${dup.number}) already has this ${what}. Use that consignee instead of adding it again.`,
-    { [field]: `Already saved as ${dup.name} (${dup.number}).` },
-    { duplicateOf: { id: dup.id, number: dup.number, name: dup.name, isActive: dup.isActive } },
-  );
+  const keys = [d.name, d.legalName].filter(Boolean).map((n) => nameKeyOf(n!));
+  const hit = (c: (typeof others)[number], field: string, what: string) => {
+    throw new HttpError(
+      409,
+      'DUPLICATE_CONSIGNEE',
+      `${c.name} (${c.number}) already has this ${what}. Use that consignee instead of adding it again.`,
+      { [field]: `Already saved as ${c.name} (${c.number}).` },
+      { duplicateOf: { id: c.id, number: c.number, name: c.name, isActive: c.isActive } },
+    );
+  };
+  for (const c of others) {
+    if (d.gstin && c.gstin === d.gstin) hit(c, 'gstin', 'GSTIN');
+    const theirs = [c.nameKey, c.legalName ? nameKeyOf(c.legalName) : null];
+    if (keys.some((k) => theirs.includes(k)))
+      hit(c, d.name && keys[0] === nameKeyOf(d.name) && theirs.includes(keys[0]) ? 'name' : 'legalName', 'name');
+    if (d.email && c.email === d.email) hit(c, 'email', 'email');
+    if (d.phone && c.phone === d.phone) hit(c, 'phone', 'mobile number');
+  }
+  // Same PAN, another GSTIN (or none yet): allowed, but worth a look.
+  return others
+    .filter((c) => d.pan && c.pan === d.pan && c.gstin !== d.gstin)
+    .map((c) => ({ id: c.id, number: c.number, name: c.name }));
 }
+
+type TaxFields = Pick<ConsigneeInput, 'gstRegType' | 'gstin' | 'pan' | 'state'>;
+
+/** GST rules that depend on several fields: unregistered has no GSTIN, GSTIN matches the state, PAN matches GSTIN. */
+function checkTax(t: TaxFields) {
+  const fields: Record<string, string> = {};
+  if (t.gstRegType === 'UNREGISTERED' && t.gstin)
+    fields.gstin = 'An unregistered consignee has no GSTIN. Clear it or change the GST registration type.';
+  else if (t.gstin) {
+    const p = gstinProblem(t.gstin, t.state);
+    if (p) fields.gstin = p;
+  }
+  if (t.pan) {
+    const p = panProblem(t.pan, t.gstin);
+    if (p) fields.pan = p;
+  }
+  if (Object.keys(fields).length) throw badRequest('Please fix the highlighted fields.', fields);
+}
+
+/** Values derived from other fields: GST state code from the GSTIN, state code from the state name. */
+const derived = (t: Pick<ConsigneeInput, 'gstin' | 'state'>) => ({
+  gstStateCode: t.gstin ? t.gstin.slice(0, 2) : null,
+  stateCode: codeOfState(t.state),
+});
 
 async function checkAddress(shipperId: string, id: string | null | undefined) {
   if (!id) return;
@@ -54,17 +107,20 @@ export async function loadConsignee(id: string, shipperId: string) {
   return c;
 }
 
-/** Search by name, contact, email, mobile, city or consignee ID. */
-export async function listConsignees(shipperId: string, q: string, includeInactive: boolean) {
+/** Search by name, legal name, GSTIN, PAN, contact, email, mobile, city or consignee ID. */
+export async function listConsignees(shipperId: string, q: string, status: 'active' | 'inactive' | 'all') {
   const term = q.trim();
   const digits = term.replace(/\D/g, '');
   const where: Prisma.ConsigneeWhereInput = {
     shipperId,
-    ...(includeInactive ? {} : { isActive: true }),
+    ...(status === 'all' ? {} : { isActive: status === 'active' }),
     ...(term
       ? {
           OR: [
             { name: { contains: term, mode: 'insensitive' } },
+            { legalName: { contains: term, mode: 'insensitive' } },
+            { gstin: { contains: term, mode: 'insensitive' } },
+            { pan: { contains: term, mode: 'insensitive' } },
             { contactName: { contains: term, mode: 'insensitive' } },
             { email: { contains: term, mode: 'insensitive' } },
             { city: { contains: term, mode: 'insensitive' } },
@@ -86,7 +142,13 @@ export async function listConsignees(shipperId: string, q: string, includeInacti
 export async function consigneeDetail(id: string, shipperId: string) {
   const c = await prisma.consignee.findFirst({
     where: { id, shipperId },
-    include: { defaultAddress: true, users: { orderBy: { createdAt: 'asc' } }, _count: { select: { trips: true } } },
+    include: {
+      defaultAddress: true,
+      users: { orderBy: { createdAt: 'asc' } },
+      locations: { orderBy: [{ isActive: 'desc' }, { name: 'asc' }] },
+      contacts: { orderBy: [{ isActive: 'desc' }, { name: 'asc' }] },
+      _count: { select: { trips: true } },
+    },
   });
   if (!c) throw notFound('That consignee no longer exists.');
   const trips = await prisma.trip.findMany({
@@ -98,6 +160,8 @@ export async function consigneeDetail(id: string, shipperId: string) {
   return {
     ...consigneeView(c, c.users, c._count.trips),
     logins: c.users.map(accessView),
+    locations: c.locations.map(locationView),
+    contacts: c.contacts.map(contactView),
     recentShipments: trips.map((t) => ({
       id: t.id,
       number: t.number,
@@ -109,13 +173,30 @@ export async function consigneeDetail(id: string, shipperId: string) {
 }
 
 export async function createConsignee(shipperId: string, byId: string, d: ConsigneeInput) {
-  await assertNotDuplicate(shipperId, d);
+  const gstRegType = d.gstRegType ?? 'REGULAR';
+  checkTax({ ...d, gstRegType });
+  const possibleDuplicates = await assertNotDuplicate(shipperId, d);
   await checkAddress(shipperId, d.defaultAddressId);
   const c = await prisma.consignee.create({
     data: {
       shipperId,
       name: d.name!,
       nameKey: nameKeyOf(d.name!),
+      legalName: d.legalName ?? null,
+      tradeName: d.tradeName ?? null,
+      businessType: d.businessType ?? null,
+      gstRegType,
+      gstin: d.gstin ?? null,
+      pan: d.pan ?? null,
+      cin: d.cin ?? null,
+      otherRegistration: d.otherRegistration ?? null,
+      designation: d.designation ?? null,
+      area: d.area ?? null,
+      district: d.district ?? null,
+      paymentTerms: d.paymentTerms ?? null,
+      deliveryWindow: d.deliveryWindow ?? null,
+      remarks: d.remarks ?? null,
+      ...derived(d),
       contactName: d.contactName ?? null,
       email: d.email ?? null,
       phone: d.phone ?? null,
@@ -132,20 +213,41 @@ export async function createConsignee(shipperId: string, byId: string, d: Consig
     },
     include: { defaultAddress: true },
   });
-  await audit(byId, 'CONSIGNEE_ADDED', { id: c.id, number: c.number, name: c.name });
-  return consigneeView(c, [], 0);
+  await audit(byId, 'CONSIGNEE_ADDED', { id: c.id, number: c.number, name: c.name, gstin: c.gstin });
+  return { consignee: consigneeView(c, [], 0), possibleDuplicates };
 }
 
 export async function updateConsignee(shipperId: string, byId: string, existing: Consignee, d: ConsigneeInput) {
-  await assertNotDuplicate(
+  // Rules that span fields are checked on the record as it will be after the change.
+  const after = {
+    name: d.name ?? existing.name,
+    legalName: d.legalName !== undefined ? d.legalName : existing.legalName,
+    gstRegType: d.gstRegType ?? (existing.gstRegType as ConsigneeInput['gstRegType']),
+    gstin: d.gstin !== undefined ? d.gstin : existing.gstin,
+    pan: d.pan !== undefined ? d.pan : existing.pan,
+    state: d.state !== undefined ? d.state : existing.state,
+  };
+  checkTax(after);
+  const possibleDuplicates = await assertNotDuplicate(
     shipperId,
-    { name: d.name, email: d.email ?? undefined, phone: d.phone ?? undefined },
+    {
+      name: d.name,
+      legalName: d.legalName ?? undefined,
+      email: d.email ?? undefined,
+      phone: d.phone ?? undefined,
+      gstin: after.gstin,
+      pan: after.pan,
+    },
     existing.id,
   );
   await checkAddress(shipperId, d.defaultAddressId);
   const c = await prisma.consignee.update({
     where: { id: existing.id },
-    data: { ...d, ...(d.name ? { nameKey: nameKeyOf(d.name) } : {}) },
+    data: {
+      ...d,
+      ...(d.name ? { nameKey: nameKeyOf(d.name) } : {}),
+      ...(d.gstin !== undefined || d.state !== undefined ? derived(after) : {}),
+    },
     include: { defaultAddress: true, users: true, _count: { select: { trips: true } } },
   });
   // An inactive consignee loses portal access at once.
@@ -154,7 +256,7 @@ export async function updateConsignee(shipperId: string, byId: string, existing:
     id: c.id,
     changes: Object.keys(d),
   });
-  return consigneeView(c, c.users, c._count.trips);
+  return { consignee: consigneeView(c, c.users, c._count.trips), possibleDuplicates };
 }
 
 /**
@@ -167,6 +269,7 @@ export async function assignConsignee(
   byId: string,
   consigneeId: string | null,
   reason: string | null,
+  pick: { locationId?: string | null; contactId?: string | null } = {},
 ) {
   const trip = await prisma.trip.findFirst({
     where: { id: tripId, shipperId },
@@ -180,30 +283,85 @@ export async function assignConsignee(
     : null;
   if (consigneeId && !next)
     throw badRequest('Choose one of your active consignees.', { consigneeId: 'Choose one of your active consignees.' });
-  if ((next?.id ?? null) === trip.consigneeId) return { changed: false };
-  if (trip.consigneeId && !reason)
+
+  // The delivery location (the drop) and the receiving contact must belong to the chosen consignee.
+  const location =
+    pick.locationId && next
+      ? await prisma.address.findFirst({
+          where: { id: pick.locationId, companyId: shipperId, consigneeId: next.id, isActive: true },
+        })
+      : null;
+  if (pick.locationId && !location)
+    throw badRequest("Choose one of this consignee's delivery locations.", {
+      locationId: "Choose one of this consignee's delivery locations.",
+    });
+  const contact =
+    pick.contactId && next
+      ? await prisma.consigneeContact.findFirst({ where: { id: pick.contactId, consigneeId: next.id, isActive: true } })
+      : null;
+  if (pick.contactId && !contact)
+    throw badRequest("Choose one of this consignee's contacts.", {
+      contactId: "Choose one of this consignee's contacts.",
+    });
+
+  const dropChanges = !!location && location.id !== trip.dropAddressId;
+  if (dropChanges) {
+    // The lane and its rate are fixed by the cities: before an award the drop may move within the same city only.
+    if (!PRE_AWARD.includes(trip.status))
+      throw new HttpError(409, 'LOCKED', 'The delivery location is fixed once a carrier is awarded.');
+    if (location!.city.trim().toLowerCase() !== trip.dropAddress?.city.trim().toLowerCase())
+      throw new HttpError(
+        409,
+        'REBOOK',
+        `This shipment is priced for delivery in ${trip.dropAddress?.city}. Cancel and rebook to deliver to ${location!.city}.`,
+      );
+  }
+  const consigneeSame = (next?.id ?? null) === trip.consigneeId;
+  const contactChanges = (contact?.id ?? null) !== (trip.consigneeContactId ?? null) && (!!contact || !consigneeSame);
+  if (consigneeSame && !dropChanges && !contactChanges) return { changed: false };
+  if (!consigneeSame && trip.consigneeId && !reason)
     throw badRequest('Say why the consignee is changing.', { reason: 'Say why the consignee is changing.' });
-  await prisma.trip.update({ where: { id: trip.id }, data: { consigneeId: next?.id ?? null } });
-  const action = !trip.consigneeId ? 'CONSIGNEE_ASSIGNED' : next ? 'CONSIGNEE_CHANGED' : 'CONSIGNEE_REMOVED';
-  await audit(
-    byId,
-    action,
-    {
-      from: trip.consignee?.name ?? null,
-      fromId: trip.consigneeId,
-      to: next?.name ?? null,
-      toId: next?.id ?? null,
+  await prisma.trip.update({
+    where: { id: trip.id },
+    data: {
+      consigneeId: next?.id ?? null,
+      // A new consignee never keeps the previous one's contact.
+      ...(!consigneeSame || contact ? { consigneeContactId: contact?.id ?? null } : {}),
+      ...(dropChanges ? { dropAddressId: location!.id } : {}),
     },
-    { tripId: trip.id, reason: reason ?? undefined },
-  );
-  if (next)
+  });
+  if (!consigneeSame) {
+    const action = !trip.consigneeId ? 'CONSIGNEE_ASSIGNED' : next ? 'CONSIGNEE_CHANGED' : 'CONSIGNEE_REMOVED';
+    await audit(
+      byId,
+      action,
+      {
+        from: trip.consignee?.name ?? null,
+        fromId: trip.consigneeId,
+        to: next?.name ?? null,
+        toId: next?.id ?? null,
+      },
+      { tripId: trip.id, reason: reason ?? undefined },
+    );
+  }
+  if (dropChanges || contactChanges)
+    await audit(
+      byId,
+      'DELIVERY_DETAILS_CHANGED',
+      {
+        location: dropChanges ? location!.name : null,
+        contact: contact?.name ?? null,
+      },
+      { tripId: trip.id, reason: reason ?? undefined },
+    );
+  if (next && !consigneeSame)
     await notifyConsignee(next.id, {
       kind: 'SHIPMENT_INCOMING',
       tripId: trip.id,
-      title: `Incoming shipment ${trip.number}${trip.dropAddress ? ` to ${trip.dropAddress.city}` : ''}`,
+      title: `Incoming shipment ${trip.number}${(location ?? trip.dropAddress) ? ` to ${(location ?? trip.dropAddress)!.city}` : ''}`,
       body: 'Open it to see the expected arrival and delivery details.',
     });
-  if (trip.consigneeId && trip.consigneeId !== next?.id)
+  if (trip.consigneeId && !consigneeSame)
     await notifyConsignee(trip.consigneeId, {
       kind: 'SHIPMENT_REASSIGNED',
       tripId: trip.id,

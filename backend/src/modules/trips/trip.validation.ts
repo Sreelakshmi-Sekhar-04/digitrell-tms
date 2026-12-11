@@ -122,3 +122,11 @@ export function parseAward(body: Record<string, unknown>) {
   v.done();
   return { quoteId: quoteId!, reason };
 }
+
+/** The reason a POD is rejected: the carrier and driver see it, so it has to say what to fix. */
+export function parsePodRejection(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const reason = v.text('reason', 'why the POD is rejected', { required: true, max: 200 });
+  v.done();
+  return reason!;
+}

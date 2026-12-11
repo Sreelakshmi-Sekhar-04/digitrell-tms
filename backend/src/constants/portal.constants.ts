@@ -65,6 +65,6 @@ export const RECEIPT_STATUSES = ['IN_TRANSIT', 'DELIVERED', 'POD_RECEIVED', 'INV
 /** Driver and vehicle details are shown to the consignee only while the goods are on their way or just delivered. */
 export const CONSIGNEE_SEES_DRIVER = ['READY_FOR_PICKUP', 'IN_TRANSIT', 'ON_HOLD', 'DELIVERED'] as const;
 
-/** Trip files from the portals (FileUpload.ownerType TRIP_FILE, ownerId = trip id). */
-export const TRIP_FILE_KINDS = ['DRIVER_ISSUE', 'RECEIPT'] as const;
+/** Trip files from the portals (FileUpload.ownerType TRIP_FILE, ownerId = trip id). EVENT = a milestone photo, docKey `EVENT:<type>`. */
+export const TRIP_FILE_KINDS = ['DRIVER_ISSUE', 'RECEIPT', 'EVENT'] as const;
 export type TripFileKind = (typeof TRIP_FILE_KINDS)[number];

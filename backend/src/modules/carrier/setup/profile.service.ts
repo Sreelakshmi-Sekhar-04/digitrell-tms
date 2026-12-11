@@ -48,20 +48,29 @@ export async function lrSeriesView(carrierId: string) {
     nextNumber: s.nextNumber,
     preview: `${s.prefix}-${String(s.nextNumber).padStart(6, '0')}`,
     inUse: used > 0,
+    terms: s.terms,
+    bookingBranch: s.bookingBranch,
+    defaultRisk: s.defaultRisk,
   };
 }
 
 export async function saveLrSeries(
   carrierId: string,
   userId: string,
-  input: { prefix: string; nextNumber: number | null },
+  input: {
+    prefix: string;
+    nextNumber: number | null;
+    terms?: string | null;
+    bookingBranch?: string | null;
+    defaultRisk?: string | null;
+  },
 ) {
-  const { prefix, nextNumber } = input;
+  const { prefix, nextNumber, ...settings } = input;
   await prisma.lrSeries.upsert({
     where: { carrierId },
-    update: { prefix, ...(nextNumber != null ? { nextNumber } : {}) },
-    create: { carrierId, prefix, nextNumber: nextNumber ?? 1 },
+    update: { prefix, ...(nextNumber != null ? { nextNumber } : {}), ...settings },
+    create: { carrierId, prefix, nextNumber: nextNumber ?? 1, ...settings },
   });
-  await audit(userId, 'LR_SERIES_SET', { prefix, nextNumber });
+  await audit(userId, 'LR_SERIES_SET', { prefix, nextNumber, settings: Object.keys(settings) });
   return lrSeriesView(carrierId);
 }

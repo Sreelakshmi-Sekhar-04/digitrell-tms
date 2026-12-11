@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { DriverPlace, DriverTrip } from '@/types/driver.types';
-import { ISSUE_STATUS_LABEL } from '@/constants/driver.constants';
+import { ISSUE_STATUS_LABEL, POD_STATUS_LABEL } from '@/constants/driver.constants';
 import { dateTimeIST } from '@/utils/date.utils';
 import { openProtectedFile } from '@/utils/driver.utils';
 import { Button } from '@/components/ui/Button';
@@ -102,19 +102,32 @@ export function TripSections({ trip: t }: { trip: DriverTrip }) {
             ))}
           </ul>
         )}
-        {t.pod.uploaded && (
-          <div className="mt-3">
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={opening === 'pod'}
-              onClick={() => open(`/driver/trips/${t.id}/pod/photo`)}
-            >
-              View my delivery proof
-            </Button>
-          </div>
-        )}
       </Section>
+      {t.pod.uploaded && (
+        <Section title="Proof of delivery">
+          <p className="text-[15px] font-semibold" data-testid="pod-status">
+            {t.pod.status ? (POD_STATUS_LABEL[t.pod.status] ?? t.pod.status) : 'Uploaded'}
+          </p>
+          {t.pod.status === 'REJECTED' && (
+            <p className="mt-1 text-sm text-tone-danger">
+              Rejected{t.pod.rejectReason ? `: ${t.pod.rejectReason}` : ''}. Upload a new copy from the step above.
+            </p>
+          )}
+          <div className="mt-2 flex flex-wrap gap-2">
+            {t.pod.pages.map((p, i) => (
+              <Button
+                key={p.id}
+                variant="secondary"
+                size="sm"
+                loading={opening === p.id}
+                onClick={() => open(`/driver/trips/${t.id}/pod/pages/${p.id}`)}
+              >
+                View page {i + 1}
+              </Button>
+            ))}
+          </div>
+        </Section>
+      )}
       {t.instructions && (
         <Section title="Instructions">
           <p className="whitespace-pre-line text-[15px]">{t.instructions}</p>
@@ -133,6 +146,17 @@ export function TripSections({ trip: t }: { trip: DriverTrip }) {
                   {e.location ? ` · ${e.location}` : ''}
                 </p>
                 {e.detail && <p className="text-sm text-ink-soft">{e.detail}</p>}
+                {e.remarks && <p className="text-sm text-ink-soft">Note: {e.remarks}</p>}
+                {e.photo && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    loading={opening === e.photo.id}
+                    onClick={() => open(`/driver/trips/${t.id}/files/${e.photo!.id}`)}
+                  >
+                    View photo
+                  </Button>
+                )}
               </li>
             ))}
           </ol>

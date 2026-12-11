@@ -1,3 +1,4 @@
+import { RISK_TYPES } from '../../../constants/lr.constants';
 import type { Prisma } from '@prisma/client';
 import { GST_OPTIONS } from '../../../constants/carrier.constants';
 import { Validator } from '../../../validation/validator';
@@ -77,6 +78,12 @@ export function parseLrSeries(
   if (cur?.inUse && (cur.prefix !== prefix || (nextNumber != null && nextNumber !== cur.nextNumber))) {
     v.fail('prefix', 'LRs have been issued, so the series is locked. Numbers are never reused.');
   }
+  // LR settings printed on every LR: conditions of carriage, default booking branch, default risk. Only sent fields change.
+  const settings: { terms?: string | null; bookingBranch?: string | null; defaultRisk?: string | null } = {};
+  if (v.has('terms')) settings.terms = v.text('terms', 'the conditions of carriage', { max: 4000 });
+  if (v.has('bookingBranch')) settings.bookingBranch = v.text('bookingBranch', 'the booking branch', { max: 80 });
+  if (v.has('defaultRisk'))
+    settings.defaultRisk = body.defaultRisk ? v.oneOf('defaultRisk', 'the default risk', RISK_TYPES) : null;
   v.done();
-  return { prefix, nextNumber };
+  return { prefix, nextNumber, ...settings };
 }

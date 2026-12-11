@@ -4,15 +4,18 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { can } from '@/utils/auth.utils';
+import { useApi } from '@/hooks/useApi';
+import { CONTACT_ROLE_LABEL } from '@/constants/master.constants';
 import { Button } from '@/components/ui/Button';
-import { TextField } from '@/components/ui/Field';
+import { SelectField, TextField } from '@/components/ui/Field';
 import { ConsigneeDrawer } from '@/components/masters/ConsigneeDrawer';
 import type { SectionProps } from '@/components/bookings/RouteSection';
-import type { Address, Consignee } from '@/types/master.types';
+import type { Address, Consignee, ConsigneeFull } from '@/types/master.types';
 
 /**
  * Optional "Consignee" field: search as you type, pick one, or add a new one without leaving the booking.
- * Picking a consignee with a default drop address fills the drop when none is chosen yet.
+ * After picking, choose one of its delivery locations (this sets the drop address) and, if you like,
+ * the person who will receive the goods.
  */
 export function ConsigneePicker({ form, errors, set, drops }: Pick<SectionProps, 'form' | 'errors' | 'set'> & { drops: Address[] }) {
   const { user } = useAuth();
@@ -25,6 +28,17 @@ export function ConsigneePicker({ form, errors, set, drops }: Pick<SectionProps,
   const box = useRef<HTMLDivElement>(null);
   const canView = can(user, 'consignee.view');
   const canCreate = can(user, 'consignee.create');
+  const detail = useApi<{ consignee: ConsigneeFull }>(form.consigneeId && canView ? `/consignees/${form.consigneeId}` : null);
+  const locations = (detail.data?.consignee.id === form.consigneeId ? detail.data.consignee.locations : []).filter((l) => l.isActive);
+  const contacts = (detail.data?.consignee.id === form.consigneeId ? detail.data.consignee.contacts : []).filter((c) => c.isActive);
+
+  // Once the consignee's locations are known: keep a drop that is one of them, else use the only one or the default.
+  useEffect(() => {
+    if (!locations.length || locations.some((l) => l.id === form.dropAddressId)) return;
+    const preferred = locations.find((l) => l.id === detail.data?.consignee.defaultAddress?.id) ?? (locations.length === 1 ? locations[0] : null);
+    if (preferred && drops.some((a) => a.id === preferred.id) && !form.dropAddressId) set('dropAddressId', preferred.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail.data, form.consigneeId]);
 
   useEffect(() => {
     if (!open || !canView) return;
@@ -57,6 +71,7 @@ export function ConsigneePicker({ form, errors, set, drops }: Pick<SectionProps,
   const pick = (c: Consignee) => {
     set('consigneeId', c.id);
     set('consigneeLabel', `${c.name} (${c.number})`);
+    set('consigneeContactId', '');
     const d = c.defaultAddress?.id;
     if (d && !form.dropAddressId && drops.some((a) => a.id === d)) set('dropAddressId', d);
     setQ('');
@@ -66,6 +81,7 @@ export function ConsigneePicker({ form, errors, set, drops }: Pick<SectionProps,
   const clear = () => {
     set('consigneeId', '');
     set('consigneeLabel', '');
+    set('consigneeContactId', '');
   };
 
   return (
@@ -81,6 +97,47 @@ export function ConsigneePicker({ form, errors, set, drops }: Pick<SectionProps,
               Change
             </Button>
           </div>
+          {(locations.length > 0 || contacts.length > 0) && (
+            <div className="mt-3 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              {locations.length > 0 && (
+                <SelectField
+                  label="Delivery location"
+                  value={locations.some((l) => l.id === form.dropAddressId) ? form.dropAddressId : ''}
+                  onChange={(e) => set('dropAddressId', e.target.value)}
+                  error={errors.dropAddressId}
+                  help={(() => {
+                    const l = locations.find((x) => x.id === form.dropAddressId);
+                    return l?.instructions ?? 'Its address becomes the drop.';
+                  })()}
+                >
+                  <option value="">Choose a location</option>
+                  {locations
+                    .filter((l) => drops.some((a) => a.id === l.id))
+                    .map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}, {l.city}
+                      </option>
+                    ))}
+                </SelectField>
+              )}
+              {contacts.length > 0 && (
+                <SelectField
+                  label="Receiving contact"
+                  optional
+                  value={form.consigneeContactId ?? ''}
+                  onChange={(e) => set('consigneeContactId', e.target.value)}
+                  error={errors.consigneeContactId}
+                >
+                  <option value="">None</option>
+                  {contacts.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({CONTACT_ROLE_LABEL[c.role] ?? c.role})
+                    </option>
+                  ))}
+                </SelectField>
+              )}
+            </div>
+          )}
         </div>
       ) : (
         <TextField

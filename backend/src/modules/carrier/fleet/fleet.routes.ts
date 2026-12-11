@@ -46,3 +46,8 @@ fleetRouter.post('/drivers/:id/upi/reject', canRejectUpi, driverController.rejec
 fleetRouter.post('/drivers/:id/upi/verify', canVerifyUpi, driverController.verifyUpi);
 fleetRouter.post('/drivers/:id/access', canManageAccess, driverController.grantAccess);
 fleetRouter.delete('/drivers/:id/access', canManageAccess, driverController.revokeAccess);
+
+// Driver licence file (optional photo or PDF)
+fleetRouter.post('/drivers/:id/licence', canEditFleet, docUpload, driverController.uploadLicenceFile);
+fleetRouter.get('/drivers/:id/licence/file', driverController.licenceFile);
+fleetRouter.delete('/drivers/:id/licence', canEditFleet, driverController.removeLicenceFile);

@@ -1,3 +1,4 @@
+import { reasonLabel } from '../../driver-portal/driver-portal.mapper';
 import { toNumber } from '../../../utils/number.utils';
 import type { currentInvoice, podState } from '../../billing/billing.service';
 import type { openException } from '../../trips/trip.mapper';
@@ -17,6 +18,8 @@ export interface LoadDetailParts {
   timeline: unknown;
   billing: unknown;
   pod: ReturnType<typeof podState> | null;
+  podDocs: Awaited<ReturnType<typeof import('../../documents/pod-page.service').podSummary>> | null;
+  lrState: string | null;
   inv: ReturnType<typeof currentInvoice> | null;
   ex: ReturnType<typeof openException> | null;
   lastReminder: { createdAt: Date } | null;
@@ -49,6 +52,7 @@ export function toLoadDetail(p: LoadDetailParts) {
           pickupEta: t.pickupEta,
           assignment: p.assign,
           lr: lrDoc ? { number: lrDoc.number, issuedAt: lrDoc.createdAt, ewayBill: ewbDoc?.number ?? null } : null,
+          lrState: p.lrState,
           eta: t.eta,
           lastLocation: t.lastLocation,
           lastUpdateAt: t.lastUpdateAt,
@@ -70,6 +74,7 @@ export function toLoadDetail(p: LoadDetailParts) {
             hardCopy: pod.hardCopy,
             lrNumber: lrDoc?.number ?? null,
           },
+          podDocs: p.podDocs,
           billing: p.billing,
           documents: t.documents.map((d) => ({
             kind: d.kind,
@@ -105,6 +110,8 @@ export function toLoadDetail(p: LoadDetailParts) {
                 status: ex.status,
                 proposal: ex.proposal,
                 source: ex.source,
+                reason: ex.reason,
+                reasonLabel: ex.reason ? reasonLabel(ex.reason) : null,
                 location: ex.location,
                 createdAt: ex.createdAt,
               }

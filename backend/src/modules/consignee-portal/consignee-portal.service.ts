@@ -4,10 +4,11 @@ import { audit } from '../../lib/audit';
 import { HttpError, notFound } from '../../errors/http-error';
 import type { Actor } from '../../types/auth.types';
 import { istDay } from '../../utils/date.utils';
-import { RECEIPT_STATUSES, type ReceiptOutcome } from '../../constants/portal.constants';
-import { notifyCarrier, notifyShipper } from '../notifications/notification.service';
+import { RECEIPT_STATUSES } from '../../constants/portal.constants';
+import { notifyCarrier } from '../notifications/notification.service';
 import { listTripFiles, saveTripFile, type readTripFile } from '../documents/trip-file.service';
-import { RECEIPT_LABEL } from './receipt.mapper';
+import { recordReceipt } from './receipt.service';
+import type { ReceiptInput } from './consignee-portal.validation';
 import { consigneeShipmentRow, consigneeShipmentView, type ShipmentRow } from './consignee-portal.mapper';
 
 /**
@@ -57,8 +58,7 @@ function bucketOf(t: ShipmentRow, reachedDrop: boolean, today: string) {
     attention:
       t.status === 'ON_HOLD' ||
       t.exceptions.some((x) => !['RESOLVED', 'NOTICE'].includes(x.status)) ||
-      t.confirmation?.outcome === 'ACCEPTED_WITH_DISCREPANCY' ||
-      t.confirmation?.outcome === 'REJECTED',
+      ['PARTIAL', 'ACCEPTED_WITH_DISCREPANCY', 'REJECTED'].includes(t.confirmation?.outcome ?? ''),
   };
   const when = t.eta ?? t.reportingAt ?? t.pickupDate;
   b.today = b.expected && !!when && istDay(when) === today;
@@ -175,78 +175,17 @@ export async function confirmReadiness(tripId: string, ctx: ConsigneeCtx, note: 
 }
 
 /**
- * The consignee's receipt: accepted, accepted with shortage or damage, or rejected with a reason. Recorded once;
- * it does not change the trip status (the driver's delivery and the POD stay the carrier's steps). A discrepancy
- * or rejection is flagged to the shipper, who can raise a claim from the shipment as usual.
+ * The consignee's receipt: in full, partial (short), with damage or wrong goods, or rejected with a reason. Recorded
+ * once; it does not change the trip status or approve the POD. A discrepancy or rejection is flagged to the shipper.
  */
-export async function confirmReceipt(
-  tripId: string,
-  ctx: ConsigneeCtx,
-  d: {
-    outcome: ReceiptOutcome;
-    receivedAt: Date;
-    receivedQty: number | null;
-    shortQty: number;
-    damagedQty: number;
-    remarks: string | null;
-    rejectReason: string | null;
-  },
-) {
+export async function confirmReceipt(tripId: string, ctx: ConsigneeCtx, d: ReceiptInput) {
   const t = await myShipment(tripId, ctx);
-  if (t.confirmation) throw conflict('ALREADY_RECORDED', 'Receipt has already been recorded for this shipment.');
-  if (!(RECEIPT_STATUSES as readonly string[]).includes(t.status))
-    throw conflict('WRONG_STATE', 'You can confirm receipt once the truck reaches you.');
-  if (t.status === 'IN_TRANSIT' && !(await reachedDrop([t.id])).has(t.id))
-    throw conflict('WRONG_STATE', 'You can confirm receipt once the truck reaches you.');
-  const discrepancy = d.outcome === 'ACCEPTED_WITH_DISCREPANCY';
-  try {
-    await prisma.deliveryConfirmation.create({
-      data: {
-        tripId: t.id,
-        consigneeId: ctx.consigneeId,
-        confirmedById: ctx.actor.id,
-        outcome: d.outcome,
-        receivedAt: d.receivedAt,
-        receivedQty: d.receivedQty,
-        shortQty: discrepancy ? d.shortQty : 0,
-        damagedQty: discrepancy ? d.damagedQty : 0,
-        remarks: d.remarks,
-        rejectReason: d.outcome === 'REJECTED' ? d.rejectReason : null,
-      },
-    });
-  } catch (e) {
-    if ((e as { code?: string }).code === 'P2002')
-      throw conflict('ALREADY_RECORDED', 'Receipt has already been recorded for this shipment.');
-    throw e;
-  }
-  const rejected = d.outcome === 'REJECTED';
-  await audit(
-    ctx.actor.id,
-    rejected ? 'RECEIPT_REJECTED' : 'RECEIPT_CONFIRMED',
-    {
-      outcome: d.outcome,
-      receivedAt: d.receivedAt.toISOString(),
-      receivedQty: d.receivedQty,
-      shortQty: discrepancy ? d.shortQty : 0,
-      damagedQty: discrepancy ? d.damagedQty : 0,
-      remarks: d.remarks,
-      ...(rejected ? { reason: d.rejectReason } : {}),
-      by: ctx.actor.name,
-    },
-    { tripId: t.id },
-  );
-  const n = {
-    kind: rejected || discrepancy ? 'RECEIPT_DISCREPANCY' : 'RECEIPT_CONFIRMED',
-    tripId: t.id,
-    title: `${t.number}: consignee ${RECEIPT_LABEL[d.outcome].toLowerCase()}`,
-    body: rejected
-      ? `Reason: ${d.rejectReason}`
-      : discrepancy
-        ? `${d.shortQty} short, ${d.damagedQty} damaged. ${d.remarks ?? ''}`.trim()
-        : undefined,
-  };
-  await notifyShipper(t.shipperId, n);
-  if (t.carrierId) await notifyCarrier(t.carrierId, n);
+  const atDrop = t.status === 'IN_TRANSIT' ? (await reachedDrop([t.id])).has(t.id) : true;
+  const full = await prisma.trip.findUniqueOrThrow({
+    where: { id: t.id },
+    include: { materials: true, confirmation: true },
+  });
+  await recordReceipt(full, d, ctx.actor, false, atDrop);
   return consigneeShipmentDetail(t.id, ctx);
 }
 

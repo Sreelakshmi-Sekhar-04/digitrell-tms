@@ -73,10 +73,28 @@ export interface DriverTrip {
   instructions: string | null;
   deliveryOrderNo: string | null;
   lrNumber: string | null;
-  pod: { uploaded: boolean; accepted: boolean };
+  pod: {
+    uploaded: boolean;
+    accepted: boolean;
+    status: 'SUBMITTED' | 'PENDING_VERIFICATION' | 'APPROVED' | 'REJECTED' | null;
+    rejectReason: string | null;
+    pages: { id: string; fileName: string; mimeType: string }[];
+    canUpload: boolean;
+    history: { id: string; status: string; uploadedAt: string; rejectReason: string | null }[];
+  };
+  expenses: DriverExpenseRow[];
+  expenseApprovedTotal: number;
   openIssue: { kind: string; description: string; status: string } | null;
   issues: DriverIssue[];
-  timeline: { action: string; label: string; at: string; location: string | null; detail: string | null }[];
+  timeline: {
+    action: string;
+    label: string;
+    at: string;
+    location: string | null;
+    remarks?: string | null;
+    photo?: { id: string; fileName: string } | null;
+    detail: string | null;
+  }[];
 }
 
 export interface DriverProfile {
@@ -88,4 +106,18 @@ export interface DriverProfile {
   licenceClass: string | null;
   licenceExpiry: string | null;
   carrier: { name: string; phone: string | null } | null;
+}
+
+export interface DriverExpenseRow {
+  id: string;
+  type: string;
+  amount: number | null;
+  currency: string;
+  expenseDate: string | null;
+  remarks: string | null;
+  source: 'DRIVER' | 'CARRIER';
+  status: 'SUBMITTED' | 'APPROVED' | 'REJECTED';
+  hasReceipt: boolean;
+  rejectReason: string | null;
+  createdAt: string;
 }

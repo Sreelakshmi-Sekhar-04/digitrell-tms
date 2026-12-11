@@ -94,7 +94,14 @@ export const userToForm = (u: CarrierUser): CarrierUserForm => ({
 
 export const driverToForm = (x: Driver): DriverForm => ({
   name: x.name,
+  countryCode: x.countryCode || '+91',
   phone: prettyPhone(x.phone),
+  altPhone: x.altPhone ? prettyPhone(x.altPhone) : '',
+  address: x.address ?? '',
+  associationType: x.associationType ?? '',
+  licenceIssuingState: x.licenceIssuingState ?? '',
+  licenceIssueDate: x.licenceIssueDate ?? '',
+  usualTruckId: x.usualTruck?.id ?? '',
   email: x.email ?? '',
   licenceNumber: x.licenceNumber ?? '',
   licenceClass: x.licenceClass ?? '',

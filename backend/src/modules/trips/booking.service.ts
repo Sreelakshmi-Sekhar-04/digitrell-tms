@@ -38,6 +38,7 @@ export async function readBooking(body: Record<string, unknown>, companyId: stri
   const reportingAt = parseReportingAt(v, f.reportingRaw);
   // Optional receiving party from the consignee master (the drop address stays the delivery location).
   const consigneeId = body.consigneeId ? String(body.consigneeId) : null;
+  const contactId = body.consigneeContactId ? String(body.consigneeContactId) : null;
   const [pickup, drop, consignee] = await Promise.all([
     pickupAddressId ? prisma.address.findFirst({ where: { id: pickupAddressId, companyId, isActive: true } }) : null,
     dropAddressId ? prisma.address.findFirst({ where: { id: dropAddressId, companyId, isActive: true } }) : null,
@@ -46,6 +47,14 @@ export async function readBooking(body: Record<string, unknown>, companyId: stri
       : null,
   ]);
   if (consigneeId && !consignee) v.fail('consigneeId', 'Choose one of your active consignees.');
+  // The delivery location and the receiving contact must belong to the chosen consignee.
+  if (drop?.consigneeId && consignee && drop.consigneeId !== consignee.id)
+    v.fail('dropAddressId', 'This delivery location belongs to another consignee.');
+  const contact =
+    contactId && consignee
+      ? await prisma.consigneeContact.findFirst({ where: { id: contactId, consigneeId: consignee.id, isActive: true } })
+      : null;
+  if (contactId && !contact) v.fail('consigneeContactId', "Choose one of this consignee's contacts.");
   if (pickupAddressId && (!pickup || pickup.kind === 'DROP'))
     v.fail('pickupAddressId', 'Choose a saved pickup address.');
   if (dropAddressId && (!drop || drop.kind === 'PICKUP')) v.fail('dropAddressId', 'Choose a saved drop address.');
@@ -95,6 +104,7 @@ export async function readBooking(body: Record<string, unknown>, companyId: stri
     weight,
     receiverContact: f.receiverContact,
     consignee: consignee ? { id: consignee.id, name: consignee.name, number: consignee.number } : null,
+    consigneeContactId: contact?.id ?? null,
     reference: f.reference,
     notes: f.notes,
     reportingAt,
@@ -232,6 +242,7 @@ export async function insertTrip(
       weightKg: new Prisma.Decimal(Math.round(b.weight * 1000)),
       receiverContact: b.receiverContact,
       consigneeId: b.consignee?.id ?? null,
+      consigneeContactId: b.consigneeContactId,
       reference: b.reference,
       notes: b.notes,
       reportingAt: b.reportingAt,
@@ -273,7 +284,13 @@ export async function recordNewTrip(
     await audit(
       userId,
       'CONSIGNEE_ASSIGNED',
-      { to: b.consignee.name, toId: b.consignee.id, number: b.consignee.number },
+      {
+        to: b.consignee.name,
+        toId: b.consignee.id,
+        number: b.consignee.number,
+        location: b.drop.name,
+        ...(b.consigneeContactId ? { contactId: b.consigneeContactId } : {}),
+      },
       { tripId: trip.id },
     );
   if (mode) {

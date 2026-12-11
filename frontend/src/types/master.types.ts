@@ -157,6 +157,22 @@ export interface Consignee {
   id: string;
   number: string;
   name: string;
+  legalName: string | null;
+  tradeName: string | null;
+  businessType: string | null;
+  gstRegType: string;
+  gstin: string | null;
+  pan: string | null;
+  gstStateCode: string | null;
+  cin: string | null;
+  otherRegistration: string | null;
+  designation: string | null;
+  area: string | null;
+  district: string | null;
+  stateCode: string | null;
+  paymentTerms: string | null;
+  deliveryWindow: string | null;
+  remarks: string | null;
   contactName: string | null;
   email: string | null;
   phone: string | null;
@@ -186,11 +202,61 @@ export interface ConsigneeLogin {
 /** GET /consignees/:id: the row, with the people who can sign in and the latest shipments. */
 export type ConsigneeFull = Omit<Consignee, 'logins'> & {
   logins: ConsigneeLogin[];
+  locations: ConsigneeLocation[];
+  contacts: ConsigneeContact[];
   recentShipments: { id: string; number: string; status: string; pickupDate: string | null; dropCity: string | null }[];
 };
 
+/** One delivery location of a consignee (a saved drop address). */
+export interface ConsigneeLocation {
+  id: string;
+  name: string;
+  line1: string;
+  line2: string | null;
+  area: string | null;
+  city: string;
+  district: string | null;
+  state: string | null;
+  postalCode: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  instructions: string | null;
+  isActive: boolean;
+}
+
+export interface ConsigneeContact {
+  id: string;
+  role: 'RECEIVING' | 'ACCOUNTS' | 'OTHER';
+  name: string;
+  designation: string | null;
+  phone: string | null;
+  email: string | null;
+  isActive: boolean;
+}
+
+/** Same PAN under another GSTIN: one company, several registrations. Shown as a notice, never refused. */
+export interface PossibleDuplicate {
+  id: string;
+  number: string;
+  name: string;
+}
+
 export type ConsigneeForm = {
   name: string;
+  legalName: string;
+  tradeName: string;
+  businessType: string;
+  gstRegType: string;
+  gstin: string;
+  pan: string;
+  cin: string;
+  otherRegistration: string;
+  designation: string;
+  area: string;
+  district: string;
+  paymentTerms: string;
+  deliveryWindow: string;
+  remarks: string;
   contactName: string;
   email: string;
   phone: string;

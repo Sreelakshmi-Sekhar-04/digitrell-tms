@@ -1,4 +1,6 @@
 import type { Prisma, CarrierRate } from '@prisma/client';
+import { podSummary } from '../../documents/pod-page.service';
+import { lrStateOf } from '../../documents/lr-state.service';
 import { driverHistory } from '../execution/driver-history.service';
 import { receiptView } from '../../consignee-portal/receipt.mapper';
 import type { Db } from '../../trips/trip.tx';
@@ -196,6 +198,8 @@ export async function getLoadDetail(carrierId: string, id: string) {
   const billing = mine ? await draftFor(t, carrierId) : null;
   const podRule = mine ? (await getPolicy(t.shipperId)).podRule : 'DIGITAL';
   const pod = mine ? podState(t, podRule) : null;
+  const podDocs = mine ? await podSummary(t.id) : null;
+  const lrState = mine ? await lrStateOf(t.id) : null;
   const lastReminder = inv
     ? await prisma.auditLog.findFirst({
         where: { tripId: t.id, action: 'PAYMENT_REMINDER' },
@@ -236,6 +240,8 @@ export async function getLoadDetail(carrierId: string, id: string) {
         timeline,
         billing,
         pod,
+        podDocs,
+        lrState,
         inv,
         ex,
         lastReminder,

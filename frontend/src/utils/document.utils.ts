@@ -27,8 +27,12 @@ export const openCarrierPodPhoto = (loadId: string) =>
 
 /** Opens the printable LR the carrier issued for a trip, in a new tab. */
 export const openShipperLr = (tripId: string) =>
-  openDocument(`/trips/${tripId}/lr`, true, 'The LR could not be opened. Please try again.');
+  openDocument(`/trips/${tripId}/lr/print`, true, 'The LR could not be opened. Please try again.');
 
 /** Opens the POD photo the carrier uploaded for a trip, in a new tab. */
 export const openShipperPodPhoto = (tripId: string) =>
   openDocument(`/trips/${tripId}/pod/photo`, false, 'The POD photo could not be opened. Please try again.');
+
+/** Opens a shipment file (receipt photo, POD page) from its API path, e.g. `/trips/<id>/files/<fileId>`. */
+export const openShipperFile = (path: string) =>
+  openDocument(path, false, 'The file could not be opened. Please try again.');

@@ -7,7 +7,7 @@ import { LOGIN_STATUS_UI } from '@/constants/master.constants';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { EmptyState, Skeleton } from '@/components/ui/Card';
-import { TextField } from '@/components/ui/Field';
+import { SelectField, TextField } from '@/components/ui/Field';
 import { DataTable, td } from '@/components/masters/Table';
 import { ConsigneeDrawer } from '@/components/masters/ConsigneeDrawer';
 import type { Consignee } from '@/types/master.types';
@@ -15,14 +15,14 @@ import type { Consignee } from '@/types/master.types';
 export function ConsigneesTab({ canCreate, canUpdate, addSignal }: { canCreate: boolean; canUpdate: boolean; addSignal: number }) {
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
-  const [showInactive, setShowInactive] = useState(false);
+  const [status, setStatus] = useState<'active' | 'inactive' | 'all'>('active');
   const [editing, setEditing] = useState<Consignee | 'new' | null>(null);
   useEffect(() => {
     const t = window.setTimeout(() => setDebounced(q.trim()), 250);
     return () => window.clearTimeout(t);
   }, [q]);
   const list = useApi<{ consignees: Consignee[] }>(
-    `/consignees?includeInactive=${showInactive}${debounced ? `&q=${encodeURIComponent(debounced)}` : ''}`,
+    `/consignees?status=${status}${debounced ? `&q=${encodeURIComponent(debounced)}` : ''}`,
   );
   useEffect(() => {
     if (addSignal > 0 && canCreate) setEditing('new');
@@ -38,18 +38,16 @@ export function ConsigneesTab({ canCreate, canUpdate, addSignal }: { canCreate: 
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Name, contact, mobile, email, city or CN number"
+            placeholder="Name, GSTIN, PAN, mobile, email, city or CN number"
           />
         </div>
-        <label className="flex min-h-[36px] items-center gap-2 text-[13px] text-ink-muted">
-          <input
-            type="checkbox"
-            checked={showInactive}
-            onChange={(e) => setShowInactive(e.target.checked)}
-            className="h-4 w-4 accent-brand"
-          />
-          Show deactivated
-        </label>
+        <div className="w-44">
+          <SelectField label="Show" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
+            <option value="active">Active</option>
+            <option value="inactive">Deactivated</option>
+            <option value="all">All</option>
+          </SelectField>
+        </div>
       </div>
       {list.loading && !list.data ? (
         <div className="p-5">
@@ -74,13 +72,17 @@ export function ConsigneesTab({ canCreate, canUpdate, addSignal }: { canCreate: 
           {debounced ? 'Try another name, mobile or city.' : 'Save the people who receive your goods once; shipments then pick them from a list.'}
         </EmptyState>
       ) : (
-        <DataTable label="Consignees" headers={['ID', 'Name', 'Contact', 'City', 'Portal login', 'Shipments', 'Status', '']}>
+        <DataTable label="Consignees" headers={['ID', 'Name', 'GSTIN', 'Contact', 'City', 'Portal login', 'Shipments', 'Status', '']}>
           {rows.map((c) => {
             const ui = LOGIN_STATUS_UI[c.loginStatus] ?? LOGIN_STATUS_UI.NONE;
             return (
               <tr key={c.id} className={c.isActive ? '' : 'text-ink-muted'}>
                 <td className={`${td} whitespace-nowrap`}>{c.number}</td>
-                <td className={`${td} font-semibold`}>{c.name}</td>
+                <td className={`${td} font-semibold`}>
+                  {c.name}
+                  {c.legalName && c.legalName !== c.name && <div className="text-xs font-normal text-ink-muted">{c.legalName}</div>}
+                </td>
+                <td className={`${td} whitespace-nowrap`}>{c.gstin ?? (c.gstRegType === 'UNREGISTERED' ? 'Unregistered' : '—')}</td>
                 <td className={td}>
                   {c.contactName || c.phone || c.email ? (
                     <>

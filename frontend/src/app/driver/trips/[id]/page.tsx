@@ -15,6 +15,7 @@ import { NextStepCard } from '@/components/driver/NextStepCard';
 import { LocationDialog } from '@/components/driver/LocationDialog';
 import { ProblemDialog } from '@/components/driver/ProblemDialog';
 import { TripSections } from '@/components/driver/TripSections';
+import { DriverExpenses } from '@/components/driver/DriverExpenses';
 
 export default function DriverTripPage() {
   const { id } = useParams<{ id: string }>();
@@ -77,6 +78,7 @@ export default function DriverTripPage() {
         Report a problem
       </Button>
       <TripSections trip={t} />
+      <DriverExpenses trip={t} onChanged={(expenses, expenseApprovedTotal) => onTrip({ ...t, expenses, expenseApprovedTotal })} />
       <ProblemDialog trip={t} open={problem} onClose={() => setProblem(false)} onTrip={onTrip} />
       <LocationDialog trip={t} open={location} onClose={() => setLocation(false)} onTrip={onTrip} />
     </div>

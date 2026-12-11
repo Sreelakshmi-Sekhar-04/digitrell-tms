@@ -6,6 +6,8 @@ import { useCanRun } from '@/hooks/useCanRun';
 import { ERR_BOX } from '@/constants/carrier.constants';
 import { dateTimeIST } from '@/utils/date.utils';
 import { checkDocFile } from '@/utils/carrier-doc.utils';
+import { openProtectedFile } from '@/utils/driver.utils';
+import { POD_STATUS_LABEL } from '@/constants/driver.constants';
 import type { LoadDetail } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
@@ -19,30 +21,24 @@ export function DeliveredPanel({ load, onDone }: { load: LoadDetail; onDone: () 
   const x = load.execution!;
   const c = useCall(onDone);
   const [lr, setLr] = useState(x.pod?.lrNumber ?? '');
-  const [photo, setPhoto] = useState<File | null>(null);
-  const [preview, setPreview] = useState('');
+  const [pages, setPages] = useState<File[]>([]);
   const [photoErr, setPhotoErr] = useState('');
   const [remarks, setRemarks] = useState('');
-  const uploaded = !!x.pod?.uploaded;
-  const pick = (f: File | undefined) => {
-    if (preview) URL.revokeObjectURL(preview);
-    setPreview('');
-    setPhotoErr('');
-    if (!f) return setPhoto(null);
-    const bad = checkDocFile(f);
-    if (bad) {
-      setPhoto(null);
-      return setPhotoErr(bad);
-    }
-    setPhoto(f);
-    if (f.type.startsWith('image/')) setPreview(URL.createObjectURL(f));
+  const doc = x.podDocs?.current ?? null;
+  const rejected = doc?.status === 'REJECTED';
+  const canUpload = x.podDocs ? x.podDocs.canUpload : !x.pod?.uploaded;
+  const pick = (list: FileList | null) => {
+    const files = Array.from(list ?? []);
+    const bad = files.map((f) => checkDocFile(f)).find(Boolean) ?? '';
+    setPhotoErr(bad);
+    setPages(bad ? [] : files);
   };
   const submit = () => {
     const fd = new FormData();
     fd.append('lrNumber', lr);
     if (remarks) fd.append('remarks', remarks);
-    if (photo) fd.append('photo', photo);
-    return c.run(`/carrier/loads/${load.id}/pod`, fd, 'POD uploaded. The shipper can see it.');
+    pages.forEach((f) => fd.append('files', f));
+    return c.run(`/carrier/loads/${load.id}/pod`, fd, 'POD uploaded. It now waits for the shipper to verify it.');
   };
   return (
     <Card className="p-5">
@@ -54,12 +50,32 @@ export function DeliveredPanel({ load, onDone }: { load: LoadDetail; onDone: () 
         {x.goodQty ?? 0} received in good order{x.damagedQty ? `, ${x.damagedQty} damaged` : ''}
         {x.deliveryRemarks ? ` · ${x.deliveryRemarks}` : ''}.
       </p>
-      {uploaded ? (
-        <p className="mt-3 text-sm font-semibold" data-testid="pod-status">
-          POD uploaded.{' '}
-          {x.pod?.accepted ? 'The shipper accepted it.' : 'The shipper reviews it and accepts it by their rule.'}
-        </p>
-      ) : canRun ? (
+      {doc && (
+        <div className="mt-3 text-sm" data-testid="pod-status">
+          <p className="font-semibold">
+            POD {POD_STATUS_LABEL[doc.status] ?? doc.status}
+            {doc.status === 'PENDING_VERIFICATION' && ': the shipper checks it and approves or rejects it.'}
+          </p>
+          {rejected && (
+            <p className="mt-1 text-tone-danger">
+              Rejected{doc.rejectReason ? `: ${doc.rejectReason}` : ''}. Upload a clearer copy below.
+            </p>
+          )}
+          <div className="mt-1.5 flex flex-wrap gap-2">
+            {doc.pages.map((p, i) => (
+              <Button
+                key={p.id}
+                size="sm"
+                variant="secondary"
+                onClick={() => openProtectedFile(`/carrier/loads/${load.id}/files/${p.id}`).catch(() => undefined)}
+              >
+                View page {i + 1}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+      {!canUpload ? null : canRun ? (
         <div className="mt-4 rounded-xl border border-line-faint p-4">
           <h3 className="mb-2 text-base font-bold">Upload the signed POD</h3>
           {c.error && (
@@ -83,41 +99,32 @@ export function DeliveredPanel({ load, onDone }: { load: LoadDetail; onDone: () 
               onChange={(e) => setRemarks(e.target.value)}
             />
             <div>
-              <label className="mb-1 block text-sm font-semibold">
-                Take or upload photo <span className="font-normal text-ink-muted">(optional)</span>
+              <label htmlFor="pod-files" className="mb-1 block text-sm font-semibold">
+                Photos or PDF pages <span className="font-normal text-ink-muted">(one file per page)</span>
               </label>
               <input
+                id="pod-files"
                 type="file"
+                multiple
                 accept="image/*,application/pdf"
-                capture="environment"
                 data-testid="pod-photo"
-                onChange={(e) => {
-                  pick(e.target.files?.[0]);
-                  e.target.value = '';
-                }}
+                onChange={(e) => pick(e.target.files)}
                 className="block w-full text-sm"
               />
-              {photo && <p className="mt-1 text-xs text-ink-muted">{photo.name}</p>}
-              {preview && (
-                <img
-                  src={preview}
-                  alt="Chosen POD photo"
-                  className="mt-2 h-24 w-auto rounded-btn border border-line-faint object-cover"
-                />
-              )}
-              {(photoErr || c.fields.photo) && (
+              {pages.length > 0 && <p className="mt-1 text-xs text-ink-muted">{pages.length} page(s) chosen.</p>}
+              {(photoErr || c.fields.files) && (
                 <p role="alert" className="mt-1 text-xs font-semibold text-[#7A1616]">
-                  {photoErr || c.fields.photo}
+                  {photoErr || c.fields.files}
                 </p>
               )}
             </div>
           </div>
           <p className="mt-2 text-xs text-ink-muted">
-            Photo of the receiver-signed LR. A clean POD whose LR number matches is accepted at once; remarks or damage
-            send it to the shipper for review.
+            Pages of the receiver-signed LR. Uploading does not approve it: a shipper user verifies the POD or rejects it
+            with a reason, and then you upload it again.
           </p>
-          <Button className="mt-3" loading={c.busy} onClick={submit}>
-            Upload POD
+          <Button className="mt-3" loading={c.busy} disabled={!pages.length || !!photoErr} onClick={submit}>
+            {rejected ? 'Upload POD again' : 'Upload POD'}
           </Button>
         </div>
       ) : (

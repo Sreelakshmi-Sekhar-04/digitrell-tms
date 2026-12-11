@@ -26,16 +26,24 @@ export const STEP_TONE: Record<string, Tone> = {
   CANCELLED: 'neutral',
 };
 
+/** The 9 problem categories (mirror backend DRIVER_EXCEPTION_REASONS). */
 export const ISSUE_REASONS = [
   { value: 'VEHICLE_BREAKDOWN', label: 'Vehicle breakdown' },
-  { value: 'TRAFFIC_DELAY', label: 'Traffic delay' },
   { value: 'ACCIDENT', label: 'Accident' },
-  { value: 'ROAD_BLOCKAGE', label: 'Road blocked' },
-  { value: 'PICKUP_NOT_READY', label: 'Pickup not ready' },
-  { value: 'DELIVERY_LOCATION_UNAVAILABLE', label: 'Delivery point unavailable' },
-  { value: 'VEHICLE_OR_CARGO_ISSUE', label: 'Vehicle or cargo issue' },
+  { value: 'TRAFFIC_DELAY', label: 'Traffic delay' },
+  { value: 'ROAD_BLOCKAGE', label: 'Road blockage' },
+  { value: 'PICKUP_DELAY', label: 'Pickup delay' },
+  { value: 'DELIVERY_DELAY', label: 'Delivery delay' },
+  { value: 'VEHICLE_ISSUE', label: 'Vehicle issue' },
+  { value: 'CARGO_ISSUE', label: 'Cargo issue' },
   { value: 'OTHER', label: 'Other' },
 ];
+/** Older reason codes on past problems: shown with these labels, no longer offered. */
+export const LEGACY_ISSUE_LABELS: Record<string, string> = {
+  PICKUP_NOT_READY: 'Pickup delay',
+  DELIVERY_LOCATION_UNAVAILABLE: 'Delivery delay',
+  VEHICLE_OR_CARGO_ISSUE: 'Vehicle or cargo issue',
+};
 
 export const ISSUE_STATUS_LABEL: Record<string, string> = {
   OPEN: 'Reported',
@@ -44,4 +52,27 @@ export const ISSUE_STATUS_LABEL: Record<string, string> = {
   REJECTED: 'Being handled',
   RESOLVED: 'Resolved',
   NOTICE: 'Noted',
+};
+
+export const POD_STATUS_LABEL: Record<string, string> = {
+  SUBMITTED: 'Submitted',
+  PENDING_VERIFICATION: 'Pending verification',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+};
+
+export const EXPENSE_CATEGORY_OPTIONS = [
+  { value: 'DIESEL', label: 'Diesel' },
+  { value: 'TOLL', label: 'Toll' },
+  { value: 'LOADING', label: 'Loading' },
+  { value: 'UNLOADING', label: 'Unloading' },
+  { value: 'PARKING', label: 'Parking' },
+  { value: 'FOOD', label: 'Food' },
+  { value: 'REPAIR', label: 'Repair' },
+  { value: 'OTHER', label: 'Other' },
+];
+export const EXPENSE_STATUS_UI: Record<string, { label: string; tone: Tone }> = {
+  SUBMITTED: { label: 'Waiting for approval', tone: 'action' },
+  APPROVED: { label: 'Approved', tone: 'success' },
+  REJECTED: { label: 'Rejected', tone: 'danger' },
 };

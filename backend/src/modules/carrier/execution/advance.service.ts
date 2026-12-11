@@ -461,15 +461,7 @@ export async function getSettlement(tripId: string, carrierId: string) {
   });
 }
 
-/** Stub: add an expense to the draft settlement. Settlement stays possible after the trip is CLOSED. */
-export async function addExpense(): Promise<never> {
-  throw new HttpError(501, 'NOT_BUILT', 'Driver expenses are not built yet.');
-}
-
-/** Stub: remove an expense from the draft settlement. */
-export async function deleteExpense(): Promise<never> {
-  throw new HttpError(501, 'NOT_BUILT', 'Driver expenses are not built yet.');
-}
+// Expenses (add, delete, review) live in expense.service.ts.
 
 /** Stub: close the account (balance = advances - expenses; OWNER or ACCOUNTS only). */
 export async function settle(): Promise<never> {

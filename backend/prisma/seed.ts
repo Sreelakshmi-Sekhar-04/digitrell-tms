@@ -30,6 +30,7 @@ import { hashPassword } from '../src/lib/password';
 import { DEFAULT_AUTONOMY } from '../src/modules/policies/policy.constants';
 import { DEFAULT_CARRIER_AUTONOMY } from '../src/constants/carrier.constants';
 import { seedVehicleMasters } from './master-data';
+import { gstinCheckChar } from '../src/lib/tax-ids';
 
 const prisma = new PrismaClient();
 
@@ -159,6 +160,19 @@ const fromToday = (days: number) => {
   return d;
 };
 
+/** LR settings printed on every LR of a carrier: conditions of carriage, booking branch, default risk. */
+const lrSettings = (bookingBranch: string) => ({
+  bookingBranch,
+  defaultRisk: 'OWNER_RISK',
+  terms: [
+    "1. The goods are carried at the owner's risk unless the LR says otherwise.",
+    '2. The carrier is not liable for loss or damage caused by act of God, accident beyond its control, or defective packing.',
+    '3. Claims for shortage or damage must be made in writing within 7 days of delivery, with this LR and the invoice.',
+    '4. Detention beyond the free loading and unloading time is charged as agreed with the consignor.',
+    "5. The carrier has a lien on the goods for unpaid freight and charges. All disputes are subject to the courts at the carrier's booking branch.",
+  ].join('\n'),
+});
+
 /**
  * Carrier sample data from the approved design (Fleet and rates): Kaveri's trucks, drivers, rate
  * cards, profile and LR series. One truck and one driver are blocked on purpose to show the rules.
@@ -171,6 +185,9 @@ async function carrierFleetAndRates(kaveriId: string, northstarId: string, sunri
       phone: '+919800000121',
       licenceNumber: 'MH1220150045678',
       licenceClass: 'HGV',
+      licenceState: 'Maharashtra',
+      licenceIssueDate: fromToday(-3100),
+      associationType: 'EMPLOYEE',
       licenceExpiry: fromToday(1200),
       language: 'hi',
       upiId: 'ramesh.k@okaxis',
@@ -182,6 +199,9 @@ async function carrierFleetAndRates(kaveriId: string, northstarId: string, sunri
       phone: '+919800000108',
       licenceNumber: 'TN0920190012345',
       licenceClass: 'EHV',
+      licenceState: 'Tamil Nadu',
+      licenceIssueDate: fromToday(-1900),
+      associationType: 'OWNER_DRIVER',
       licenceExpiry: fromToday(500),
       language: 'ta',
       upiId: 'murugan.v@oksbi',
@@ -193,6 +213,9 @@ async function carrierFleetAndRates(kaveriId: string, northstarId: string, sunri
       phone: '+919800000131',
       licenceNumber: 'TN1020100098765',
       licenceClass: 'HGV',
+      licenceState: 'Tamil Nadu',
+      licenceIssueDate: fromToday(-4600),
+      associationType: 'CONTRACT',
       licenceExpiry: fromToday(-20),
       language: 'ta',
       upiId: null,
@@ -204,6 +227,9 @@ async function carrierFleetAndRates(kaveriId: string, northstarId: string, sunri
       phone: '+919800000141',
       licenceNumber: 'KA0120180011111',
       licenceClass: 'HGV',
+      licenceState: 'Karnataka',
+      licenceIssueDate: fromToday(-2200),
+      associationType: 'HIRED',
       licenceExpiry: fromToday(900),
       language: 'kn',
       upiId: null,
@@ -355,8 +381,8 @@ async function carrierFleetAndRates(kaveriId: string, northstarId: string, sunri
   // LRs up to KR-000481 already issued (design shows KR-000482 next), so the prefix is locked.
   await prisma.lrSeries.upsert({
     where: { carrierId: kaveriId },
-    update: {},
-    create: { carrierId: kaveriId, prefix: 'KR', nextNumber: 482 },
+    update: lrSettings('Chennai'),
+    create: { carrierId: kaveriId, prefix: 'KR', nextNumber: 482, ...lrSettings('Chennai') },
   });
 }
 
@@ -375,7 +401,12 @@ async function main() {
     [deccan, 'DFC'],
     [sai, 'SGT'],
   ] as const) {
-    await prisma.lrSeries.upsert({ where: { carrierId: c.id }, update: {}, create: { carrierId: c.id, prefix } });
+    const branch = prefix === 'NSL' ? 'Bengaluru' : prefix === 'DFC' ? 'Hyderabad' : 'Coimbatore';
+    await prisma.lrSeries.upsert({
+      where: { carrierId: c.id },
+      update: lrSettings(branch),
+      create: { carrierId: c.id, prefix, ...lrSettings(branch) },
+    });
   }
 
   await user(sunrise.id, 'anita@sunrisefoods.test', 'Anita Rao', 'LOGISTICS_HEAD', 'Shipper@123', {
@@ -547,44 +578,176 @@ async function main() {
 async function portalLogins(sunriseId: string, coastalId: string, kaveriId: string, northstarId: string) {
   const drop = (companyId: string, name: string) =>
     prisma.address.findUnique({ where: { companyId_name: { companyId, name } } });
-  const consignee = async (shipperId: string, c: Omit<Prisma.ConsigneeUncheckedCreateInput, 'shipperId' | 'nameKey'>) => {
+  const consignee = async (
+    shipperId: string,
+    c: Omit<Prisma.ConsigneeUncheckedCreateInput, 'shipperId' | 'nameKey'>,
+  ) => {
     const nameKey = c.name.toLowerCase().replace(/[^a-z0-9]/g, '');
     return prisma.consignee.upsert({
       where: { shipperId_nameKey: { shipperId, nameKey } },
-      update: {},
+      update: c,
       create: { ...c, shipperId, nameKey },
     });
   };
-  const medchal = await drop(sunriseId, 'Medchal DC');
-  const hosur = await drop(sunriseId, 'Hosur Plant');
   const kochi = await drop(coastalId, 'Kochi Depot');
+  // Real-format GSTINs: state code + PAN + entity number + 'Z' + the check character (never a made-up digit).
+  const gstinOf = (stateCode: string, pan: string) => {
+    const first14 = `${stateCode}${pan}1Z`;
+    return `${first14}${gstinCheckChar(first14)}`;
+  };
+  const freshPan = 'AABCF4821K';
+  const metroPan = 'AAAFM7305D';
+  /** A delivery location is the shipper's own drop Address row tied to the consignee (idempotent by name). */
+  const location = (
+    consigneeId: string,
+    a: {
+      name: string;
+      line1: string;
+      area: string;
+      city: string;
+      district: string;
+      state: string;
+      postalCode: string;
+    } & Record<string, string>,
+  ) =>
+    prisma.address.upsert({
+      where: { companyId_name: { companyId: sunriseId, name: a.name } },
+      update: { ...a, consigneeId, kind: 'DROP' },
+      create: { companyId: sunriseId, kind: 'DROP', consigneeId, ...a },
+    });
+
   const freshmart = await consignee(sunriseId, {
     name: 'FreshMart Retail Pvt Ltd',
+    legalName: 'FreshMart Retail Private Limited',
+    tradeName: 'FreshMart',
+    businessType: 'Retail chain',
+    gstRegType: 'REGULAR',
+    gstin: gstinOf('36', freshPan),
+    pan: freshPan,
+    gstStateCode: '36',
+    stateCode: '36',
+    designation: 'Receiving manager',
     contactName: 'Sravani K',
     email: 'receiving@freshmart.test',
     phone: '+919500000301',
-    line1: 'Survey 45, Medchal Industrial Area',
+    line1: 'Plot 12, Road No. 3, Jubilee Hills',
+    area: 'Jubilee Hills',
     city: 'Hyderabad',
+    district: 'Hyderabad',
     state: 'Telangana',
-    postalCode: '501401',
+    postalCode: '500033',
+    paymentTerms: '30 days from invoice',
+    deliveryWindow: 'Mon-Sat 08:00-18:00',
     deliveryNotes: 'Dock 3. Receiving 08:00–18:00. Carry two copies of the LR.',
-    defaultAddressId: medchal?.id ?? null,
   });
   const metro = await consignee(sunriseId, {
     name: 'Metro Wholesale Stores',
+    legalName: 'Metro Wholesale Stores LLP',
+    tradeName: 'Metro Wholesale',
+    businessType: 'Wholesale',
+    gstRegType: 'REGULAR',
+    gstin: gstinOf('29', metroPan),
+    pan: metroPan,
+    gstStateCode: '29',
+    stateCode: '29',
+    designation: 'Stores head',
     contactName: 'Prakash Rao',
     email: 'stores@metrowholesale.test',
     phone: '+919500000302',
-    line1: 'SIPCOT Phase 2, Hosur Road',
+    line1: '45, 1st Main, Electronic City Phase 1',
+    area: 'Electronic City',
     city: 'Bengaluru',
+    district: 'Bengaluru Urban',
     state: 'Karnataka',
-    postalCode: '635126',
+    postalCode: '560100',
+    paymentTerms: '45 days from invoice',
+    deliveryWindow: 'Mon-Fri 09:00-17:00',
     deliveryNotes: 'Gate 2; call the stores desk 30 minutes before arrival.',
-    defaultAddressId: hosur?.id ?? null,
   });
-  // A master record without a login: internal users can keep consignees without giving portal access.
+  const medchalLoc = await location(freshmart.id, {
+    name: 'Medchal DC',
+    line1: 'Survey 45, Medchal Industrial Area',
+    area: 'Medchal',
+    city: 'Hyderabad',
+    district: 'Medchal-Malkajgiri',
+    state: 'Telangana',
+    postalCode: '501401',
+    contactName: 'Sravani K',
+    contactPhone: '+919500000301',
+    instructions: 'Dock 3. Receiving 08:00-18:00. Carry two copies of the LR.',
+  });
+  await location(freshmart.id, {
+    name: 'FreshMart Kompally Store',
+    line1: '8-2-120, Main Road, Kompally',
+    area: 'Kompally',
+    city: 'Hyderabad',
+    district: 'Medchal-Malkajgiri',
+    state: 'Telangana',
+    postalCode: '500014',
+    instructions: 'Rear service gate. Deliveries before 11:00 only.',
+  });
+  const hosurLoc = await location(metro.id, {
+    name: 'Hosur Plant',
+    line1: 'SIPCOT Phase 2, Hosur Road',
+    area: 'SIPCOT',
+    city: 'Hosur',
+    district: 'Krishnagiri',
+    state: 'Tamil Nadu',
+    postalCode: '635126',
+    contactName: 'Prakash Rao',
+    contactPhone: '+919500000302',
+    instructions: 'Gate 2; call the stores desk 30 minutes before arrival.',
+  });
+  await location(metro.id, {
+    name: 'Metro Whitefield Store',
+    line1: '17, ITPL Main Road, Whitefield',
+    area: 'Whitefield',
+    city: 'Bengaluru',
+    district: 'Bengaluru Urban',
+    state: 'Karnataka',
+    postalCode: '560066',
+    instructions: 'Unloading bay B. Receiving 09:00-17:00.',
+  });
+  await prisma.consignee.update({ where: { id: freshmart.id }, data: { defaultAddressId: medchalLoc.id } });
+  await prisma.consignee.update({ where: { id: metro.id }, data: { defaultAddressId: hosurLoc.id } });
+  // Receiving contacts (idempotent: matched by consignee and name).
+  const contact = async (
+    consigneeId: string,
+    c: { name: string; role: string; designation: string; phone: string; email?: string },
+  ) => {
+    const found = await prisma.consigneeContact.findFirst({ where: { consigneeId, name: c.name } });
+    return found
+      ? prisma.consigneeContact.update({ where: { id: found.id }, data: c })
+      : prisma.consigneeContact.create({ data: { consigneeId, ...c } });
+  };
+  await contact(freshmart.id, {
+    name: 'Sravani K',
+    role: 'RECEIVING',
+    designation: 'Receiving manager',
+    phone: '+919500000301',
+    email: 'receiving@freshmart.test',
+  });
+  await contact(freshmart.id, {
+    name: 'Lakshmi N',
+    role: 'ACCOUNTS',
+    designation: 'Accounts executive',
+    phone: '+919500000311',
+  });
+  await contact(metro.id, {
+    name: 'Prakash Rao',
+    role: 'RECEIVING',
+    designation: 'Stores head',
+    phone: '+919500000302',
+    email: 'stores@metrowholesale.test',
+  });
+  // A master record without a login or tax registration: internal users can keep consignees without portal access.
   await consignee(sunriseId, {
     name: 'Deccan Bazaar',
+    gstRegType: 'UNREGISTERED',
+    gstin: null,
+    pan: null,
+    gstStateCode: null,
+    stateCode: '36',
     contactName: 'Imran',
     phone: '+919500000303',
     city: 'Hyderabad',
@@ -599,8 +762,12 @@ async function portalLogins(sunriseId: string, coastalId: string, kaveriId: stri
     state: 'Tamil Nadu',
     defaultAddressId: kochi?.id ?? null,
   });
-  await user(sunriseId, 'receiving@freshmart.test', 'Sravani K', 'CONSIGNEE', 'Consignee@123', { consigneeId: freshmart.id });
-  await user(sunriseId, 'stores@metrowholesale.test', 'Prakash Rao', 'CONSIGNEE', 'Consignee@123', { consigneeId: metro.id });
+  await user(sunriseId, 'receiving@freshmart.test', 'Sravani K', 'CONSIGNEE', 'Consignee@123', {
+    consigneeId: freshmart.id,
+  });
+  await user(sunriseId, 'stores@metrowholesale.test', 'Prakash Rao', 'CONSIGNEE', 'Consignee@123', {
+    consigneeId: metro.id,
+  });
   await user(coastalId, 'depot@cbepaints.test', 'Senthil', 'CONSIGNEE', 'Consignee@123', { consigneeId: cbe.id });
 
   const driver = (phone: string) => prisma.driver.findUniqueOrThrow({ where: { phone } });

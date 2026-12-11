@@ -8,36 +8,6 @@ export function DriverTag({ source }: { source?: string }) {
   return source === 'DRIVER' ? <Chip tone="progress">Reported by driver</Chip> : null;
 }
 
-/** The consignee's own receipt, kept apart from the driver's Delivered status. */
-export function ReceiptCard({ trip }: { trip: TripDetail }) {
-  const r = trip.receipt;
-  if (!r) return null;
-  const bad = r.outcome !== 'ACCEPTED';
-  const counts = [
-    r.shortQty ? `${r.shortQty} short` : '',
-    r.damagedQty ? `${r.damagedQty} damaged` : '',
-  ].filter(Boolean);
-  return (
-    <Card className="p-5" aria-label="Consignee receipt">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold">Consignee receipt</h2>
-        <Chip tone={bad ? 'danger' : 'success'}>{r.label}</Chip>
-      </div>
-      <p className="mt-2 text-sm">
-        Consignee receipt: {r.label}
-        {counts.length ? `, ${counts.join(', ')}` : ''}
-        {r.remarks ? ` — ${r.remarks}` : ''}
-      </p>
-      {r.rejectReason && <p className="mt-1 text-sm">Rejected: {r.rejectReason}</p>}
-      <p className="mt-1 text-xs text-ink-muted">
-        {r.receivedQty != null ? `${r.receivedQty} received · ` : ''}
-        {r.confirmedAt ? `Confirmed ${dateTimeIST(r.confirmedAt)}` : r.receivedAt ? `Received ${dateTimeIST(r.receivedAt)}` : ''}
-        {' · '}This is the consignee’s confirmation, separate from the driver marking the load delivered.
-      </p>
-    </Card>
-  );
-}
-
 /** Which drivers carried this shipment, newest last. */
 export function DriverHistoryCard({ trip }: { trip: TripDetail }) {
   if (!trip.driverHistory?.length) return null;

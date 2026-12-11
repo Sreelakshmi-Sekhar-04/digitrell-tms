@@ -27,13 +27,27 @@ export function NextStepCard({
   const [good, setGood] = useState('');
   const [damaged, setDamaged] = useState('');
   const [remarks, setRemarks] = useState('');
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  // Optional note and photo for a milestone step.
+  const [note, setNote] = useState('');
+  const [stepPhoto, setStepPhoto] = useState<File | null>(null);
   const s = trip.nextStep;
   const ui = DRIVER_STEP_UI[s] ?? { title: s };
-  const fileErr = photoProblem(file);
+  const fileErr = files.map((f) => photoProblem(f)).find(Boolean) ?? '';
+  const stepPhotoErr = photoProblem(stepPhoto);
+  const milestone = ['ACKNOWLEDGE', 'ARRIVED_PICKUP', 'LOADING_STARTED', 'LOADING_COMPLETED', 'DEPARTED', 'ARRIVED_DROP', 'DELIVERED'].includes(s);
 
+  /** One step: JSON, or multipart when there is a photo. The note is sent as `remarks`. */
+  const send = (body: Record<string, unknown>, done: string) => {
+    const withNote = { ...body, ...(note.trim() && !body.remarks ? { remarks: note.trim() } : {}) };
+    if (!stepPhoto) return a.step(withNote, done);
+    const f = new FormData();
+    for (const [k, v] of Object.entries(withNote)) if (v != null) f.append(k, String(v));
+    f.append('photo', stepPhoto);
+    return a.form('/steps', f, done);
+  };
   const simple = (done: string) => (
-    <Button className={big} loading={a.busy} onClick={() => a.step({ step: s }, done)}>
+    <Button className={big} loading={a.busy} disabled={!!stepPhotoErr} onClick={() => send({ step: s }, done)}>
       {ui.button}
     </Button>
   );
@@ -67,8 +81,8 @@ export function NextStepCard({
         <Button
           className={big}
           loading={a.busy}
-          disabled={!trip.eta && !eta}
-          onClick={() => a.step({ step: s, ...(eta ? { eta: istLocalToIso(eta) } : {}) }, 'Trip started.')}
+          disabled={(!trip.eta && !eta) || !!stepPhotoErr}
+          onClick={() => send({ step: s, ...(eta ? { eta: istLocalToIso(eta) } : {}) }, 'Trip started.')}
         >
           {ui.button}
         </Button>
@@ -104,9 +118,9 @@ export function NextStepCard({
         <Button
           className={big}
           loading={a.busy}
-          disabled={good === ''}
+          disabled={good === '' || !!stepPhotoErr}
           onClick={() =>
-            a.step(
+            send(
               {
                 step: s,
                 goodQty: Number(good),
@@ -124,21 +138,28 @@ export function NextStepCard({
   else if (s === 'POD')
     body = (
       <>
+        {trip.pod.status === 'REJECTED' && (
+          <p role="status" className="rounded-lg bg-tone-danger-bg px-3 py-2 text-sm text-tone-danger">
+            <strong>Your last proof of delivery was rejected.</strong>
+            {trip.pod.rejectReason ? ` Reason: ${trip.pod.rejectReason}` : ''} Upload a clearer copy.
+          </p>
+        )}
         <div>
           <label htmlFor="pod-photo" className="mb-1.5 block text-[13px] font-semibold text-ink-soft">
-            Photo of signed delivery copy
+            Photos of the signed delivery copy (one per page)
           </label>
           <input
             id="pod-photo"
             type="file"
+            multiple
             accept="image/*,application/pdf"
-            capture="environment"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
             className="block w-full min-h-[44px] rounded-btn border border-line-strong bg-white p-2 text-sm"
           />
-          {(fileErr || a.fields.photo) && (
+          {files.length > 0 && <p className="mt-1 text-xs text-ink-muted">{files.length} page(s) chosen.</p>}
+          {(fileErr || a.fields.files) && (
             <p role="alert" className="mt-1.5 text-xs font-semibold text-tone-danger">
-              {fileErr || a.fields.photo}
+              {fileErr || a.fields.files}
             </p>
           )}
         </div>
@@ -152,15 +173,15 @@ export function NextStepCard({
         <Button
           className={big}
           loading={a.busy}
-          disabled={!file || !!fileErr}
+          disabled={!files.length || !!fileErr}
           onClick={() => {
             const f = new FormData();
-            f.append('photo', file!);
+            files.forEach((x) => f.append('files', x));
             if (remarks.trim()) f.append('remarks', remarks.trim());
-            a.form('/pod', f, 'Proof of delivery uploaded.');
+            a.form('/pod', f, 'Proof of delivery uploaded. It now waits for verification.');
           }}
         >
-          Upload proof of delivery
+          {trip.pod.status === 'REJECTED' ? 'Upload proof of delivery again' : 'Upload proof of delivery'}
         </Button>
       </>
     );
@@ -175,6 +196,41 @@ export function NextStepCard({
         <p role="alert" className="rounded-lg bg-tone-danger-bg px-3 py-2 text-sm font-semibold text-tone-danger">
           {a.error}
         </p>
+      )}
+      {milestone && (
+        <details className="rounded-lg border border-line p-2.5">
+          <summary className="min-h-[36px] cursor-pointer text-sm font-semibold text-ink-soft">
+            Add a note or photo (optional)
+          </summary>
+          <div className="mt-2 flex flex-col gap-2.5">
+            <TextField
+              label="Note"
+              optional
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={200}
+              error={a.fields.remarks}
+            />
+            <div>
+              <label htmlFor="step-photo" className="mb-1.5 block text-[13px] font-semibold text-ink-soft">
+                Photo
+              </label>
+              <input
+                id="step-photo"
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={(e) => setStepPhoto(e.target.files?.[0] ?? null)}
+                className="block w-full min-h-[44px] rounded-btn border border-line-strong bg-white p-2 text-sm"
+              />
+              {(stepPhotoErr || a.fields.photo) && (
+                <p role="alert" className="mt-1.5 text-xs font-semibold text-tone-danger">
+                  {stepPhotoErr || a.fields.photo}
+                </p>
+              )}
+            </div>
+          </div>
+        </details>
       )}
       {body}
     </Card>

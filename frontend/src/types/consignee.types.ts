@@ -1,5 +1,5 @@
 export type ReceiptState = 'NOT_YET' | 'PENDING' | 'RECORDED';
-export type ReceiptOutcome = 'ACCEPTED' | 'ACCEPTED_WITH_DISCREPANCY' | 'REJECTED';
+export type ReceiptOutcome = 'ACCEPTED' | 'PARTIAL' | 'ACCEPTED_WITH_DISCREPANCY' | 'REJECTED';
 
 export interface ConsigneeShipmentRow {
   id: string;
@@ -32,9 +32,17 @@ export interface ReceiptDetail {
   outcome: ReceiptOutcome;
   label: string;
   receivedAt: string;
+  expectedQty: number | null;
+  unit: string | null;
   receivedQty: number | null;
   shortQty: number | null;
   damagedQty: number | null;
+  wrongQty: number | null;
+  differenceQty: number | null;
+  receiverName: string | null;
+  receiverContact: string | null;
+  onBehalf: boolean;
+  discrepancyStatus: 'OPEN' | 'RESOLVED' | null;
   remarks: string | null;
   rejectReason: string | null;
   confirmedAt: string;

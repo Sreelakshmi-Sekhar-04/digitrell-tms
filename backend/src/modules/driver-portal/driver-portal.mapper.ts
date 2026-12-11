@@ -1,7 +1,7 @@
 import type { Address, AuditLog, Consignee, Document, Trip, Truck } from '@prisma/client';
 import { formatTruckNumber } from '../../utils/carrier.utils';
 import { toNumber } from '../../utils/number.utils';
-import { DRIVER_EXCEPTION_REASONS } from '../../constants/portal.constants';
+import { DRIVER_EXCEPTION_REASONS, LEGACY_EXCEPTION_REASONS } from '../../constants/portal.constants';
 import type { TripFull } from '../tender/tender.service';
 
 /**
@@ -34,7 +34,7 @@ export function nextStep(t: Pick<Trip, 'status'> & { documents: Document[] }, f:
     case 'ON_HOLD':
       return 'WAIT_HOLD';
     case 'DELIVERED':
-      return t.documents.some((d) => d.kind === 'POD' && !d.isVoid) ? 'DONE' : 'POD';
+      return t.documents.some((d) => d.kind === 'POD' && !d.isVoid && d.podStatus !== 'REJECTED') ? 'DONE' : 'POD';
     default:
       return 'DONE';
   }
@@ -100,6 +100,10 @@ export function driverHomeView(name: string, trips: TripRow[], flags: Map<string
   return { name, active, upcoming, pending, counts: { assigned: rows.length, upcoming: upcoming.length } };
 }
 
+/** Label of a stored problem reason: the 9 categories, or an older code. */
+export const reasonLabel = (r: string) =>
+  (DRIVER_EXCEPTION_REASONS as Record<string, { label: string }>)[r]?.label ?? LEGACY_EXCEPTION_REASONS[r] ?? r;
+
 const TIMELINE_LABEL: Record<string, string> = {
   DRIVER_ACKNOWLEDGED: 'Trip acknowledged',
   TRACK_REACHED_PICKUP: 'Arrived at pickup',
@@ -120,11 +124,12 @@ export function driverTripView(
   consignee: Consignee | null,
   truck: Truck | null,
   timeline: AuditLog[],
-  files: { id: string; ref: string | null; fileName: string; createdAt: Date }[],
+  files: { id: string; kind?: string; ref: string | null; fileName: string; createdAt: Date }[],
   me: string,
+  pod: Awaited<ReturnType<typeof import('../documents/pod-page.service').podSummary>>,
+  expenses: Awaited<ReturnType<typeof import('../carrier/execution/expense.service').listExpenses>>,
 ) {
   const lr = t.documents.find((d) => d.kind === 'LR' && !d.isVoid);
-  const pod = t.documents.find((d) => d.kind === 'POD' && !d.isVoid);
   // The consignee's phone is shared once the trip is dispatched (the driver needs it at the gate).
   const showConsigneeContact = ['READY_FOR_PICKUP', 'IN_TRANSIT', 'ON_HOLD', 'DELIVERED'].includes(t.status);
   const openIssue = t.exceptions.find((x) => !['RESOLVED', 'NOTICE'].includes(x.status)) ?? null;
@@ -166,7 +171,17 @@ export function driverTripView(
     instructions: t.notes,
     deliveryOrderNo: t.deliveryOrderNo,
     lrNumber: lr?.number ?? null,
-    pod: { uploaded: !!pod, accepted: !!t.podAcceptedAt },
+    pod: {
+      uploaded: !!pod.current,
+      accepted: pod.current?.status === 'APPROVED' || !!t.podAcceptedAt,
+      status: pod.current?.status ?? null,
+      rejectReason: pod.current?.status === 'REJECTED' ? pod.current.rejectReason : null,
+      pages: pod.current?.pages ?? [],
+      canUpload: pod.canUpload && t.status === 'DELIVERED',
+      history: pod.history.map((h) => ({ id: h.id, status: h.status, uploadedAt: h.uploadedAt, rejectReason: h.rejectReason })),
+    },
+    expenses: expenses.expenses,
+    expenseApprovedTotal: expenses.approvedTotal,
     openIssue: openIssue
       ? { kind: openIssue.kind, description: openIssue.description, status: openIssue.status }
       : null,
@@ -175,9 +190,7 @@ export function driverTripView(
       .map((x) => ({
         id: x.id,
         reason: x.reason,
-        label: x.reason
-          ? ((DRIVER_EXCEPTION_REASONS as Record<string, { label: string }>)[x.reason]?.label ?? x.reason)
-          : x.kind,
+        label: x.reason ? reasonLabel(x.reason) : x.kind,
         description: x.description,
         status: x.status,
         location: x.location,
@@ -191,6 +204,8 @@ export function driverTripView(
         label: TIMELINE_LABEL[r.action] ?? r.action,
         at: r.createdAt,
         location: (d.location as string | null) ?? null,
+        remarks: (r.action === 'DELIVERED' ? null : (d.remarks as string | null)) ?? null,
+        photo: d.photoFileId ? { id: d.photoFileId as string, fileName: (d.photoName as string | null) ?? 'photo' } : null,
         detail:
           r.action === 'DRIVER_ISSUE_REPORTED'
             ? `${d.label}: ${d.description}`
