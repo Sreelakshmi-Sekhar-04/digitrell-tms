@@ -2,6 +2,7 @@ import type { ChatMessage, ChatModel, ChatReply, CompleteOptions, ToolSpec } fro
 
 import { formatToolReply } from './fake.format';
 import { carrierFakeReply } from './fake.carrier';
+import { istToday } from '../../../utils/date.utils';
 
 const TRIP_NUMBER = /\b[A-Z]{2,3}-\d+\b/i;
 
@@ -39,6 +40,64 @@ function parsePairs(text: string): Record<string, string> {
   return out;
 }
 
+/** The form the fake model asks for on "book a truck" (eight required fields, then an optional one). */
+const BOOKING_FORM = {
+  title: 'Booking details',
+  fields: [
+    { key: 'pickup', label: 'Pickup', kind: 'choice', source: 'pickupAddress' },
+    { key: 'drop', label: 'Drop', kind: 'choice', source: 'dropAddress' },
+    { key: 'pickupDate', label: 'Pickup date', kind: 'date' },
+    { key: 'truckType', label: 'Truck type', kind: 'choice', source: 'truckType' },
+    { key: 'material', label: 'Material', kind: 'choice', source: 'material' },
+    { key: 'packageQty', label: 'Packages', kind: 'number' },
+    { key: 'packageUnit', label: 'Unit', kind: 'choice', source: 'packageUnit' },
+    { key: 'weightTonnes', label: 'Weight', kind: 'number', unit: 'tonnes' },
+    { key: 'reportingAt', label: 'Reporting time', kind: 'datetime' },
+    { key: 'reference', label: 'Reference', kind: 'text', required: false },
+  ],
+};
+const BOOKING_LABELS: Record<string, string> = {
+  pickup: 'pickup',
+  drop: 'drop',
+  'pickup date': 'pickupDate',
+  'truck type': 'truckType',
+  material: 'material',
+  packages: 'packageQty',
+  unit: 'packageUnit',
+  weight: 'weightTonnes',
+  'reporting time': 'reportingAt',
+  reference: 'reference',
+};
+
+/** "Label: value" lines of a submitted form to prepare_booking arguments (tests only). */
+function bookingFromForm(text: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const line of text.split('\n')) {
+    const i = line.indexOf(':');
+    const key = i > 0 ? BOOKING_LABELS[line.slice(0, i).trim().toLowerCase()] : undefined;
+    if (!key) continue;
+    const v = line.slice(i + 1).trim();
+    out[key] = key === 'packageQty' || key === 'weightTonnes' ? Number(v.replace(/[^\d.]/g, '')) : v;
+  }
+  return out;
+}
+
+/** Deterministic suggested replies for tests: none after an error, Yes/No after a question, else next steps. */
+function fakeSuggestions(content: string, card = false): string[] {
+  const text = content.trim();
+  if (card) return ['Change pickup date', 'Change truck type'];
+  if (/^(sorry|i couldn't)/i.test(text)) return [];
+  if (text.endsWith('?')) return ['Yes, confirm', 'No, cancel'];
+  const number = text.match(TRIP_NUMBER)?.[0].toUpperCase();
+  return number ? [`Show quotes for ${number}`, 'Show my shipments'] : ['Show my shipments', 'Show approvals'];
+}
+
+/** True when the last message is a successful prepare_ result (an action card is on its way to the user). */
+const cardShown = (messages: ChatMessage[]) => {
+  const last = messages[messages.length - 1];
+  return last?.role === 'tool' && !!last.toolName?.startsWith('prepare_') && !/"prepared":\s*false|"error"/.test(last.content);
+};
+
 /**
  * Deterministic stand-in for tests (ASSISTANT_FAKE_MODEL=1, never in production).
  * A trip number calls get_trip, "approvals" calls list_approvals, "addresses" calls list_addresses, "book: key=value; ..." calls prepare_booking, "<action>: key=value; ..." calls that action's prepare tool (see ACTION_TOOL), "invoice: trip=SH-1" and "claims: trip=SH-1" read billing, and a tool result is summarised.
@@ -46,6 +105,9 @@ function parsePairs(text: string): Record<string, string> {
 export class FakeChatModel implements ChatModel {
   async complete(messages: ChatMessage[], tools: ToolSpec[], options?: CompleteOptions): Promise<ChatReply> {
     const reply = this.reply(messages, tools);
+    // Like the real model, a final answer ends with the suggestions block (the service strips it).
+    if (!reply.toolCalls.length && reply.content)
+      reply.content += `\n<suggestions>${JSON.stringify(fakeSuggestions(reply.content, cardShown(messages)))}</suggestions>`;
     // Streaming: the final answer arrives in a few chunks so tests can see several deltas.
     if (options?.onDelta && reply.content) {
       const size = Math.max(1, Math.ceil(reply.content.length / 3));
@@ -76,6 +138,66 @@ export class FakeChatModel implements ChatModel {
     }
     const booking = text.match(/^\s*book:(.*)$/is);
     if (booking) return call('prepare_booking', parsePairs(booking[1]));
+    // A submitted booking form ("Pickup: ...", one line per field) goes straight to prepare_booking.
+    if (/^Pickup:/m.test(text) && /^Drop:/m.test(text)) return call('prepare_booking', bookingFromForm(text));
+    // Chosen form lines plus a final "Spoken: ..." line: merge them (spoken wins); all known goes to prepare_booking, else a pre-filled form.
+    const spoken = text.match(/^Spoken:\s*(.*)$/im);
+    if (spoken) {
+      const known = bookingFromForm(text.replace(/^Spoken:.*$/gim, ''));
+      const s = spoken[1];
+      const w = s.match(/(\d+(?:\.\d+)?)\s*(?:ton|tonne|tonnes)/i);
+      const q = s.match(/(\d+)\s*(bags?|cartons?|boxes)/i);
+      const t = s.match(/(\d+\s*(?:ft|feet)\s*\w+)/i);
+      const rep = s.match(/reporting\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?/i);
+      if (w) known.weightTonnes = Number(w[1]);
+      if (q) (known.packageQty = Number(q[1])), (known.packageUnit = q[2].replace(/s$/i, '').replace(/^./, (c) => c.toUpperCase()) + 's');
+      if (t) known.truckType = t[1];
+      if (/tomorrow|kal/i.test(s)) known.pickupDate = istToday(1);
+      if (rep && typeof known.pickupDate === 'string')
+        known.reportingAt = `${known.pickupDate}T${rep[1].padStart(2, '0')}:${rep[2] ?? '00'}`;
+      const need = ['pickup', 'drop', 'pickupDate', 'truckType', 'material', 'packageQty', 'packageUnit', 'weightTonnes', 'reportingAt'];
+      if (need.every((k) => known[k] !== undefined && known[k] !== '')) return call('prepare_booking', known);
+      return call('request_details', {
+        ...BOOKING_FORM,
+        fields: BOOKING_FORM.fields.map((f) => (known[f.key] !== undefined ? { ...f, value: known[f.key] } : f)),
+      });
+    }
+    // A voice transcript with everything a booking needs goes straight to prepare_booking (no form).
+    const isVoice = messages.some((m) => m.role === 'system' && /speech transcript/.test(m.content));
+    if (isVoice && /book a truck/i.test(text)) {
+      const r = text.match(/from\s+(.+?)\s+to\s+([A-Za-z]+)/i);
+      const w = text.match(/(\d+(?:\.\d+)?)\s*(?:ton|tonne|tonnes)/i);
+      const q = text.match(/(\d+)\s*(bags?|cartons?|boxes)\s+(?:of\s+)?([A-Za-z ]+?)(?:,|\s+\d|$)/i);
+      const t = text.match(/,\s*([^,]*?(?:ft|feet)[^,]*?)\s*,/i);
+      const rep = text.match(/reporting\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?/i);
+      if (r && w && q && t && rep && /tomorrow|kal/i.test(text))
+        return call('prepare_booking', {
+          pickup: r[1],
+          drop: r[2],
+          pickupDate: istToday(1),
+          truckType: t[1].trim(),
+          material: q[3].trim(),
+          packageQty: Number(q[1]),
+          packageUnit: q[2].replace(/s$/i, '').replace(/^./, (c) => c.toUpperCase()) + 's',
+          weightTonnes: Number(w[1]),
+          reportingAt: `${istToday(1)}T${rep[1].padStart(2, '0')}:${rep[2] ?? '00'}`,
+        });
+    }
+    // A voice transcript (the service adds the voice note): the form comes back pre-filled with what was heard.
+    if (/book a truck/i.test(text) && messages.some((m) => m.role === 'system' && /speech transcript/.test(m.content))) {
+      const route = text.match(/from\s+(.+?)\s+to\s+([A-Za-z]+)/i);
+      const weight = text.match(/(\d+(?:\.\d+)?)\s*(?:ton|tonne|tonnes)/i);
+      const prefill: Record<string, string | number> = {
+        ...(route ? { pickup: route[1], drop: route[2] } : {}),
+        ...(/tomorrow|kal/i.test(text) ? { pickupDate: istToday(1) } : {}),
+        ...(weight ? { weightTonnes: Number(weight[1]) } : {}),
+      };
+      return call('request_details', {
+        ...BOOKING_FORM,
+        fields: BOOKING_FORM.fields.map((f) => (f.key in prefill ? { ...f, value: prefill[f.key] } : f)),
+      });
+    }
+    if (/book a truck/i.test(text)) return call('request_details', BOOKING_FORM);
     if (/addresses/i.test(text)) return call('list_addresses', {});
     const read = text.match(/^\s*(invoice|claims)\s*:(.*)$/is);
     if (read)

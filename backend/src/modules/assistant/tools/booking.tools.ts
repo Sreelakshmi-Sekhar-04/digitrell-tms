@@ -2,11 +2,13 @@ import type { Address } from '@prisma/client';
 import { prisma } from '../../../lib/prisma';
 import { MAX_LIST_ITEMS } from '../assistant.constants';
 import type { Tool } from '../assistant.types';
+import { canonCities } from '../assistant.places';
 
 const KIND_LABEL: Record<string, string> = { PICKUP: 'pickup', DROP: 'drop', BOTH: 'pickup or drop' };
 export const OPTION_LIMIT = 8;
 
-export const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+/** Lower case, single spaces, and old or alternate city names mapped to the current one (Bangalore = Bengaluru). */
+export const norm = (s: string) => canonCities(s.trim().toLowerCase().replace(/\s+/g, ' '));
 export const option = (a: Address) => ({ name: a.name, city: a.city });
 export const where = (a: Address) => `${a.name}, ${a.city}`;
 
@@ -14,6 +16,7 @@ export const where = (a: Address) => `${a.name}, ${a.city}`;
 export function matchAddress(list: Address[], text: string): { address?: Address; options: Address[] } {
   const t = norm(text);
   const tiers = [
+    list.filter((a) => norm(where(a)) === t),
     list.filter((a) => norm(a.name) === t),
     list.filter((a) => norm(a.city) === t),
     list.filter((a) => norm(a.name).includes(t) || norm(a.city).includes(t)),

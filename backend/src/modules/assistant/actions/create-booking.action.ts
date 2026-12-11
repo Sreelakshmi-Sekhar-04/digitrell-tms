@@ -41,7 +41,7 @@ export const createBookingAction: ActionDefinition = {
     name: 'prepare_booking',
     label: 'Preparing the booking',
     description:
-      'Prepare a booking for the user to confirm. Creates nothing: the user must press Confirm on the card. Call it only when pickup, drop, pickupDate, truckType, material, packageQty, packageUnit and weightTonnes are all known. Returns what will happen, or problems to ask the user about.',
+      'Prepare a booking for the user to confirm. Creates nothing: the user must press Confirm on the card. Call it only when pickup, drop, pickupDate, truckType, material, packageQty, packageUnit, weightTonnes and reportingAt are all known. Returns what will happen, or problems to ask the user about.',
     parameters: {
       type: 'object',
       properties: FIELDS,
@@ -99,6 +99,9 @@ export const createBookingAction: ActionDefinition = {
       if (!(e instanceof HttpError)) throw e;
       if (!e.fields) return { prepared: false, error: e.message };
       const fields = Object.fromEntries(Object.entries(e.fields).map(([k, m]) => [FIELD_NAME[k] ?? k, m]));
+      // Re-asking the reporting time: hand the model the pickup date so the form carries it (09:00) instead of a blank.
+      if (e.fields.reportingAt && body.pickupDate)
+        fields.reportingAt = `${e.fields.reportingAt} The pickup date is ${body.pickupDate}: ask again with reportingAt prefilled as ${body.pickupDate}T09:00.`;
       return { prepared: false, error: e.message, fields };
     }
 

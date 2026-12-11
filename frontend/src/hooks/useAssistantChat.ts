@@ -39,7 +39,7 @@ export function useAssistantChat() {
   useEffect(() => abort, [abort]);
 
   const send = useCallback(
-    async (raw: string, files: AttachmentRef[] = []): Promise<boolean> => {
+    async (raw: string, files: AttachmentRef[] = [], source?: 'voice'): Promise<boolean> => {
       const text = raw.trim();
       if ((!text && files.length === 0) || abortRef.current) return false;
       const ac = new AbortController();
@@ -47,7 +47,7 @@ export function useAssistantChat() {
       const replyId = localId('a');
       setMessages((all) => [
         ...all,
-        { id: localId('u'), role: 'user', content: text, status: 'done', trips: [], attachments: files },
+        { id: localId('u'), role: 'user', content: text, status: 'done', trips: [], attachments: files, ...(source ? { source } : {}) },
         { id: replyId, role: 'assistant', content: '', status: 'streaming', trips: [] },
       ]);
       setStreaming(true);
@@ -56,7 +56,7 @@ export function useAssistantChat() {
       try {
         const res = await apiStream(
           '/assistant/messages/stream',
-          { message: text, ...(files.length ? { attachmentIds: files.map((f) => f.id) } : {}), ...(convRef.current ? { conversationId: convRef.current } : {}) },
+          { message: text, ...(source ? { source } : {}), ...(files.length ? { attachmentIds: files.map((f) => f.id) } : {}), ...(convRef.current ? { conversationId: convRef.current } : {}) },
           ac.signal,
         );
         if (!res.body) throw new Error('no body');
@@ -75,6 +75,9 @@ export function useAssistantChat() {
               setConversationId(ev.data.conversationId);
             } else if (ev.event === 'tool') {
               setStatusLine(ev.data.label);
+            } else if (ev.event === 'status') {
+              // For example "The AI service is busy, retrying in 8 s..." while Azure throttles.
+              setStatusLine(ev.data.text);
             } else if (ev.event === 'delta') {
               setStatusLine(null);
               patchLast(replyId, (m) => ({ content: m.content + ev.data.text }));
@@ -82,7 +85,7 @@ export function useAssistantChat() {
               patchLast(replyId, () => ({ action: ev.data }));
             } else if (ev.event === 'done') {
               finished = true;
-              patchLast(replyId, () => ({ content: ev.data.reply, trips: ev.data.trips ?? [], ...(ev.data.action ? { action: ev.data.action } : {}), status: 'done' }));
+              patchLast(replyId, () => ({ content: ev.data.reply, trips: ev.data.trips ?? [], ...(ev.data.action ? { action: ev.data.action } : {}), suggestions: ev.data.suggestions, form: ev.data.form, status: 'done' }));
             } else if (ev.event === 'error') {
               finished = true;
               patchLast(replyId, () => ({ status: 'error', error: streamChatError(ev.data.code) }));
@@ -112,7 +115,7 @@ export function useAssistantChat() {
     const lastUser = [...messages].reverse().find((m) => m.role === 'user');
     if (!lastUser) return;
     setMessages((all) => all.slice(0, all.length - 2));
-    void send(lastUser.content, lastUser.attachments ?? []);
+    void send(lastUser.content, lastUser.attachments ?? [], lastUser.source);
   }, [messages, send]);
 
   /** Text of the last user message when the exchange after it failed (to put back in the composer). */
@@ -150,7 +153,7 @@ export function useAssistantChat() {
         const r = await api<ConversationDetailResponse>(`/assistant/conversations/${encodeURIComponent(id)}`);
         convRef.current = r.conversation.id;
         setConversationId(r.conversation.id);
-        setMessages(r.messages.map((m) => ({ id: m.id, role: m.role, content: m.content, status: 'done', trips: [], action: m.action ?? null })));
+        setMessages(r.messages.map((m) => ({ id: m.id, role: m.role, content: m.content, status: 'done', trips: [], action: m.action ?? null, suggestions: m.suggestions })));
         return true;
       } catch {
         return false;

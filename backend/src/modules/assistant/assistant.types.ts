@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import type { AuthUser } from '../../types/auth.types';
 import type { ToolSpec } from './llm/chat-model';
+import type { FormView } from './assistant.forms';
 
 export type ActionStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED';
 
@@ -49,6 +50,14 @@ export interface ToolContext {
   attachments?: AttachmentRef[];
   /** Set by a prepare_<kind> tool: the card to show the user. */
   prepared?: { action: ActionView | null };
+  /** The user's messages of this conversation (recent history plus this one), to check a prefilled date was really said. */
+  userText?: string;
+  /** Set by request_details when every required value is known: the values (form key to value) for the server to prepare directly. */
+  autoPrepare?: Record<string, string | number>;
+  /** Set by the service when a prepare_ tool returned problems this turn: a form is then always shown, never skipped. */
+  prepareRejected?: boolean;
+  /** Set by request_details: the form to show the user (the turn then ends). */
+  shown?: { form: FormView | null };
 }
 
 export interface Tool {

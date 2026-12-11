@@ -31,9 +31,34 @@ export class AzureOpenAiModel implements ChatModel {
     apiKey: env.azureOpenAi.apiKey,
     apiVersion: env.azureOpenAi.apiVersion,
     deployment: env.azureOpenAi.deployment,
+    // We retry a 429 ourselves (once, and say so); the SDK must not wait silently.
+    maxRetries: 0,
+    timeout: 30_000,
   });
 
+  /** Up to two retries after a 429, each waiting the service's retry-after (at most 20 s) and telling the user. */
+  private async withRetry<T>(options: CompleteOptions, call: () => Promise<T>): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await call();
+      } catch (e) {
+        const err = e as { status?: number; headers?: Record<string, string> | Headers };
+        if (err.status !== 429 || attempt >= 2 || options.signal?.aborted) throw e;
+        const h = err.headers;
+        const raw =
+          h && (typeof (h as Headers).get === 'function' ? (h as Headers).get('retry-after') : (h as Record<string, string>)['retry-after']);
+        const wait = Math.min(20, Math.max(1, Math.ceil(Number(raw)) || 5));
+        console.warn(`assistant model throttled (429), retry-after ${raw ?? 'none'} s, retry ${attempt + 1} of 2`);
+        options.onStatus?.(`The AI service is busy, retrying in ${wait} s...`);
+        await new Promise((r) => setTimeout(r, wait * 1000));
+      }
+    }
+  }
+
   async complete(messages: ChatMessage[], tools: ToolSpec[], options: CompleteOptions = {}): Promise<ChatReply> {
+    const started = Date.now();
+    const log = (u?: { prompt_tokens?: number; completion_tokens?: number } | null) =>
+      console.log(`assistant model call: prompt_tokens=${u?.prompt_tokens ?? '?'} completion_tokens=${u?.completion_tokens ?? '?'} tools=${tools.length} ms=${Date.now() - started}`);
     const params = {
       model: env.azureOpenAi.deployment,
       max_tokens: env.assistantMaxOutputTokens,
@@ -49,7 +74,8 @@ export class AzureOpenAiModel implements ChatModel {
     };
     const requestOptions = options.signal ? { signal: options.signal } : undefined;
     if (!options.onDelta) {
-      const res = await this.client.chat.completions.create(params, requestOptions);
+      const res = await this.withRetry(options, () => this.client.chat.completions.create(params, requestOptions));
+      log(res.usage);
       const msg = res.choices[0]?.message;
       return {
         content: msg?.content ?? '',
@@ -60,10 +86,13 @@ export class AzureOpenAiModel implements ChatModel {
     }
 
     // Streaming: text goes to onDelta; tool calls arrive in pieces, joined by their index.
-    const stream = await this.client.chat.completions.create({ ...params, stream: true }, requestOptions);
+    const stream = await this.withRetry(options, () =>
+      this.client.chat.completions.create({ ...params, stream: true, stream_options: { include_usage: true } }, requestOptions),
+    );
     let content = '';
     const calls: ToolCall[] = [];
     for await (const chunk of stream) {
+      if (chunk.usage) log(chunk.usage);
       const delta = chunk.choices[0]?.delta;
       if (!delta) continue;
       if (delta.content) {
