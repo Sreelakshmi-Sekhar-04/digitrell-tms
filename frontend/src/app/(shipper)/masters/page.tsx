@@ -3,6 +3,7 @@
 import { Suspense, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
+import { can } from '@/utils/auth.utils';
 import { Button } from '@/components/ui/Button';
 import { Card, PageHeader } from '@/components/ui/Card';
 import { Tabs } from '@/components/ui/Tabs';
@@ -10,6 +11,7 @@ import { CarriersTab } from '@/components/masters/CarriersTab';
 import { RateCardsTab } from '@/components/masters/RateCardsTab';
 import { LanesTab } from '@/components/masters/LanesTab';
 import { AddressesTab } from '@/components/masters/AddressesTab';
+import { ConsigneesTab } from '@/components/masters/ConsigneesTab';
 import { UsersTab } from '@/components/masters/UsersTab';
 import { BulkUpload } from '@/components/bulk/BulkUpload';
 import { MASTER_BULK, MASTER_TABS } from '@/constants/master.constants';
@@ -20,7 +22,8 @@ function MastersInner() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const tab = (MASTER_TABS.find((t) => t.id === params.get('tab'))?.id ?? 'carriers') as MasterTabId;
+  const tabs = MASTER_TABS.filter((t) => t.id !== 'consignees' || can(user, 'consignee.view'));
+  const tab = (tabs.find((t) => t.id === params.get('tab'))?.id ?? 'carriers') as MasterTabId;
   const [addSignal, setAddSignal] = useState(0);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [reload, setReload] = useState(0);
@@ -32,7 +35,7 @@ function MastersInner() {
     router.replace(`${pathname}?tab=${id}`, { scroll: false });
   };
   // Anyone can add an address (they need it to book); carriers, rate cards, lanes and users are the logistics head's.
-  const canAdd = tab === 'addresses' || isHead;
+  const canAdd = tab === 'addresses' || (tab === 'consignees' ? can(user, 'consignee.create') : isHead);
   const def = MASTER_TABS.find((t) => t.id === tab)!;
   const bulk = canAdd ? MASTER_BULK[tab] : undefined;
 
@@ -59,7 +62,7 @@ function MastersInner() {
         }
       />
       <Card className="overflow-hidden">
-        <Tabs label="Master data" tabs={MASTER_TABS} value={tab} onChange={go} />
+        <Tabs label="Master data" tabs={tabs} value={tab} onChange={go} />
         <div key={reload} role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
           {tab === 'carriers' && (
             <CarriersTab
@@ -81,6 +84,13 @@ function MastersInner() {
           )}
           {tab === 'lanes' && <LanesTab canManage={isHead} addSignal={addSignal} />}
           {tab === 'addresses' && <AddressesTab addSignal={addSignal} />}
+          {tab === 'consignees' && (
+            <ConsigneesTab
+              canCreate={can(user, 'consignee.create')}
+              canUpdate={can(user, 'consignee.update')}
+              addSignal={addSignal}
+            />
+          )}
           {tab === 'users' && <UsersTab canManage={isHead} addSignal={addSignal} />}
         </div>
       </Card>

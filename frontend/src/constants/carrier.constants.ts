@@ -1,5 +1,6 @@
 import type { Tone } from '@/components/ui/Chip';
 import type {
+  DriverAccess,
   CarrierUserForm,
   DocState,
   Driver,
@@ -108,6 +109,7 @@ export const EMPTY_USER_FORM: CarrierUserForm = { name: '', phone: '', email: ''
 export const EMPTY_DRIVER_FORM: DriverForm = {
   name: '',
   phone: '',
+  email: '',
   licenceNumber: '',
   licenceClass: '',
   licenceExpiry: '',
@@ -198,3 +200,10 @@ export const PAYER_OPTIONS = [
 ];
 
 export const CLAIM_STATUS_TONES: Record<string, Tone> = { RAISED: 'action', ACCEPTED: 'billing', DISPUTED: 'danger' };
+
+export const DRIVER_ACCESS_UI: Record<DriverAccess['status'], { label: string; tone: Tone }> = {
+  NONE: { label: 'No app access', tone: 'neutral' },
+  INVITED: { label: 'Invited', tone: 'action' },
+  ACTIVE: { label: 'App active', tone: 'success' },
+  REVOKED: { label: 'Access removed', tone: 'neutral' },
+};

@@ -15,6 +15,8 @@ export const EMPTY_BOOKING: BookingForm = {
   oversized: false,
   weight: '',
   weightUnit: 't',
+  consigneeId: '',
+  consigneeLabel: '',
   receiverName: '',
   receiverPhone: '',
   notes: '',

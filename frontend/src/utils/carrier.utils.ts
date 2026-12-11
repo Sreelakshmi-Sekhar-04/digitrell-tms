@@ -95,6 +95,7 @@ export const userToForm = (u: CarrierUser): CarrierUserForm => ({
 export const driverToForm = (x: Driver): DriverForm => ({
   name: x.name,
   phone: prettyPhone(x.phone),
+  email: x.email ?? '',
   licenceNumber: x.licenceNumber ?? '',
   licenceClass: x.licenceClass ?? '',
   licenceExpiry: x.licenceExpiry ?? '',

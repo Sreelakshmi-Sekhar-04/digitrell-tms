@@ -86,3 +86,12 @@ export const TRIP_TABS: { id: TripTab; label: string }[] = [
   { id: 'delivered', label: 'Delivered and billed' },
   { id: 'closed', label: 'Closed' },
 ];
+
+/** Shipment statuses after which the consignee can no longer be changed (the API refuses with WRONG_STATE). */
+export const CONSIGNEE_LOCKED_STATUSES = ['DELIVERED', 'POD_RECEIVED', 'INVOICED', 'CLOSED', 'CANCELLED'];
+
+export const CONSIGNEE_ACTION_LABELS: Record<string, string> = {
+  CONSIGNEE_ASSIGNED: 'Set',
+  CONSIGNEE_CHANGED: 'Changed',
+  CONSIGNEE_REMOVED: 'Removed',
+};

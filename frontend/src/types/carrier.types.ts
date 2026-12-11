@@ -29,6 +29,14 @@ export interface Truck {
   nextExpiry: { label: string; date: string } | null;
 }
 
+export interface DriverAccess {
+  userId: string | null;
+  name: string | null;
+  email: string | null;
+  status: 'NONE' | 'INVITED' | 'ACTIVE' | 'REVOKED';
+  invitePath: string | null;
+}
+
 export interface Driver {
   id: string;
   name: string;
@@ -44,6 +52,8 @@ export interface Driver {
     verifiedAt: string | null;
     pending: { upiId: string; byName: string; byMe: boolean } | null;
   };
+  email: string | null;
+  access: DriverAccess;
   currentTrip: string | null;
   isActive: boolean;
   status: 'INACTIVE' | 'BLOCKED' | 'ON_TRIP' | 'FREE';
@@ -217,7 +227,31 @@ export interface InvoiceDraft {
   queryReason: string | null;
 }
 
+export interface DriverHistoryRow {
+  driverName: string;
+  truckNumber: string | null;
+  assignedAt: string;
+  assignedBy: string | null;
+  acknowledgedAt: string | null;
+  endedAt: string | null;
+  endReason: string | null;
+  current: boolean;
+}
+
+export interface LoadReceipt {
+  outcome: string;
+  label: string;
+  receivedAt: string | null;
+  shortQty: number | null;
+  damagedQty: number | null;
+  remarks: string | null;
+  rejectReason: string | null;
+}
+
 export interface LoadDetail extends LoadSummary {
+  driverHistory?: DriverHistoryRow[];
+  consignee?: { name: string; contactName: string | null; phone: string | null; deliveryNotes: string | null } | null;
+  receipt?: LoadReceipt | null;
   pickup: { name: string; city: string; line1: string } | null;
   drop: { name: string; city: string; line1: string | null } | null;
   /** Present while the offer awaits an answer, or after a quote that can still be revised. */
@@ -276,6 +310,8 @@ export interface LoadDetail extends LoadSummary {
       description: string;
       status: string;
       decisionReason: string | null;
+      source?: 'CARRIER' | 'DRIVER';
+      location?: string | null;
       proposal: {
         fix?: string;
         label?: string;
@@ -373,6 +409,7 @@ export type CarrierUserForm = { name: string; phone: string; email: string; role
 export type DriverForm = {
   name: string;
   phone: string;
+  email: string;
   licenceNumber: string;
   licenceClass: string;
   licenceExpiry: string;

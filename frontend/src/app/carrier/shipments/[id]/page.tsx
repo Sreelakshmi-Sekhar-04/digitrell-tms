@@ -15,6 +15,7 @@ import { OfferPanel } from '@/components/carrier/load/OfferPanel';
 import { StatusPanel } from '@/components/carrier/load/StatusPanel';
 import { LoadDetailsCard } from '@/components/carrier/load/LoadDetailsCard';
 import { LoadDocumentsCard } from '@/components/carrier/load/LoadDocumentsCard';
+import { LoadPeopleCard } from '@/components/carrier/load/LoadPeopleCard';
 import { LoadActivityCard } from '@/components/carrier/load/LoadActivityCard';
 
 export default function CarrierLoadPage() {
@@ -67,6 +68,8 @@ export default function CarrierLoadPage() {
       )}
       {l.panel === 'ready' && <ReadyExtras load={l} onDone={res.reload} />}
       {l.execution?.truckId && l.execution.driverId && <DriverAdvanceCard tripId={l.id} />}
+
+      <LoadPeopleCard load={l} />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <LoadDetailsCard load={l} />

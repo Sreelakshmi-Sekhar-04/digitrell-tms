@@ -27,6 +27,7 @@ export const receiverPhoneError = (f: BookingForm) => {
 /** The request body: the receiver is sent as one contact line, and fields old drafts may carry are dropped. */
 export const bookingBody = (form: BookingForm) => {
   const {
+    consigneeLabel: _cl,
     receiverName: _n,
     receiverPhone: _p,
     weight: _w,
@@ -49,6 +50,7 @@ export const bookingBody = (form: BookingForm) => {
     material: undefined, // old drafts: replaced by materials
     materials: materialsBody(form.materials, form.oversized),
     receiverContact: receiverLine(form),
+    consigneeId: form.consigneeId || undefined,
     weightTonnes: toTonnes(form.weight, form.weightUnit),
     budget: budgetNumber(form.budget) ?? undefined,
     bodyType: form.bodyType || undefined,

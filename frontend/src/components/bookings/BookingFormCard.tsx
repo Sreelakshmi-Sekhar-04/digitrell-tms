@@ -5,6 +5,7 @@ import { Card } from '@/components/ui/Card';
 import { RouteSection, type SectionProps } from '@/components/bookings/RouteSection';
 import { LoadSection } from '@/components/bookings/LoadSection';
 import { ReceiverSection } from '@/components/bookings/ReceiverSection';
+import { ConsigneePicker } from '@/components/bookings/ConsigneePicker';
 import { OfferOrder } from '@/components/bookings/OfferOrder';
 import type { LaneInfo } from '@/types/booking.types';
 import type { Address } from '@/types/master.types';
@@ -63,6 +64,7 @@ export function BookingFormCard({
           </div>
         )}
         <RouteSection form={form} errors={errors} set={set} clearErrors={clearErrors} pickups={pickups} drops={drops} />
+        <ConsigneePicker form={form} errors={errors} set={set} drops={drops} />
         <LoadSection form={form} errors={errors} set={set} clearErrors={clearErrors} />
         {/* Always shown: the carriers for the route fill in once pickup, drop, truck type and date are chosen. */}
         <OfferOrder

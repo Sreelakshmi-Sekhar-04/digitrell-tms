@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { tripConsigneeView } from '../consignees/consignee.mapper';
+import { consigneeHistory } from '../consignees/consignee.service';
 import { receiptView } from '../consignee-portal/receipt.mapper';
 import { driverHistory as driverAssignmentHistory } from '../carrier/execution/driver-history.service';
 import { prisma } from '../../lib/prisma';
@@ -113,16 +114,18 @@ export async function getTripDetail(shipperId: string, role: string, id: string)
     canApprove: false,
     ...sourcingActions(trip),
   };
-  const [consignee, receipt, driverHistory] = await Promise.all([
+  const [consignee, receipt, driverHistory, consigneeChanges] = await Promise.all([
     trip.consigneeId ? prisma.consignee.findUnique({ where: { id: trip.consigneeId } }) : null,
     prisma.deliveryConfirmation.findUnique({ where: { tripId: trip.id } }),
     driverAssignmentHistory(trip.id),
+    consigneeHistory(trip.id),
   ]);
   return {
     trip: {
       consignee: tripConsigneeView(consignee),
       receipt: receiptView(receipt),
       driverHistory,
+      consigneeHistory: consigneeChanges,
       ...tripDetail(trip, activity, {
         podRule: policy.podRule,
         paymentApprovalAbove: Number(policy.paymentApprovalAbove),

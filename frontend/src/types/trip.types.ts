@@ -65,6 +65,51 @@ export interface QuoteRow {
   score?: number | null;
 }
 
+export type ReportSource = 'CARRIER' | 'DRIVER';
+
+export interface TripConsignee {
+  id: string;
+  number: string;
+  name: string;
+  contactName: string | null;
+  phone: string | null;
+  email: string | null;
+  city: string | null;
+}
+
+/** What the consignee confirmed on receiving the goods; separate from the driver's Delivered. */
+export interface TripReceipt {
+  outcome: string;
+  label: string;
+  receivedAt: string | null;
+  receivedQty: number | null;
+  shortQty: number | null;
+  damagedQty: number | null;
+  remarks: string | null;
+  rejectReason: string | null;
+  confirmedAt: string | null;
+}
+
+export interface DriverHistoryRow {
+  driverName: string;
+  truckNumber: string | null;
+  assignedAt: string;
+  assignedBy: string | null;
+  acknowledgedAt: string | null;
+  endedAt: string | null;
+  endReason: string | null;
+  current: boolean;
+}
+
+export interface ConsigneeHistoryRow {
+  action: 'CONSIGNEE_ASSIGNED' | 'CONSIGNEE_CHANGED' | 'CONSIGNEE_REMOVED';
+  from: string | null;
+  to: string | null;
+  by: string;
+  reason: string | null;
+  at: string;
+}
+
 export interface TripDetail extends TripSummary {
   pickup: { id: string; name: string; city: string; line1: string } | null;
   drop: { id: string; name: string; city: string; line1: string } | null;
@@ -165,8 +210,16 @@ export interface TripDetail extends TripSummary {
     } | null;
     decisionReason: string | null;
     at: string;
+    /** Who reported it; drivers report from the road. */
+    source?: ReportSource;
+    location?: string | null;
   } | null;
-  delays: { description: string; at: string }[];
+  delays: { description: string; at: string; source?: ReportSource; location?: string | null }[];
+  consignee: TripConsignee | null;
+  receipt: TripReceipt | null;
+  driverHistory: DriverHistoryRow[];
+  /** Who set or changed the consignee, oldest first. */
+  consigneeHistory?: ConsigneeHistoryRow[];
   cancelled: { at: string; reason: string | null } | null;
 }
 

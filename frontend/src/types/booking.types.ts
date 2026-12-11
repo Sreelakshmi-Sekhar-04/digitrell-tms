@@ -33,6 +33,9 @@ export interface BookingForm {
   /** Weight as typed, in `weightUnit`; sent to the API converted to tonnes. */
   weight: string;
   weightUnit: WeightUnit;
+  /** Optional consignee from the master; '' = none. The label is only for display. */
+  consigneeId: string;
+  consigneeLabel: string;
   receiverName: string;
   receiverPhone: string;
   notes: string;

@@ -96,3 +96,20 @@ export const laneToForm = (l: Lane): LaneForm => ({
   carrierIds: l.carriers.map((c) => c.id),
   isActive: l.isActive,
 });
+
+/** A consignee row as the form's strings (nulls become empty). */
+export const consigneeToForm = (c: import('@/types/master.types').Consignee): import('@/types/master.types').ConsigneeForm => ({
+  name: c.name,
+  contactName: c.contactName ?? '',
+  email: c.email ?? '',
+  phone: c.phone ?? '',
+  altPhone: c.altPhone ?? '',
+  line1: c.line1 ?? '',
+  line2: c.line2 ?? '',
+  city: c.city ?? '',
+  state: c.state ?? '',
+  country: c.country ?? 'India',
+  postalCode: c.postalCode ?? '',
+  deliveryNotes: c.deliveryNotes ?? '',
+  defaultAddressId: c.defaultAddress?.id ?? '',
+});

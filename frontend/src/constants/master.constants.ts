@@ -1,5 +1,5 @@
 // Mirrors backend/src/constants/master.constants.ts. Keep the two in step.
-import type { AddressForm, CarrierForm, LaneForm, MasterBulkConfig, MasterTabId, UserForm } from '@/types/master.types';
+import type { AddressForm, CarrierForm, ConsigneeForm, LaneForm, MasterBulkConfig, MasterTabId, UserForm } from '@/types/master.types';
 
 // Truck types and body types come from the API (useVehicleTypes), not from a list here.
 
@@ -44,6 +44,7 @@ export const MASTER_TABS: { id: MasterTabId; label: string; add: string }[] = [
   { id: 'rate-cards', label: 'Rate cards', add: 'rate card' },
   { id: 'lanes', label: 'Lanes', add: 'lane' },
   { id: 'addresses', label: 'Addresses', add: 'address' },
+  { id: 'consignees', label: 'Consignees', add: 'consignee' },
   { id: 'users', label: 'Users and roles', add: 'user' },
 ];
 
@@ -92,4 +93,26 @@ export const MASTER_BULK: Partial<Record<MasterTabId, MasterBulkConfig>> = {
   },
   lanes: { base: '/lanes/bulk', noun: 'lane', plural: 'lanes', columns: ['origin', 'destination', 'truckType'] },
   addresses: { base: '/addresses/bulk', noun: 'address', plural: 'addresses', columns: ['name', 'city', 'kind'] },
+};
+
+export const EMPTY_CONSIGNEE_FORM: ConsigneeForm = {
+  name: '',
+  contactName: '',
+  email: '',
+  phone: '',
+  altPhone: '',
+  line1: '',
+  line2: '',
+  city: '',
+  state: '',
+  country: 'India',
+  postalCode: '',
+  deliveryNotes: '',
+  defaultAddressId: '',
+};
+
+export const LOGIN_STATUS_UI: Record<string, { label: string; tone: 'neutral' | 'progress' | 'success' }> = {
+  NONE: { label: 'No login', tone: 'neutral' },
+  INVITED: { label: 'Invited', tone: 'progress' },
+  ACTIVE: { label: 'Active', tone: 'success' },
 };

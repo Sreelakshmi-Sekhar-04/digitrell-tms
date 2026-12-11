@@ -7,6 +7,7 @@ import { LANGUAGE_LABELS } from '@/constants/master.constants';
 import { prettyDate } from '@/utils/format.utils';
 import {
   DOC_STATE_UI,
+  DRIVER_ACCESS_UI,
   DRIVER_STATUS_UI,
   EMPTY_DRIVER_FORM,
   LICENCE_CLASS_OPTIONS,
@@ -19,6 +20,9 @@ import { EmptyState, Skeleton } from '@/components/ui/Card';
 import { Drawer } from '@/components/ui/Drawer';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { DataTable, td } from '@/components/masters/Table';
+import { DriverAccessPanel } from '@/components/carrier/DriverAccessPanel';
+import { useAuth } from '@/lib/auth';
+import { can } from '@/utils/auth.utils';
 import { FormError, useDrawerForm } from '@/hooks/useDrawerForm';
 
 function UpiCell({ x }: { x: Driver }) {
@@ -45,6 +49,8 @@ export function DriversTab({
   canVerifyUpi: boolean;
   addSignal: number;
 }) {
+  const { user } = useAuth();
+  const canAccess = can(user, 'driver.manage_access');
   const [showInactive, setShowInactive] = useState(false);
   const list = useApi<{ drivers: Driver[] }>(`/carrier/drivers?includeInactive=${showInactive}`);
   const d = useDrawerForm<Driver, DriverForm>(EMPTY_DRIVER_FORM, driverToForm);
@@ -107,12 +113,22 @@ export function DriversTab({
           title="No drivers yet"
           action={canManage ? <Button onClick={() => d.open('new')}>Add a driver</Button> : undefined}
         >
-          Drivers get the shipment, LR and status buttons on WhatsApp. They need no app or login.
+          Drivers get the shipment, LR and status buttons on WhatsApp. They can be given the driver app from their row.
         </EmptyState>
       ) : (
         <DataTable
           label="Drivers"
-          headers={['Name', 'Mobile', 'Licence', 'Language', 'UPI for advances', 'Current shipment', 'Status', '']}
+          headers={[
+            'Name',
+            'Mobile',
+            'Licence',
+            'Language',
+            'UPI for advances',
+            'Current shipment',
+            'Status',
+            'Driver app',
+            '',
+          ]}
         >
           {rows.map((x) => {
             const ui = DRIVER_STATUS_UI[x.status];
@@ -135,6 +151,9 @@ export function DriversTab({
                 <td className={td}>
                   <Chip tone={ui.tone}>{ui.label}</Chip>
                   {x.status === 'BLOCKED' && <div className="mt-1 text-xs text-ink-muted">{x.note}</div>}
+                </td>
+                <td className={td}>
+                  <Chip tone={DRIVER_ACCESS_UI[x.access.status].tone}>{DRIVER_ACCESS_UI[x.access.status].label}</Chip>
                 </td>
                 <td className={`${td} text-right`}>
                   {(canManage || canApproveUpi || canVerifyUpi) && (
@@ -311,6 +330,16 @@ export function DriversTab({
               )}
             </div>
           </div>
+          <TextField
+            label="Email"
+            optional
+            type="email"
+            value={d.form.email}
+            onChange={(e) => d.set('email', e.target.value.trim())}
+            error={d.errors.email}
+            placeholder="driver@example.com"
+            help="Used to sign the driver in to the driver app."
+          />
           <SelectField
             label="Message language"
             value={d.form.language}
@@ -337,6 +366,7 @@ export function DriversTab({
             }
           />
         </fieldset>
+        {cur && canAccess && cur.isActive && <DriverAccessPanel key={cur.id} driver={cur} onChanged={list.reload} />}
       </Drawer>
     </>
   );

@@ -108,7 +108,7 @@ export type UserForm = {
   language: string;
 };
 
-export type MasterTabId = 'carriers' | 'rate-cards' | 'lanes' | 'addresses' | 'users';
+export type MasterTabId = 'carriers' | 'rate-cards' | 'lanes' | 'addresses' | 'consignees' | 'users';
 export type AddressForm = {
   name: string;
   city: string;
@@ -150,3 +150,57 @@ export interface MasterBulkConfig {
   plural: string;
   columns: string[];
 }
+
+export type LoginStatus = 'NONE' | 'INVITED' | 'ACTIVE';
+
+export interface Consignee {
+  id: string;
+  number: string;
+  name: string;
+  contactName: string | null;
+  email: string | null;
+  phone: string | null;
+  altPhone: string | null;
+  line1: string | null;
+  line2: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  postalCode: string | null;
+  deliveryNotes: string | null;
+  defaultAddress: { id: string; name: string; city: string } | null;
+  isActive: boolean;
+  loginStatus: LoginStatus;
+  logins: number;
+  shipments: number;
+}
+
+export interface ConsigneeLogin {
+  userId: string;
+  name: string;
+  email: string;
+  status: 'INVITED' | 'ACTIVE' | string;
+  invitePath: string | null;
+}
+
+/** GET /consignees/:id: the row, with the people who can sign in and the latest shipments. */
+export type ConsigneeFull = Omit<Consignee, 'logins'> & {
+  logins: ConsigneeLogin[];
+  recentShipments: { id: string; number: string; status: string; pickupDate: string | null; dropCity: string | null }[];
+};
+
+export type ConsigneeForm = {
+  name: string;
+  contactName: string;
+  email: string;
+  phone: string;
+  altPhone: string;
+  line1: string;
+  line2: string;
+  city: string;
+  state: string;
+  country: string;
+  postalCode: string;
+  deliveryNotes: string;
+  defaultAddressId: string;
+};
