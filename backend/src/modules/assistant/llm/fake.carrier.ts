@@ -71,6 +71,24 @@ export function carrierFakeReply(messages: ChatMessage[]): ChatReply | null {
     }
     return { content: summarise(last.toolName ?? '', data), toolCalls: [] };
   }
+  // "form: ..." asks for a problem report through an inline form (tests only).
+  if (/^\s*form\s*:/i.test(last?.content ?? ''))
+    return {
+      content: '',
+      toolCalls: [
+        {
+          id: 'fake-1',
+          name: 'request_details',
+          arguments: JSON.stringify({
+            title: 'Report a problem',
+            fields: [
+              { key: 'kind', label: 'Problem', kind: 'choice', source: 'exceptionKind' },
+              { key: 'description', label: 'Details', kind: 'text', required: false },
+            ],
+          }),
+        },
+      ],
+    };
   // Only the first line: attachments add a note on the following lines.
   const m = (last?.content ?? '').split('\n')[0].match(/^\s*([a-z_]+)\s*:(.*)$/i);
   if (!m) return null;

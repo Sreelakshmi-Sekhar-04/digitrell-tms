@@ -26,6 +26,8 @@ export interface ChatReply {
 export interface CompleteOptions {
   /** Called with each chunk of answer text as it is produced (streaming). */
   onDelta?: (text: string) => void;
+  /** Told when the model service is busy (429) and the call is being retried. */
+  onStatus?: (text: string) => void;
   /** Aborts the model call, for example when the user closes the chat. */
   signal?: AbortSignal;
 }

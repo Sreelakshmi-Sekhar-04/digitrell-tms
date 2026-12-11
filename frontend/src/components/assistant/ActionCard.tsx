@@ -68,17 +68,25 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
       data-testid="assistant-action-card"
       data-status={status}
       aria-label={action.title}
-      className="mt-2 rounded-btn border border-line-strong bg-white px-3 py-3 text-ink"
+      className="mt-2 overflow-hidden rounded-2xl border border-line bg-white text-ink shadow-sm"
     >
-      <h4 className="text-sm font-bold">{action.title}</h4>
-      <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px]">
-        {action.lines.map((l, i) => (
-          <div key={`${l.label}-${i}`} data-testid="assistant-action-line" className="contents">
-            <dt className="text-ink-muted">{l.label}</dt>
-            <dd className="break-words font-medium">{l.value}</dd>
-          </div>
-        ))}
+      <h4 className="border-b border-dashed border-line-strong bg-brand-soft px-4 py-2.5 text-[14px] font-bold">{action.title}</h4>
+      <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 px-4 py-2 text-[13px]">
+        {action.lines.map((l, i) => {
+          const key = /offer|amount|price|total|rate|₹/i.test(l.label + l.value);
+          return (
+            <div
+              key={`${l.label}-${i}`}
+              data-testid="assistant-action-line"
+              className={`col-span-2 grid grid-cols-subgrid items-baseline py-1.5 ${i > 0 ? 'border-t border-line-faint' : ''} ${key ? '-mx-4 bg-brand-tint px-4' : ''}`}
+            >
+              <dt className="text-ink-muted">{l.label}</dt>
+              <dd className={`break-words text-right ${key ? 'text-[15px] font-bold text-brand-dark' : 'font-medium'}`}>{l.value}</dd>
+            </div>
+          );
+        })}
       </dl>
+      <div className="px-4 pb-4">
 
       {pending && (
         <>
@@ -87,10 +95,16 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
               {DANGER_TEXT}
             </p>
           )}
-          <p className="mt-2 text-[13px] text-ink-muted">Confirm within 15 min</p>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <p className="mt-2 flex items-center gap-1.5 text-[12.5px] text-ink-muted">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3 2" />
+            </svg>
+            Confirm within 15 min
+          </p>
+          <div className="mt-3 flex flex-col gap-2">
             <Button
-              className={action.danger ? '!bg-tone-danger hover:opacity-90' : ''}
+              className={`w-full ${action.danger ? '!bg-tone-danger hover:opacity-90' : ''}`}
               data-testid="assistant-action-confirm"
               loading={busy === 'confirm'}
               disabled={busy !== null}
@@ -100,6 +114,7 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
             </Button>
             <Button
               variant="secondary"
+              className="w-full"
               data-testid="assistant-action-cancel"
               loading={busy === 'cancel'}
               disabled={busy !== null}
@@ -167,6 +182,7 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
           )}
         </div>
       )}
+      </div>
     </section>
   );
 }

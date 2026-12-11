@@ -42,8 +42,27 @@ export interface PendingAttachment {
   error?: string;
 }
 
+export interface AssistantFormField {
+  key: string;
+  label: string;
+  kind: 'choice' | 'date' | 'datetime' | 'number' | 'text';
+  options?: string[];
+  required?: boolean;
+  value?: string | number;
+  unit?: string;
+}
+
+/** Inputs the assistant needs, answered by tapping instead of typing. */
+export interface AssistantForm {
+  id: string;
+  title: string;
+  fields: AssistantFormField[];
+}
+
 export interface AssistantMessageRecord {
   action?: AssistantAction | null;
+  /** Up to 4 short next messages the user can tap (absent on older backends). */
+  suggestions?: string[];
   id: string;
   role: 'user' | 'assistant';
   content: string;
@@ -70,8 +89,9 @@ export interface TripRef {
 export type AssistantStreamEvent =
   | { event: 'conversation'; data: { conversationId: string } }
   | { event: 'tool'; data: { name: string; label: string } }
+  | { event: 'status'; data: { text: string } }
   | { event: 'delta'; data: { text: string } }
-  | { event: 'done'; data: { reply: string; toolsUsed: string[]; trips: TripRef[]; action?: AssistantAction | null } }
+  | { event: 'done'; data: { reply: string; toolsUsed: string[]; trips: TripRef[]; action?: AssistantAction | null; suggestions?: string[]; form?: AssistantForm } }
   | { event: 'action'; data: AssistantAction }
   | { event: 'error'; data: { code: string; message: string } };
 
@@ -91,5 +111,9 @@ export interface ChatMessage {
   trips: TripRef[];
   attachments?: AttachmentRef[];
   action?: AssistantAction | null;
+  suggestions?: string[];
+  form?: AssistantForm;
+  /** Set when the text was spoken and transcribed. */
+  source?: 'voice';
   error?: ChatError;
 }

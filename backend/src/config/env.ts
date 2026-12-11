@@ -26,6 +26,9 @@ export const env = {
       process.env.AZURE_OPENAI_DEPLOYMENT_REASONING ||
       '',
     apiVersion: process.env.AZURE_OPENAI_API_VERSION || '2024-10-21',
+    /** Voice input: speech-to-text deployment (gpt-4o-transcribe or whisper). Empty switches voice off. */
+    transcribeDeployment: process.env.AZURE_OPENAI_DEPLOYMENT_TRANSCRIBE || '',
+    transcribeApiVersion: process.env.AZURE_OPENAI_TRANSCRIBE_API_VERSION || '2025-03-01-preview',
   },
   /** Cost limits for the assistant (per user; in memory, so per API instance). */
   assistantMaxOutputTokens: Number(process.env.ASSISTANT_MAX_OUTPUT_TOKENS) || 800,

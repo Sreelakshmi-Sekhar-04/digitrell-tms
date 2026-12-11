@@ -11,11 +11,11 @@ const contextOf = (req: Request) => ({ companyId: companyOf(req), user: userOf(r
 
 /** The message, the files attached to it (checked to be the user's own) and the context the turn runs with. */
 function turnOf(req: Request) {
-  const { message, conversationId } = parseSendMessage(bodyOf(req));
+  const { message, conversationId, source } = parseSendMessage(bodyOf(req));
   const attachments = attachmentsOf(req, bodyOf(req));
   return {
     ctx: { ...contextOf(req), attachments },
-    input: { message: withAttachmentNote(message, attachments), conversationId },
+    input: { message: withAttachmentNote(message, attachments), conversationId, source },
   };
 }
 
@@ -62,10 +62,11 @@ data: ${JSON.stringify(data)}
       tool: (name, label) => send('tool', { name, label }),
       action: (action) => send('action', action),
       delta: (text) => send('delta', { text }),
+      status: (text) => send('status', { text }),
       closed: () => gone,
       signal: abort.signal,
     });
-    send('done', { reply: result.reply, toolsUsed: result.toolsUsed, trips: result.trips, action: result.action });
+    send('done', { reply: result.reply, suggestions: result.suggestions, form: result.form, toolsUsed: result.toolsUsed, trips: result.trips, action: result.action });
   } catch (e) {
     console.error('assistant stream failed', e);
     send('error', { code: 'ASSISTANT_MODEL_ERROR', message: MODEL_ERROR_MESSAGE });
