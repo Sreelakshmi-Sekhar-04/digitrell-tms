@@ -25,12 +25,27 @@ import { bookingReadyLine, cardSuggestions, detectLang } from './assistant.lang'
 import { runTool } from './tools/run-tool';
 import { VOICE_PROMPT } from './assistant.voice';
 import { FORM_PROMPT, type FormView } from './assistant.forms';
-import { SUGGESTIONS_PROMPT, SuggestionStreamFilter, dropCardSuggestions, splitSuggestions } from './assistant.suggestions';
+import {
+  SUGGESTIONS_PROMPT,
+  SuggestionStreamFilter,
+  dropCardSuggestions,
+  splitSuggestions,
+} from './assistant.suggestions';
 
 let azure: ChatModel | null = null;
 
 /** The form keys a booking needs; when all are known the server prepares it directly. */
-const BOOKING_KEYS = ['pickup', 'drop', 'pickupDate', 'truckType', 'material', 'packageQty', 'packageUnit', 'weightTonnes', 'reportingAt'];
+const BOOKING_KEYS = [
+  'pickup',
+  'drop',
+  'pickupDate',
+  'truckType',
+  'material',
+  'packageQty',
+  'packageUnit',
+  'weightTonnes',
+  'reportingAt',
+];
 const CARD_WORDING_PROMPT =
   "An action card was just prepared for the user (see the tool result). Reply with ONE short sentence in the user's language saying what the card will do, and ask them to check it and press the button. Never say it is done.";
 
@@ -46,7 +61,13 @@ function chatModel(): ChatModel {
 
 function toChatMessage(m: AssistantMessage): ChatMessage {
   if (m.role === 'tool')
-    return { role: 'tool', content: m.content.length > MAX_HISTORY_TOOL_CHARS ? `${m.content.slice(0, MAX_HISTORY_TOOL_CHARS)}...` : m.content, toolCallId: m.toolCallId ?? '', toolName: m.toolName ?? '' };
+    return {
+      role: 'tool',
+      content:
+        m.content.length > MAX_HISTORY_TOOL_CHARS ? `${m.content.slice(0, MAX_HISTORY_TOOL_CHARS)}...` : m.content,
+      toolCallId: m.toolCallId ?? '',
+      toolName: m.toolName ?? '',
+    };
   if (m.role === 'assistant') {
     const calls = (m.toolCalls as ToolCall[] | null) ?? [];
     return { role: 'assistant', content: m.content, ...(calls.length ? { toolCalls: calls } : {}) };
@@ -106,7 +127,10 @@ export interface TurnResult {
  * Checks limits and opens (or finds) the conversation. Everything that can fail with a plain HTTP error
  * happens here, so a streaming endpoint can still answer with JSON before it sends any event.
  */
-export async function startTurn(ctx: ToolContext, input: { conversationId: string | null; message: string; source?: 'voice' }) {
+export async function startTurn(
+  ctx: ToolContext,
+  input: { conversationId: string | null; message: string; source?: 'voice' },
+) {
   const model = chatModel();
   checkUsage(ctx.user.id);
   const conversation = input.conversationId
@@ -120,7 +144,10 @@ export async function startTurn(ctx: ToolContext, input: { conversationId: strin
   };
 }
 
-export async function sendMessage(ctx: ToolContext, input: { conversationId: string | null; message: string; source?: 'voice' }) {
+export async function sendMessage(
+  ctx: ToolContext,
+  input: { conversationId: string | null; message: string; source?: 'voice' },
+) {
   return (await startTurn(ctx, input)).run();
 }
 
@@ -177,9 +204,9 @@ async function runTurn(
         slim ? [{ role: 'system', content: CARD_WORDING_PROMPT }, ...messages.slice(turnStart)] : messages,
         !slim && round < MAX_TOOL_ROUNDS ? specs : [],
         {
-        onStatus: sink?.status,
-        onDelta: filter ? (t) => filter.push(t) : undefined,
-        signal: sink?.signal,
+          onStatus: sink?.status,
+          onDelta: filter ? (t) => filter.push(t) : undefined,
+          signal: sink?.signal,
         },
       );
       filter?.flush();
@@ -215,7 +242,10 @@ async function runTurn(
       if (call.name === 'request_details' && ctx.autoPrepare) {
         const known = ctx.autoPrepare;
         ctx.autoPrepare = undefined;
-        if (BOOKING_KEYS.every((k) => known[k] !== undefined) && toolset.tools.some((t) => t.spec.name === 'prepare_booking')) {
+        if (
+          BOOKING_KEYS.every((k) => known[k] !== undefined) &&
+          toolset.tools.some((t) => t.spec.name === 'prepare_booking')
+        ) {
           toolsUsed.add('prepare_booking');
           sink?.tool('prepare_booking', 'Preparing the booking');
           content = await runTool(ctx, toolset.tools, 'prepare_booking', JSON.stringify(known));
@@ -261,7 +291,9 @@ async function runTurn(
     suggestions: shown.form
       ? []
       : prepared.action
-        ? dropCardSuggestions(prepared.action.kind === 'CREATE_BOOKING' ? cardSuggestions(prepared.action, lang) : suggestions)
+        ? dropCardSuggestions(
+            prepared.action.kind === 'CREATE_BOOKING' ? cardSuggestions(prepared.action, lang) : suggestions,
+          )
         : suggestions,
     form: shown.form,
     toolsUsed: [...toolsUsed],
@@ -278,7 +310,11 @@ function formNote(form: FormView): string {
 
 /** One short line to go with a form: the model's own line if it wrote one, else the form title. */
 function formReply(text: string, form: FormView): string {
-  const line = text.split('\n').find((l) => l.trim())?.trim() ?? '';
+  const line =
+    text
+      .split('\n')
+      .find((l) => l.trim())
+      ?.trim() ?? '';
   return line && line.length <= 120 ? line : `${form.title}:`;
 }
 

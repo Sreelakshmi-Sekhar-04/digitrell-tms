@@ -45,15 +45,55 @@ export const bookingReadyLine = (lang: Lang) => READY[lang];
 
 type ChangeKey = 'date' | 'truck' | 'weight' | 'reporting';
 const CHANGE: Record<Lang, Record<ChangeKey, string>> = {
-  en: { date: 'Change pickup date', truck: 'Change truck type', weight: 'Change weight', reporting: 'Change reporting time' },
-  hinglish: { date: 'Pickup date badlein', truck: 'Truck type badlein', weight: 'Weight badlein', reporting: 'Reporting time badlein' },
-  hi: { date: 'पिकअप तारीख बदलें', truck: 'ट्रक का प्रकार बदलें', weight: 'वज़न बदलें', reporting: 'रिपोर्टिंग समय बदलें' },
+  en: {
+    date: 'Change pickup date',
+    truck: 'Change truck type',
+    weight: 'Change weight',
+    reporting: 'Change reporting time',
+  },
+  hinglish: {
+    date: 'Pickup date badlein',
+    truck: 'Truck type badlein',
+    weight: 'Weight badlein',
+    reporting: 'Reporting time badlein',
+  },
+  hi: {
+    date: 'पिकअप तारीख बदलें',
+    truck: 'ट्रक का प्रकार बदलें',
+    weight: 'वज़न बदलें',
+    reporting: 'रिपोर्टिंग समय बदलें',
+  },
   mr: { date: 'पिकअप तारीख बदला', truck: 'ट्रकचा प्रकार बदला', weight: 'वजन बदला', reporting: 'रिपोर्टिंग वेळ बदला' },
-  ta: { date: 'பிக்அப் தேதியை மாற்று', truck: 'டிரக் வகையை மாற்று', weight: 'எடையை மாற்று', reporting: 'ரிப்போர்ட்டிங் நேரத்தை மாற்று' },
-  ml: { date: 'പിക്കപ്പ് തീയതി മാറ്റുക', truck: 'ട്രക്ക് തരം മാറ്റുക', weight: 'ഭാരം മാറ്റുക', reporting: 'റിപ്പോർട്ടിംഗ് സമയം മാറ്റുക' },
-  te: { date: 'పికప్ తేదీ మార్చు', truck: 'ట్రక్ రకం మార్చు', weight: 'బరువు మార్చు', reporting: 'రిపోర్టింగ్ సమయం మార్చు' },
-  kn: { date: 'ಪಿಕಪ್ ದಿನಾಂಕ ಬದಲಿಸಿ', truck: 'ಟ್ರಕ್ ಪ್ರಕಾರ ಬದಲಿಸಿ', weight: 'ತೂಕ ಬದಲಿಸಿ', reporting: 'ವರದಿ ಮಾಡುವ ಸಮಯ ಬದಲಿಸಿ' },
-  bn: { date: 'পিকআপের তারিখ বদলান', truck: 'ট্রাকের ধরন বদলান', weight: 'ওজন বদলান', reporting: 'রিপোর্টিং সময় বদলান' },
+  ta: {
+    date: 'பிக்அப் தேதியை மாற்று',
+    truck: 'டிரக் வகையை மாற்று',
+    weight: 'எடையை மாற்று',
+    reporting: 'ரிப்போர்ட்டிங் நேரத்தை மாற்று',
+  },
+  ml: {
+    date: 'പിക്കപ്പ് തീയതി മാറ്റുക',
+    truck: 'ട്രക്ക് തരം മാറ്റുക',
+    weight: 'ഭാരം മാറ്റുക',
+    reporting: 'റിപ്പോർട്ടിംഗ് സമയം മാറ്റുക',
+  },
+  te: {
+    date: 'పికప్ తేదీ మార్చు',
+    truck: 'ట్రక్ రకం మార్చు',
+    weight: 'బరువు మార్చు',
+    reporting: 'రిపోర్టింగ్ సమయం మార్చు',
+  },
+  kn: {
+    date: 'ಪಿಕಪ್ ದಿನಾಂಕ ಬದಲಿಸಿ',
+    truck: 'ಟ್ರಕ್ ಪ್ರಕಾರ ಬದಲಿಸಿ',
+    weight: 'ತೂಕ ಬದಲಿಸಿ',
+    reporting: 'ವರದಿ ಮಾಡುವ ಸಮಯ ಬದಲಿಸಿ',
+  },
+  bn: {
+    date: 'পিকআপের তারিখ বদলান',
+    truck: 'ট্রাকের ধরন বদলান',
+    weight: 'ওজন বদলান',
+    reporting: 'রিপোর্টিং সময় বদলান',
+  },
   gu: { date: 'પિકઅપ તારીખ બદલો', truck: 'ટ્રકનો પ્રકાર બદલો', weight: 'વજન બદલો', reporting: 'રિપોર્ટિંગ સમય બદલો' },
   pa: { date: 'ਪਿਕਅੱਪ ਤਾਰੀਖ ਬਦਲੋ', truck: 'ਟਰੱਕ ਦੀ ਕਿਸਮ ਬਦਲੋ', weight: 'ਭਾਰ ਬਦਲੋ', reporting: 'ਰਿਪੋਰਟਿੰਗ ਸਮਾਂ ਬਦਲੋ' },
 };

@@ -1,4 +1,6 @@
 import type { Prisma, CarrierRate } from '@prisma/client';
+import { driverHistory } from '../execution/driver-history.service';
+import { receiptView } from '../../consignee-portal/receipt.mapper';
 import type { Db } from '../../trips/trip.tx';
 import { prisma } from '../../../lib/prisma';
 import { HttpError, notFound } from '../../../errors/http-error';
@@ -203,23 +205,43 @@ export async function getLoadDetail(carrierId: string, id: string) {
     : null;
   const rows = await prisma.auditLog.findMany({ where: { tripId: t.id }, orderBy: { createdAt: 'desc' }, take: 100 });
   const activity = toActivity(t, carrierId, rows);
+  // Own loads only: who drove it (history), who receives it, and the consignee's own receipt.
+  const [history, consignee, receipt] = mine
+    ? await Promise.all([
+        driverHistory(t.id),
+        t.consigneeId ? prisma.consignee.findUnique({ where: { id: t.consigneeId } }) : null,
+        prisma.deliveryConfirmation.findUnique({ where: { tripId: t.id } }),
+      ])
+    : [[], null, null];
   return {
-    load: toLoadDetail({
-      t,
-      mine,
-      base,
-      extras,
-      offer,
-      assign,
-      swapOptions,
-      timeline,
-      billing,
-      pod,
-      inv,
-      ex,
-      lastReminder,
-      activity,
-    }),
+    load: {
+      driverHistory: history,
+      consignee: consignee
+        ? {
+            name: consignee.name,
+            contactName: consignee.contactName,
+            phone: consignee.phone,
+            deliveryNotes: consignee.deliveryNotes,
+          }
+        : null,
+      receipt: receiptView(receipt),
+      ...toLoadDetail({
+        t,
+        mine,
+        base,
+        extras,
+        offer,
+        assign,
+        swapOptions,
+        timeline,
+        billing,
+        pod,
+        inv,
+        ex,
+        lastReminder,
+        activity,
+      }),
+    },
   };
 }
 

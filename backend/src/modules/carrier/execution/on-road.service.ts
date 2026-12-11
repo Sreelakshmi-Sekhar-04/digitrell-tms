@@ -16,6 +16,7 @@ import {
 import type { Actor } from '../../../types/auth.types';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../../trips/trip.tx';
 import { busyIds, complianceIssues } from './assignment.service';
+import { recordDriverAssignment } from './driver-history.service';
 
 /**
  * Carrier phase 5: on the road. The Traffic Manager records the driver's steps from the load page (plan §7.6).
@@ -366,6 +367,7 @@ export async function resumeTripTx(
         driverPhone: p.swap.driverPhone,
       },
     });
+    await recordDriverAssignment(db, trip.id, p.swap.driverId, p.swap.truckNumber, by.id, 'SWAPPED');
   }
   return after;
 }
@@ -386,7 +388,8 @@ export type PodInput = {
 /** The checks of a POD upload (delivered, none yet) and whether the LR number matches, with nothing written. */
 export async function checkPod(tripId: string, carrierId: string, lrNumber: string, db: Db = prisma) {
   const trip = await ownTrip(tripId, carrierId, db);
-  if (trip.status !== 'DELIVERED') throw wrongState('WRONG_STATE', 'A POD can be uploaded once the shipment is delivered.');
+  if (trip.status !== 'DELIVERED')
+    throw wrongState('WRONG_STATE', 'A POD can be uploaded once the shipment is delivered.');
   if (trip.documents.some((x) => x.kind === 'POD' && !x.isVoid))
     throw wrongState('DUPLICATE', 'The POD is already uploaded and with the shipper.');
   const lr = trip.documents.find((x) => x.kind === 'LR' && !x.isVoid);

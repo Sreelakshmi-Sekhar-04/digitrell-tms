@@ -5,6 +5,8 @@ export class HttpError extends Error {
     public code: string,
     message: string,
     public fields?: Record<string, string>,
+    /** Extra machine-readable details sent inside `error` (e.g. the record a duplicate matches). */
+    public details?: Record<string, unknown>,
   ) {
     super(message);
   }

@@ -106,7 +106,10 @@ export function parseFixRejection(body: Record<string, unknown>) {
 /** Broadcast now: optional quote window in hours. */
 export function parseBroadcast(body: Record<string, unknown>): number | undefined {
   const v = new Validator(body);
-  const hours = body.hours == null || body.hours === '' ? undefined : (v.int('hours', 'the quote window in hours', 1, 72) ?? undefined);
+  const hours =
+    body.hours == null || body.hours === ''
+      ? undefined
+      : (v.int('hours', 'the quote window in hours', 1, 72) ?? undefined);
   v.done();
   return hours;
 }

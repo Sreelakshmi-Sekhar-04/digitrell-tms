@@ -36,10 +36,16 @@ export async function readBooking(body: Record<string, unknown>, companyId: stri
 
   checkPickupDate(v, pickupDate);
   const reportingAt = parseReportingAt(v, f.reportingRaw);
-  const [pickup, drop] = await Promise.all([
+  // Optional receiving party from the consignee master (the drop address stays the delivery location).
+  const consigneeId = body.consigneeId ? String(body.consigneeId) : null;
+  const [pickup, drop, consignee] = await Promise.all([
     pickupAddressId ? prisma.address.findFirst({ where: { id: pickupAddressId, companyId, isActive: true } }) : null,
     dropAddressId ? prisma.address.findFirst({ where: { id: dropAddressId, companyId, isActive: true } }) : null,
+    consigneeId
+      ? prisma.consignee.findFirst({ where: { id: consigneeId, shipperId: companyId, isActive: true } })
+      : null,
   ]);
+  if (consigneeId && !consignee) v.fail('consigneeId', 'Choose one of your active consignees.');
   if (pickupAddressId && (!pickup || pickup.kind === 'DROP'))
     v.fail('pickupAddressId', 'Choose a saved pickup address.');
   if (dropAddressId && (!drop || drop.kind === 'PICKUP')) v.fail('dropAddressId', 'Choose a saved drop address.');
@@ -88,6 +94,7 @@ export async function readBooking(body: Record<string, unknown>, companyId: stri
     oversized,
     weight,
     receiverContact: f.receiverContact,
+    consignee: consignee ? { id: consignee.id, name: consignee.name, number: consignee.number } : null,
     reference: f.reference,
     notes: f.notes,
     reportingAt,
@@ -176,7 +183,10 @@ export async function previewBooking(companyId: string, body: Record<string, unk
     warnings: budgetWarnings(b),
   };
   if (b.sourcingMode === 'CONTRACT')
-    return { ...base, offeredTo: b.chosen.map((c) => ({ id: c.id, name: c.name, rate: c.rate, transitDays: c.transitDays })) };
+    return {
+      ...base,
+      offeredTo: b.chosen.map((c) => ({ id: c.id, name: c.name, rate: c.rate, transitDays: c.transitDays })),
+    };
   if (b.sourcingMode === 'BROADCAST')
     return {
       ...base,
@@ -221,6 +231,7 @@ export async function insertTrip(
       materials: { create: toMaterialCreates(b.materials) },
       weightKg: new Prisma.Decimal(Math.round(b.weight * 1000)),
       receiverContact: b.receiverContact,
+      consigneeId: b.consignee?.id ?? null,
       reference: b.reference,
       notes: b.notes,
       reportingAt: b.reportingAt,
@@ -258,10 +269,21 @@ export async function recordNewTrip(
     },
     { tripId: trip.id },
   );
+  if (b.consignee)
+    await audit(
+      userId,
+      'CONSIGNEE_ASSIGNED',
+      { to: b.consignee.name, toId: b.consignee.id, number: b.consignee.number },
+      { tripId: trip.id },
+    );
   if (mode) {
-    const names =
-      mode === 'CONTRACT' ? b.chosen.map((c) => c.name) : b.broadcast!.carriers.map((c) => c.carrierName);
-    await audit('tender-agent', 'QUOTES_REQUESTED', { mode, carriers: names, hours: b.respondHours }, { tripId: trip.id });
+    const names = mode === 'CONTRACT' ? b.chosen.map((c) => c.name) : b.broadcast!.carriers.map((c) => c.carrierName);
+    await audit(
+      'tender-agent',
+      'QUOTES_REQUESTED',
+      { mode, carriers: names, hours: b.respondHours },
+      { tripId: trip.id },
+    );
     const ids = mode === 'CONTRACT' ? b.chosen.map((c) => c.id) : b.broadcast!.carriers.map((c) => c.carrierId);
     for (const id of ids) await notifyOfferToCarrier(trip.id, id);
     return;
@@ -294,7 +316,12 @@ export async function createTrip(b: ReadBooking, user: { id: string; companyId: 
 export async function createBooking(companyId: string, userId: string, body: Record<string, unknown>) {
   const b = await readBooking(body, companyId, { reportingRequired: true, sourcing: true });
   const { trip, first } = await createTrip(b, { id: userId, companyId });
-  const common = { id: trip.id, number: trip.number, sourcingMode: trip.sourcingMode, quoteDeadline: trip.quoteDeadline };
+  const common = {
+    id: trip.id,
+    number: trip.number,
+    sourcingMode: trip.sourcingMode,
+    quoteDeadline: trip.quoteDeadline,
+  };
   if (b.sourcingMode === 'CONTRACT')
     return {
       trip: { ...common, offeredTo: b.chosen.map((c) => ({ id: c.id, name: c.name, rate: c.rate })) },

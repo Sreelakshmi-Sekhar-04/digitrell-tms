@@ -9,7 +9,10 @@ import { str } from '../../tools/booking.tools';
 
 /** Roles exactly as the carrier screens (carrier/loads/load.routes.ts). */
 export const ROLE = {
-  answer: { roles: ['OWNER', 'TRAFFIC_MANAGER'], message: 'Only the owner or traffic manager can answer shipment offers.' },
+  answer: {
+    roles: ['OWNER', 'TRAFFIC_MANAGER'],
+    message: 'Only the owner or traffic manager can answer shipment offers.',
+  },
   assign: { roles: ['OWNER', 'TRAFFIC_MANAGER'], message: 'Only the owner or traffic manager can assign trucks.' },
   run: {
     roles: ['OWNER', 'TRAFFIC_MANAGER'],

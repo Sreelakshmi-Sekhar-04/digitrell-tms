@@ -54,12 +54,10 @@ export async function detectShipperInsights(shipperId: string): Promise<Signal[]
       metric: { label: 'shipments past their promised ETA', value: String(o.delayed) },
       facts: [
         { label: 'Shipments in transit', value: String(o.active) },
-        ...late
-          .slice(0, 5)
-          .map((t) => ({
-            label: `${t.shipment} · ${t.lane}`,
-            value: `${hrs(t.hoursLate ?? 0)} late${t.carrier ? ` · ${t.carrier}` : ''}`,
-          })),
+        ...late.slice(0, 5).map((t) => ({
+          label: `${t.shipment} · ${t.lane}`,
+          value: `${hrs(t.hoursLate ?? 0)} late${t.carrier ? ` · ${t.carrier}` : ''}`,
+        })),
       ],
       sampleSize: null,
       period: 'Now',
@@ -313,12 +311,10 @@ export async function detectShipperInsights(shipperId: string): Promise<Signal[]
       metric: { label: 'invoices that differ from the agreed amount', value: String(f.discrepancies.count) },
       facts: [
         { label: 'Net difference', value: inr(f.discrepancies.total ?? 0) },
-        ...f.discrepancies.rows
-          .slice(0, 4)
-          .map((r) => ({
-            label: `${r.shipment}${r.carrier ? ` · ${r.carrier}` : ''}`,
-            value: `agreed ${inr(r.agreed ?? 0)}, invoiced ${inr(r.invoiced ?? 0)}`,
-          })),
+        ...f.discrepancies.rows.slice(0, 4).map((r) => ({
+          label: `${r.shipment}${r.carrier ? ` · ${r.carrier}` : ''}`,
+          value: `agreed ${inr(r.agreed ?? 0)}, invoiced ${inr(r.invoiced ?? 0)}`,
+        })),
       ],
       sampleSize: null,
       period,

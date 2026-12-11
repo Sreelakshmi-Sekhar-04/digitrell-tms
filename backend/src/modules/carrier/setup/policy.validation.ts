@@ -21,10 +21,18 @@ export async function parsePolicy(
     );
   }
   if (v.has('maxAdvancePct'))
-    data.maxAdvancePct = new Prisma.Decimal(v.decimal('maxAdvancePct', 'the advance cap (% of the agreed amount)', 1, 100) ?? 60);
+    data.maxAdvancePct = new Prisma.Decimal(
+      v.decimal('maxAdvancePct', 'the advance cap (% of the agreed amount)', 1, 100) ?? 60,
+    );
   if (v.has('advanceApprovalAbove')) {
     const n = Number(String(body.advanceApprovalAbove ?? '').replace(/[,₹\s]/g, ''));
-    if (body.advanceApprovalAbove === '' || body.advanceApprovalAbove == null || !Number.isFinite(n) || n < 0 || n > 100_000_000)
+    if (
+      body.advanceApprovalAbove === '' ||
+      body.advanceApprovalAbove == null ||
+      !Number.isFinite(n) ||
+      n < 0 ||
+      n > 100_000_000
+    )
       v.fail('advanceApprovalAbove', 'Enter the advance approval limit in rupees (0 or more).');
     else data.advanceApprovalAbove = new Prisma.Decimal(Math.round(n * 100) / 100);
   }

@@ -104,6 +104,8 @@ export function toLoadDetail(p: LoadDetailParts) {
                 description: ex.description,
                 status: ex.status,
                 proposal: ex.proposal,
+                source: ex.source,
+                location: ex.location,
                 createdAt: ex.createdAt,
               }
             : null,

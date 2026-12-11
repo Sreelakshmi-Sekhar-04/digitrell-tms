@@ -7,7 +7,8 @@ import type { ShipperActor } from './trip.types';
 import { toNumber } from '../../utils/number.utils';
 import { loadTrip, restartOffers, type TripFull } from '../tender/tender.service';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from './trip.tx';
-import { notifyCarrier, notifyOfferToCarrier } from '../notifications/notification.service';
+import { notifyCarrier, notifyConsignee, notifyOfferToCarrier } from '../notifications/notification.service';
+import { endDriverAssignment } from '../carrier/execution/driver-history.service';
 
 /*
  * Phase 5: when things don't go to plan (BRD §4.9, §5 "On hold" / "Cancelled", §6 Bids).
@@ -101,6 +102,7 @@ export async function cancelTripTx(
     where: { id: trip.id },
     data: { status: 'CANCELLED', cancelledAt: now, cancelledById: actor.id, cancelReason: reason },
   });
+  await endDriverAssignment(db, trip.id, 'CANCELLED');
   // Pre-update snapshot: the awarded carrier, or every carrier still holding an open offer or quote.
   const holders = new Set<string>(
     trip.carrierId
@@ -351,6 +353,12 @@ export async function reportExceptionTx(
           { description, newEta: proposal?.newEta ?? null },
           { tripId: trip.id },
         );
+        await notifyConsignee(trip.consigneeId, {
+          kind: 'ETA_REVISED',
+          tripId: trip.id,
+          title: `${trip.number} is delayed`,
+          body: proposal?.newEta ? 'The expected arrival has moved. Open the shipment for the new time.' : undefined,
+        });
       },
     };
   }
@@ -362,6 +370,12 @@ export async function reportExceptionTx(
     after: async (meta?: AuditMeta) => {
       const audit = auditWith(meta);
       await audit(by, 'EXCEPTION_REPORTED', { kind, description }, { tripId: trip.id });
+      await notifyConsignee(trip.consigneeId, {
+        kind: 'DELIVERY_EXCEPTION',
+        tripId: trip.id,
+        title: `${trip.number} is held up on the road`,
+        body: 'The carrier is handling it. You will see a new expected arrival here.',
+      });
       if (proposal)
         await audit(
           by,

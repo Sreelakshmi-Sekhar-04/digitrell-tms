@@ -9,6 +9,8 @@ import { loadTrip } from '../../tender/tender.service';
 import { auditWith, inTx, type After, type Db } from '../../trips/trip.tx';
 import { truckStatus } from '../fleet/fleet.mapper';
 import { BUSY } from '../fleet/fleet.constants';
+import { notifyDriver } from '../../notifications/notification.service';
+import { recordDriverAssignment } from './driver-history.service';
 
 /**
  * Carrier phase 4: assign a truck and driver. The LR is issued by the carrier (trips/lr.service.ts).
@@ -227,8 +229,25 @@ export async function assignTruckTx(
       lastUpdateAt: new Date(),
     },
   });
+  const history = await recordDriverAssignment(db, trip.id, driver.id, formatTruckNumber(truck.number), by.id);
   return async (meta) => {
     const audit = auditWith(meta);
+    if (history.changed) {
+      const lane = `${trip.pickupAddress?.city ?? ''} → ${trip.dropAddress?.city ?? ''}`;
+      await notifyDriver(driver.id, {
+        kind: 'TRIP_ASSIGNED',
+        tripId: trip.id,
+        title: `New trip ${trip.number}: ${lane}`,
+        body: `Truck ${formatTruckNumber(truck.number)}. Open the trip for pickup details.`,
+      });
+      if (history.previousDriverId)
+        await notifyDriver(history.previousDriverId, {
+          kind: 'TRIP_REASSIGNED',
+          tripId: trip.id,
+          title: `${trip.number} has been given to another driver`,
+          body: 'You no longer need to run this trip.',
+        });
+    }
     await audit(
       `carrier:${carrierId}`,
       'TRUCK_CONFIRMED',

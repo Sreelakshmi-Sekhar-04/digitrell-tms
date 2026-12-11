@@ -13,6 +13,14 @@
  *   inactive@kaveri.test      / Carrier@123   Deactivated carrier user — login must fail
  *   arjun@northstar.test      / Carrier@123   Owner, NorthStar Logistics (a second carrier, for data-isolation tests)
  *
+ * Portal logins (docs/portals/PLAN.md):
+ *   ramesh.driver@kaveri.test     / Driver@123     Driver portal: Ramesh K (Kaveri)
+ *   murugan.driver@kaveri.test    / Driver@123     Driver portal: Murugan V (Kaveri)
+ *   harish.driver@northstar.test  / Driver@123     Driver portal: Harish B (NorthStar, for isolation tests)
+ *   receiving@freshmart.test      / Consignee@123  Consignee portal: FreshMart Retail (Sunrise Foods' consignee)
+ *   stores@metrowholesale.test    / Consignee@123  Consignee portal: Metro Wholesale (Sunrise Foods' consignee)
+ *   depot@cbepaints.test          / Consignee@123  Consignee portal: Coimbatore Paint Depot (Coastal Paints' consignee)
+ *
  * Carrier sample data (Kaveri): 5 trucks (one expiring, one blocked), 3 drivers (one blocked), 4 rate cards
  * (one expired), company profile and LR series KR from 482.
  */
@@ -36,7 +44,14 @@ async function user(
   name: string,
   role: string,
   password: string,
-  extra: { phone?: string; isActive?: boolean; approvalLimit?: number; roles?: string[] } = {},
+  extra: {
+    phone?: string;
+    isActive?: boolean;
+    approvalLimit?: number;
+    roles?: string[];
+    driverId?: string;
+    consigneeId?: string;
+  } = {},
 ) {
   const passwordHash = await hashPassword(password);
   const data = {
@@ -46,6 +61,8 @@ async function user(
     passwordHash,
     isActive: extra.isActive ?? true,
     roles: extra.roles ?? [],
+    driverId: extra.driverId ?? null,
+    consigneeId: extra.consigneeId ?? null,
     approvalLimit: extra.approvalLimit != null ? new Prisma.Decimal(extra.approvalLimit) : null,
   };
   return prisma.user.upsert({ where: { email }, update: data, create: { email, phone: extra.phone, ...data } });
@@ -521,7 +538,81 @@ async function main() {
     });
   }
 
+  await portalLogins(sunrise.id, coastal.id, kaveri.id, northstar.id);
+
   console.log('Seed complete.');
+}
+
+/** Consignee master records and driver / consignee portal logins (realistic test data for each role). */
+async function portalLogins(sunriseId: string, coastalId: string, kaveriId: string, northstarId: string) {
+  const drop = (companyId: string, name: string) =>
+    prisma.address.findUnique({ where: { companyId_name: { companyId, name } } });
+  const consignee = async (shipperId: string, c: Omit<Prisma.ConsigneeUncheckedCreateInput, 'shipperId' | 'nameKey'>) => {
+    const nameKey = c.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    return prisma.consignee.upsert({
+      where: { shipperId_nameKey: { shipperId, nameKey } },
+      update: {},
+      create: { ...c, shipperId, nameKey },
+    });
+  };
+  const medchal = await drop(sunriseId, 'Medchal DC');
+  const hosur = await drop(sunriseId, 'Hosur Plant');
+  const kochi = await drop(coastalId, 'Kochi Depot');
+  const freshmart = await consignee(sunriseId, {
+    name: 'FreshMart Retail Pvt Ltd',
+    contactName: 'Sravani K',
+    email: 'receiving@freshmart.test',
+    phone: '+919500000301',
+    line1: 'Survey 45, Medchal Industrial Area',
+    city: 'Hyderabad',
+    state: 'Telangana',
+    postalCode: '501401',
+    deliveryNotes: 'Dock 3. Receiving 08:00–18:00. Carry two copies of the LR.',
+    defaultAddressId: medchal?.id ?? null,
+  });
+  const metro = await consignee(sunriseId, {
+    name: 'Metro Wholesale Stores',
+    contactName: 'Prakash Rao',
+    email: 'stores@metrowholesale.test',
+    phone: '+919500000302',
+    line1: 'SIPCOT Phase 2, Hosur Road',
+    city: 'Bengaluru',
+    state: 'Karnataka',
+    postalCode: '635126',
+    deliveryNotes: 'Gate 2; call the stores desk 30 minutes before arrival.',
+    defaultAddressId: hosur?.id ?? null,
+  });
+  // A master record without a login: internal users can keep consignees without giving portal access.
+  await consignee(sunriseId, {
+    name: 'Deccan Bazaar',
+    contactName: 'Imran',
+    phone: '+919500000303',
+    city: 'Hyderabad',
+    state: 'Telangana',
+  });
+  const cbe = await consignee(coastalId, {
+    name: 'Coimbatore Paint Depot',
+    contactName: 'Senthil',
+    email: 'depot@cbepaints.test',
+    phone: '+919500000304',
+    city: 'Coimbatore',
+    state: 'Tamil Nadu',
+    defaultAddressId: kochi?.id ?? null,
+  });
+  await user(sunriseId, 'receiving@freshmart.test', 'Sravani K', 'CONSIGNEE', 'Consignee@123', { consigneeId: freshmart.id });
+  await user(sunriseId, 'stores@metrowholesale.test', 'Prakash Rao', 'CONSIGNEE', 'Consignee@123', { consigneeId: metro.id });
+  await user(coastalId, 'depot@cbepaints.test', 'Senthil', 'CONSIGNEE', 'Consignee@123', { consigneeId: cbe.id });
+
+  const driver = (phone: string) => prisma.driver.findUniqueOrThrow({ where: { phone } });
+  const ramesh = await driver('+919800000121');
+  const murugan = await driver('+919800000108');
+  const harish = await driver('+919800000141');
+  await prisma.driver.update({ where: { id: ramesh.id }, data: { email: 'ramesh.driver@kaveri.test' } });
+  await prisma.driver.update({ where: { id: murugan.id }, data: { email: 'murugan.driver@kaveri.test' } });
+  await prisma.driver.update({ where: { id: harish.id }, data: { email: 'harish.driver@northstar.test' } });
+  await user(kaveriId, 'ramesh.driver@kaveri.test', 'Ramesh K', 'DRIVER', 'Driver@123', { driverId: ramesh.id });
+  await user(kaveriId, 'murugan.driver@kaveri.test', 'Murugan V', 'DRIVER', 'Driver@123', { driverId: murugan.id });
+  await user(northstarId, 'harish.driver@northstar.test', 'Harish B', 'DRIVER', 'Driver@123', { driverId: harish.id });
 }
 
 main()

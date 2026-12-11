@@ -71,12 +71,22 @@ export async function submitQuote(tripId: string, carrierId: string, userId: str
       },
       tx,
     );
-    return { carrier: q.carrier.name, revised, previousAmount: revised ? toNumber(q.amount) : undefined, round: await closeRoundIfDone(tx, { id: tripId, sourcingMode: 'BROADCAST' }, now) };
+    return {
+      carrier: q.carrier.name,
+      revised,
+      previousAmount: revised ? toNumber(q.amount) : undefined,
+      round: await closeRoundIfDone(tx, { id: tripId, sourcingMode: 'BROADCAST' }, now),
+    };
   });
   await audit(
     userId,
     'QUOTE_SUBMITTED',
-    { carrier: r.carrier, amount: input.amount, revised: r.revised, ...(r.previousAmount != null ? { previousAmount: r.previousAmount } : {}) },
+    {
+      carrier: r.carrier,
+      amount: input.amount,
+      revised: r.revised,
+      ...(r.previousAmount != null ? { previousAmount: r.previousAmount } : {}),
+    },
     { tripId },
   );
   await afterRoundClosed(tripId, r.round);
@@ -88,7 +98,8 @@ export async function acceptContractRate(tripId: string, carrierId: string, user
   const r = await prisma.$transaction(async (tx) => {
     await lockOpenTrip(tx, tripId, now);
     const q = await openRow(tx, tripId, carrierId, now);
-    if (!q.rateCardLineId || q.amount == null) throw new HttpError(409, 'USE_QUOTE', 'Send your rate for this shipment.');
+    if (!q.rateCardLineId || q.amount == null)
+      throw new HttpError(409, 'USE_QUOTE', 'Send your rate for this shipment.');
     const upd = await tx.quote.updateMany({
       where: { id: q.id, status: { in: ['REQUESTED', 'QUOTED'] } },
       data: { status: 'QUOTED', quotedAt: now, respondedById: userId },
@@ -99,10 +110,18 @@ export async function acceptContractRate(tripId: string, carrierId: string, user
     if (q.status === 'REQUESTED')
       await notifyShipper(
         t.shipperId,
-        { kind: 'QUOTE_RECEIVED', tripId, title: `${q.carrier.name} agreed the contract rate on ${t.number}: ${inr(amount)}` },
+        {
+          kind: 'QUOTE_RECEIVED',
+          tripId,
+          title: `${q.carrier.name} agreed the contract rate on ${t.number}: ${inr(amount)}`,
+        },
         tx,
       );
-    return { carrier: q.carrier.name, amount, round: await closeRoundIfDone(tx, { id: tripId, sourcingMode: 'BROADCAST' }, now) };
+    return {
+      carrier: q.carrier.name,
+      amount,
+      round: await closeRoundIfDone(tx, { id: tripId, sourcingMode: 'BROADCAST' }, now),
+    };
   });
   await audit(userId, 'QUOTE_SUBMITTED', { carrier: r.carrier, amount: r.amount, contract: true }, { tripId });
   await afterRoundClosed(tripId, r.round);

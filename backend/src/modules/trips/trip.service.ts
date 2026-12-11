@@ -1,4 +1,7 @@
 import type { Prisma } from '@prisma/client';
+import { tripConsigneeView } from '../consignees/consignee.mapper';
+import { receiptView } from '../consignee-portal/receipt.mapper';
+import { driverHistory as driverAssignmentHistory } from '../carrier/execution/driver-history.service';
 import { prisma } from '../../lib/prisma';
 import { CARRIER_PRIVATE_ACTIONS } from '../../constants/carrier.constants';
 import { DAY_MS } from '../../constants/time.constants';
@@ -88,7 +91,11 @@ export async function getTripDetail(shipperId: string, role: string, id: string)
   await loadTrip(id, shipperId); // 404 for other companies
   await expireOffers();
   const trip = await loadTrip(id, shipperId);
-  const logs = await prisma.auditLog.findMany({ where: { tripId: trip.id, action: { notIn: CARRIER_PRIVATE_ACTIONS } }, orderBy: { createdAt: 'desc' }, take: 50 });
+  const logs = await prisma.auditLog.findMany({
+    where: { tripId: trip.id, action: { notIn: CARRIER_PRIVATE_ACTIONS } },
+    orderBy: { createdAt: 'desc' },
+    take: 50,
+  });
   const userIds = [
     ...new Set(logs.map((l) => l.actor).filter((a) => !a.includes('-agent') && !a.startsWith('carrier:'))),
   ];
@@ -106,8 +113,16 @@ export async function getTripDetail(shipperId: string, role: string, id: string)
     canApprove: false,
     ...sourcingActions(trip),
   };
+  const [consignee, receipt, driverHistory] = await Promise.all([
+    trip.consigneeId ? prisma.consignee.findUnique({ where: { id: trip.consigneeId } }) : null,
+    prisma.deliveryConfirmation.findUnique({ where: { tripId: trip.id } }),
+    driverAssignmentHistory(trip.id),
+  ]);
   return {
     trip: {
+      consignee: tripConsigneeView(consignee),
+      receipt: receiptView(receipt),
+      driverHistory,
       ...tripDetail(trip, activity, {
         podRule: policy.podRule,
         paymentApprovalAbove: Number(policy.paymentApprovalAbove),

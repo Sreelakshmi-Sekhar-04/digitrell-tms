@@ -24,7 +24,15 @@ export const OFFER_LABEL: Record<string, string> = {
 };
 
 /** The audit actions whose reason is shown after the activity text. */
-export const REASON_SHOWN_FOR = ['ACCEPTANCE_REJECTED', 'AWARD_REJECTED', 'INVOICE_QUERIED', 'TRIP_CANCELLED', 'FIX_REJECTED'];
+export const REASON_SHOWN_FOR = [
+  'ACCEPTANCE_REJECTED',
+  'AWARD_REJECTED',
+  'INVOICE_QUERIED',
+  'TRIP_CANCELLED',
+  'FIX_REJECTED',
+  'CONSIGNEE_CHANGED',
+  'CONSIGNEE_REMOVED',
+];
 
 /** Plain-words activity line for each audit action. */
 export const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string> = {
@@ -37,8 +45,7 @@ export const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string>
   OFFER_DECLINED: (d) => `${d.carrier} passed${d.reason ? ` — “${d.reason}”` : ''}`,
   OFFER_EXPIRED: (d) => `${d.carrier} did not answer in time`,
   OFFERS_EXHAUSTED: () => 'No carrier accepted',
-  AWARD_REQUESTED: (d) =>
-    `Award to ${d.carrier} at ₹${Number(d.amount).toLocaleString('en-IN')} sent for approval`,
+  AWARD_REQUESTED: (d) => `Award to ${d.carrier} at ₹${Number(d.amount).toLocaleString('en-IN')} sent for approval`,
   AWARD_REJECTED: () => 'Award not approved; choose another quote',
   QUOTES_CLOSED: (d) => `Quote window closed with ${d.quoted} ${Number(d.quoted) === 1 ? 'quote' : 'quotes'}`,
   QUOTE_SUBMITTED: (d) => `${d.carrier} quoted ₹${Number(d.amount).toLocaleString('en-IN')}`,
@@ -85,6 +92,19 @@ export const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string>
   FIX_APPROVED: (d) => `Fix approved: ${d.label}`,
   FIX_REJECTED: (d) => `Fix rejected: ${d.label}`,
   EXCEPTION_RESOLVED: (d) => `Back on the road${d.truck ? ` with truck ${d.truck}` : ''}`,
+  // Driver portal
+  DRIVER_ACKNOWLEDGED: (d) => `Driver ${d.driver ?? ''} acknowledged the trip`.replace('  ', ' '),
+  DRIVER_LOADING_STARTED: () => 'Driver: loading started',
+  DRIVER_LOADING_COMPLETED: () => 'Driver: loading completed',
+  DRIVER_ISSUE_REPORTED: (d) => `Driver reported: ${d.label ?? d.reason}${d.description ? ` — ${d.description}` : ''}`,
+  // Receiving party
+  CONSIGNEE_ASSIGNED: (d) => `Consignee set: ${d.to}`,
+  CONSIGNEE_CHANGED: (d) => `Consignee changed from ${d.from} to ${d.to}`,
+  CONSIGNEE_REMOVED: (d) => `Consignee ${d.from} removed`,
+  CONSIGNEE_READY: (d) => `Consignee ready to receive${d.note ? ` — “${d.note}”` : ''}`,
+  RECEIPT_CONFIRMED: (d) =>
+    `Consignee confirmed receipt${Number(d.shortQty) || Number(d.damagedQty) ? ` with ${d.shortQty} short, ${d.damagedQty} damaged` : ''}`,
+  RECEIPT_REJECTED: (d) => `Consignee rejected the delivery${d.reason ? ` — “${d.reason}”` : ''}`,
 };
 export const AGENTS: Record<string, string> = {
   'tender-agent': 'Tender agent',

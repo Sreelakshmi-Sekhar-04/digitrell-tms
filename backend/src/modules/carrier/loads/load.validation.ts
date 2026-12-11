@@ -218,7 +218,8 @@ export function parseAdvance(body: Record<string, unknown>) {
   // CARRY_FORWARD is reserved; only UPI and cash can be given today.
   const mode = v.oneOf('mode', 'how you are paying', ['UPI', 'CASH'] as const);
   const reference = v.text('reference', 'the reference', { max: 60 });
-  if (mode === 'UPI' && !reference && !v.fields.reference) v.fail('reference', 'Enter the UPI reference (UTR) of the payment.');
+  if (mode === 'UPI' && !reference && !v.fields.reference)
+    v.fail('reference', 'Enter the UPI reference (UTR) of the payment.');
   const note = v.text('note', 'the note', { max: 200 });
   v.done();
   return { amount: amount!, purpose: purpose!, mode: mode!, reference, note } as GiveInput;

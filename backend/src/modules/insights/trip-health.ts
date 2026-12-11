@@ -17,8 +17,10 @@ export function tripHealth(
   const last = t.lastUpdateAt?.getTime() ?? null;
   if (t.status !== 'IN_TRANSIT') return { health: 'on-track', reasons: [], due, last };
   const reasons: string[] = [];
-  if (due != null && due - now <= AT_RISK_HOURS * HOUR_MS) reasons.push(due < now ? 'past promised ETA' : 'within 6 hours of promised ETA');
-  if (last == null || now - last >= STALE_TRACKING_HOURS * HOUR_MS) reasons.push('no location update for 12 hours or more');
+  if (due != null && due - now <= AT_RISK_HOURS * HOUR_MS)
+    reasons.push(due < now ? 'past promised ETA' : 'within 6 hours of promised ETA');
+  if (last == null || now - last >= STALE_TRACKING_HOURS * HOUR_MS)
+    reasons.push('no location update for 12 hours or more');
   const health: TripHealth = due != null && due < now ? 'delayed' : reasons.length ? 'at-risk' : 'on-track';
   return { health, reasons, due, last };
 }

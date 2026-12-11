@@ -19,8 +19,20 @@ export const LANGUAGES = ['en', 'hi', 'ta', 'te', 'kn', 'ml', 'mr'] as const;
 
 /** How packages are counted on a booking (one unit per material line). */
 export const PACKAGE_UNITS = [
-  'Cartons', 'Boxes', 'Cases', 'Bags', 'Sacks', 'Pallets', 'Drums',
-  'Barrels', 'Bundles', 'Pieces', 'Rolls', 'Reels', 'Crates', 'Coils',
+  'Cartons',
+  'Boxes',
+  'Cases',
+  'Bags',
+  'Sacks',
+  'Pallets',
+  'Drums',
+  'Barrels',
+  'Bundles',
+  'Pieces',
+  'Rolls',
+  'Reels',
+  'Crates',
+  'Coils',
 ] as const;
 
 /** Units a package's length, width and height can be given in. */

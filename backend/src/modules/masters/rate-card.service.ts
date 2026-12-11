@@ -50,7 +50,10 @@ export async function saveRateCard(
     where: { rateCard: { shipperId, carrierId: link.carrierId } },
     select: { truckType: true },
   });
-  const d = parseRateCard(body, saved.map((l) => l.truckType));
+  const d = parseRateCard(
+    body,
+    saved.map((l) => l.truckType),
+  );
   const lines = d.lines.map((l) => ({
     origin: l.origin,
     destination: l.destination,

@@ -36,8 +36,11 @@ const scorecard = (m: Metrics) =>
 
 const IST_MS = 5.5 * HOUR_MS;
 const hours1 = (ms: number) => Math.round((ms / HOUR_MS) * 10) / 10;
-const laneOf = (t: { pickupAddress: { city: string } | null; dropAddress: { city: string } | null; lane: { origin: string; destination: string } | null }) =>
-  `${t.pickupAddress?.city ?? t.lane?.origin} → ${t.dropAddress?.city ?? t.lane?.destination}`;
+const laneOf = (t: {
+  pickupAddress: { city: string } | null;
+  dropAddress: { city: string } | null;
+  lane: { origin: string; destination: string } | null;
+}) => `${t.pickupAddress?.city ?? t.lane?.origin} → ${t.dropAddress?.city ?? t.lane?.destination}`;
 
 /** Active trips past or within 6 hours of the promised ETA, or with no location update for 12 hours or more. */
 export async function buildAtRiskFacts(shipperId: string) {
@@ -81,7 +84,10 @@ export async function buildTodayFacts(shipperId: string) {
       where: {
         shipperId,
         status: 'IN_TRANSIT',
-        OR: [{ promisedEta: { gte: new Date(dayStart), lt: new Date(dayStart + DAY_MS) } }, { eta: { gte: new Date(dayStart), lt: new Date(dayStart + DAY_MS) } }],
+        OR: [
+          { promisedEta: { gte: new Date(dayStart), lt: new Date(dayStart + DAY_MS) } },
+          { eta: { gte: new Date(dayStart), lt: new Date(dayStart + DAY_MS) } },
+        ],
       },
       include: { lane: true, carrier: { select: { name: true } }, pickupAddress: true, dropAddress: true },
     }),
@@ -95,7 +101,9 @@ export async function buildTodayFacts(shipperId: string) {
     podsToReview: podsToReview,
     deliveriesDueToday: {
       count: dueToday.length,
-      shipments: dueToday.slice(0, 8).map((t) => ({ shipment: t.number, lane: laneOf(t), carrier: t.carrier?.name ?? null })),
+      shipments: dueToday
+        .slice(0, 8)
+        .map((t) => ({ shipment: t.number, lane: laneOf(t), carrier: t.carrier?.name ?? null })),
     },
   };
 }

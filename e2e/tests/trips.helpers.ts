@@ -35,8 +35,8 @@ export async function book(client: Client, r: Awaited<ReturnType<typeof refs>>, 
   return (await res.json()).trip as { id: string; number: string; quoteDeadline: string; carriersInLine: number; offeredTo: { id: string; name: string; rate: number } };
 }
 
-/** Pune → Hyderabad, 20ft SXL: Kaveri is offered first at ₹38,500, then NorthStar at ₹39,000 (both have portal users). */
-export const PUNE = (r: Awaited<ReturnType<typeof refs>>) => ({ pickupAddressId: r.chakan, dropAddressId: r.medchal, truckType: '20ft SXL', materials: [{ name: 'Spices (packed)', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 9 });
+/** Pune → Hyderabad, 32ft SXL (the seeded lane; 20ft SXL is retired): Kaveri is offered first at ₹38,500, then NorthStar at ₹39,000 (both have portal users). */
+export const PUNE = (r: Awaited<ReturnType<typeof refs>>) => ({ pickupAddressId: r.chakan, dropAddressId: r.medchal, truckType: '32ft SXL', materials: [{ name: 'Spices (packed)', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 9 });
 export const bookPune = (client: Client, r: Awaited<ReturnType<typeof refs>>, over: Record<string, unknown> = {}) => book(client, r, { ...PUNE(r), ...over });
 
 /** Books a trip as Anita (Sunrise Foods) so a number from another company than the demo company exists, whatever ran before. */

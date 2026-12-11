@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { INTERNAL_USER } from '../../../constants/permission.constants';
 import { prisma } from '../../../lib/prisma';
 import { audit } from '../../../lib/audit';
 import { DEFAULT_CARRIER_AUTONOMY } from '../../../constants/carrier.constants';
@@ -15,7 +16,10 @@ export async function getCarrierPolicy(companyId: string) {
 
 export async function policyView(companyId: string) {
   const p = await getCarrierPolicy(companyId);
-  const approvers = await prisma.user.findMany({ where: { companyId, isActive: true }, orderBy: { name: 'asc' } });
+  const approvers = await prisma.user.findMany({
+    where: { companyId, isActive: true, ...INTERNAL_USER },
+    orderBy: { name: 'asc' },
+  });
   return {
     bandPct: toNumber(p.bandPct),
     marginFloorPct: toNumber(p.marginFloorPct),
@@ -31,7 +35,7 @@ export async function policyView(companyId: string) {
 
 /** True when the id is an active person in this company. */
 export async function isActiveUser(companyId: string, id: string) {
-  return !!(await prisma.user.findFirst({ where: { id, companyId, isActive: true } }));
+  return !!(await prisma.user.findFirst({ where: { id, companyId, isActive: true, ...INTERNAL_USER } }));
 }
 
 export async function updateCarrierPolicy(

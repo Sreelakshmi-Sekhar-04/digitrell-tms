@@ -1,5 +1,8 @@
 import { Router } from 'express';
-import { requireAuth, requireShipper } from '../middleware/auth.middleware';
+import { requireAuth, requirePermission, requireShipper } from '../middleware/auth.middleware';
+import { consigneesRouter } from '../modules/consignees/consignee.routes';
+import * as consigneeController from '../modules/consignees/consignee.controller';
+import * as tripFileController from '../modules/documents/trip-file.controller';
 import { addressesRouter } from '../modules/masters/address.routes';
 import { carriersRouter } from '../modules/masters/carrier.routes';
 import { lanesRouter } from '../modules/masters/lane.routes';
@@ -41,6 +44,16 @@ shipperRoutes.use('/lanes', shipper, lanesRouter);
 shipperRoutes.use('/rate-cards', shipper, rateCardsRouter);
 shipperRoutes.use('/users', shipper, usersRouter);
 shipperRoutes.use('/policies', shipper, policiesRouter);
+shipperRoutes.use('/consignees', shipper, consigneesRouter);
+// The shipment's receiving party: set, change (with a reason) or clear; every change is in the history.
+shipperRoutes.put(
+  '/trips/:id/consignee',
+  shipper,
+  requirePermission('shipment.assign_consignee', 'Your role cannot change the consignee of a shipment.'),
+  consigneeController.assignToTrip,
+);
+// Photos the driver and consignee attached (issue photos, receipt photos).
+shipperRoutes.get('/trips/:id/files/:fileId', shipper, tripFileController.shipperFile);
 shipperRoutes.use('/bookings', shipper, bookingsRouter);
 shipperRoutes.use('/trips', shipper, tripsRouter);
 shipperRoutes.use('/approvals', shipper, approvalsRouter);

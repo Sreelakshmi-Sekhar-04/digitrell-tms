@@ -95,7 +95,11 @@ function fakeSuggestions(content: string, card = false): string[] {
 /** True when the last message is a successful prepare_ result (an action card is on its way to the user). */
 const cardShown = (messages: ChatMessage[]) => {
   const last = messages[messages.length - 1];
-  return last?.role === 'tool' && !!last.toolName?.startsWith('prepare_') && !/"prepared":\s*false|"error"/.test(last.content);
+  return (
+    last?.role === 'tool' &&
+    !!last.toolName?.startsWith('prepare_') &&
+    !/"prepared":\s*false|"error"/.test(last.content)
+  );
 };
 
 /**
@@ -150,12 +154,24 @@ export class FakeChatModel implements ChatModel {
       const t = s.match(/(\d+\s*(?:ft|feet)\s*\w+)/i);
       const rep = s.match(/reporting\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?/i);
       if (w) known.weightTonnes = Number(w[1]);
-      if (q) (known.packageQty = Number(q[1])), (known.packageUnit = q[2].replace(/s$/i, '').replace(/^./, (c) => c.toUpperCase()) + 's');
+      if (q)
+        (known.packageQty = Number(q[1])),
+          (known.packageUnit = q[2].replace(/s$/i, '').replace(/^./, (c) => c.toUpperCase()) + 's');
       if (t) known.truckType = t[1];
       if (/tomorrow|kal/i.test(s)) known.pickupDate = istToday(1);
       if (rep && typeof known.pickupDate === 'string')
         known.reportingAt = `${known.pickupDate}T${rep[1].padStart(2, '0')}:${rep[2] ?? '00'}`;
-      const need = ['pickup', 'drop', 'pickupDate', 'truckType', 'material', 'packageQty', 'packageUnit', 'weightTonnes', 'reportingAt'];
+      const need = [
+        'pickup',
+        'drop',
+        'pickupDate',
+        'truckType',
+        'material',
+        'packageQty',
+        'packageUnit',
+        'weightTonnes',
+        'reportingAt',
+      ];
       if (need.every((k) => known[k] !== undefined && known[k] !== '')) return call('prepare_booking', known);
       return call('request_details', {
         ...BOOKING_FORM,
@@ -184,7 +200,10 @@ export class FakeChatModel implements ChatModel {
         });
     }
     // A voice transcript (the service adds the voice note): the form comes back pre-filled with what was heard.
-    if (/book a truck/i.test(text) && messages.some((m) => m.role === 'system' && /speech transcript/.test(m.content))) {
+    if (
+      /book a truck/i.test(text) &&
+      messages.some((m) => m.role === 'system' && /speech transcript/.test(m.content))
+    ) {
       const route = text.match(/from\s+(.+?)\s+to\s+([A-Za-z]+)/i);
       const weight = text.match(/(\d+(?:\.\d+)?)\s*(?:ton|tonne|tonnes)/i);
       const prefill: Record<string, string | number> = {

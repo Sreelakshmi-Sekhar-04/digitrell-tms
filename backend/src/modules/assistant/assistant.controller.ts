@@ -66,7 +66,14 @@ data: ${JSON.stringify(data)}
       closed: () => gone,
       signal: abort.signal,
     });
-    send('done', { reply: result.reply, suggestions: result.suggestions, form: result.form, toolsUsed: result.toolsUsed, trips: result.trips, action: result.action });
+    send('done', {
+      reply: result.reply,
+      suggestions: result.suggestions,
+      form: result.form,
+      toolsUsed: result.toolsUsed,
+      trips: result.trips,
+      action: result.action,
+    });
   } catch (e) {
     console.error('assistant stream failed', e);
     send('error', { code: 'ASSISTANT_MODEL_ERROR', message: MODEL_ERROR_MESSAGE });

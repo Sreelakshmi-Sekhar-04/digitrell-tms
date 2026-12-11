@@ -8,7 +8,8 @@ import { audit } from '../../lib/audit';
 import { getPolicy } from '../policies/policy.service';
 import { DEFAULT_AUTONOMY, type Autonomy } from '../policies/policy.constants';
 import { loadTrip, type TripFull } from '../tender/tender.service';
-import { notifyCarrier } from '../notifications/notification.service';
+import { notifyCarrier, notifyConsignee } from '../notifications/notification.service';
+import { IST_TIME_ZONE } from '../../constants/time.constants';
 import { TRACKING_EVENTS } from '../../constants/trip.constants';
 import { issueLr } from '../documents/lr.service';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../trips/trip.tx';
@@ -158,6 +159,24 @@ export async function trackingEventTx(
   });
   return async (meta) => {
     await auditWith(meta)(by, `TRACK_${type}`, { location, eta }, { tripId: trip.id });
+    // The receiving party hears when the goods leave and when the truck is at their gate.
+    const etaText = eta
+      ? ` Expected ${eta.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: IST_TIME_ZONE })}.`
+      : '';
+    if (type === 'LOADED')
+      await notifyConsignee(trip.consigneeId, {
+        kind: 'SHIPMENT_DISPATCHED',
+        tripId: trip.id,
+        title: `${trip.number} is on its way`,
+        body: `Loaded and dispatched.${etaText}`,
+      });
+    if (type === 'REACHED_DROP')
+      await notifyConsignee(trip.consigneeId, {
+        kind: 'SHIPMENT_ARRIVING',
+        tripId: trip.id,
+        title: `${trip.number} has reached your location`,
+        body: 'Please receive the goods and confirm receipt.',
+      });
   };
 }
 
@@ -196,6 +215,13 @@ export async function deliveredTx(
       { goodQty: d.goodQty, damagedQty: d.damagedQty, remarks: d.remarks },
       { tripId: trip.id },
     );
+    // Delivery by the driver / carrier is not the consignee's acceptance: ask them to confirm separately.
+    await notifyConsignee(trip.consigneeId, {
+      kind: 'RECEIPT_PENDING',
+      tripId: trip.id,
+      title: `${trip.number} marked delivered: please confirm receipt`,
+      body: 'Confirm what you received, or report a shortage or damage.',
+    });
   };
 }
 

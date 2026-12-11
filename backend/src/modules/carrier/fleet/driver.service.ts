@@ -4,6 +4,7 @@ import { audit } from '../../../lib/audit';
 import { badRequest, conflict, forbidden, notFound } from '../../../errors/http-error';
 import { driverView } from './fleet.mapper';
 import { busyTrips, userNames } from './fleet.service';
+import { accessView, dropPortalSessions } from '../../users/portal-access.service';
 
 async function assertUniqueDriverPhone(phone: unknown, exceptId?: string) {
   if (typeof phone !== 'string') return;
@@ -34,8 +35,12 @@ export async function loadDriver(id: string, carrierId: string) {
 
 /** The driver as the API returns it (busy trip and who asked for a UPI change filled in). */
 async function viewOf(d: Driver, carrierId: string, me: string) {
-  const [busy, names] = await Promise.all([busyTrips(carrierId), userNames(carrierId)]);
-  return driverView(d, busy.driver.get(d.id) ?? null, names, me);
+  const [busy, names, user] = await Promise.all([
+    busyTrips(carrierId),
+    userNames(carrierId),
+    prisma.user.findUnique({ where: { driverId: d.id } }),
+  ]);
+  return { ...driverView(d, busy.driver.get(d.id) ?? null, names, me), access: accessView(user) };
 }
 
 export async function listDrivers(carrierId: string, me: string, includeInactive: boolean) {
@@ -43,11 +48,15 @@ export async function listDrivers(carrierId: string, me: string, includeInactive
     prisma.driver.findMany({
       where: { carrierId, ...(includeInactive ? {} : { isActive: true }) },
       orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
+      include: { user: true },
     }),
     busyTrips(carrierId),
     userNames(carrierId),
   ]);
-  return drivers.map((d) => driverView(d, busy.driver.get(d.id) ?? null, names, me));
+  return drivers.map(({ user, ...d }) => ({
+    ...driverView(d, busy.driver.get(d.id) ?? null, names, me),
+    access: accessView(user),
+  }));
 }
 
 export async function createDriver(carrierId: string, me: string, data: Prisma.DriverUncheckedUpdateInput) {
@@ -89,6 +98,8 @@ export async function updateDriver(
     }
   }
   const d = await prisma.driver.update({ where: { id: existing.id }, data });
+  // A deactivated driver loses the driver app at once.
+  if (data.isActive === false) await dropPortalSessions({ driverId: d.id });
   await audit(
     me,
     upiNote ? 'DRIVER_UPI_CHANGE_REQUESTED' : data.isActive === false ? 'DRIVER_DEACTIVATED' : 'DRIVER_UPDATED',

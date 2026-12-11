@@ -34,10 +34,7 @@ const canAdvance = requireCarrierRole(
   ['OWNER', 'TRAFFIC_MANAGER', 'ACCOUNTS'],
   'Only the owner, traffic manager or accounts can give driver advances.',
 );
-const canReverse = requireCarrierRole(
-  ['OWNER', 'ACCOUNTS'],
-  'Only the owner or accounts can reverse an advance.',
-);
+const canReverse = requireCarrierRole(['OWNER', 'ACCOUNTS'], 'Only the owner or accounts can reverse an advance.');
 const podUpload = uploadSingle('photo', POD_MAX_FILE, 'That photo is over 5 MB. Upload a smaller photo or PDF.');
 
 // Offers

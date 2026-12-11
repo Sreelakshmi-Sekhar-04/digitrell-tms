@@ -23,7 +23,8 @@ export async function readTruck(
       else out.number = n;
     }
   }
-  if (req || v.has('truckType')) out.truckType = v.oneOf('truckType', 'truck type', partial ? allTruckTypeNames() : truckTypeNames())!;
+  if (req || v.has('truckType'))
+    out.truckType = v.oneOf('truckType', 'truck type', partial ? allTruckTypeNames() : truckTypeNames())!;
   if (req || v.has('ownership')) out.ownership = v.oneOf('ownership', 'ownership (own or attached)', TRUCK_OWNERSHIP)!;
   if (v.has('make')) out.make = v.text('make', 'the make and model', { max: 60 });
   if (v.has('capacityKg')) {
@@ -61,6 +62,7 @@ export function readDriver(body: Record<string, unknown>, partial: boolean) {
   const out: Prisma.DriverUncheckedUpdateInput & { upiId?: string | null } = {};
   if (req || v.has('name')) out.name = v.text('name', "the driver's name", { required: true, max: 80 })!;
   if (req || v.has('phone')) out.phone = v.phone('phone', "the driver's mobile", { required: true })!;
+  if (v.has('email')) out.email = v.email('email', "the driver's email")?.toLowerCase() ?? null;
   if (req || v.has('licenceNumber')) {
     const l = v.text('licenceNumber', 'the licence number', { required: true, max: 20 });
     if (l) {

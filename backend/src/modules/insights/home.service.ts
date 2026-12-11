@@ -173,7 +173,15 @@ async function recentActivity(shipperId: string) {
   return r.entries
     .filter((e) => e.record && e.action !== 'TRACK_LOCATION')
     .slice(0, ACTIVITY_LIMIT)
-    .map((e) => ({ id: e.id, at: e.at.toISOString(), who: e.who, isPerson: e.isPerson, text: e.text, ref: e.record, tripId: e.tripId }));
+    .map((e) => ({
+      id: e.id,
+      at: e.at.toISOString(),
+      who: e.who,
+      isPerson: e.isPerson,
+      text: e.text,
+      ref: e.record,
+      tripId: e.tripId,
+    }));
 }
 
 async function safe<T>(errors: Record<string, string>, key: string, fn: () => Promise<T>): Promise<T | null> {
@@ -190,7 +198,10 @@ export async function home(shipperId: string) {
   const errors: Record<string, string> = {};
   const [setup, core, dec, activity] = await Promise.all([
     safe(errors, 'setup', async () => {
-      const [tripCount, policy] = await Promise.all([prisma.trip.count({ where: { shipperId } }), getPolicy(shipperId)]);
+      const [tripCount, policy] = await Promise.all([
+        prisma.trip.count({ where: { shipperId } }),
+        getPolicy(shipperId),
+      ]);
       return { firstTime: tripCount === 0, steps: await setupSteps(shipperId, policy.updatedById, tripCount) };
     }),
     safe(errors, 'today', () => todayAndExceptions(shipperId)),
