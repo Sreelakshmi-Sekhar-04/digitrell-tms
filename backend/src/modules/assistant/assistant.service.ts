@@ -21,7 +21,7 @@ import { toActionView } from './assistant.actions';
 import type { ActionView, ToolContext } from './assistant.types';
 import { checkUsage } from './assistant.limits';
 import { specsFor, toolsetFor } from './assistant.toolsets';
-import { bookingReadyLine, cardSuggestions, detectLang } from './assistant.lang';
+import { bookingReadyLine, cardSuggestions, detectLang, replyLanguage, type Lang } from './assistant.lang';
 import { runTool } from './tools/run-tool';
 import { VOICE_PROMPT } from './assistant.voice';
 import { FORM_PROMPT, type FormView } from './assistant.forms';
@@ -30,9 +30,9 @@ import { SUGGESTIONS_PROMPT, SuggestionStreamFilter, dropCardSuggestions, splitS
 let azure: ChatModel | null = null;
 
 /** The form keys a booking needs; when all are known the server prepares it directly. */
-const BOOKING_KEYS = ['pickup', 'drop', 'pickupDate', 'truckType', 'material', 'packageQty', 'packageUnit', 'weightTonnes', 'reportingAt'];
-const CARD_WORDING_PROMPT =
-  "An action card was just prepared for the user (see the tool result). Reply with ONE short sentence in the user's language saying what the card will do, and ask them to check it and press the button. Never say it is done.";
+const BOOKING_KEYS = ['pickup', 'drop', 'pickupDate', 'truckType', 'material', 'packageQty', 'packageUnit', 'weight', 'weightUnit', 'reportingAt', 'sourcingMode'];
+const cardWordingPrompt = (lang: Lang) =>
+  `An action card was just prepared for the user (see the tool result). Reply in ${replyLanguage(lang)}, whatever language earlier messages used. Use ONE short sentence saying what the card will do, and ask them to check it and press the button. Never say it is done.`;
 
 /** The model to use: the fake in tests, Azure otherwise, or a 503 when Azure is not set up. */
 function chatModel(): ChatModel {
@@ -174,7 +174,7 @@ async function runTurn(
     try {
       // After a card is prepared, the last call only words it: a tiny prompt, no tools.
       out = await model.complete(
-        slim ? [{ role: 'system', content: CARD_WORDING_PROMPT }, ...messages.slice(turnStart)] : messages,
+        slim ? [{ role: 'system', content: cardWordingPrompt(lang) }, ...messages.slice(turnStart)] : messages,
         !slim && round < MAX_TOOL_ROUNDS ? specs : [],
         {
         onStatus: sink?.status,

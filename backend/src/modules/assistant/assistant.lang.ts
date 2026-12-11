@@ -43,30 +43,50 @@ const READY: Record<Lang, string> = {
 
 export const bookingReadyLine = (lang: Lang) => READY[lang];
 
-type ChangeKey = 'date' | 'truck' | 'weight' | 'reporting';
+type ChangeKey = 'date' | 'truck' | 'weight' | 'sourcing' | 'reporting';
 const CHANGE: Record<Lang, Record<ChangeKey, string>> = {
-  en: { date: 'Change pickup date', truck: 'Change truck type', weight: 'Change weight', reporting: 'Change reporting time' },
-  hinglish: { date: 'Pickup date badlein', truck: 'Truck type badlein', weight: 'Weight badlein', reporting: 'Reporting time badlein' },
-  hi: { date: 'पिकअप तारीख बदलें', truck: 'ट्रक का प्रकार बदलें', weight: 'वज़न बदलें', reporting: 'रिपोर्टिंग समय बदलें' },
-  mr: { date: 'पिकअप तारीख बदला', truck: 'ट्रकचा प्रकार बदला', weight: 'वजन बदला', reporting: 'रिपोर्टिंग वेळ बदला' },
-  ta: { date: 'பிக்அப் தேதியை மாற்று', truck: 'டிரக் வகையை மாற்று', weight: 'எடையை மாற்று', reporting: 'ரிப்போர்ட்டிங் நேரத்தை மாற்று' },
-  ml: { date: 'പിക്കപ്പ് തീയതി മാറ്റുക', truck: 'ട്രക്ക് തരം മാറ്റുക', weight: 'ഭാരം മാറ്റുക', reporting: 'റിപ്പോർട്ടിംഗ് സമയം മാറ്റുക' },
-  te: { date: 'పికప్ తేదీ మార్చు', truck: 'ట్రక్ రకం మార్చు', weight: 'బరువు మార్చు', reporting: 'రిపోర్టింగ్ సమయం మార్చు' },
-  kn: { date: 'ಪಿಕಪ್ ದಿನಾಂಕ ಬದಲಿಸಿ', truck: 'ಟ್ರಕ್ ಪ್ರಕಾರ ಬದಲಿಸಿ', weight: 'ತೂಕ ಬದಲಿಸಿ', reporting: 'ವರದಿ ಮಾಡುವ ಸಮಯ ಬದಲಿಸಿ' },
-  bn: { date: 'পিকআপের তারিখ বদলান', truck: 'ট্রাকের ধরন বদলান', weight: 'ওজন বদলান', reporting: 'রিপোর্টিং সময় বদলান' },
-  gu: { date: 'પિકઅપ તારીખ બદલો', truck: 'ટ્રકનો પ્રકાર બદલો', weight: 'વજન બદલો', reporting: 'રિપોર્ટિંગ સમય બદલો' },
-  pa: { date: 'ਪਿਕਅੱਪ ਤਾਰੀਖ ਬਦਲੋ', truck: 'ਟਰੱਕ ਦੀ ਕਿਸਮ ਬਦਲੋ', weight: 'ਭਾਰ ਬਦਲੋ', reporting: 'ਰਿਪੋਰਟਿੰਗ ਸਮਾਂ ਬਦਲੋ' },
+  en: { date: 'Change pickup date', truck: 'Change truck type', weight: 'Change weight', sourcing: 'Change carrier search', reporting: 'Change reporting time' },
+  hinglish: { date: 'Pickup date badlein', truck: 'Truck type badlein', weight: 'Weight badlein', sourcing: 'Carrier search badlein', reporting: 'Reporting time badlein' },
+  hi: { date: 'पिकअप तारीख बदलें', truck: 'ट्रक का प्रकार बदलें', weight: 'वज़न बदलें', sourcing: 'कैरियर खोज बदलें', reporting: 'रिपोर्टिंग समय बदलें' },
+  mr: { date: 'पिकअप तारीख बदला', truck: 'ट्रकचा प्रकार बदला', weight: 'वजन बदला', sourcing: 'कॅरियर शोध बदला', reporting: 'रिपोर्टिंग वेळ बदला' },
+  ta: { date: 'பிக்அப் தேதியை மாற்று', truck: 'டிரக் வகையை மாற்று', weight: 'எடையை மாற்று', sourcing: 'கேரியர் தேடலை மாற்று', reporting: 'ரிப்போர்ட்டிங் நேரத்தை மாற்று' },
+  ml: { date: 'പിക്കപ്പ് തീയതി മാറ്റുക', truck: 'ട്രക്ക് തരം മാറ്റുക', weight: 'ഭാരം മാറ്റുക', sourcing: 'കാരിയർ തിരയൽ മാറ്റുക', reporting: 'റിപ്പോർട്ടിംഗ് സമയം മാറ്റുക' },
+  te: { date: 'పికప్ తేదీ మార్చు', truck: 'ట్రక్ రకం మార్చు', weight: 'బరువు మార్చు', sourcing: 'క్యారియర్ శోధన మార్చు', reporting: 'రిపోర్టింగ్ సమయం మార్చు' },
+  kn: { date: 'ಪಿಕಪ್ ದಿನಾಂಕ ಬದಲಿಸಿ', truck: 'ಟ್ರಕ್ ಪ್ರಕಾರ ಬದಲಿಸಿ', weight: 'ತೂಕ ಬದಲಿಸಿ', sourcing: 'ಕ್ಯಾರಿಯರ್ ಹುಡುಕಾಟ ಬದಲಿಸಿ', reporting: 'ವರದಿ ಮಾಡುವ ಸಮಯ ಬದಲಿಸಿ' },
+  bn: { date: 'পিকআপের তারিখ বদলান', truck: 'ট্রাকের ধরন বদলান', weight: 'ওজন বদলান', sourcing: 'ক্যারিয়ার খোঁজ বদলান', reporting: 'রিপোর্টিং সময় বদলান' },
+  gu: { date: 'પિકઅપ તારીખ બદલો', truck: 'ટ્રકનો પ્રકાર બદલો', weight: 'વજન બદલો', sourcing: 'કેરિયર શોધ બદલો', reporting: 'રિપોર્ટિંગ સમય બદલો' },
+  pa: { date: 'ਪਿਕਅੱਪ ਤਾਰੀਖ ਬਦਲੋ', truck: 'ਟਰੱਕ ਦੀ ਕਿਸਮ ਬਦਲੋ', weight: 'ਭਾਰ ਬਦਲੋ', sourcing: 'ਕੈਰੀਅਰ ਖੋਜ ਬਦਲੋ', reporting: 'ਰਿਪੋਰਟਿੰਗ ਸਮਾਂ ਬਦਲੋ' },
 };
 const LINE_KEY: Record<string, ChangeKey> = {
   'Pickup date': 'date',
   Truck: 'truck',
   Weight: 'weight',
+  'Carrier search': 'sourcing',
   'Reporting at': 'reporting',
 };
 
-/** "Change ..." suggestions for a booking card, from the fields the card shows (at most 4). Other cards get none. */
+const PRIORITY: ChangeKey[] = ['date', 'weight', 'sourcing', 'reporting', 'truck'];
+/** "Change ..." suggestions for a booking card, from the fields the card shows: at most 4, the least useful (truck type) dropped first. Other cards get none. */
 export function cardSuggestions(action: ActionView, lang: Lang): string[] {
   if (action.kind !== 'CREATE_BOOKING') return [];
   const keys = action.lines.map((l) => LINE_KEY[l.label]).filter((k): k is ChangeKey => !!k);
-  return [...new Set(keys)].slice(0, 4).map((k) => CHANGE[lang][k]);
+  return PRIORITY.filter((k) => keys.includes(k))
+    .slice(0, 4)
+    .map((k) => CHANGE[lang][k]);
 }
+
+/** The language name for the model, so a card sentence follows the user's latest message (never earlier turns). */
+const LANG_NAME: Record<Lang, string> = {
+  en: 'English',
+  hinglish: 'Hinglish (Hindi written in Roman letters)',
+  hi: 'Hindi (Devanagari script)',
+  mr: 'Marathi',
+  ta: 'Tamil',
+  ml: 'Malayalam',
+  te: 'Telugu',
+  kn: 'Kannada',
+  bn: 'Bengali',
+  gu: 'Gujarati',
+  pa: 'Punjabi',
+};
+export const replyLanguage = (lang: Lang) => LANG_NAME[lang];

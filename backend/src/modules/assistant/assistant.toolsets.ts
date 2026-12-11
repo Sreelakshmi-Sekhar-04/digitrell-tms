@@ -39,7 +39,7 @@ const CARRIER_READS = ['list_loads', 'get_load'];
 /** Keyword rules: a matching message gets that group of tools (groups of several matches are joined). */
 const RULES: Record<'SHIPPER' | 'CARRIER', { test: RegExp; names: string[] }[]> = {
   SHIPPER: [
-    { test: /\b(book|booking|truck|gaadi|gadi|chahiye|pickup|drop|bags?|tonnes?|tons?|reporting|spoken|se)\b/i, names: BOOKING_NAMES },
+    { test: /\b(book|booking|truck|gaadi|gadi|chahiye|pickup|drop|bags?|tonnes?|tons?|kgs?|kilos?|contract|broadcast|reporting|spoken|se)\b/i, names: BOOKING_NAMES },
     { test: /\b(shipments?|trips?|sh-\d+|lr|status|road|transit|where|quotes?|show|list|latest|pending|delayed|late|carriers?)\b/i, names: SHIPPER_READS },
     { test: /\b(approv\w*|reject\w*)\b/i, names: [...SHIPPER_READS, 'prepare_approve_item', 'prepare_reject_item', 'prepare_approve_fix', 'prepare_reject_fix'] },
     {
