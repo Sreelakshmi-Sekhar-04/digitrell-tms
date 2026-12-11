@@ -37,6 +37,14 @@ export const PERMISSIONS = [
   'policy.manage',
   'user.manage',
   'rates.view',
+  // LR, POD, receipt and expenses (docs/portals/LR-POD-PLAN.md)
+  'lr.view',
+  'lr.manage',
+  'pod.verify',
+  'delivery.record_receipt',
+  'delivery.resolve_discrepancy',
+  'expense.submit',
+  'expense.review',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -55,6 +63,10 @@ const SHIPPER_ALL: Permission[] = [
   'policy.manage',
   'user.manage',
   'rates.view',
+  'lr.view',
+  'pod.verify',
+  'delivery.record_receipt',
+  'delivery.resolve_discrepancy',
 ];
 
 /**
@@ -78,6 +90,8 @@ export const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
     'consignee.update',
     'driver.view',
     'rates.view',
+    'lr.view',
+    'delivery.record_receipt',
   ],
   ACCOUNTS_PAYABLE: [
     'shipment.view',
@@ -86,6 +100,7 @@ export const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
     'trip.view',
     'consignee.view',
     'rates.view',
+    'lr.view',
   ],
   // Carrier
   OWNER: [
@@ -95,6 +110,10 @@ export const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
     'trip.update_status',
     'trip.report_exception',
     'pod.upload',
+    'lr.view',
+    'lr.manage',
+    'expense.submit',
+    'expense.review',
     'driver.view',
     'driver.manage_access',
     'policy.manage',
@@ -108,13 +127,22 @@ export const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
     'trip.update_status',
     'trip.report_exception',
     'pod.upload',
+    'lr.view',
+    'lr.manage',
+    'expense.submit',
     'driver.view',
     'driver.manage',
     'driver.manage_access',
   ],
-  ACCOUNTS: ['shipment.view', 'trip.view', 'driver.view', 'rates.view'],
+  ACCOUNTS: ['shipment.view', 'trip.view', 'driver.view', 'rates.view', 'lr.view', 'expense.review'],
   // Portals
-  DRIVER: ['driver.view_assigned_trips', 'driver.update_assigned_trip', 'trip.report_exception', 'pod.upload'],
+  DRIVER: [
+    'driver.view_assigned_trips',
+    'driver.update_assigned_trip',
+    'trip.report_exception',
+    'pod.upload',
+    'expense.submit',
+  ],
   CONSIGNEE: ['shipment.view', 'consignee.confirm_delivery'],
 };
 

@@ -29,21 +29,34 @@ export const DRIVER_STEPS = [
 ] as const;
 export type DriverStep = (typeof DRIVER_STEPS)[number];
 
-/** What a driver can report, and the shared exception kind each becomes. */
+/**
+ * Problem categories a driver (or the carrier desk) can report, and the shared exception kind each becomes.
+ * DELAY kinds are notices (no hold); the others put the trip on hold as before.
+ */
 export const DRIVER_EXCEPTION_REASONS = {
   VEHICLE_BREAKDOWN: { label: 'Vehicle breakdown', kind: 'BREAKDOWN' },
-  TRAFFIC_DELAY: { label: 'Traffic delay', kind: 'DELAY' },
   ACCIDENT: { label: 'Accident', kind: 'ACCIDENT' },
-  ROAD_BLOCKAGE: { label: 'Road blocked', kind: 'DELAY' },
-  PICKUP_NOT_READY: { label: 'Pickup not ready', kind: 'DELAY' },
-  DELIVERY_LOCATION_UNAVAILABLE: { label: 'Delivery location unavailable', kind: 'DELAY' },
-  VEHICLE_OR_CARGO_ISSUE: { label: 'Vehicle or cargo issue', kind: 'OTHER' },
-  OTHER: { label: 'Other problem', kind: 'OTHER' },
+  TRAFFIC_DELAY: { label: 'Traffic delay', kind: 'DELAY' },
+  ROAD_BLOCKAGE: { label: 'Road blockage', kind: 'DELAY' },
+  PICKUP_DELAY: { label: 'Pickup delay', kind: 'DELAY' },
+  DELIVERY_DELAY: { label: 'Delivery delay', kind: 'DELAY' },
+  VEHICLE_ISSUE: { label: 'Vehicle issue', kind: 'OTHER' },
+  CARGO_ISSUE: { label: 'Cargo issue', kind: 'OTHER' },
+  OTHER: { label: 'Other', kind: 'OTHER' },
 } as const;
+/** Older reason codes still stored on past exceptions; shown with these labels, no longer offered. */
+export const LEGACY_EXCEPTION_REASONS: Record<string, string> = {
+  PICKUP_NOT_READY: 'Pickup delay',
+  DELIVERY_LOCATION_UNAVAILABLE: 'Delivery delay',
+  VEHICLE_OR_CARGO_ISSUE: 'Vehicle or cargo issue',
+};
 export type DriverExceptionReason = keyof typeof DRIVER_EXCEPTION_REASONS;
 
-/** Consignee receipt outcomes (DeliveryConfirmation.outcome). */
-export const RECEIPT_OUTCOMES = ['ACCEPTED', 'ACCEPTED_WITH_DISCREPANCY', 'REJECTED'] as const;
+/**
+ * Consignee receipt outcomes (DeliveryConfirmation.outcome): full quantity, part of it (short, nothing damaged),
+ * received with a discrepancy (damaged or wrong goods, with or without shortage), or rejected with a reason.
+ */
+export const RECEIPT_OUTCOMES = ['ACCEPTED', 'PARTIAL', 'ACCEPTED_WITH_DISCREPANCY', 'REJECTED'] as const;
 export type ReceiptOutcome = (typeof RECEIPT_OUTCOMES)[number];
 
 /** A consignee can confirm receipt once the truck is at the drop or the goods are delivered. */
