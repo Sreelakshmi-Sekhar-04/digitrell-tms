@@ -6,6 +6,8 @@ import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import type { InviteInfo, SessionUser } from '@/types/auth.types';
 import { ROLE_OPTIONS } from '@/constants/master.constants';
+import { homeFor } from '@/utils/auth.utils';
+import { ROLE_LABELS } from '@/constants/auth.constants';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
@@ -43,7 +45,7 @@ export default function AcceptInvitePage({ params }: { params: { token: string }
         json: { password },
       });
       adoptSession(res.token, res.user);
-      router.replace('/');
+      router.replace(homeFor(res.user));
     } catch (err) {
       if (err instanceof ApiError && err.body.fields) setErrors(err.body.fields);
       setFormError(err instanceof ApiError ? err.body.message : 'Something went wrong. Please try again.');
@@ -52,7 +54,9 @@ export default function AcceptInvitePage({ params }: { params: { token: string }
     }
   };
 
-  const role = ROLE_OPTIONS.find((r) => r.value === invite?.role)?.label.toLowerCase();
+  const role =
+    ROLE_OPTIONS.find((r) => r.value === invite?.role)?.label.toLowerCase() ??
+    (invite?.role ? (ROLE_LABELS[invite.role] ?? invite.role).toLowerCase() : undefined);
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-10">
