@@ -390,6 +390,17 @@ async function main() {
   await seedVehicleMasters(prisma);
   const sunrise = await company('Sunrise Foods Pvt Ltd', 'SHIPPER');
   const coastal = await company('Coastal Paints', 'SHIPPER');
+  // The consignor's tax details printed on the LR (sample values: check digit valid, state = Maharashtra).
+  const sunrisePan = 'AAECS4821K';
+  const sunriseGstin14 = `27${sunrisePan}1Z`;
+  await prisma.company.update({
+    where: { id: sunrise.id },
+    data: {
+      pan: sunrisePan,
+      gstin: `${sunriseGstin14}${gstinCheckChar(sunriseGstin14)}`,
+      address: 'Plot 22, MIDC Chakan Industrial Area, Pune, Maharashtra 410501',
+    },
+  });
   // Carriers number their own LRs; any old shipper-keyed series rows are removed.
   await prisma.lrSeries.deleteMany({ where: { carrierId: { in: [sunrise.id, coastal.id] } } });
   const kaveri = await company('Kaveri Roadlines', 'CARRIER', '+919800000101');
@@ -687,7 +698,7 @@ async function portalLogins(sunriseId: string, coastalId: string, kaveriId: stri
     instructions: 'Rear service gate. Deliveries before 11:00 only.',
   });
   const hosurLoc = await location(metro.id, {
-    name: 'Hosur Plant',
+    name: 'Metro Hosur Store',
     line1: 'SIPCOT Phase 2, Hosur Road',
     area: 'SIPCOT',
     city: 'Hosur',

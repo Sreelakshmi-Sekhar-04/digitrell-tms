@@ -3,7 +3,7 @@ import { API_URL } from '../test-env';
 import { USERS, apiLogin, asUser, uniq } from './helpers';
 import { PRIYA, deliveredByCarrier, freshFleet, loadedTrip, readyTrip } from './lr.helpers';
 import {
-  awardedTrip, book, bookPune, carrierAccepts, carrierPasses, deliveredTrip, expireQuotes, integration, refs, setPolicy,
+  approvePod, carrierPod, awardedTrip, book, bookPune, carrierAccepts, carrierPasses, deliveredTrip, expireQuotes, integration, refs, setPolicy,
 } from './trips.helpers';
 
 // Workflow actions of the chat assistant (shipper and carrier), run against the deterministic fake model.
@@ -50,7 +50,7 @@ const loadOf = async (c: Client, id: string) => (await (await c.get(`/carrier/lo
 async function invoicedTrip(request: APIRequestContext, anita: Client) {
   await setPolicy(anita);
   const trip = await deliveredTrip(request, anita, await refs(anita));
-  await integration.pod(request, trip.number);
+  await integration.podAccepted(request, trip.number);
   const invoiceNo = `INV-${uniq().toUpperCase()}`;
   expect((await integration.invoice(request, trip.number, { number: invoiceNo, freight: 43800 })).status()).toBe(200);
   return { ...trip, invoiceNo };
@@ -332,7 +332,7 @@ test.describe('Carrier assistant actions (API)', () => {
     await setPolicy(anita);
     const trip = await deliveredByCarrier(request, anita, await refs(anita), 2);
     const divya = await asUser(request, USERS.carrierTraffic);
-    expect((await divya.post(`/carrier/loads/${trip.id}/pod`, { lrNumber: trip.lrNumber, remarks: '2 ctn damaged' })).status()).toBe(200);
+    expect((await carrierPod(divya, trip.id, { lrNumber: trip.lrNumber, remarks: '2 ctn damaged' })).status()).toBe(200);
     const claim = (await (await anita.post(`/trips/${trip.id}/claims`, { kind: 'DAMAGE', qty: 2, unitValue: 1600, description: '2 cartons crushed' })).json()).claim;
 
     await refused(divya, `RESPOND_CLAIM: claim=${claim.number}; accept=false`, /reason|note/i); // a dispute needs a note
@@ -347,7 +347,8 @@ test.describe('Carrier assistant actions (API)', () => {
     await setPolicy(anita);
     const trip = await deliveredByCarrier(request, anita, await refs(anita));
     const divya = await asUser(request, USERS.carrierTraffic);
-    expect((await divya.post(`/carrier/loads/${trip.id}/pod`, { lrNumber: trip.lrNumber })).status()).toBe(200);
+    expect((await carrierPod(divya, trip.id, { lrNumber: trip.lrNumber })).status()).toBe(200);
+    await approvePod(request, trip.id);
     const vijay = await asUser(request, USERS.carrier);
     const action = await prepare(vijay, `SEND_INVOICE: number=${trip.number}`, 'SEND_INVOICE');
     expect((await shipperTrip(anita, trip.id)).invoice).toBeFalsy();
@@ -362,7 +363,8 @@ test.describe('Carrier assistant actions (API)', () => {
     await setPolicy(anita);
     const trip = await deliveredByCarrier(request, anita, await refs(anita));
     const divya = await asUser(request, USERS.carrierTraffic);
-    expect((await divya.post(`/carrier/loads/${trip.id}/pod`, { lrNumber: trip.lrNumber })).status()).toBe(200);
+    expect((await carrierPod(divya, trip.id, { lrNumber: trip.lrNumber })).status()).toBe(200);
+    await approvePod(request, trip.id);
     const suresh = await asUser(request, USERS.carrierAccounts);
     const sent = await (await suresh.post(`/carrier/loads/${trip.id}/invoice`, {})).json();
     expect(sent.sent).toBe(false);
@@ -448,7 +450,9 @@ test.describe('Chat attachments and the POD action (API)', () => {
     expect(body.action, body.reply).toMatchObject({ kind: 'UPLOAD_POD', status: 'PENDING' });
     expect((await shipperTrip(anita, trip.id)).status).toBe('DELIVERED');
     await confirmed(divya, body.action!);
-    expect((await loadOf(divya, trip.id)).execution.pod).toMatchObject({ uploaded: true });
+    expect((await loadOf(divya, trip.id)).execution.pod).toMatchObject({ uploaded: true, accepted: false });
+    expect((await shipperTrip(anita, trip.id)).status).toBe('DELIVERED'); // an upload never approves: the shipper does
+    await approvePod(request, trip.id);
     expect((await shipperTrip(anita, trip.id)).status).toBe('POD_RECEIVED');
 
     const reuse = await divya.post('/assistant/messages', { message: 'hello', attachmentIds: [id] });

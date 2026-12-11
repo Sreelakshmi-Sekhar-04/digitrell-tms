@@ -17,7 +17,7 @@ import type { Actor } from '../../../types/auth.types';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../../trips/trip.tx';
 import { busyIds, complianceIssues } from './assignment.service';
 import { recordDriverAssignment } from './driver-history.service';
-import { withExtras, type EventExtras } from './event-extras.service';
+import { foldEventNotes, withExtras, type EventExtras } from './event-extras.service';
 
 /**
  * Carrier phase 5: on the road. The Traffic Manager records the driver's steps from the load page (plan §7.6).
@@ -64,10 +64,12 @@ const EVENT_LABEL: Record<string, string> = {
 
 /** The event timeline of a trip, oldest first. */
 export async function eventTimeline(tripId: string) {
-  const rows = await prisma.auditLog.findMany({
-    where: { tripId, action: { in: Object.keys(EVENT_LABEL) } },
+  const all = await prisma.auditLog.findMany({
+    where: { tripId, action: { in: [...Object.keys(EVENT_LABEL), 'EVENT_NOTE'] } },
     orderBy: { createdAt: 'asc' },
   });
+  // Remarks and photos are separate EVENT_NOTE rows pointing at their milestone (the audit log is append-only).
+  const rows = foldEventNotes(all);
   return rows.map((r) => {
     const d = (r.data ?? {}) as Record<string, unknown>;
     const detail =
@@ -82,7 +84,9 @@ export async function eventTimeline(tripId: string) {
       eta: (d.eta as string | null) ?? null,
       detail,
       remarks: r.action === 'DELIVERED' ? null : ((d.remarks as string | null) ?? null),
-      photo: d.photoFileId ? { id: d.photoFileId as string, fileName: (d.photoName as string | null) ?? 'photo' } : null,
+      photo: d.photoFileId
+        ? { id: d.photoFileId as string, fileName: (d.photoName as string | null) ?? 'photo' }
+        : null,
     };
   });
 }
@@ -131,7 +135,12 @@ export async function recordEventTx(
 export const recordEvent = (tripId: string, carrierId: string, by: Actor, d: EventInput) =>
   inTx((db) => recordEventTx(db, tripId, carrierId, by, d));
 
-export type DeliveredInput = { goodQty: number; damagedQty: number; remarks: string | null; photo?: EventExtras['photo'] };
+export type DeliveredInput = {
+  goodQty: number;
+  damagedQty: number;
+  remarks: string | null;
+  photo?: EventExtras['photo'];
+};
 
 /** The checks of the delivery (reached drop, units entered), with nothing written. */
 export async function checkDelivered(tripId: string, carrierId: string, d: DeliveredInput, db: Db = prisma) {
@@ -429,7 +438,12 @@ export async function checkPod(tripId: string, carrierId: string, lrNumber: stri
   if (trip.status !== 'DELIVERED')
     throw wrongState('WRONG_STATE', 'A POD can be uploaded once the shipment is delivered.');
   const live = await db.document.findFirst({
-    where: { tripId: trip.id, kind: 'POD', isVoid: false, podStatus: { in: ['PENDING_VERIFICATION', 'SUBMITTED', 'APPROVED'] } },
+    where: {
+      tripId: trip.id,
+      kind: 'POD',
+      isVoid: false,
+      podStatus: { in: ['PENDING_VERIFICATION', 'SUBMITTED', 'APPROVED'] },
+    },
   });
   if (live)
     throw wrongState(

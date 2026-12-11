@@ -89,12 +89,12 @@ test.describe('Consignee portal (phone)', () => {
     await expect(page.getByText('₹')).toHaveCount(0);
     await page.screenshot({ path: shot('consignee-shipment'), fullPage: true });
     await page.getByRole('link', { name: 'Confirm receipt' }).or(page.getByRole('button', { name: 'Confirm receipt' })).first().click();
-    await page.getByText('Received with shortage or damage').click();
-    await page.getByLabel('Units damaged').fill('1');
+    await page.getByText('Received with damage or wrong goods').click();
+    await page.getByLabel(/ damaged$/).fill('1');
     await page.getByLabel('Remarks').fill('One carton crushed at the corner');
     await page.screenshot({ path: shot('consignee-receipt-form'), fullPage: true });
     await page.getByRole('button', { name: 'Submit receipt' }).click();
-    await expect(page.getByText('Received with shortage or damage').first()).toBeVisible();
+    await expect(page.getByText('Received with damage or wrong goods').first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Submit receipt' })).toHaveCount(0);
 
     await page.locator('input[type=file]').first().setInputFiles({ name: 'damage.png', mimeType: 'image/png', buffer: PNG });

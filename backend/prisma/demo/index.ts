@@ -491,6 +491,11 @@ async function runTrip(s: D.TripSpec, i: number, ctx: Ctx, now: number) {
   );
   c = deliveredAt + 1 * H;
   await at(c, id, () => carrierApi('POST', `/trips/${number}/pod`, { qrMatched: true, remarks: s.podRemarks }));
+  // A POD is never accepted by rule any more: a clean one is approved by the logistics head soon after.
+  if (!damaged && !s.podRemarks) {
+    c += 0.5 * H;
+    await at(c, id, () => api(tok('lakshmi'), 'POST', `/trips/${tripId}/pod/accept`));
+  }
   let claimNumber = '';
   if (s.claim) {
     c = office(c + 1.5 * H, jitter());

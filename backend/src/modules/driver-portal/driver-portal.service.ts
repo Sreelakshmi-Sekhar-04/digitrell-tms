@@ -13,7 +13,7 @@ import { loadTrip, type TripFull } from '../tender/tender.service';
 import { inTxValue } from '../trips/trip.tx';
 import { reportExceptionTx, type Proposal } from '../trips/exception.service';
 import { markDelivered, recordEvent, uploadPod } from '../carrier/execution/on-road.service';
-import { annotateEvent } from '../carrier/execution/event-extras.service';
+import { annotateEvent, foldEventNotes } from '../carrier/execution/event-extras.service';
 import { driverAddExpense, listExpenses, readReceipt, type ExpenseInput } from '../carrier/execution/expense.service';
 import { podSummary, type PodPageFile } from '../documents/pod-page.service';
 import { notifyCarrier, notifyShipper } from '../notifications/notification.service';
@@ -133,21 +133,24 @@ export async function driverTripDetail(tripId: string, ctx: DriverCtx) {
   const [flags, consignee, timeline, files, pod, exp] = await Promise.all([
     stepFlags([trip.id]),
     trip.consigneeId ? prisma.consignee.findUnique({ where: { id: trip.consigneeId } }) : null,
-    prisma.auditLog.findMany({
-      where: {
-        tripId: trip.id,
-        action: {
-          in: [
-            ...Object.keys(FLAG_ACTIONS),
-            'TRACK_LOCATION',
-            'POD_RECEIVED',
-            'DRIVER_ISSUE_REPORTED',
-            'EXCEPTION_RESOLVED',
-          ],
+    prisma.auditLog
+      .findMany({
+        where: {
+          tripId: trip.id,
+          action: {
+            in: [
+              ...Object.keys(FLAG_ACTIONS),
+              'TRACK_LOCATION',
+              'POD_RECEIVED',
+              'DRIVER_ISSUE_REPORTED',
+              'EXCEPTION_RESOLVED',
+              'EVENT_NOTE',
+            ],
+          },
         },
-      },
-      orderBy: { createdAt: 'asc' },
-    }),
+        orderBy: { createdAt: 'asc' },
+      })
+      .then(foldEventNotes),
     listTripFiles(trip.id, ['DRIVER_ISSUE', 'EVENT']),
     podSummary(trip.id),
     listExpenses(trip.id, { driverId: ctx.driverId }),
@@ -194,7 +197,13 @@ export async function recordDriverStep(tripId: string, ctx: DriverCtx, d: StepIn
     case 'ARRIVED_PICKUP':
       if (notDispatched)
         throw conflict('NOT_DISPATCHED', 'Your office has not issued the LR yet. Wait for it before going to pickup.');
-      await recordEvent(trip.id, ctx.carrierId, by, { type: 'REACHED_PICKUP', location: d.location, eta: null, remarks: d.remarks, photo: d.photo });
+      await recordEvent(trip.id, ctx.carrierId, by, {
+        type: 'REACHED_PICKUP',
+        location: d.location,
+        eta: null,
+        remarks: d.remarks,
+        photo: d.photo,
+      });
       break;
     case 'LOADING_STARTED':
       if (trip.status !== 'READY_FOR_PICKUP') throw conflict('WRONG_STATE', 'Loading can be recorded only at pickup.');
@@ -213,13 +222,31 @@ export async function recordDriverStep(tripId: string, ctx: DriverCtx, d: StepIn
     case 'DEPARTED':
       if (trip.status === 'READY_FOR_PICKUP' && !f.loadingCompleted)
         throw conflict('OUT_OF_ORDER', 'Mark “Loading completed” before you leave.');
-      await recordEvent(trip.id, ctx.carrierId, by, { type: 'LOADED', location: d.location, eta: d.eta, remarks: d.remarks, photo: d.photo });
+      await recordEvent(trip.id, ctx.carrierId, by, {
+        type: 'LOADED',
+        location: d.location,
+        eta: d.eta,
+        remarks: d.remarks,
+        photo: d.photo,
+      });
       break;
     case 'LOCATION':
-      await recordEvent(trip.id, ctx.carrierId, by, { type: 'LOCATION', location: d.location, eta: d.eta, remarks: d.remarks, photo: d.photo });
+      await recordEvent(trip.id, ctx.carrierId, by, {
+        type: 'LOCATION',
+        location: d.location,
+        eta: d.eta,
+        remarks: d.remarks,
+        photo: d.photo,
+      });
       break;
     case 'ARRIVED_DROP':
-      await recordEvent(trip.id, ctx.carrierId, by, { type: 'REACHED_DROP', location: d.location, eta: null, remarks: d.remarks, photo: d.photo });
+      await recordEvent(trip.id, ctx.carrierId, by, {
+        type: 'REACHED_DROP',
+        location: d.location,
+        eta: null,
+        remarks: d.remarks,
+        photo: d.photo,
+      });
       break;
     case 'DELIVERED':
       await markDelivered(trip.id, ctx.carrierId, by, {

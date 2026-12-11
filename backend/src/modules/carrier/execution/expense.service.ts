@@ -95,8 +95,12 @@ export async function listExpenses(tripId: string, opts: { driverId?: string } =
     orderBy: { createdAt: 'desc' },
   });
   const names = await userNames(rows.flatMap((r) => [r.createdById, r.reviewedById]));
-  const approved = round2(rows.filter((r) => r.status === 'APPROVED').reduce((a, r) => a + (toNumber(r.amount) ?? 0), 0));
-  const waiting = round2(rows.filter((r) => r.status === 'SUBMITTED').reduce((a, r) => a + (toNumber(r.amount) ?? 0), 0));
+  const approved = round2(
+    rows.filter((r) => r.status === 'APPROVED').reduce((a, r) => a + (toNumber(r.amount) ?? 0), 0),
+  );
+  const waiting = round2(
+    rows.filter((r) => r.status === 'SUBMITTED').reduce((a, r) => a + (toNumber(r.amount) ?? 0), 0),
+  );
   return { expenses: rows.map((r) => view(r, names)), approvedTotal: approved, submittedTotal: waiting };
 }
 
@@ -111,6 +115,7 @@ async function createExpense(
   byId: string,
   d: ExpenseInput,
   receipt?: Receipt,
+  approveNow = false,
 ) {
   const carrierId = t.carrierId!;
   const driverId = t.driverId!;
@@ -131,9 +136,9 @@ async function createExpense(
           expenseDate: d.expenseDate,
           note: d.remarks,
           source,
-          status: source === 'DRIVER' ? 'SUBMITTED' : 'APPROVED',
+          status: approveNow ? 'APPROVED' : 'SUBMITTED',
           createdById: byId,
-          ...(source === 'CARRIER' ? { reviewedById: byId, reviewedAt: new Date() } : {}),
+          ...(approveNow ? { reviewedById: byId, reviewedAt: new Date() } : {}),
         },
       });
       if (!receipt || !key) return e;
@@ -169,7 +174,12 @@ export async function driverAddExpense(
 ) {
   mayAdd(trip);
   const e = await createExpense(trip, 'DRIVER', by.id, d, receipt);
-  await audit(by.id, 'DRIVER_EXPENSE_SUBMITTED', { type: d.type, amount: d.amount, expenseId: e.id }, { tripId: trip.id });
+  await audit(
+    by.id,
+    'DRIVER_EXPENSE_SUBMITTED',
+    { type: d.type, amount: d.amount, expenseId: e.id },
+    { tripId: trip.id },
+  );
   await notifyCarrier(trip.carrierId, {
     kind: 'EXPENSE_SUBMITTED',
     tripId: trip.id,
@@ -179,11 +189,21 @@ export async function driverAddExpense(
   return e;
 }
 
-/** The carrier desk records an expense on the driver's behalf: approved at once. */
-export async function carrierAddExpense(tripId: string, carrierId: string, by: Actor, d: ExpenseInput, receipt?: Receipt) {
+/**
+ * The carrier desk records an expense on the driver's behalf. Approved at once only when the person may also review
+ * expenses (owner, accounts); otherwise it waits for one of them like a driver's (maker-checker).
+ */
+export async function carrierAddExpense(
+  tripId: string,
+  carrierId: string,
+  by: Actor,
+  d: ExpenseInput,
+  receipt?: Receipt,
+  canReview = false,
+) {
   const t = await ownTrip(tripId, carrierId);
   mayAdd(t);
-  const e = await createExpense(t, 'CARRIER', by.id, d, receipt);
+  const e = await createExpense(t, 'CARRIER', by.id, d, receipt, canReview);
   await audit(by.id, 'DRIVER_EXPENSE_ADDED', { type: d.type, amount: d.amount, expenseId: e.id }, { tripId: t.id });
   return listExpenses(t.id);
 }
@@ -195,7 +215,13 @@ async function ownExpense(expenseId: string, carrierId: string) {
 }
 
 /** Approve (reason ignored) or reject (reason required). The driver is told either way. */
-export async function reviewExpense(expenseId: string, carrierId: string, by: Actor, approve: boolean, reason: string | null) {
+export async function reviewExpense(
+  expenseId: string,
+  carrierId: string,
+  by: Actor,
+  approve: boolean,
+  reason: string | null,
+) {
   const e = await ownExpense(expenseId, carrierId);
   if (e.status !== 'SUBMITTED') throw new HttpError(409, 'WRONG_STATE', 'This expense has already been reviewed.');
   if (e.settlement.status === 'SETTLED') throw new HttpError(409, 'SETTLED', 'This trip is already settled.');
@@ -228,14 +254,21 @@ export async function reviewExpense(expenseId: string, carrierId: string, by: Ac
 }
 
 /** Remove an expense the desk added by mistake (or a driver one still waiting). Not after settlement. */
-export async function deleteExpense(expenseId: string, carrierId: string, by: Actor) {
+export async function deleteExpense(expenseId: string, carrierId: string, by: Actor, canReview = false) {
   const e = await ownExpense(expenseId, carrierId);
   if (e.settlement.status === 'SETTLED') throw new HttpError(409, 'SETTLED', 'This trip is already settled.');
+  if (e.status === 'APPROVED' && !canReview)
+    throw new HttpError(403, 'FORBIDDEN', 'Only the owner or accounts can remove an approved expense.');
   if (e.status === 'APPROVED' && e.source === 'DRIVER')
     throw new HttpError(409, 'WRONG_STATE', 'An approved driver expense cannot be removed.');
   await prisma.driverExpense.delete({ where: { id: e.id } });
   await recompute(e.settlementId);
-  await audit(by.id, 'DRIVER_EXPENSE_DELETED', { type: e.type, amount: toNumber(e.amount), expenseId: e.id }, { tripId: e.tripId });
+  await audit(
+    by.id,
+    'DRIVER_EXPENSE_DELETED',
+    { type: e.type, amount: toNumber(e.amount), expenseId: e.id },
+    { tripId: e.tripId },
+  );
   return listExpenses(e.tripId);
 }
 

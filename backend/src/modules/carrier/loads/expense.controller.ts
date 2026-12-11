@@ -1,6 +1,13 @@
 import { asyncHandler } from '../../../utils/async-handler';
 import { actorOf, bodyOf, companyOf } from '../../../utils/request.utils';
-import { carrierAddExpense, carrierExpenses, deleteExpense, readReceipt, reviewExpense, sendReceipt } from '../execution/expense.service';
+import {
+  carrierAddExpense,
+  carrierExpenses,
+  deleteExpense,
+  readReceipt,
+  reviewExpense,
+  sendReceipt,
+} from '../execution/expense.service';
 import { parseExpense, parseExpenseReview } from './expense.validation';
 import * as loadService from './load.service';
 
@@ -10,7 +17,12 @@ export const list = asyncHandler(async (req, res) => {
 
 export const add = asyncHandler(async (req, res) => {
   const input = parseExpense(bodyOf(req));
-  res.status(201).json(await carrierAddExpense(req.params.id, companyOf(req), actorOf(req), input, readReceipt(req.file)));
+  const canReview = !!req.user?.permissions.includes('expense.review');
+  res
+    .status(201)
+    .json(
+      await carrierAddExpense(req.params.id, companyOf(req), actorOf(req), input, readReceipt(req.file), canReview),
+    );
 });
 
 export const approve = asyncHandler(async (req, res) => {
@@ -23,7 +35,8 @@ export const reject = asyncHandler(async (req, res) => {
 });
 
 export const remove = asyncHandler(async (req, res) => {
-  res.json(await deleteExpense(req.params.expenseId, companyOf(req), actorOf(req)));
+  const canReview = !!req.user?.permissions.includes('expense.review');
+  res.json(await deleteExpense(req.params.expenseId, companyOf(req), actorOf(req), canReview));
 });
 
 export const receipt = asyncHandler(async (req, res) => {

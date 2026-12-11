@@ -9,11 +9,12 @@ tripsRouter.get('/', tripController.list);
 tripsRouter.get('/:id', tripController.detail);
 
 // LR (the carrier issues it; the shipper can view and print it)
-tripsRouter.get('/:id/lr/print', tripController.lr);
+const canViewLr = requirePermission('lr.view', 'Your role cannot view the LR or POD.');
+tripsRouter.get('/:id/lr/print', canViewLr, tripController.lr);
 tripsRouter.get('/:id/pod/photo', tripController.podPhoto);
 
 // POD, claims and billing (shipper decisions)
-tripsRouter.get('/:id/pods', tripController.pods);
+tripsRouter.get('/:id/pods', canViewLr, tripController.pods);
 tripsRouter.post(
   '/:id/pod/accept',
   requirePermission('pod.verify', 'Only the logistics head or an approver can approve a POD.'),

@@ -1,6 +1,7 @@
 import { expect, type APIRequestContext } from '@playwright/test';
 import { API_URL } from '../test-env';
-import { USERS, asUser, uniq } from './helpers';
+import { USERS, asUser, uniq, PNG, formOf, type FormFile } from './helpers';
+export { PNG };
 import { awardedTrip, refs } from './trips.helpers';
 import { freshFleet } from './lr.helpers';
 
@@ -15,12 +16,6 @@ export const PORTAL = {
   cbe: { email: 'depot@cbepaints.test', password: 'Consignee@123', name: 'Senthil' },
 };
 
-/** A 1×1 PNG for photo uploads. */
-export const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-  'base64',
-);
-
 /** Signs in with a token and returns a client plus multipart upload. */
 export async function clientFor(request: APIRequestContext, token: string) {
   const headers = { Authorization: `Bearer ${token}` };
@@ -31,6 +26,9 @@ export async function clientFor(request: APIRequestContext, token: string) {
     put: (path: string, data?: unknown) => request.put(`${API_URL}${path}`, { headers, data }),
     patch: (path: string, data?: unknown) => request.patch(`${API_URL}${path}`, { headers, data }),
     delete: (path: string) => request.delete(`${API_URL}${path}`, { headers }),
+    /** Several files (same field name allowed) as one multipart form. */
+    form: (path: string, fields: Record<string, string> = {}, files: FormFile[] = []) =>
+      request.post(`${API_URL}${path}`, { headers, multipart: formOf(fields, files) }),
     multipart: (path: string, fields: Record<string, string>, file?: { field: string; name?: string }) =>
       request.post(`${API_URL}${path}`, {
         headers,

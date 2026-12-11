@@ -77,11 +77,13 @@ test.describe('Driver portal API', () => {
     expect(st.status).toBe('DELIVERED');
     expect(st.receipt).toBeNull();
 
-    // POD: photo required; with the trip's LR it is accepted by rule.
+    // POD: a page is required; an upload never approves itself, the shipper does.
     expect((await app.multipart(`/driver/trips/${trip.id}/pod`, {})).status()).toBe(400);
     const pod = await app.multipart(`/driver/trips/${trip.id}/pod`, {}, { field: 'photo' });
     expect(pod.status(), await pod.text()).toBe(200);
-    expect((await pod.json()).trip.pod).toMatchObject({ uploaded: true, accepted: true });
+    expect((await pod.json()).trip.pod).toMatchObject({ uploaded: true, accepted: false });
+    expect((await (await anita.get(`/trips/${trip.id}`)).json()).trip.status).toBe('DELIVERED');
+    expect((await anita.post(`/trips/${trip.id}/pod/accept`)).status()).toBe(200);
     expect((await (await anita.get(`/trips/${trip.id}`)).json()).trip.status).toBe('POD_RECEIVED');
 
     // Finished trips move to history.
@@ -139,7 +141,7 @@ test.describe('Driver portal API', () => {
     expect((await driver.app.post(`/driver/trips/${trip.id}/steps`, { step: 'ACKNOWLEDGE' })).status()).toBe(200);
     expect(await code(await driver.app.post(`/driver/trips/${trip.id}/steps`, { step: 'ARRIVED_PICKUP' }))).toBe('NOT_DISPATCHED');
     // "Pickup not ready" before departure is a notice for the office, not a status change.
-    const r = await driver.app.post(`/driver/trips/${trip.id}/issues`, { reason: 'PICKUP_NOT_READY', description: 'Dock closed till 2 pm' });
+    const r = await driver.app.post(`/driver/trips/${trip.id}/issues`, { reason: 'PICKUP_DELAY', description: 'Dock closed till 2 pm' });
     expect(r.status(), await r.text()).toBe(201);
     expect((await r.json()).trip.status).toBe('TRUCK_CONFIRMED');
   });
@@ -215,9 +217,11 @@ test.describe('Consignee master and shipment assignment (internal users)', () =>
     const c = (await created.json()).consignee;
     expect(c.number).toMatch(/^CN-\d+$/);
     expect(c.loginStatus).toBe('NONE');
-    // Only name + a contact are needed.
-    const missing = await anita.post('/consignees', { name: `No Contact ${tag}` });
+    // Only a name is needed now; without one it is refused.
+    const missing = await anita.post('/consignees', { phone: '9000000077' });
     expect(missing.status()).toBe(400);
+    expect(Object.keys((await missing.json()).error.fields)).toContain('name');
+    expect((await anita.post('/consignees', { name: `Name Only ${tag}` })).status()).toBe(201);
 
     for (const body of [
       { name: name.toUpperCase().replace(/ /g, '  '), phone: '9000000001' }, // same name, other spacing and case
@@ -332,13 +336,13 @@ test.describe('Consignee portal API', () => {
     // Validation: a discrepancy needs counts and remarks; a rejection a reason.
     const bad = await fresh.post(`/consignee/shipments/${trip.id}/receipt`, { outcome: 'ACCEPTED_WITH_DISCREPANCY' });
     expect(bad.status()).toBe(400);
-    expect(Object.keys((await bad.json()).error.fields)).toEqual(expect.arrayContaining(['shortQty', 'remarks']));
+    expect(Object.keys((await bad.json()).error.fields)).toEqual(['remarks']); // counts are optional; the damage must be described
     expect((await fresh.post(`/consignee/shipments/${trip.id}/receipt`, { outcome: 'REJECTED' })).status()).toBe(400);
 
     const photo = await fresh.multipart(`/consignee/shipments/${trip.id}/files`, {}, { field: 'file', name: 'damage.png' });
     expect(photo.status(), await photo.text()).toBe(201);
     const ok = await fresh.post(`/consignee/shipments/${trip.id}/receipt`, {
-      outcome: 'ACCEPTED_WITH_DISCREPANCY', receivedQty: 8, shortQty: 1, damagedQty: 1, remarks: 'One carton short, one crushed',
+      outcome: 'ACCEPTED_WITH_DISCREPANCY', receivedQty: 9, shortQty: 1, damagedQty: 1, remarks: 'One carton short, one crushed',
     });
     expect(ok.status(), await ok.text()).toBe(200);
     s = (await ok.json()).shipment;

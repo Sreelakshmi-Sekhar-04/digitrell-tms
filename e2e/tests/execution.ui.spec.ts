@@ -36,8 +36,8 @@ test.describe('Trip execution on the trip page', () => {
     const trip = await deliveredTrip(request, anita, r, 2);
     await integration.pod(request, trip.number, { remarks: '2 ctn damaged' });
     await loginUi(page, USERS.shipperHead, `/shipments/${trip.id}`);
-    await expect(page.getByRole('heading', { name: 'Delivered · POD needs a look' })).toBeVisible();
-    await expect(page.getByText('Receiver confirmed 218 good, 2 damaged.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Delivered · POD waiting for verification' })).toBeVisible();
+    await expect(page.getByText(/Receiver confirmed 218 good, 2 damaged\./)).toBeVisible();
     await expect(field(page, 'Units')).toHaveValue('2');
 
     await field(page, 'What is wrong').fill('2 cartons crushed');
@@ -49,8 +49,9 @@ test.describe('Trip execution on the trip page', () => {
     await expect(page.getByText(/Claim CL-\d+ raised for ₹3,200/)).toBeVisible();
     await expect(page.getByText('Waiting for carrier')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Accept POD', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'POD accepted' })).toBeVisible();
+    await page.getByRole('button', { name: 'Approve POD', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'POD approved.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'POD approved' })).toBeVisible();
     await expect(page.getByText('The carrier can invoice now')).toBeVisible();
   });
 
@@ -59,7 +60,7 @@ test.describe('Trip execution on the trip page', () => {
     const r = await refs(anita);
     await setPolicy(anita);
     const trip = await deliveredTrip(request, anita, r);
-    await integration.pod(request, trip.number);
+    await integration.podAccepted(request, trip.number);
     await integration.invoice(request, trip.number, { number: 'INV-U1', freight: 43800 });
     await loginUi(page, USERS.shipperHead, `/shipments/${trip.id}`);
     await expect(page.getByRole('heading', { name: 'Invoice INV-U1 · ₹43,800' })).toBeVisible();
@@ -84,7 +85,7 @@ test.describe('Trip execution on the trip page', () => {
     const r = await refs(anita);
     await setPolicy(anita);
     const trip = await deliveredTrip(request, anita, r);
-    await integration.pod(request, trip.number);
+    await integration.podAccepted(request, trip.number);
     await integration.invoice(request, trip.number, { number: 'INV-U2', freight: 44000 });
     await loginUi(page, USERS.shipperHead, '/approvals');
     const row = page.getByRole('row', { name: /INV-U2/ });
@@ -103,7 +104,7 @@ test.describe('Trip execution on the trip page', () => {
     const r = await refs(anita);
     await setPolicy(anita, { podRule: 'BOTH' });
     const trip = await deliveredTrip(request, anita, r);
-    await integration.pod(request, trip.number);
+    await integration.podAccepted(request, trip.number);
     await integration.invoice(request, trip.number, { number: 'INV-U3', freight: 43800 });
     await anita.post(`/trips/${trip.id}/invoice/approve`);
     await loginUi(page, USERS.shipperHead, `/shipments/${trip.id}`);
@@ -119,7 +120,7 @@ test.describe('Trip execution on the trip page', () => {
     const r = await refs(anita);
     await setPolicy(anita);
     const trip = await deliveredTrip(request, anita, r);
-    await integration.pod(request, trip.number);
+    await integration.podAccepted(request, trip.number);
     await integration.invoice(request, trip.number, { number: 'INV-U4', freight: 43800 });
     await loginUi(page, USERS.shipperExec, `/shipments/${trip.id}`);
     await expect(page.getByText("Your role can't approve or record payments.")).toBeVisible();

@@ -61,6 +61,7 @@ export const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string>
   TRACK_REACHED_PICKUP: () => 'Driver reached pickup',
   TRACK_LOADED: () => 'Loaded; on the way',
   TRACK_LOCATION: (d) => `Location: ${d.location ?? 'shared'}`,
+  EVENT_NOTE: (d) => (d.remarks ? `Note: ${d.remarks}` : d.photoFileId ? 'Photo added' : `Place: ${d.place ?? ''}`),
   TRACK_REACHED_DROP: () => 'Driver reached drop',
   DELIVERED: (d) => `Delivered: ${d.goodQty} good${Number(d.damagedQty) ? `, ${d.damagedQty} damaged` : ''}`,
   POD_RECEIVED: (d) =>

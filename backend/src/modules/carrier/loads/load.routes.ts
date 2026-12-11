@@ -62,7 +62,7 @@ loadsRouter.post('/loads/:id/pass', canQuote, loadController.decline);
 loadsRouter.post('/loads/:id/assign', canExecute, executionController.assign);
 loadsRouter.post('/loads/:id/lr', canManageLr, executionController.issue);
 loadsRouter.post('/loads/:id/lr/reissue', canManageLr, executionController.reissue);
-loadsRouter.get('/loads/:id/lr', executionController.printLr);
+loadsRouter.get('/loads/:id/lr', canViewLr, executionController.printLr);
 // Structured LR: working copy, preview and PDF (lr.view to read, lr.manage to change).
 loadsRouter.get('/loads/:id/lr/draft', canViewLr, lrController.carrierDraft);
 loadsRouter.put('/loads/:id/lr/draft', canManageLr, lrController.carrierSaveDraft);
@@ -77,8 +77,8 @@ loadsRouter.post('/loads/:id/exceptions', canRun, executionController.reportExce
 loadsRouter.post('/exceptions/:id/proposal', canRun, executionController.proposeFix);
 loadsRouter.post('/exceptions/:id/resolve', canRun, executionController.resolveException);
 loadsRouter.post('/loads/:id/pod', canRun, podUpload, executionController.pod);
-loadsRouter.get('/loads/:id/pod/photo', executionController.podPhoto);
-loadsRouter.get('/loads/:id/pod', executionController.podStatus);
+loadsRouter.get('/loads/:id/pod/photo', canViewLr, executionController.podPhoto);
+loadsRouter.get('/loads/:id/pod', canViewLr, executionController.podStatus);
 loadsRouter.post('/claims/:id/respond', canRun, executionController.claimResponse);
 
 // Phase 6: billing, and approvals (owner: invoices above the limit)

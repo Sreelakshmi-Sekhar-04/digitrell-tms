@@ -58,6 +58,23 @@ export async function expireQuotes(request: APIRequestContext, tripNumber: strin
   expect((await request.post(`${API_URL}/integration/trips/${tripNumber}/expire-quotes`, { headers: KEY })).status()).toBe(200);
 }
 
+/** The carrier uploads a signed POD (one page unless `pages` is given). It waits for the shipper to approve it. */
+export function carrierPod(client: Client, tripId: string, fields: Record<string, string> = {}, pages = 1) {
+  return client.multipart(`/carrier/loads/${tripId}/pod`, fields, Array.from({ length: pages }, (_, i) => ({ field: 'files', name: `page-${i + 1}.png` })));
+}
+
+/** A shipper user with pod.verify (Anita, logistics head) approves the trip's pending POD: the trip becomes POD_RECEIVED. */
+export async function approvePod(request: APIRequestContext, tripId: string) {
+  const res = await (await asUser(request, USERS.shipperHead)).post(`/trips/${tripId}/pod/accept`);
+  expect(res.status(), await res.text()).toBe(200);
+}
+
+/** The trip id for a trip number, as Anita sees it. */
+export async function tripIdOf(request: APIRequestContext, number: string) {
+  const list = (await (await (await asUser(request, USERS.shipperHead)).get(`/trips?days=all&q=${encodeURIComponent(number)}`)).json()).trips as { id: string; number: string }[];
+  return list.find((t) => t.number === number)!.id;
+}
+
 export const shipperHead = (request: APIRequestContext) => asUser(request, USERS.shipperHead);
 
 // ---------- Phase 4: execution and billing (carrier / driver / receiver stand-ins) ----------
@@ -73,6 +90,13 @@ export const integration = {
   event: (request: APIRequestContext, n: string, type: string, extra: Record<string, unknown> = {}) => post(request, `/trips/${n}/events`, { type, ...extra }),
   delivered: (request: APIRequestContext, n: string, goodQty = 220, damagedQty = 0, remarks?: string) => post(request, `/trips/${n}/delivered`, { goodQty, damagedQty, remarks }),
   pod: (request: APIRequestContext, n: string, extra: Record<string, unknown> = {}) => post(request, `/trips/${n}/pod`, { qrMatched: true, ...extra }),
+  /** POD from the stand-in, then the shipper's approval (a POD is never accepted by rule any more). */
+  podAccepted: async (request: APIRequestContext, n: string, extra: Record<string, unknown> = {}) => {
+    const res = await post(request, `/trips/${n}/pod`, { qrMatched: true, ...extra });
+    expect(res.status(), await res.text()).toBe(200);
+    await approvePod(request, await tripIdOf(request, n));
+    return res;
+  },
   invoice: (request: APIRequestContext, n: string, data: Record<string, unknown>) => post(request, `/trips/${n}/invoice`, data),
   claimResponse: (request: APIRequestContext, claimNumber: string, accept: boolean, note?: string) => post(request, `/claims/${claimNumber}/response`, { accept, note }),
 };

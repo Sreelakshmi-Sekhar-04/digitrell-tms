@@ -1,6 +1,21 @@
 import { expect, test as base, type Page } from '@playwright/test';
 import { API_URL } from '../test-env';
 
+/** A 1×1 PNG for photo and POD page uploads. */
+export const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+export type FormFile = { field: string; name?: string; mimeType?: string; buffer?: Buffer };
+/** A FormData with the given text fields and files (several files may share a field name, e.g. POD pages). */
+export function formOf(fields: Record<string, string>, files: FormFile[] = []) {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(fields)) f.append(k, v);
+  for (const x of files) f.append(x.field, new Blob([new Uint8Array(x.buffer ?? PNG)], { type: x.mimeType ?? 'image/png' }), x.name ?? 'page.png');
+  return f;
+}
+
 /** Seeded test users (see backend/prisma/seed.ts). */
 export const USERS = {
   shipperHead: { email: 'anita@sunrisefoods.test', password: 'Shipper@123', name: 'Anita Rao', company: 'Sunrise Foods Pvt Ltd' },
@@ -73,6 +88,9 @@ export async function asUser(request: import('@playwright/test').APIRequestConte
     patch: (path: string, data: unknown) => request.patch(`${API_URL}${path}`, { headers, data }),
     put: (path: string, data: unknown) => request.put(`${API_URL}${path}`, { headers, data }),
     delete: (path: string) => request.delete(`${API_URL}${path}`, { headers }),
+    /** Multipart form: text fields plus any number of files (same field name allowed; default a 1×1 PNG). */
+    multipart: (path: string, fields: Record<string, string> = {}, files: FormFile[] = []) =>
+      request.post(`${API_URL}${path}`, { headers, multipart: formOf(fields, files) }),
     /** Raw file upload (bulk check/import): the bytes as application/octet-stream. */
     upload: (path: string, file: Buffer) => request.post(`${API_URL}${path}`, { headers: { ...headers, 'Content-Type': 'application/octet-stream' }, data: file }),
   };

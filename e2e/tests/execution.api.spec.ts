@@ -34,7 +34,12 @@ test.describe('Execution and billing API', () => {
 
     await integration.pod(request, trip.number);
     t = await get();
-    expect(t.status).toBe('POD_RECEIVED'); // clean and QR matched: accepted by rule
+    expect(t.status).toBe('DELIVERED'); // a POD upload never approves itself, even a clean one with the QR matched
+    expect(t.pod).toMatchObject({ photo: true, accepted: false });
+    expect(t.nextStep).toBe('Review the POD');
+    expect((await anita.post(`/trips/${trip.id}/pod/accept`)).status()).toBe(200);
+    t = await get();
+    expect(t.status).toBe('POD_RECEIVED');
     expect(t.pod).toMatchObject({ photo: true, accepted: true, readyToBill: true, readyToPay: true });
     expect(t.nextStep).toBe('Waiting for the carrier invoice');
 
@@ -136,7 +141,7 @@ test.describe('Execution and billing API', () => {
     const r = await refs(anita);
     await setPolicy(anita, { podRule: 'HARD_COPY' });
     const trip = await deliveredTrip(request, anita, r);
-    await integration.pod(request, trip.number);
+    await integration.podAccepted(request, trip.number);
     let t = (await (await anita.get(`/trips/${trip.id}`)).json()).trip;
     expect(t.nextStep).toBe('Waiting for the POD hard copy');
     const early = await integration.invoice(request, trip.number, { number: 'INV-H1', freight: 43800 });
@@ -154,7 +159,7 @@ test.describe('Execution and billing API', () => {
     const r = await refs(anita);
     await setPolicy(anita, { podRule: 'BOTH' });
     const trip = await deliveredTrip(request, anita, r);
-    await integration.pod(request, trip.number);
+    await integration.podAccepted(request, trip.number);
     expect((await integration.invoice(request, trip.number, { number: 'INV-B1', freight: 43800 })).status()).toBe(200);
     await anita.post(`/trips/${trip.id}/invoice/approve`);
     const t = (await (await anita.get(`/trips/${trip.id}`)).json()).trip;
@@ -171,7 +176,7 @@ test.describe('Execution and billing API', () => {
     const r = await refs(anita);
     await setPolicy(anita, { billing: 2, paymentApprovalAbove: 50000 });
     const small = await deliveredTrip(request, anita, r);
-    await integration.pod(request, small.number);
+    await integration.podAccepted(request, small.number);
     await integration.invoice(request, small.number, { number: 'INV-A1', freight: 43800 });
     let t = (await (await anita.get(`/trips/${small.id}`)).json()).trip;
     expect(t.invoice.status).toBe('APPROVED');
@@ -180,13 +185,13 @@ test.describe('Execution and billing API', () => {
 
     await setPolicy(anita, { billing: 2, paymentApprovalAbove: 43800 });
     const large = await deliveredTrip(request, anita, r);
-    await integration.pod(request, large.number);
+    await integration.podAccepted(request, large.number);
     await integration.invoice(request, large.number, { number: 'INV-A2', freight: 43800 });
     t = (await (await anita.get(`/trips/${large.id}`)).json()).trip;
     expect(t.invoice.status).toBe('APPROVED'); // ₹43,800 is exactly the limit: still within it
     await setPolicy(anita, { billing: 2, paymentApprovalAbove: 43799 }); // ₹1 below the invoice
     const above = await deliveredTrip(request, anita, r);
-    await integration.pod(request, above.number);
+    await integration.podAccepted(request, above.number);
     await integration.invoice(request, above.number, { number: 'INV-A3', freight: 43800 });
     t = (await (await anita.get(`/trips/${above.id}`)).json()).trip;
     expect(t.invoice.status).toBe('RECEIVED'); // above the limit: a person decides
@@ -198,7 +203,7 @@ test.describe('Execution and billing API', () => {
     const r = await refs(anita);
     await setPolicy(anita);
     const trip = await deliveredTrip(request, anita, r);
-    await integration.pod(request, trip.number);
+    await integration.podAccepted(request, trip.number);
     await integration.invoice(request, trip.number, { number: 'INV-P1', freight: 43800 });
     const karthik = await asUser(request, USERS.shipperExec);
     expect((await karthik.post(`/trips/${trip.id}/invoice/approve`)).status()).toBe(403);
