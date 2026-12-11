@@ -13,8 +13,8 @@ export function notFoundHandler(_req: Request, _res: Response, next: NextFunctio
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction) {
   if (err instanceof HttpError) {
-    const { code, message, fields } = err;
-    res.status(err.status).json({ error: { code, message, ...(fields ? { fields } : {}) } });
+    const { code, message, fields, details } = err;
+    res.status(err.status).json({ error: { code, message, ...(fields ? { fields } : {}), ...(details ?? {}) } });
     return;
   }
   if (err instanceof SyntaxError && 'body' in err) {

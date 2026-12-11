@@ -23,9 +23,9 @@ assistantRouter.get('/conversations/:id', assistantController.conversation);
 assistantRouter.post('/actions/:id/confirm', assistantController.confirmAction);
 assistantRouter.post('/actions/:id/cancel', assistantController.cancelAction);
 
-/** Serves the assistant to one company type and lets every other request fall through to the next module. */
+/** Serves the assistant to internal users of one company type (never a driver or consignee portal) and lets every other request fall through to the next module. */
 const assistantFor = (type: 'SHIPPER' | 'CARRIER') => (req: Request, res: Response, next: NextFunction) =>
-  req.user?.companyType === type ? assistantRouter(req, res, next) : next();
+  req.user?.portal === type ? assistantRouter(req, res, next) : next();
 
 export const shipperAssistant = assistantFor('SHIPPER');
 export const carrierAssistant = assistantFor('CARRIER');

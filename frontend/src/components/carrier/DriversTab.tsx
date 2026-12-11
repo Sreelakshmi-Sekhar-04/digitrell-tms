@@ -1,17 +1,21 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useApi } from '@/hooks/useApi';
 import { prettyPhone } from '@/utils/format.utils';
 import { LANGUAGE_LABELS } from '@/constants/master.constants';
 import { prettyDate } from '@/utils/format.utils';
 import {
   DOC_STATE_UI,
+  DRIVER_ACCESS_UI,
   DRIVER_STATUS_UI,
+  ASSOCIATION_LABEL,
+  ASSOCIATION_OPTIONS,
   EMPTY_DRIVER_FORM,
   LICENCE_CLASS_OPTIONS,
 } from '@/constants/carrier.constants';
-import type { Driver, DriverForm } from '@/types/carrier.types';
+import type { Driver, DriverForm, Truck } from '@/types/carrier.types';
+import { openProtectedFile, photoProblem, postForm } from '@/utils/driver.utils';
 import { driverToForm } from '@/utils/carrier.utils';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
@@ -19,6 +23,9 @@ import { EmptyState, Skeleton } from '@/components/ui/Card';
 import { Drawer } from '@/components/ui/Drawer';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { DataTable, td } from '@/components/masters/Table';
+import { DriverAccessPanel } from '@/components/carrier/DriverAccessPanel';
+import { useAuth } from '@/lib/auth';
+import { can } from '@/utils/auth.utils';
 import { FormError, useDrawerForm } from '@/hooks/useDrawerForm';
 
 function UpiCell({ x }: { x: Driver }) {
@@ -45,22 +52,45 @@ export function DriversTab({
   canVerifyUpi: boolean;
   addSignal: number;
 }) {
+  const { user } = useAuth();
+  const canAccess = can(user, 'driver.manage_access');
   const [showInactive, setShowInactive] = useState(false);
   const list = useApi<{ drivers: Driver[] }>(`/carrier/drivers?includeInactive=${showInactive}`);
   const d = useDrawerForm<Driver, DriverForm>(EMPTY_DRIVER_FORM, driverToForm);
   const [reference, setReference] = useState('');
+  const trucks = useApi<{ trucks: Truck[] }>('/carrier/trucks');
+  const [licenceFile, setLicenceFile] = useState<File | null>(null);
+  const [licenceError, setLicenceError] = useState('');
+  const licenceInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (addSignal > 0) d.open('new');
   }, [addSignal]);
-  useEffect(() => setReference(''), [d.editing]);
+  useEffect(() => {
+    setReference('');
+    setLicenceFile(null);
+    setLicenceError('');
+  }, [d.editing]);
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
     const res = d.isNew
       ? await d.send('/carrier/drivers', 'POST', d.form, `${d.form.name || 'Driver'} added.`)
       : await d.send<{ driver: Driver }>(`/carrier/drivers/${d.current!.id}`, 'PATCH', d.form, 'Driver saved.');
-    if (res) list.reload();
+    if (res) {
+      // The optional licence file goes up after the driver exists.
+      const id = d.isNew ? (res as { driver?: Driver }).driver?.id : d.current!.id;
+      if (licenceFile && id) {
+        try {
+          const form = new FormData();
+          form.append('file', licenceFile);
+          await postForm(`/carrier/drivers/${id}/licence`, form);
+        } catch {
+          setLicenceError('The driver was saved, but the licence file did not upload. Open the driver and try again.');
+        }
+      }
+      list.reload();
+    }
   };
   const action = async (path: string, body: unknown, done: string) => {
     if (await d.send(path, 'POST', body, done)) list.reload();
@@ -107,18 +137,37 @@ export function DriversTab({
           title="No drivers yet"
           action={canManage ? <Button onClick={() => d.open('new')}>Add a driver</Button> : undefined}
         >
-          Drivers get the shipment, LR and status buttons on WhatsApp. They need no app or login.
+          Give a driver the driver app from their row to let them record trip steps, problems and the POD themselves.
         </EmptyState>
       ) : (
         <DataTable
           label="Drivers"
-          headers={['Name', 'Mobile', 'Licence', 'Language', 'UPI for advances', 'Current shipment', 'Status', '']}
+          headers={[
+            'ID',
+            'Name',
+            'Mobile',
+            'Licence',
+            'Language',
+            'UPI for advances',
+            'Current shipment',
+            'Status',
+            'Driver app',
+            '',
+          ]}
         >
           {rows.map((x) => {
             const ui = DRIVER_STATUS_UI[x.status];
             return (
               <tr key={x.id} className={x.isActive ? '' : 'text-ink-muted'}>
-                <td className={`${td} font-semibold`}>{x.name}</td>
+                <td className={`${td} whitespace-nowrap tabular text-xs`}>{x.code}</td>
+                <td className={`${td} font-semibold`}>
+                  {x.name}
+                  {x.associationType && (
+                    <div className="text-xs font-normal text-ink-muted">
+                      {ASSOCIATION_LABEL[x.associationType] ?? x.associationType}
+                    </div>
+                  )}
+                </td>
                 <td className={`${td} whitespace-nowrap`}>{prettyPhone(x.phone)}</td>
                 <td className={`${td} whitespace-nowrap`}>
                   <div>
@@ -135,6 +184,9 @@ export function DriversTab({
                 <td className={td}>
                   <Chip tone={ui.tone}>{ui.label}</Chip>
                   {x.status === 'BLOCKED' && <div className="mt-1 text-xs text-ink-muted">{x.note}</div>}
+                </td>
+                <td className={td}>
+                  <Chip tone={DRIVER_ACCESS_UI[x.access.status].tone}>{DRIVER_ACCESS_UI[x.access.status].label}</Chip>
                 </td>
                 <td className={`${td} text-right`}>
                   {(canManage || canApproveUpi || canVerifyUpi) && (
@@ -253,6 +305,11 @@ export function DriversTab({
         )}
 
         <fieldset disabled={!canManage} className="flex flex-col gap-[18px]">
+          {cur && (
+            <p className="text-[13px] text-ink-muted">
+              Driver ID <strong className="tabular text-ink">{cur.code}</strong>
+            </p>
+          )}
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <TextField
               label="Name"
@@ -260,6 +317,29 @@ export function DriversTab({
               value={d.form.name}
               onChange={(e) => d.set('name', e.target.value)}
               error={d.errors.name}
+            />
+            <SelectField
+              label="Works with you as"
+              optional
+              value={d.form.associationType}
+              onChange={(e) => d.set('associationType', e.target.value)}
+              error={d.errors.associationType}
+            >
+              <option value="">Not set</option>
+              {ASSOCIATION_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+          <div className="grid grid-cols-[88px_1fr] gap-3.5 sm:grid-cols-[88px_1fr_1fr]">
+            <TextField
+              label="Code"
+              value={d.form.countryCode}
+              onChange={(e) => d.set('countryCode', e.target.value.trim())}
+              error={d.errors.countryCode}
+              placeholder="+91"
             />
             <TextField
               label="Mobile (WhatsApp)"
@@ -271,7 +351,23 @@ export function DriversTab({
               placeholder="98765 43210"
               help="Shipment details and status buttons go here."
             />
+            <TextField
+              label="Alternate mobile"
+              optional
+              inputMode="tel"
+              value={d.form.altPhone}
+              onChange={(e) => d.set('altPhone', e.target.value)}
+              error={d.errors.altPhone}
+              className="col-span-2 sm:col-span-1"
+            />
           </div>
+          <TextField
+            label="Address"
+            optional
+            value={d.form.address}
+            onChange={(e) => d.set('address', e.target.value)}
+            error={d.errors.address}
+          />
           <TextField
             label="Licence number"
             required
@@ -311,6 +407,97 @@ export function DriversTab({
               )}
             </div>
           </div>
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <TextField
+              label="Licence issued by (state)"
+              optional
+              value={d.form.licenceIssuingState}
+              onChange={(e) => d.set('licenceIssuingState', e.target.value)}
+              error={d.errors.licenceIssuingState}
+              placeholder="Tamil Nadu"
+            />
+            <TextField
+              label="Licence issue date"
+              optional
+              type="date"
+              value={d.form.licenceIssueDate}
+              onChange={(e) => d.set('licenceIssueDate', e.target.value)}
+              error={d.errors.licenceIssueDate}
+            />
+          </div>
+          <div>
+            <span className="mb-1 block text-[13px] font-medium">
+              Licence file <span className="font-normal text-ink-muted">(optional)</span>
+            </span>
+            <input
+              ref={licenceInput}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,application/pdf"
+              className="sr-only"
+              tabIndex={-1}
+              aria-label="Licence file"
+              onChange={(e) => {
+                const f = e.target.files?.[0] ?? null;
+                const problem = photoProblem(f);
+                setLicenceError(problem);
+                setLicenceFile(problem ? null : f);
+                e.target.value = '';
+              }}
+            />
+            <div className="flex flex-wrap items-center gap-2 text-[13px]">
+              <Button type="button" size="sm" variant="secondary" onClick={() => licenceInput.current?.click()}>
+                {cur?.licenceFile || licenceFile ? 'Replace file' : 'Choose file'}
+              </Button>
+              {licenceFile ? (
+                <span>{licenceFile.name} (saved with the driver)</span>
+              ) : cur?.licenceFile ? (
+                <>
+                  <span>{cur.licenceFile.fileName}</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => openProtectedFile(`/carrier/drivers/${cur.id}/licence/file`).catch(() => undefined)}
+                  >
+                    View
+                  </Button>
+                </>
+              ) : (
+                <span className="text-ink-muted">JPG, PNG, WebP or PDF, up to 5 MB.</span>
+              )}
+            </div>
+            {licenceError && (
+              <p role="alert" className="mt-1 text-xs font-semibold text-tone-danger">
+                {licenceError}
+              </p>
+            )}
+          </div>
+          <SelectField
+            label="Usual truck"
+            optional
+            value={d.form.usualTruckId}
+            onChange={(e) => d.set('usualTruckId', e.target.value)}
+            error={d.errors.usualTruckId}
+          >
+            <option value="">None</option>
+            {(trucks.data?.trucks ?? [])
+              .filter((t) => t.isActive)
+              .map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.number} · {t.truckType}
+                </option>
+              ))}
+          </SelectField>
+          <TextField
+            label="Email"
+            optional
+            type="email"
+            value={d.form.email}
+            onChange={(e) => d.set('email', e.target.value.trim())}
+            error={d.errors.email}
+            placeholder="driver@example.com"
+            help="Used to sign the driver in to the driver app."
+          />
           <SelectField
             label="Message language"
             value={d.form.language}
@@ -337,6 +524,7 @@ export function DriversTab({
             }
           />
         </fieldset>
+        {cur && canAccess && cur.isActive && <DriverAccessPanel key={cur.id} driver={cur} onChanged={list.reload} />}
       </Drawer>
     </>
   );

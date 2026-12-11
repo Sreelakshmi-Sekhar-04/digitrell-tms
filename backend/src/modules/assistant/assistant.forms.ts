@@ -51,8 +51,19 @@ const SIMPLE_SOURCES: Record<string, () => string[]> = {
   paymentMode: () => ['UPI', 'Bank'],
   claimType: () => ['Damage', 'Shortage'],
   cancelReason: () => Object.values(CANCEL_REASON_LABEL),
-  rejectReason: () => ['Amount is wrong', 'Not agreed with the carrier', 'Documents missing', 'Duplicate request', 'Other'],
-  queryReason: () => ['Amount does not match the contract rate', 'Wrong detention charge', 'Claim not deducted', 'Other'],
+  rejectReason: () => [
+    'Amount is wrong',
+    'Not agreed with the carrier',
+    'Documents missing',
+    'Duplicate request',
+    'Other',
+  ],
+  queryReason: () => [
+    'Amount does not match the contract rate',
+    'Wrong detention charge',
+    'Claim not deducted',
+    'Other',
+  ],
   exceptionKind: () => EXCEPTION_KINDS.map((k) => title(k.toLowerCase())),
   fixKind: () => FIX_KINDS.map((k) => title(k.toLowerCase())),
   payer: () => ['Carrier', 'Shipper'],
@@ -97,11 +108,19 @@ export async function resolveSource(ctx: ToolContext, source: string): Promise<s
 
 const clean = (v: unknown, max: number) =>
   // eslint-disable-next-line no-control-regex
-  typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '';
+  typeof v === 'string'
+    ? v
+        .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, max)
+    : '';
 
 /** A label as the user reads it: format hints such as "(optional)" or "(YYYY-MM-DD)" removed (required and kind say it), and cut at a word, never mid-word. */
 function cleanLabel(v: unknown): string {
-  let s = clean(v, 200).replace(/\s*\((?:optional|required|yyyy[^)]*|dd[^)]*|hh[^)]*|in [^)]*)\)/gi, '').trim();
+  let s = clean(v, 200)
+    .replace(/\s*\((?:optional|required|yyyy[^)]*|dd[^)]*|hh[^)]*|in [^)]*)\)/gi, '')
+    .trim();
   if (s.length > MAX_LABEL) {
     const cut = s.slice(0, MAX_LABEL + 1);
     const sp = cut.lastIndexOf(' ');
@@ -286,7 +305,10 @@ export const REQUEST_DETAILS_TOOL: Tool = {
       };
     }
     if (ctx.shown) ctx.shown.form = form;
-    return { shown: true, next: 'The form is on screen. Say one short line and stop; the answers will come as a message.' };
+    return {
+      shown: true,
+      next: 'The form is on screen. Say one short line and stop; the answers will come as a message.',
+    };
   },
 };
 

@@ -1,7 +1,10 @@
 import { asyncHandler } from '../../../utils/async-handler';
 import { actorOf, bodyOf, companyOf } from '../../../utils/request.utils';
 import { issueLr, lrHtml, reissueLr } from '../../documents/lr.service';
+import { readTripFile } from '../../documents/trip-file.service';
 import { sendPodPhoto } from '../../documents/pod-photo.service';
+import { readCopy } from '../../documents/lr-render.service';
+import { podSummary, readPodPages } from '../../documents/pod-page.service';
 import { assignTruck } from '../execution/assignment.service';
 import {
   markDelivered,
@@ -31,7 +34,7 @@ export const issue = asyncHandler(async (req, res) => {
   await loadService.loadFor(req.params.id, carrierId);
   const { ewayBill } = v.parseLrIssue(bodyOf(req));
   const { id, name } = actorOf(req);
-  res.json({ ok: true, lrNumber: await issueLr(req.params.id, carrierId, { id, name }, { ewayBill }) });
+  res.json({ ok: true, lrNumber: await issueLr(req.params.id, carrierId, { id, name }, { ewayBill, strict: true }) });
 });
 
 /** Void the current LR and issue a new number (reason required), until the truck leaves for the drop. */
@@ -40,13 +43,13 @@ export const reissue = asyncHandler(async (req, res) => {
   await loadService.loadFor(req.params.id, carrierId);
   const input = v.parseLrReissue(bodyOf(req));
   const { id, name } = actorOf(req);
-  res.json({ ok: true, lrNumber: await reissueLr(req.params.id, carrierId, { id, name }, input) });
+  res.json({ ok: true, lrNumber: await reissueLr(req.params.id, carrierId, { id, name }, { ...input, strict: true }) });
 });
 
 /** Printable LR (any carrier user; the load must be this carrier's). */
 export const printLr = asyncHandler(async (req, res) => {
   await loadService.loadWithLr(req.params.id, companyOf(req));
-  res.type('html').send(await lrHtml(req.params.id));
+  res.type('html').send(await lrHtml(req.params.id, readCopy(req.query.copy)));
 });
 
 // ---------- Phase 5: on the road ----------
@@ -55,7 +58,8 @@ export const printLr = asyncHandler(async (req, res) => {
 export const event = asyncHandler(async (req, res) => {
   const carrierId = companyOf(req);
   await loadService.loadFor(req.params.id, carrierId);
-  await recordEvent(req.params.id, carrierId, actorOf(req), v.parseTrackingEvent(bodyOf(req)));
+  const photo = readTripFile(req.file);
+  await recordEvent(req.params.id, carrierId, actorOf(req), { ...v.parseTrackingEvent(bodyOf(req)), photo });
   res.json({ ok: true });
 });
 
@@ -63,7 +67,10 @@ export const event = asyncHandler(async (req, res) => {
 export const delivered = asyncHandler(async (req, res) => {
   const carrierId = companyOf(req);
   await loadService.loadFor(req.params.id, carrierId);
-  await markDelivered(req.params.id, carrierId, actorOf(req), v.parseDelivered(bodyOf(req)));
+  await markDelivered(req.params.id, carrierId, actorOf(req), {
+    ...v.parseDelivered(bodyOf(req)),
+    photo: readTripFile(req.file),
+  });
   res.json({ ok: true });
 });
 
@@ -87,13 +94,20 @@ export const resolveException = asyncHandler(async (req, res) => {
   res.json({ ok: true });
 });
 
-/** Signed POD: the LR number as on the signed copy (compared with the issued LR), optional photo, optional remarks. */
+/** Signed POD, one or more pages (field `files`): the LR number as on the signed copy, optional remarks. Waits for the shipper to verify. */
 export const pod = asyncHandler(async (req, res) => {
   const carrierId = companyOf(req);
-  const photo = v.readPodPhoto(req.file);
+  const input = v.parsePod(bodyOf(req));
+  const pages = readPodPages(req.files as Express.Multer.File[] | undefined);
   await loadService.loadFor(req.params.id, carrierId);
-  await uploadPod(req.params.id, carrierId, actorOf(req), { ...v.parsePod(bodyOf(req)), photo });
+  await uploadPod(req.params.id, carrierId, actorOf(req), { ...input, pages });
   res.json({ ok: true });
+});
+
+/** POD status of one of this carrier's loads: current POD (status, reason, pages) and earlier ones. */
+export const podStatus = asyncHandler(async (req, res) => {
+  await loadService.loadFor(req.params.id, companyOf(req));
+  res.json({ pod: await podSummary(req.params.id) });
 });
 
 /** The POD photo of one of this carrier's loads. */

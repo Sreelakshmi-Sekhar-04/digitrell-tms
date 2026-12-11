@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useCall } from '@/hooks/useCall';
 import { useCanRun } from '@/hooks/useCanRun';
 import { ERR_BOX } from '@/constants/carrier.constants';
@@ -28,7 +28,27 @@ export function RoadPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
   const [damaged, setDamaged] = useState('0');
   const [remarks, setRemarks] = useState('');
   const [problem, setProblem] = useState(false);
-  const post = (path: string, body: unknown, ok: string) => c.run(`/carrier/loads/${load.id}/${path}`, body, ok);
+  // Optional note and photo for the step being recorded (stored with the milestone).
+  const [note, setNote] = useState('');
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [photoError, setPhotoError] = useState('');
+  const photoInput = useRef<HTMLInputElement>(null);
+  const withExtras = (body: Record<string, unknown>, path: string) => {
+    const extra = path === 'events' && note ? { ...body, remarks: note } : body;
+    if (!photo) return extra;
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(extra)) if (v != null && v !== '') fd.append(k, String(v));
+    fd.append('photo', photo);
+    return fd;
+  };
+  const post = async (path: string, body: Record<string, unknown>, ok: string) => {
+    const done = await c.run(`/carrier/loads/${load.id}/${path}`, withExtras(body, path), ok);
+    if (done) {
+      setNote('');
+      setPhoto(null);
+    }
+    return done;
+  };
   const reachedPickup = x.tracking.reachedPickup;
   const reachedDrop = x.tracking.reachedDrop;
   const pickupCity = load.pickup?.city;
@@ -66,6 +86,38 @@ export function RoadPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
         <p className="mt-4 text-sm text-ink-muted">Only the owner or traffic manager can record trip steps.</p>
       ) : (
         <div className="mt-4 flex flex-col gap-4">
+          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2" data-testid="step-extras">
+            <TextField
+              label="Note for the next step"
+              optional
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              error={c.fields.remarks}
+              help="Saved with the step you record next."
+            />
+            <div>
+              <input
+                ref={photoInput}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                className="sr-only"
+                tabIndex={-1}
+                aria-label="Photo for the next step"
+                onChange={(e) => {
+                  const f = e.target.files?.[0] ?? null;
+                  const bad = f && f.size > 5 * 1024 * 1024 ? 'The photo is over 5 MB.' : '';
+                  setPhotoError(bad);
+                  setPhoto(bad ? null : f);
+                  e.target.value = '';
+                }}
+              />
+              <Button type="button" size="sm" variant="secondary" onClick={() => photoInput.current?.click()}>
+                {photo ? 'Change photo' : 'Add photo (optional)'}
+              </Button>
+              {photo && <span className="ml-2 text-xs text-ink-muted">{photo.name}</span>}
+              {photoError && <p className="mt-1 text-xs font-semibold text-tone-danger">{photoError}</p>}
+            </div>
+          </div>
           {ready && !reachedPickup && (
             <div className="flex flex-wrap items-center gap-3">
               <Button

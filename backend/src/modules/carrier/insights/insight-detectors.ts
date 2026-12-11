@@ -119,12 +119,10 @@ export async function detectCarrierInsights(carrierId: string): Promise<Signal[]
       category: 'compliance',
       severity: soon.some((a) => a.daysLeft <= 7) ? 'HIGH' : 'MEDIUM',
       metric: { label: `truck documents due within ${o.documents.withinDays} days`, value: String(soon.length) },
-      facts: soon
-        .slice(0, 6)
-        .map((a) => ({
-          label: `${a.truck} · ${a.document}`,
-          value: a.daysLeft === 0 ? 'expires today' : `${plural(a.daysLeft, 'day')} left`,
-        })),
+      facts: soon.slice(0, 6).map((a) => ({
+        label: `${a.truck} · ${a.document}`,
+        value: a.daysLeft === 0 ? 'expires today' : `${plural(a.daysLeft, 'day')} left`,
+      })),
       sampleSize: null,
       period: `Next ${o.documents.withinDays} days`,
       target: 'documents',
@@ -166,12 +164,10 @@ export async function detectCarrierInsights(carrierId: string): Promise<Signal[]
       metric: { label: `trucks idle ${fl.idleOverDays} days or more`, value: String(fl.idleCount) },
       facts: [
         { label: 'Active trucks', value: String(fl.trucks) },
-        ...fl.idle
-          .slice(0, 5)
-          .map((t) => ({
-            label: `${t.truck} · ${t.truckType}`,
-            value: t.idleDays == null ? 'no trips yet' : `${t.idleDays} days idle`,
-          })),
+        ...fl.idle.slice(0, 5).map((t) => ({
+          label: `${t.truck} · ${t.truckType}`,
+          value: t.idleDays == null ? 'no trips yet' : `${t.idleDays} days idle`,
+        })),
       ],
       sampleSize: plural(fl.trucks, 'truck'),
       period: 'Now',

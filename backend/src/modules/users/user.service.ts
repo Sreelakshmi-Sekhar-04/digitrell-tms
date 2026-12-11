@@ -7,6 +7,7 @@ import { toNumber } from '../../utils/number.utils';
 import { DAY_MS } from '../../constants/time.constants';
 import { INVITE_DAYS } from './user.constants';
 import { toUserView } from './user.mapper';
+import { INTERNAL_USER } from '../../constants/permission.constants';
 import { parseNewUser, parseUserUpdate } from './user.validation';
 
 const newInvite = () => ({
@@ -29,7 +30,10 @@ async function assertUniqueContact(email: string | null, phone: string | null, e
 }
 
 export async function listUsers(companyId: string) {
-  const users = await prisma.user.findMany({ where: { companyId }, orderBy: [{ isActive: 'desc' }, { name: 'asc' }] });
+  const users = await prisma.user.findMany({
+    where: { companyId, ...INTERNAL_USER },
+    orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
+  });
   return { users: users.map(toUserView) };
 }
 
@@ -55,7 +59,7 @@ export async function inviteUser(companyId: string, actorId: string, body: Recor
 }
 
 export async function updateUser(companyId: string, actorId: string, id: string, body: Record<string, unknown>) {
-  const target = await prisma.user.findFirst({ where: { id, companyId } });
+  const target = await prisma.user.findFirst({ where: { id, companyId, ...INTERNAL_USER } });
   if (!target) throw notFound('That user no longer exists.');
   const actor = await prisma.user.findUniqueOrThrow({ where: { id: actorId } });
   const self = target.id === actor.id;
@@ -72,7 +76,7 @@ export async function updateUser(companyId: string, actorId: string, id: string,
 
 /** A fresh invite link for someone who has not joined yet. */
 export async function reinviteUser(companyId: string, actorId: string, id: string) {
-  const target = await prisma.user.findFirst({ where: { id, companyId } });
+  const target = await prisma.user.findFirst({ where: { id, companyId, ...INTERNAL_USER } });
   if (!target) throw notFound('That user no longer exists.');
   if (target.passwordHash) throw badRequest(`${target.name} has already joined.`);
   if (!target.isActive) throw badRequest(`${target.name} is deactivated. Reactivate them first.`);

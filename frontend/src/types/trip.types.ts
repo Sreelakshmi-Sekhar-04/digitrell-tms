@@ -65,6 +65,114 @@ export interface QuoteRow {
   score?: number | null;
 }
 
+export type ReportSource = 'CARRIER' | 'DRIVER';
+
+/** A delivery location or the pickup place (a saved address). */
+export interface TripPlace {
+  id: string;
+  name: string;
+  line1: string;
+  line2: string | null;
+  area: string | null;
+  city: string;
+  district: string | null;
+  state: string | null;
+  postalCode: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  instructions: string | null;
+}
+
+export interface TripConsignee {
+  id: string;
+  number: string;
+  name: string;
+  legalName: string | null;
+  gstRegType: string;
+  gstin: string | null;
+  pan: string | null;
+  contactName: string | null;
+  phone: string | null;
+  email: string | null;
+  line1: string | null;
+  line2: string | null;
+  area: string | null;
+  city: string | null;
+  district: string | null;
+  state: string | null;
+  postalCode: string | null;
+  /** The chosen delivery location (the shipment's drop). */
+  deliveryLocation: TripPlace | null;
+  /** The chosen receiving contact. */
+  contact: { id: string; role: string; name: string; designation: string | null; phone: string | null; email: string | null } | null;
+}
+
+/** The sender: the shipper company and the pickup place. */
+export interface TripConsignor {
+  name: string;
+  gstin: string | null;
+  pan: string | null;
+  address: string | null;
+  pickup: TripPlace | null;
+}
+
+export interface TripPod {
+  id: string;
+  status: 'PENDING_VERIFICATION' | 'APPROVED' | 'REJECTED';
+  uploadedAt: string;
+  uploadedBy: string | null;
+  remarks: string | null;
+  pages: { fileId: string; name: string; url: string }[];
+  verifiedAt: string | null;
+  verifiedBy: string | null;
+  rejectReason: string | null;
+}
+
+/** What the consignee confirmed on receiving the goods; separate from the driver's Delivered. */
+export interface TripReceipt {
+  outcome: string;
+  label: string;
+  receivedAt: string | null;
+  expectedQty: number | null;
+  unit: string | null;
+  receivedQty: number | null;
+  shortQty: number | null;
+  damagedQty: number | null;
+  wrongQty: number | null;
+  /** Expected minus received; null when either is unknown. */
+  differenceQty: number | null;
+  receiverName: string | null;
+  receiverContact: string | null;
+  onBehalf: boolean;
+  discrepancyStatus: 'OPEN' | 'RESOLVED' | null;
+  resolvedAt?: string | null;
+  resolvedBy?: string | null;
+  resolutionNote?: string | null;
+  remarks: string | null;
+  rejectReason: string | null;
+  confirmedAt: string | null;
+}
+
+export interface DriverHistoryRow {
+  driverName: string;
+  truckNumber: string | null;
+  assignedAt: string;
+  assignedBy: string | null;
+  acknowledgedAt: string | null;
+  endedAt: string | null;
+  endReason: string | null;
+  current: boolean;
+}
+
+export interface ConsigneeHistoryRow {
+  action: 'CONSIGNEE_ASSIGNED' | 'CONSIGNEE_CHANGED' | 'CONSIGNEE_REMOVED';
+  from: string | null;
+  to: string | null;
+  by: string;
+  reason: string | null;
+  at: string;
+}
+
 export interface TripDetail extends TripSummary {
   pickup: { id: string; name: string; city: string; line1: string } | null;
   drop: { id: string; name: string; city: string; line1: string } | null;
@@ -165,8 +273,21 @@ export interface TripDetail extends TripSummary {
     } | null;
     decisionReason: string | null;
     at: string;
+    /** Who reported it; drivers report from the road. */
+    source?: ReportSource;
+    location?: string | null;
   } | null;
-  delays: { description: string; at: string }[];
+  delays: { description: string; at: string; source?: ReportSource; location?: string | null }[];
+  consignor: TripConsignor | null;
+  consignee: TripConsignee | null;
+  receipt: TripReceipt | null;
+  receiptFiles: { id: string; name: string; mimeType: string; url: string }[];
+  /** What the shipment says was sent, for the receipt form. */
+  expected: { expectedQty: number | null; unit: string | null };
+  canRecordReceipt: boolean;
+  driverHistory: DriverHistoryRow[];
+  /** Who set or changed the consignee, oldest first. */
+  consigneeHistory?: ConsigneeHistoryRow[];
   cancelled: { at: string; reason: string | null } | null;
 }
 

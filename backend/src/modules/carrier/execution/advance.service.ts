@@ -124,9 +124,7 @@ export async function money(tripId: string, carrierId: string, by: Actor) {
   const cap = awarded != null ? capOf(awarded, toNumber(policy.maxAdvancePct) ?? 60) : 0;
   const available = Math.max(0, round2(cap - sums.committed));
   const settled = settlement?.status === 'SETTLED';
-  const reason = !has(by, ADVANCE_GIVER_ROLES)
-    ? 'Your role cannot give advances.'
-    : cannotGive(t, settled);
+  const reason = !has(by, ADVANCE_GIVER_ROLES) ? 'Your role cannot give advances.' : cannotGive(t, settled);
   const reversedIds = new Set(rows.filter((r) => r.kind === 'REVERSAL' && r.reversesId).map((r) => r.reversesId));
   const who = await names(rows.flatMap((r) => [r.createdById, r.approvedById]));
   const isOwner = by.roles.includes('OWNER');
@@ -169,7 +167,11 @@ export async function money(tripId: string, carrierId: string, by: Actor) {
       canCancel:
         r.kind === 'ADVANCE' && r.status === 'PENDING_APPROVAL' && (r.createdById === by.id || isOwner) && !settled,
       canReverse:
-        r.kind === 'ADVANCE' && r.status === 'PAID' && !reversedIds.has(r.id) && has(by, ADVANCE_APPROVER_ROLES) && !settled,
+        r.kind === 'ADVANCE' &&
+        r.status === 'PAID' &&
+        !reversedIds.has(r.id) &&
+        has(by, ADVANCE_APPROVER_ROLES) &&
+        !settled,
     })),
     driver: driver
       ? {
@@ -240,7 +242,13 @@ export async function giveAdvance(tripId: string, carrierId: string, by: Actor, 
         createdById: by.id,
       },
     });
-    const summary = { trip: t.number, driver: driver.name, amount: input.amount, purpose: input.purpose, mode: input.mode };
+    const summary = {
+      trip: t.number,
+      driver: driver.name,
+      amount: input.amount,
+      purpose: input.purpose,
+      mode: input.mode,
+    };
     if (needsApproval) {
       const a = await tx.approval.create({
         data: {
@@ -267,7 +275,11 @@ export async function cancelAdvance(advanceId: string, carrierId: string, by: Ac
     await lockTrip(tx, found.tripId);
     const a = await tx.driverAdvance.findUniqueOrThrow({ where: { id: advanceId } });
     if (a.kind !== 'ADVANCE' || a.status !== 'PENDING_APPROVAL')
-      throw new HttpError(409, 'DECIDED', 'Only an advance waiting for approval can be cancelled. Refresh to see the latest.');
+      throw new HttpError(
+        409,
+        'DECIDED',
+        'Only an advance waiting for approval can be cancelled. Refresh to see the latest.',
+      );
     if (a.createdById !== by.id && !by.roles.includes('OWNER'))
       throw forbidden('Only the person who gave this advance, or the owner, can cancel it.');
     await tx.driverAdvance.update({
@@ -304,8 +316,7 @@ export async function reverseAdvance(
     if (!found) throw notFound('That advance no longer exists.');
     await lockTrip(tx, found.tripId);
     const a = await tx.driverAdvance.findUniqueOrThrow({ where: { id: advanceId } });
-    if (a.kind !== 'ADVANCE' || a.status !== 'PAID')
-      throw wrongState('Only a paid advance can be reversed.');
+    if (a.kind !== 'ADVANCE' || a.status !== 'PAID') throw wrongState('Only a paid advance can be reversed.');
     if (await tx.driverAdvance.findFirst({ where: { reversesId: a.id }, select: { id: true } }))
       throw new HttpError(409, 'ALREADY_REVERSED', 'This advance has already been reversed.');
     if (await isSettled(tx, a.tripId, a.driverId)) throw wrongState('This trip is already settled with the driver.');
@@ -361,8 +372,7 @@ export async function decideAdvanceApproval(
     const fresh = await tx.approval.findUniqueOrThrow({ where: { id: ap.id } });
     if (!a || fresh.status !== 'PENDING' || a.status !== 'PENDING_APPROVAL')
       throw new HttpError(409, 'DECIDED', 'This approval has already been decided. Refresh to see the latest.');
-    if (a.createdById === by.id)
-      throw forbidden('You gave this advance, so someone else must approve it.');
+    if (a.createdById === by.id) throw forbidden('You gave this advance, so someone else must approve it.');
     const trip = await tx.trip.findUniqueOrThrow({ where: { id: a.tripId } });
     const now = new Date();
     if (!approve) {
@@ -451,15 +461,7 @@ export async function getSettlement(tripId: string, carrierId: string) {
   });
 }
 
-/** Stub: add an expense to the draft settlement. Settlement stays possible after the trip is CLOSED. */
-export async function addExpense(): Promise<never> {
-  throw new HttpError(501, 'NOT_BUILT', 'Driver expenses are not built yet.');
-}
-
-/** Stub: remove an expense from the draft settlement. */
-export async function deleteExpense(): Promise<never> {
-  throw new HttpError(501, 'NOT_BUILT', 'Driver expenses are not built yet.');
-}
+// Expenses (add, delete, review) live in expense.service.ts.
 
 /** Stub: close the account (balance = advances - expenses; OWNER or ACCOUNTS only). */
 export async function settle(): Promise<never> {

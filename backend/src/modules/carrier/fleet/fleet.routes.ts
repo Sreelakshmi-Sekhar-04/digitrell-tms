@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireCarrierRole } from '../../../middleware/auth.middleware';
+import { requireCarrierRole, requirePermission } from '../../../middleware/auth.middleware';
 import { uploadSingle } from '../../../middleware/upload.middleware';
 import * as driverController from './driver.controller';
 import { MAX_FILE } from './fleet.constants';
@@ -21,6 +21,10 @@ const canRejectUpi = requireCarrierRole(
   'Only the traffic manager or owner can reject a UPI change.',
 );
 const canVerifyUpi = requireCarrierRole(['TRAFFIC_MANAGER', 'OWNER', 'ACCOUNTS'], 'Your role cannot verify a UPI ID.');
+const canManageAccess = requirePermission(
+  'driver.manage_access',
+  'Only the owner or traffic manager can give or remove driver app access.',
+);
 const docUpload = uploadSingle('file', MAX_FILE, 'That file is over 5 MB. Upload a smaller photo or PDF.');
 
 // Trucks
@@ -40,3 +44,10 @@ fleetRouter.patch('/drivers/:id', canEditFleet, driverController.update);
 fleetRouter.post('/drivers/:id/upi/approve', canApproveUpi, driverController.approveUpi);
 fleetRouter.post('/drivers/:id/upi/reject', canRejectUpi, driverController.rejectUpi);
 fleetRouter.post('/drivers/:id/upi/verify', canVerifyUpi, driverController.verifyUpi);
+fleetRouter.post('/drivers/:id/access', canManageAccess, driverController.grantAccess);
+fleetRouter.delete('/drivers/:id/access', canManageAccess, driverController.revokeAccess);
+
+// Driver licence file (optional photo or PDF)
+fleetRouter.post('/drivers/:id/licence', canEditFleet, docUpload, driverController.uploadLicenceFile);
+fleetRouter.get('/drivers/:id/licence/file', driverController.licenceFile);
+fleetRouter.delete('/drivers/:id/licence', canEditFleet, driverController.removeLicenceFile);

@@ -8,6 +8,7 @@ import { Chip } from '@/components/ui/Chip';
 import { Card } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
+import { DriverTag } from '@/components/trips/TripFieldReports';
 import type { TripPanelProps } from '@/types/trip.types';
 
 export function OnHoldPanel({ trip, onChanged }: TripPanelProps) {
@@ -59,7 +60,8 @@ export function OnHoldPanel({ trip, onChanged }: TripPanelProps) {
       </div>
       {ex && (
         <p className="mt-1.5 text-sm text-ink-muted">
-          {ex.description} · reported {dateTimeIST(ex.at)}
+          {ex.description}
+          {ex.location ? ` · ${ex.location}` : ''} · reported {dateTimeIST(ex.at)} <DriverTag source={ex.source} />
         </p>
       )}
       {p ? (

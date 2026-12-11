@@ -18,7 +18,7 @@ test.describe('Home dashboard', () => {
     // A decision for the shipper: a delivered trip whose invoice waits for approval.
     await book(anita, r, { reference: 'HOME-1' });
     const billed = await deliveredTrip(request, anita, r);
-    await integration.pod(request, billed.number);
+    await integration.podAccepted(request, billed.number);
     await integration.invoice(request, billed.number, { number: `INV-H${Date.now() % 100000}`, freight: 43800 });
     await loginUi(page, USERS.shipperHead);
     await expect(page.getByText(/decisions? (is|are) waiting for you\./)).toBeVisible();

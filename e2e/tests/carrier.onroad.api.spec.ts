@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { USERS, asUser } from './helpers';
 import { assignedTrip, deliveredByCarrier, freshFleet, loadedTrip, readyTrip } from './lr.helpers';
-import { refs, setPolicy, shipperHead } from './trips.helpers';
+import { approvePod, carrierPod, refs, setPolicy, shipperHead } from './trips.helpers';
 
 const INVOICE_NO = /^[A-Z0-9]+\/\d{2}-\d{2}\/\d{4}$/;
 const detail = async (c: Awaited<ReturnType<typeof asUser>>, id: string) => (await (await c.get(`/carrier/loads/${id}`)).json()).load;
@@ -44,9 +44,12 @@ test.describe('Carrier journey API: the whole load, no integration endpoints', (
     expect(d).toMatchObject({ label: 'Delivered', group: 'action', nextStep: 'Upload the signed POD' });
     expect((await shipperTrip(anita, trip.id)).status).toBe('DELIVERED');
 
-    // POD: wrong LR is not matched, so it waits for the shipper; here the right LR is accepted by rule.
-    expect((await divya.post(`/carrier/loads/${trip.id}/pod`, { lrNumber, photoUrl: 'https://example.test/pod.jpg' })).status()).toBe(200);
-    expect(await errCode(await divya.post(`/carrier/loads/${trip.id}/pod`, { lrNumber }))).toBe('WRONG_STATE'); // already accepted by rule
+    // POD: an upload never approves, not even a clean one with the right LR: the shipper does.
+    expect((await carrierPod(divya, trip.id, { lrNumber })).status()).toBe(200);
+    expect(await errCode(await carrierPod(divya, trip.id, { lrNumber }))).toBe('DUPLICATE'); // one POD waits for review
+    expect((await shipperTrip(anita, trip.id)).status).toBe('DELIVERED');
+    expect((await detail(vijay, trip.id)).nextStep).toBe('POD with the shipper for review');
+    await approvePod(request, trip.id);
     d = await detail(vijay, trip.id);
     expect(d).toMatchObject({ label: 'POD received', nextStep: 'Send the invoice' });
     expect(d.execution.pod).toMatchObject({ uploaded: true, accepted: true });
@@ -219,21 +222,21 @@ test.describe('Carrier POD, claims and invoices API', () => {
     await setPolicy(anita);
     const early = await loadedTrip(request, anita, await refs(anita));
     const divya = await asUser(request, USERS.carrierTraffic);
-    expect(await errCode(await divya.post(`/carrier/loads/${early.id}/pod`, { lrNumber: early.lrNumber }))).toBe('WRONG_STATE');
+    expect(await errCode(await carrierPod(divya, early.id, { lrNumber: early.lrNumber }))).toBe('WRONG_STATE');
 
     const trip = await deliveredByCarrier(request, anita, await refs(anita));
-    const noLr = await divya.post(`/carrier/loads/${trip.id}/pod`, {});
+    const noLr = await carrierPod(divya, trip.id, {});
     expect(noLr.status()).toBe(400);
     expect((await noLr.json()).error.fields.lrNumber).toBeTruthy();
-    const badUrl = await divya.post(`/carrier/loads/${trip.id}/pod`, { lrNumber: trip.lrNumber, photoUrl: 'ftp://x' });
+    const badUrl = await carrierPod(divya, trip.id, { lrNumber: trip.lrNumber, photoUrl: 'ftp://x' });
     expect(badUrl.status()).toBe(400);
     expect((await badUrl.json()).error.fields.photoUrl).toBeTruthy();
 
-    expect((await divya.post(`/carrier/loads/${trip.id}/pod`, { lrNumber: 'XX-000001' })).status()).toBe(200); // not the issued LR
+    expect((await carrierPod(divya, trip.id, { lrNumber: 'XX-000001' })).status()).toBe(200); // not the issued LR
     let t = await shipperTrip(anita, trip.id);
     expect(t.status).toBe('DELIVERED'); // waits for the shipper
     expect((await detail(divya, trip.id)).nextStep).toBe('POD with the shipper for review');
-    expect(await errCode(await divya.post(`/carrier/loads/${trip.id}/pod`, { lrNumber: trip.lrNumber }))).toBe('DUPLICATE');
+    expect(await errCode(await carrierPod(divya, trip.id, { lrNumber: trip.lrNumber }))).toBe('DUPLICATE');
     expect((await anita.post(`/trips/${trip.id}/pod/accept`)).status()).toBe(200);
     expect((await shipperTrip(anita, trip.id)).status).toBe('POD_RECEIVED');
   });
@@ -244,7 +247,7 @@ test.describe('Carrier POD, claims and invoices API', () => {
     const trip = await deliveredByCarrier(request, anita, await refs(anita), 2);
     const vijay = await asUser(request, USERS.carrier);
     const divya = await asUser(request, USERS.carrierTraffic);
-    expect((await divya.post(`/carrier/loads/${trip.id}/pod`, { lrNumber: trip.lrNumber, remarks: '2 ctn damaged' })).status()).toBe(200);
+    expect((await carrierPod(divya, trip.id, { lrNumber: trip.lrNumber, remarks: '2 ctn damaged' })).status()).toBe(200);
     expect((await shipperTrip(anita, trip.id)).status).toBe('DELIVERED'); // remarks: shipper review
     const claim = (await (await anita.post(`/trips/${trip.id}/claims`, { kind: 'DAMAGE', qty: 2, unitValue: 1600, description: '2 cartons crushed' })).json()).claim;
     expect(await detail(vijay, trip.id)).toMatchObject({ group: 'action', nextStep: `Claim ${claim.number} needs your answer` });
@@ -269,7 +272,8 @@ test.describe('Carrier POD, claims and invoices API', () => {
     const vijay = await asUser(request, USERS.carrier);
     const suresh = await asUser(request, USERS.carrierAccounts);
     const divya = await asUser(request, USERS.carrierTraffic);
-    await divya.post(`/carrier/loads/${trip.id}/pod`, { lrNumber: trip.lrNumber });
+    await carrierPod(divya, trip.id, { lrNumber: trip.lrNumber });
+    await approvePod(request, trip.id);
     expect((await divya.post(`/carrier/loads/${trip.id}/invoice`, {})).status()).toBe(403); // traffic manager cannot bill
 
     const first = await suresh.post(`/carrier/loads/${trip.id}/invoice`, {});
@@ -306,7 +310,8 @@ test.describe('Carrier POD, claims and invoices API', () => {
     await setPolicy(anita);
     const trip = await deliveredByCarrier(request, anita, await refs(anita));
     const vijay = await asUser(request, USERS.carrier);
-    await (await asUser(request, USERS.carrierTraffic)).post(`/carrier/loads/${trip.id}/pod`, { lrNumber: trip.lrNumber });
+    await carrierPod(await asUser(request, USERS.carrierTraffic), trip.id, { lrNumber: trip.lrNumber });
+    await approvePod(request, trip.id);
     const first = (await (await vijay.post(`/carrier/loads/${trip.id}/invoice`, {})).json()).number as string;
     const q = await anita.post(`/trips/${trip.id}/invoice/query`, { reason: 'Freight does not match the contract' });
     expect(q.status(), await q.text()).toBe(200);
@@ -325,6 +330,6 @@ test.describe('Carrier POD, claims and invoices API', () => {
     expect(res.status()).toBe(409);
     const arjun = await asUser(request, USERS.otherCarrier);
     expect((await arjun.post(`/carrier/loads/${trip.id}/invoice`, {})).status()).toBe(404);
-    expect((await arjun.post(`/carrier/loads/${trip.id}/pod`, { lrNumber: trip.lrNumber })).status()).toBe(404);
+    expect((await carrierPod(arjun, trip.id, { lrNumber: trip.lrNumber })).status()).toBe(404);
   });
 });

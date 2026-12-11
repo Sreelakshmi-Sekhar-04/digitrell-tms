@@ -92,6 +92,14 @@ export function HoldPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
         </h2>
         <Chip tone="danger">On hold</Chip>
       </div>
+      {ex?.source === 'DRIVER' && (
+        <p className="text-xs font-semibold text-tone-danger">
+          Reported by driver{ex.location ? ` at ${ex.location}` : ''}
+        </p>
+      )}
+      {ex?.reasonLabel && !ex.description.startsWith(ex.reasonLabel) && (
+        <p className="text-xs font-semibold text-ink-soft">Category: {ex.reasonLabel}</p>
+      )}
       <p className="text-sm text-ink-muted">{ex?.description}</p>
       {p?.label && (
         <div className="mt-3 rounded-xl border-2 border-brand p-3 text-sm" data-testid="fix-proposal">

@@ -46,7 +46,10 @@ export class AzureOpenAiModel implements ChatModel {
         if (err.status !== 429 || attempt >= 2 || options.signal?.aborted) throw e;
         const h = err.headers;
         const raw =
-          h && (typeof (h as Headers).get === 'function' ? (h as Headers).get('retry-after') : (h as Record<string, string>)['retry-after']);
+          h &&
+          (typeof (h as Headers).get === 'function'
+            ? (h as Headers).get('retry-after')
+            : (h as Record<string, string>)['retry-after']);
         const wait = Math.min(20, Math.max(1, Math.ceil(Number(raw)) || 5));
         console.warn(`assistant model throttled (429), retry-after ${raw ?? 'none'} s, retry ${attempt + 1} of 2`);
         options.onStatus?.(`The AI service is busy, retrying in ${wait} s...`);
@@ -58,7 +61,9 @@ export class AzureOpenAiModel implements ChatModel {
   async complete(messages: ChatMessage[], tools: ToolSpec[], options: CompleteOptions = {}): Promise<ChatReply> {
     const started = Date.now();
     const log = (u?: { prompt_tokens?: number; completion_tokens?: number } | null) =>
-      console.log(`assistant model call: prompt_tokens=${u?.prompt_tokens ?? '?'} completion_tokens=${u?.completion_tokens ?? '?'} tools=${tools.length} ms=${Date.now() - started}`);
+      console.log(
+        `assistant model call: prompt_tokens=${u?.prompt_tokens ?? '?'} completion_tokens=${u?.completion_tokens ?? '?'} tools=${tools.length} ms=${Date.now() - started}`,
+      );
     const params = {
       model: env.azureOpenAi.deployment,
       max_tokens: env.assistantMaxOutputTokens,
@@ -87,7 +92,10 @@ export class AzureOpenAiModel implements ChatModel {
 
     // Streaming: text goes to onDelta; tool calls arrive in pieces, joined by their index.
     const stream = await this.withRetry(options, () =>
-      this.client.chat.completions.create({ ...params, stream: true, stream_options: { include_usage: true } }, requestOptions),
+      this.client.chat.completions.create(
+        { ...params, stream: true, stream_options: { include_usage: true } },
+        requestOptions,
+      ),
     );
     let content = '';
     const calls: ToolCall[] = [];

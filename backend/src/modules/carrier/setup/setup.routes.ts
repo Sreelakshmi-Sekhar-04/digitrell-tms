@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireCarrierRole } from '../../../middleware/auth.middleware';
+import { requireCarrierRole, requirePermission } from '../../../middleware/auth.middleware';
 import * as policyController from './policy.controller';
 import * as profileController from './profile.controller';
 import * as rateCardController from './rate-card.controller';
@@ -27,7 +27,7 @@ setupRouter.put('/profile', ownerOnly, profileController.updateProfile);
 
 // LR series (the carrier numbers its own lorry receipts)
 setupRouter.get('/lr-series', profileController.getLrSeries);
-setupRouter.put('/lr-series', ownerOnly, profileController.saveLrSeries);
+setupRouter.put('/lr-series', requirePermission('lr.manage', 'Only the owner or traffic manager can change LR settings.'), profileController.saveLrSeries);
 
 // Policies
 setupRouter.get('/policies', policyController.get);

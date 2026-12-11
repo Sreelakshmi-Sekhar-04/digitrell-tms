@@ -4,6 +4,7 @@ import { notFound } from '../../errors/http-error';
 import { IST_TIME_ZONE } from '../../constants/time.constants';
 import { inr } from '../../utils/format.utils';
 import { toNumber } from '../../utils/number.utils';
+import { INTERNAL_USER } from '../../constants/permission.constants';
 
 type Tx = Prisma.TransactionClient;
 
@@ -15,9 +16,12 @@ export interface NotificationInput {
   body?: string;
 }
 
-/** Tells every active user of the shipper company (in-app bell). */
+/** Tells every active internal user of the shipper company (in-app bell). Driver and consignee logins are never included. */
 export async function notifyShipper(companyId: string, n: NotificationInput, tx: Tx | typeof prisma = prisma) {
-  const users = await tx.user.findMany({ where: { companyId, isActive: true }, select: { id: true } });
+  const users = await tx.user.findMany({
+    where: { companyId, isActive: true, ...INTERNAL_USER },
+    select: { id: true },
+  });
   if (!users.length) return;
   await tx.notification.createMany({
     data: users.map((u) => ({
@@ -121,4 +125,60 @@ export async function markRead(userId: string, companyId: string, id: string) {
   if (r.count === 0 && !(await prisma.notification.findFirst({ where: { id, userId } })))
     throw notFound('That notification no longer exists.');
   return { ok: true };
+}
+
+/** Bell rows for the active portal logins of one driver. Never throws: a bell must not fail a business action. */
+export async function notifyDriver(
+  driverId: string | null | undefined,
+  n: NotificationInput,
+  tx: Tx | typeof prisma = prisma,
+) {
+  if (!driverId) return;
+  try {
+    const users = await tx.user.findMany({
+      where: { driverId, role: 'DRIVER', isActive: true },
+      select: { id: true, companyId: true },
+    });
+    if (users.length)
+      await tx.notification.createMany({
+        data: users.map((u) => ({
+          companyId: u.companyId,
+          userId: u.id,
+          kind: n.kind,
+          tripId: n.tripId,
+          title: n.title,
+          body: n.body ?? null,
+        })),
+      });
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Bell rows for every active portal login of one consignee. Never throws. */
+export async function notifyConsignee(
+  consigneeId: string | null | undefined,
+  n: NotificationInput,
+  tx: Tx | typeof prisma = prisma,
+) {
+  if (!consigneeId) return;
+  try {
+    const users = await tx.user.findMany({
+      where: { consigneeId, role: 'CONSIGNEE', isActive: true },
+      select: { id: true, companyId: true },
+    });
+    if (users.length)
+      await tx.notification.createMany({
+        data: users.map((u) => ({
+          companyId: u.companyId,
+          userId: u.id,
+          kind: n.kind,
+          tripId: n.tripId,
+          title: n.title,
+          body: n.body ?? null,
+        })),
+      });
+  } catch {
+    /* ignore */
+  }
 }

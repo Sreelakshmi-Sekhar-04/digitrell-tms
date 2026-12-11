@@ -27,16 +27,19 @@ export interface Transcriber {
 }
 
 export const voiceEnabled = () =>
-  env.assistantFakeModel || !!(env.azureOpenAi.endpoint && env.azureOpenAi.apiKey && env.azureOpenAi.transcribeDeployment);
+  env.assistantFakeModel ||
+  !!(env.azureOpenAi.endpoint && env.azureOpenAi.apiKey && env.azureOpenAi.transcribeDeployment);
 
 /** What the bytes are, from their first bytes (the browser's mime type is not trusted). */
 function sniff(b: Buffer): { ext: string; mime: string } | null {
   const at = (i: number, s: string) => b.length >= i + s.length && b.subarray(i, i + s.length).toString('latin1') === s;
-  if (b.length > 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return { ext: 'webm', mime: 'audio/webm' };
+  if (b.length > 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3)
+    return { ext: 'webm', mime: 'audio/webm' };
   if (at(0, 'OggS')) return { ext: 'ogg', mime: 'audio/ogg' };
   if (at(4, 'ftyp')) return { ext: 'm4a', mime: 'audio/mp4' };
   if (at(0, 'RIFF') && at(8, 'WAVE')) return { ext: 'wav', mime: 'audio/wav' };
-  if (at(0, 'ID3') || (b.length > 2 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return { ext: 'mp3', mime: 'audio/mpeg' };
+  if (at(0, 'ID3') || (b.length > 2 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0))
+    return { ext: 'mp3', mime: 'audio/mpeg' };
   return null;
 }
 
@@ -81,26 +84,40 @@ class FakeTranscriber implements Transcriber {
 }
 
 let azure: Transcriber | null = null;
-const transcriber = (): Transcriber => (env.assistantFakeModel ? new FakeTranscriber() : (azure ??= new AzureTranscriber()));
+const transcriber = (): Transcriber =>
+  env.assistantFakeModel ? new FakeTranscriber() : (azure ??= new AzureTranscriber());
 
 /** A short hint of domain words (and the company's saved address names) so names and units come out right. */
 async function promptFor(companyId: string): Promise<string> {
   const rows = await prisma.address
-    .findMany({ where: { companyId, isActive: true }, orderBy: { name: 'asc' }, take: PROMPT_ADDRESSES, select: { name: true } })
+    .findMany({
+      where: { companyId, isActive: true },
+      orderBy: { name: 'asc' },
+      take: PROMPT_ADDRESSES,
+      select: { name: true },
+    })
     .catch(() => []);
   const names = rows.map((r) => r.name).join(', ');
-  return `Freight booking. Words: truck, tonnes, ton, LR, POD, pickup, drop, 32ft, Eicher, Tata, container, carrier, shipment, invoice.${names ? ` Places: ${names}.` : ''}`.slice(0, 600);
+  return `Freight booking. Words: truck, tonnes, ton, LR, POD, pickup, drop, 32ft, Eicher, Tata, container, carrier, shipment, invoice.${names ? ` Places: ${names}.` : ''}`.slice(
+    0,
+    600,
+  );
 }
 
 const handle = asyncHandler(async (req, res) => {
-  if (!voiceEnabled()) throw new HttpError(503, 'VOICE_NOT_CONFIGURED', 'Voice input is not set up on this server yet.');
+  if (!voiceEnabled())
+    throw new HttpError(503, 'VOICE_NOT_CONFIGURED', 'Voice input is not set up on this server yet.');
   const file = req.file;
   if (!file || !file.size) throw badRequest('No audio was received. Record again and hold the button a little longer.');
   const kind = sniff(file.buffer);
   if (!kind) throw new HttpError(400, 'AUDIO_TYPE', 'That audio format is not supported. Record again.');
   const seconds = wavSeconds(file.buffer);
   if (seconds != null && seconds > MAX_SECONDS)
-    throw new HttpError(400, 'AUDIO_TOO_LONG', `That recording is longer than ${MAX_SECONDS} seconds. Keep it shorter.`);
+    throw new HttpError(
+      400,
+      'AUDIO_TOO_LONG',
+      `That recording is longer than ${MAX_SECONDS} seconds. Keep it shorter.`,
+    );
   checkUsage(userOf(req).id);
 
   let out: Transcript;

@@ -1,6 +1,6 @@
-import { USERS, asUser, expect, loginUi, test } from './helpers';
+import { PNG, USERS, asUser, expect, loginUi, test } from './helpers';
 import { assignedTrip, deliveredByCarrier, loadedTrip, readyTrip } from './lr.helpers';
-import { refs, setPolicy, shipperHead } from './trips.helpers';
+import { approvePod, carrierPod, refs, setPolicy, shipperHead } from './trips.helpers';
 
 const status = (page: import('@playwright/test').Page, text: string | RegExp) => page.getByRole('status').filter({ hasText: text });
 
@@ -38,8 +38,13 @@ test.describe('Carrier on the road screens', () => {
     await expect(status(page, /Delivered\. Next: upload the signed POD/)).toBeVisible();
 
     await page.getByLabel(/^LR number on the signed copy/).fill(trip.lrNumber);
+    await page.getByTestId('pod-photo').setInputFiles([{ name: 'p1.png', mimeType: 'image/png', buffer: PNG }, { name: 'p2.png', mimeType: 'image/png', buffer: PNG }]);
+    await expect(page.getByText('2 page(s) chosen.')).toBeVisible();
     await page.getByRole('button', { name: 'Upload POD' }).click();
     await expect(status(page, /POD uploaded/)).toBeVisible();
+    // Uploading never approves: the trip stays Delivered until a shipper user does.
+    expect((await (await anita.get(`/trips/${trip.id}`)).json()).trip.status).toBe('DELIVERED');
+    await approvePod(request, trip.id);
     await expect.poll(async () => (await (await anita.get(`/trips/${trip.id}`)).json()).trip.status).toBe('POD_RECEIVED');
 
     // Accounts sends the invoice (above the limit the owner approves first); the owner signs in on a second page.
@@ -71,7 +76,7 @@ test.describe('Carrier on the road screens', () => {
     const trip = await loadedTrip(request, anita, await refs(anita));
     await loginUi(page, USERS.carrier, `/carrier/shipments/${trip.id}`);
     await page.getByRole('button', { name: 'Report breakdown or delay' }).click({ timeout: 60_000 });
-    await page.getByLabel(/^What happened/).selectOption('BREAKDOWN');
+    await page.getByLabel(/^What happened/).selectOption('VEHICLE_BREAKDOWN');
     await page.getByLabel(/^Details/).fill('Clutch failure near Krishnagiri');
     await page.getByRole('button', { name: 'Report problem' }).click();
     await expect(page.getByRole('heading', { name: 'Breakdown: fix needed' })).toBeVisible();
@@ -95,7 +100,7 @@ test.describe('Carrier on the road screens', () => {
     await setPolicy(anita);
     const trip = await deliveredByCarrier(request, anita, await refs(anita), 2);
     const divya = await asUser(request, USERS.carrierTraffic);
-    await divya.post(`/carrier/loads/${trip.id}/pod`, { lrNumber: trip.lrNumber, remarks: '2 ctn damaged' });
+    await carrierPod(divya, trip.id, { lrNumber: trip.lrNumber, remarks: '2 ctn damaged' });
     const claim = (await (await anita.post(`/trips/${trip.id}/claims`, { kind: 'DAMAGE', qty: 2, unitValue: 1600, description: '2 cartons crushed' })).json()).claim;
     await loginUi(page, USERS.carrierTraffic, `/carrier/shipments/${trip.id}`);
     await page.getByRole('button', { name: 'Dispute' }).click({ timeout: 60_000 });
@@ -111,7 +116,8 @@ test.describe('Carrier on the road screens', () => {
     const anita = await shipperHead(request);
     await setPolicy(anita);
     const trip = await deliveredByCarrier(request, anita, await refs(anita));
-    await (await asUser(request, USERS.carrierTraffic)).post(`/carrier/loads/${trip.id}/pod`, { lrNumber: trip.lrNumber });
+    await carrierPod(await asUser(request, USERS.carrierTraffic), trip.id, { lrNumber: trip.lrNumber });
+    await approvePod(request, trip.id);
 
     await loginUi(page, USERS.carrierAccounts, `/carrier/shipments/${trip.id}`);
     await page.getByRole('button', { name: 'Request owner approval' }).click({ timeout: 60_000 });
@@ -132,7 +138,8 @@ test.describe('Carrier on the road screens', () => {
     await setPolicy(anita);
     const trip = await deliveredByCarrier(request, anita, await refs(anita));
     const vijay = await asUser(request, USERS.carrier);
-    await (await asUser(request, USERS.carrierTraffic)).post(`/carrier/loads/${trip.id}/pod`, { lrNumber: trip.lrNumber });
+    await carrierPod(await asUser(request, USERS.carrierTraffic), trip.id, { lrNumber: trip.lrNumber });
+    await approvePod(request, trip.id);
     const first = (await (await vijay.post(`/carrier/loads/${trip.id}/invoice`, {})).json()).number as string;
     await anita.post(`/trips/${trip.id}/invoice/query`, { reason: 'Freight does not match the contract' });
 

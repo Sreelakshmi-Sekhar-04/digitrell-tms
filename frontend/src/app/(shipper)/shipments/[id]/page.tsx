@@ -15,6 +15,9 @@ import { TripStepper } from '@/components/trips/TripStepper';
 import { TripTaskPanel } from '@/components/trips/TripTaskPanel';
 import { TripDetailsCard } from '@/components/trips/TripDetailsCard';
 import { TripActivityCard } from '@/components/trips/TripActivityCard';
+import { PartiesCard } from '@/components/trips/PartiesCard';
+import { DelayReports, DriverHistoryCard } from '@/components/trips/TripFieldReports';
+import { ReceiptCard } from '@/components/trips/ReceiptCard';
 import { materialLines } from '@/utils/booking.utils';
 
 export default function TripPage({ params }: { params: { id: string } }) {
@@ -73,11 +76,15 @@ export default function TripPage({ params }: { params: { id: string } }) {
       </div>
       {trip.status !== 'CANCELLED' && <TripStepper status={trip.status} />}
       <TripTaskPanel trip={trip} onChanged={res.reload} />
+      <ReceiptCard trip={trip} onChanged={res.reload} />
       <ClaimsCard trip={trip} onChanged={res.reload} />
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
         <TripDetailsCard trip={trip} />
+        <PartiesCard trip={trip} onChanged={res.reload} />
         <DocumentsCard trip={trip} />
         <TripActivityCard trip={trip} />
+        <DriverHistoryCard trip={trip} />
+        <DelayReports trip={trip} />
       </div>
     </div>
   );

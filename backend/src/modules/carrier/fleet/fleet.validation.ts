@@ -4,6 +4,7 @@ import { allTruckTypeNames, truckTypeNames } from '../../masters/vehicle-type.se
 import { LICENCE_CLASSES, TRUCK_DOCUMENTS, TRUCK_OWNERSHIP } from '../../../constants/carrier.constants';
 import { normaliseTruckNumber } from '../../../utils/carrier.utils';
 import { Validator } from '../../../validation/validator';
+import { DRIVER_ASSOCIATION_TYPES } from '../../../constants/lr.constants';
 import { UPI_RE } from './fleet.constants';
 
 /** `isActiveDriver` says whether an id is one of this carrier's active drivers (the only database check). */
@@ -23,7 +24,8 @@ export async function readTruck(
       else out.number = n;
     }
   }
-  if (req || v.has('truckType')) out.truckType = v.oneOf('truckType', 'truck type', partial ? allTruckTypeNames() : truckTypeNames())!;
+  if (req || v.has('truckType'))
+    out.truckType = v.oneOf('truckType', 'truck type', partial ? allTruckTypeNames() : truckTypeNames())!;
   if (req || v.has('ownership')) out.ownership = v.oneOf('ownership', 'ownership (own or attached)', TRUCK_OWNERSHIP)!;
   if (v.has('make')) out.make = v.text('make', 'the make and model', { max: 60 });
   if (v.has('capacityKg')) {
@@ -61,6 +63,7 @@ export function readDriver(body: Record<string, unknown>, partial: boolean) {
   const out: Prisma.DriverUncheckedUpdateInput & { upiId?: string | null } = {};
   if (req || v.has('name')) out.name = v.text('name', "the driver's name", { required: true, max: 80 })!;
   if (req || v.has('phone')) out.phone = v.phone('phone', "the driver's mobile", { required: true })!;
+  if (v.has('email')) out.email = v.email('email', "the driver's email")?.toLowerCase() ?? null;
   if (req || v.has('licenceNumber')) {
     const l = v.text('licenceNumber', 'the licence number', { required: true, max: 20 });
     if (l) {
@@ -75,6 +78,27 @@ export function readDriver(body: Record<string, unknown>, partial: boolean) {
     out.licenceClass = v.oneOf('licenceClass', 'licence vehicle class', LICENCE_CLASSES)!;
   if (req || v.has('licenceExpiry'))
     out.licenceExpiry = v.date('licenceExpiry', 'the licence expiry date', { required: true });
+  if (v.has('countryCode')) {
+    const cc = v.text('countryCode', 'the country code', { max: 5 });
+    const norm = cc ? (cc.startsWith('+') ? cc : `+${cc}`).replace(/\s/g, '') : '+91';
+    if (!/^\+\d{1,3}$/.test(norm)) v.fail('countryCode', "Enter a country code like '+91'.");
+    out.countryCode = norm;
+  }
+  if (v.has('altPhone')) out.altPhone = v.phone('altPhone', 'the alternate mobile');
+  if (v.has('address')) out.address = v.text('address', 'the address', { max: 300 });
+  if (v.has('associationType')) {
+    const a = body.associationType ? String(body.associationType) : null;
+    if (a && !(DRIVER_ASSOCIATION_TYPES as readonly string[]).includes(a))
+      v.fail('associationType', 'Choose how the driver works with you.');
+    out.associationType = a;
+  }
+  if (v.has('licenceIssuingState')) out.licenceState = v.text('licenceIssuingState', 'the licence issuing state', { max: 40 });
+  if (v.has('licenceIssueDate')) out.licenceIssueDate = v.date('licenceIssueDate', 'the licence issue date');
+  const issue = out.licenceIssueDate as Date | null | undefined;
+  const expiry = out.licenceExpiry as Date | null | undefined;
+  if (issue && issue.getTime() > Date.now()) v.fail('licenceIssueDate', 'The issue date cannot be in the future.');
+  if (issue && expiry && issue.getTime() > expiry.getTime())
+    v.fail('licenceIssueDate', 'The issue date cannot be after the expiry date.');
   if (v.has('language')) out.language = v.oneOf('language', 'a language', LANGUAGES)!;
   if (v.has('upiId')) {
     const u = v.text('upiId', 'the UPI ID', { max: 120 });

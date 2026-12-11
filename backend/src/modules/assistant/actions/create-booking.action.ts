@@ -100,7 +100,7 @@ export const createBookingAction: ActionDefinition = {
     const addresses = await prisma.address.findMany({ where: { companyId: ctx.companyId, isActive: true } });
     const problems: Record<string, unknown>[] = [];
     const resolve = (field: 'pickup' | 'drop', text: string, bad: string) => {
-      if (!text) return (problems.push({ field, problem: `Ask the user for the ${field} address.` }), undefined);
+      if (!text) return problems.push({ field, problem: `Ask the user for the ${field} address.` }), undefined;
       const { address, options } = matchAddress(
         addresses.filter((a) => a.kind !== bad),
         text,
@@ -301,7 +301,12 @@ export const createBookingAction: ActionDefinition = {
     const booking = await readBooking(payload, ctx.companyId, { reportingRequired: true, sourcing: true });
     const trip = await insertTrip(booking, { id: ctx.user.id, companyId: ctx.companyId }, tx);
     return {
-      result: { message: `Booked ${trip.number}`, href: `/shipments/${trip.id}`, tripId: trip.id, tripNumber: trip.number },
+      result: {
+        message: `Booked ${trip.number}`,
+        href: `/shipments/${trip.id}`,
+        tripId: trip.id,
+        tripNumber: trip.number,
+      },
       // Audits and the first carrier's notification: the trip exists and is never undone.
       afterCommit: (meta) => recordNewTrip(trip, booking, ctx.user.id, 'assistant', meta),
     };

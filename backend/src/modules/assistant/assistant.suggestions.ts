@@ -17,7 +17,8 @@ export const SUGGESTIONS_PROMPT = `End every final answer (not a tool-calling me
 - Use [] when nothing fits (for example after an error). Never mention this line.`;
 
 /** Words that mean confirm, approve, cancel, yes or no, in English and common Indian languages (romanised and native). */
-const CARD_WORDS = /\b(confirm|confirmed|approve|cancel|yes|no|ok|okay|proceed|haan|han|nahi|nahin|theek|sahi|aam|illa|sari|avunu|kadu|hoon|alla|ho|nako)\b|\u0939\u093e\u0901|\u0939\u093e\u0902|\u0928\u0939\u0940\u0902|\u0b86\u0bae\u0bcd|\u0b87\u0bb2\u0bcd\u0bb2\u0bc8|\u0d05\u0d24\u0d46|\u0d05\u0d32\u0d4d\u0d32|\u0c05\u0c35\u0c41\u0c28\u0c41|\u0c15\u0c3e\u0c26\u0c41|\u0cb9\u0ccc\u0ca6\u0cc1|\u0c87\u0cb2\u0ccd\u0cb2/i;
+const CARD_WORDS =
+  /\b(confirm|confirmed|approve|cancel|yes|no|ok|okay|proceed|haan|han|nahi|nahin|theek|sahi|aam|illa|sari|avunu|kadu|hoon|alla|ho|nako)\b|\u0939\u093e\u0901|\u0939\u093e\u0902|\u0928\u0939\u0940\u0902|\u0b86\u0bae\u0bcd|\u0b87\u0bb2\u0bcd\u0bb2\u0bc8|\u0d05\u0d24\u0d46|\u0d05\u0d32\u0d4d\u0d32|\u0c05\u0c35\u0c41\u0c28\u0c41|\u0c15\u0c3e\u0c26\u0c41|\u0cb9\u0ccc\u0ca6\u0cc1|\u0c87\u0cb2\u0ccd\u0cb2/i;
 
 /** After an action card is shown its own buttons confirm or cancel it, so such suggestions are dropped. */
 export const dropCardSuggestions = (list: string[]) => list.filter((s) => !CARD_WORDS.test(s));
@@ -45,7 +46,10 @@ export function cleanSuggestions(value: unknown): string[] {
   for (const v of value) {
     if (typeof v !== 'string') continue;
     // eslint-disable-next-line no-control-regex
-    const s = v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const s = v
+      .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
     const key = s.toLowerCase();
     if (!s || s.length > MAX_SUGGESTION_LENGTH || seen.has(key)) continue;
     seen.add(key);

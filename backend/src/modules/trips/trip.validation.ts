@@ -106,7 +106,10 @@ export function parseFixRejection(body: Record<string, unknown>) {
 /** Broadcast now: optional quote window in hours. */
 export function parseBroadcast(body: Record<string, unknown>): number | undefined {
   const v = new Validator(body);
-  const hours = body.hours == null || body.hours === '' ? undefined : (v.int('hours', 'the quote window in hours', 1, 72) ?? undefined);
+  const hours =
+    body.hours == null || body.hours === ''
+      ? undefined
+      : (v.int('hours', 'the quote window in hours', 1, 72) ?? undefined);
   v.done();
   return hours;
 }
@@ -118,4 +121,12 @@ export function parseAward(body: Record<string, unknown>) {
   const reason = v.text('reason', 'the reason', { max: 200 });
   v.done();
   return { quoteId: quoteId!, reason };
+}
+
+/** The reason a POD is rejected: the carrier and driver see it, so it has to say what to fix. */
+export function parsePodRejection(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const reason = v.text('reason', 'why the POD is rejected', { required: true, max: 200 });
+  v.done();
+  return reason!;
 }

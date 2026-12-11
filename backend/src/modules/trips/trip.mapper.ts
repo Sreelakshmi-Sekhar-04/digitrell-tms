@@ -135,7 +135,9 @@ function lowestQuoted(t: TripFull): number | null {
 function quoteScore(q: TripFull['quotes'][number], lowest: number | null): number | null {
   if (lowest == null || q.amount == null || !PRICED.includes(q.status)) return null;
   const p = q.carrier.performance;
-  return Math.round(recommendationScore(toNumber(q.amount)!, lowest, p?.onTimePct ?? null, p?.acceptPct ?? null) * 10) / 10;
+  return (
+    Math.round(recommendationScore(toNumber(q.amount)!, lowest, p?.onTimePct ?? null, p?.acceptPct ?? null) * 10) / 10
+  );
 }
 
 export function tripDetail(
@@ -220,13 +222,15 @@ export function tripDetail(
           status: x.status,
           proposal: x.proposal,
           decisionReason: x.decisionReason,
+          source: x.source,
+          location: x.location,
           at: x.createdAt,
         }
       );
     })(),
     delays: t.exceptions
       .filter((x) => x.status === 'NOTICE')
-      .map((x) => ({ description: x.description, at: x.createdAt })),
+      .map((x) => ({ description: x.description, at: x.createdAt, source: x.source, location: x.location })),
     cancelled: t.cancelledAt ? { at: t.cancelledAt, reason: t.cancelReason } : null,
     pickup: t.pickupAddress && {
       id: t.pickupAddress.id,
@@ -292,7 +296,12 @@ export function sourcingActions(t: TripFull) {
     // Pickup date cannot change once offers are tied to a sourcing mode: cancel and rebook.
     dateLocked: t.sourcingMode != null,
     /** An award waiting for approval: shown instead of the Award buttons. */
-    awardPending: ((): { approvalId: string; quoteId: string; carrier: string | null; amount: number | null } | null => {
+    awardPending: ((): {
+      approvalId: string;
+      quoteId: string;
+      carrier: string | null;
+      amount: number | null;
+    } | null => {
       const ap = t.approvals[0];
       if (!ap) return null;
       const p = ap.payload as { quoteId: string; amount?: number };
@@ -304,7 +313,8 @@ export function sourcingActions(t: TripFull) {
       };
     })(),
     canBroadcast: t.sourcingMode != null && closedOpen,
-    canAward: t.sourcingMode === 'BROADCAST' && live && t.approvals.length === 0 && t.quotes.some((q) => q.status === 'QUOTED'),
+    canAward:
+      t.sourcingMode === 'BROADCAST' && live && t.approvals.length === 0 && t.quotes.some((q) => q.status === 'QUOTED'),
   };
 }
 

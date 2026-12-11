@@ -1,7 +1,7 @@
 import { prisma } from '../../lib/prisma';
 import { HttpError, unauthorized } from '../../errors/http-error';
 import { newSessionToken, verifyPassword } from '../../lib/password';
-import { sessionUser } from '../../middleware/auth.middleware';
+import { portalLinkActive, sessionUser } from '../../middleware/auth.middleware';
 import { LOCK_MINUTES, MAX_FAILURES, SESSION_HOURS } from './auth.constants';
 
 const failures = new Map<string, number[]>();
@@ -23,8 +23,12 @@ export async function login(email: string, password: string) {
       `Too many failed sign-ins for this email. Try again in ${LOCK_MINUTES} minutes, or ask your logistics head to reset your password.`,
     );
   }
-  const user = await prisma.user.findUnique({ where: { email }, include: { company: true } });
-  const ok = user && user.isActive && (await verifyPassword(password, user.passwordHash));
+  const user = await prisma.user.findUnique({
+    where: { email },
+    include: { company: true, driver: true, consignee: true },
+  });
+  // A driver or consignee login also needs its master record linked and active.
+  const ok = user && user.isActive && portalLinkActive(user) && (await verifyPassword(password, user.passwordHash));
   // Same message for unknown email and wrong password, so emails can't be discovered.
   if (!user || !ok) {
     recordFailure(email);

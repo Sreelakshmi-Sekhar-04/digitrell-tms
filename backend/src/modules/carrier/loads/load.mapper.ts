@@ -88,8 +88,12 @@ export function toActivity(
   // This carrier's own offer timeline, from its own quote row (never other carriers').
   const q = t.quotes.find((x) => x.carrierId === carrierId);
   if (q?.offeredAt) {
-    out.push({ at: q.offeredAt, text: `Quote request received${q.amount != null && q.rateCardLineId ? ` at ${inr(Number(q.amount))}` : ''}` });
-    if (q.status === 'AWARDED') out.push({ at: q.quotedAt ?? q.offeredAt, text: 'You accepted the quote request and won it' });
+    out.push({
+      at: q.offeredAt,
+      text: `Quote request received${q.amount != null && q.rateCardLineId ? ` at ${inr(Number(q.amount))}` : ''}`,
+    });
+    if (q.status === 'AWARDED')
+      out.push({ at: q.quotedAt ?? q.offeredAt, text: 'You accepted the quote request and won it' });
     if (q.status === 'ACCEPTED' || q.status === 'REJECTED_BY_SHIPPER')
       out.push({ at: q.quotedAt ?? q.offeredAt, text: 'You accepted the quote request' }); // legacy rows
     if (q.status === 'REJECTED_BY_SHIPPER')
@@ -99,7 +103,9 @@ export function toActivity(
     if (q.status === 'EXPIRED')
       out.push({
         at: q.respondBy ?? q.offeredAt,
-        text: t.sourcingMode ? 'No answer in time; the request closed for you' : 'No answer in time; the offer moved to the next carrier',
+        text: t.sourcingMode
+          ? 'No answer in time; the request closed for you'
+          : 'No answer in time; the offer moved to the next carrier',
       });
     if (q.status === 'QUOTED' || q.status === 'LOST')
       out.push({ at: q.quotedAt ?? q.offeredAt, text: `You sent a quote of ${inr(Number(q.amount))}` });

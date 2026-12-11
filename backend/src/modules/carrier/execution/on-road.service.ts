@@ -2,10 +2,10 @@ import { prisma } from '../../../lib/prisma';
 import { HttpError, badRequest, forbidden, notFound } from '../../../errors/http-error';
 import { formatTruckNumber } from '../../../utils/carrier.utils';
 import { loadTrip } from '../../tender/tender.service';
-import { storage } from '../../../lib/storage';
-import { STORED_POD_PHOTO } from '../../documents/pod-photo.service';
+import { discardPodPages, storePodPages, type PodPageFile } from '../../documents/pod-page.service';
 import { claimResponseTx, deliveredTx, podReceivedTx, trackingEventTx } from '../../billing/billing.service';
 import { type TRACKING_EVENTS } from '../../../constants/trip.constants';
+import { DRIVER_EXCEPTION_REASONS, type DriverExceptionReason } from '../../../constants/portal.constants';
 import {
   proposeFixTx,
   reportExceptionTx,
@@ -16,6 +16,8 @@ import {
 import type { Actor } from '../../../types/auth.types';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../../trips/trip.tx';
 import { busyIds, complianceIssues } from './assignment.service';
+import { recordDriverAssignment } from './driver-history.service';
+import { foldEventNotes, withExtras, type EventExtras } from './event-extras.service';
 
 /**
  * Carrier phase 5: on the road. The Traffic Manager records the driver's steps from the load page (plan §7.6).
@@ -62,10 +64,12 @@ const EVENT_LABEL: Record<string, string> = {
 
 /** The event timeline of a trip, oldest first. */
 export async function eventTimeline(tripId: string) {
-  const rows = await prisma.auditLog.findMany({
-    where: { tripId, action: { in: Object.keys(EVENT_LABEL) } },
+  const all = await prisma.auditLog.findMany({
+    where: { tripId, action: { in: [...Object.keys(EVENT_LABEL), 'EVENT_NOTE'] } },
     orderBy: { createdAt: 'asc' },
   });
+  // Remarks and photos are separate EVENT_NOTE rows pointing at their milestone (the audit log is append-only).
+  const rows = foldEventNotes(all);
   return rows.map((r) => {
     const d = (r.data ?? {}) as Record<string, unknown>;
     const detail =
@@ -79,11 +83,15 @@ export async function eventTimeline(tripId: string) {
       location: (d.location as string | null) ?? null,
       eta: (d.eta as string | null) ?? null,
       detail,
+      remarks: r.action === 'DELIVERED' ? null : ((d.remarks as string | null) ?? null),
+      photo: d.photoFileId
+        ? { id: d.photoFileId as string, fileName: (d.photoName as string | null) ?? 'photo' }
+        : null,
     };
   });
 }
 
-export type EventInput = { type: EventType; location: string | null; eta: Date | null };
+export type EventInput = { type: EventType; location: string | null; eta: Date | null } & EventExtras;
 
 /** The checks of a driver step (order, needed location or ETA), with nothing written. */
 export async function planEvent(tripId: string, carrierId: string, d: EventInput, db: Db = prisma) {
@@ -121,13 +129,18 @@ export async function recordEventTx(
   const after = await trackingEventTx(db, trip.id, d.type, location, eta, by.id);
   if (d.type === 'LOADED' && !trip.promisedEta && !d.eta && trip.eta)
     await db.trip.update({ where: { id: trip.id }, data: { promisedEta: trip.eta } });
-  return after;
+  return withExtras(after, trip.id, carrierId, by.id, `TRACK_${d.type}`, d.type, d.location, d);
 }
 
 export const recordEvent = (tripId: string, carrierId: string, by: Actor, d: EventInput) =>
   inTx((db) => recordEventTx(db, tripId, carrierId, by, d));
 
-export type DeliveredInput = { goodQty: number; damagedQty: number; remarks: string | null };
+export type DeliveredInput = {
+  goodQty: number;
+  damagedQty: number;
+  remarks: string | null;
+  photo?: EventExtras['photo'];
+};
 
 /** The checks of the delivery (reached drop, units entered), with nothing written. */
 export async function checkDelivered(tripId: string, carrierId: string, d: DeliveredInput, db: Db = prisma) {
@@ -151,7 +164,8 @@ export async function markDeliveredTx(
   d: DeliveredInput,
 ): Promise<After> {
   const trip = await checkDelivered(tripId, carrierId, d, db);
-  return deliveredTx(db, trip.id, d, by.id);
+  const after = await deliveredTx(db, trip.id, d, by.id);
+  return withExtras(after, trip.id, carrierId, by.id, 'DELIVERED', 'DELIVERED', null, { photo: d.photo });
 }
 
 export const markDelivered = (tripId: string, carrierId: string, by: Actor, d: DeliveredInput) =>
@@ -185,8 +199,10 @@ async function swapTarget(
   ]);
   if (!truck) throw badRequest('Pick one of your trucks.', { truckId: 'Pick one of your trucks.' });
   if (!driver) throw badRequest('Pick one of your drivers.', { driverId: 'Pick one of your drivers.' });
-  if (!truck.isActive) throw badRequest('That truck is deactivated.', { truckId: 'That truck is deactivated.' });
-  if (!driver.isActive) throw badRequest('That driver is deactivated.', { driverId: 'That driver is deactivated.' });
+  if (!truck.isActive)
+    throw new HttpError(409, 'TRUCK_INACTIVE', `${formatTruckNumber(truck.number)} is inactive. Choose another truck.`);
+  if (!driver.isActive)
+    throw new HttpError(409, 'DRIVER_INACTIVE', `${driver.name} (${driver.code}) is inactive. Choose another driver.`);
   const busy = await busyIds(carrierId, trip.id, db);
   if (busy.truck.has(truck.id))
     throw new HttpError(
@@ -274,12 +290,32 @@ export async function reportProblemTx(
   tripId: string,
   carrierId: string,
   by: Actor,
-  d: { kind: (typeof EXCEPTION_KINDS)[number]; description: string; proposal: ProposalInput | null },
+  d: {
+    kind: (typeof EXCEPTION_KINDS)[number];
+    description: string;
+    proposal: ProposalInput | null;
+    /** One of the 9 problem categories (DRIVER_EXCEPTION_REASONS) when the desk picked one. */
+    reason?: string | null;
+    location?: string | null;
+  },
 ): Promise<{ exceptionId: string; after: After }> {
   const trip = await ownTrip(tripId, carrierId, db);
   const queued: After[] = [];
   const proposal = d.proposal ? await toProposal(trip, carrierId, by, d.proposal, db, queued) : null;
-  const r = await reportExceptionTx(db, trip.id, d.kind, d.description, proposal, by.id);
+  const label = d.reason ? DRIVER_EXCEPTION_REASONS[d.reason as DriverExceptionReason]?.label : null;
+  const r = await reportExceptionTx(
+    db,
+    trip.id,
+    d.kind,
+    label ? `${label}: ${d.description}` : d.description,
+    proposal,
+    by.id,
+  );
+  if (d.reason || d.location)
+    await db.tripException.update({
+      where: { id: r.exceptionId },
+      data: { source: 'CARRIER', reason: d.reason ?? null, location: d.location ?? null, reportedById: by.id },
+    });
   return { exceptionId: r.exceptionId, after: runAll([...queued, r.after]) };
 }
 
@@ -287,7 +323,14 @@ export async function reportProblem(
   tripId: string,
   carrierId: string,
   by: Actor,
-  d: { kind: (typeof EXCEPTION_KINDS)[number]; description: string; proposal: ProposalInput | null },
+  d: {
+    kind: (typeof EXCEPTION_KINDS)[number];
+    description: string;
+    proposal: ProposalInput | null;
+    /** One of the 9 problem categories (DRIVER_EXCEPTION_REASONS) when the desk picked one. */
+    reason?: string | null;
+    location?: string | null;
+  },
 ) {
   return (await inTxValue((db) => reportProblemTx(db, tripId, carrierId, by, d))).exceptionId;
 }
@@ -366,6 +409,7 @@ export async function resumeTripTx(
         driverPhone: p.swap.driverPhone,
       },
     });
+    await recordDriverAssignment(db, trip.id, p.swap.driverId, p.swap.truckNumber, by.id, 'SWAPPED');
   }
   return after;
 }
@@ -375,20 +419,39 @@ export const resumeTrip = (exceptionId: string, carrierId: string, by: Actor, d:
 
 // ---------- POD and claims ----------
 
-/** The signed POD: the LR number as printed on the signed copy (checked against the LR) and an optional link to the photo. */
+/**
+ * The signed POD, one or more pages. `pages` are files to store; `pageFileIds` are pages already stored
+ * (ownerType POD_PAGE). Uploading never approves: the POD waits for a shipper user to verify it.
+ */
 export type PodInput = {
   lrNumber: string;
   photoUrl: string | null;
   remarks: string | null;
-  photo?: { data: Buffer; ext: string; mimeType: string; fileName: string };
+  pages?: PodPageFile[];
+  /** One page (the assistant's attachment); same as pages: [photo]. */
+  photo?: PodPageFile;
 };
 
-/** The checks of a POD upload (delivered, none yet) and whether the LR number matches, with nothing written. */
+/** The checks of a POD upload (delivered, none waiting or approved) and whether the LR number matches, with nothing written. */
 export async function checkPod(tripId: string, carrierId: string, lrNumber: string, db: Db = prisma) {
   const trip = await ownTrip(tripId, carrierId, db);
-  if (trip.status !== 'DELIVERED') throw wrongState('WRONG_STATE', 'A POD can be uploaded once the shipment is delivered.');
-  if (trip.documents.some((x) => x.kind === 'POD' && !x.isVoid))
-    throw wrongState('DUPLICATE', 'The POD is already uploaded and with the shipper.');
+  if (trip.status !== 'DELIVERED')
+    throw wrongState('WRONG_STATE', 'A POD can be uploaded once the shipment is delivered.');
+  const live = await db.document.findFirst({
+    where: {
+      tripId: trip.id,
+      kind: 'POD',
+      isVoid: false,
+      podStatus: { in: ['PENDING_VERIFICATION', 'SUBMITTED', 'APPROVED'] },
+    },
+  });
+  if (live)
+    throw wrongState(
+      'DUPLICATE',
+      live.podStatus === 'APPROVED'
+        ? 'The POD is already approved.'
+        : 'A POD is already waiting for the shipper to verify it. You can upload again if it is rejected.',
+    );
   const lr = trip.documents.find((x) => x.kind === 'LR' && !x.isVoid);
   const matched =
     !!lr?.number && lr.number.replace(/\s+/g, '').toLowerCase() === lrNumber.replace(/\s+/g, '').toLowerCase();
@@ -397,33 +460,15 @@ export async function checkPod(tripId: string, carrierId: string, lrNumber: stri
 
 export async function uploadPodTx(db: Db, tripId: string, carrierId: string, by: Actor, d: PodInput): Promise<After> {
   const { trip, matched } = await checkPod(tripId, carrierId, d.lrNumber, db);
-  if (!d.photo)
-    return podReceivedTx(db, trip.id, { qrMatched: matched, remarks: d.remarks, photoUrl: d.photoUrl }, by.id);
-  // The photo is stored first; if the POD itself is refused the stored file is removed again.
-  const key = await storage.save(d.photo.data, d.photo.ext);
+  const pages = d.pages ?? (d.photo ? [d.photo] : []);
+  // Pages are stored first (ownerId = trip id); the POD then takes them over. They are removed if the POD is refused.
+  const pageFileIds = pages.length ? await storePodPages(trip.id, carrierId, by.id, pages) : [];
+  // Written as a variable so the extra fields pass whether or not billing's signature has them yet.
+  const podData = { qrMatched: matched, remarks: d.remarks, photoUrl: d.photoUrl, pageFileIds, uploadedById: by.id };
   try {
-    const after = await podReceivedTx(
-      db,
-      trip.id,
-      { qrMatched: matched, remarks: d.remarks, photoUrl: STORED_POD_PHOTO },
-      by.id,
-    );
-    await db.fileUpload.create({
-      data: {
-        companyId: carrierId,
-        ownerType: 'TRIP_POD',
-        ownerId: trip.id,
-        docKey: 'POD',
-        fileName: d.photo.fileName.slice(0, 120),
-        mimeType: d.photo.mimeType,
-        size: d.photo.data.length,
-        storageKey: key,
-        uploadedById: by.id,
-      },
-    });
-    return after;
+    return await podReceivedTx(db, trip.id, podData, by.id);
   } catch (err) {
-    await storage.delete(key);
+    if (pageFileIds.length) await discardPodPages(pageFileIds);
     throw err;
   }
 }

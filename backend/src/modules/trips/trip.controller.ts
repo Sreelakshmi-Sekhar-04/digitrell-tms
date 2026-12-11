@@ -3,6 +3,7 @@ import { bodyOf, companyOf, userOf } from '../../utils/request.utils';
 import { awardQuote, broadcastNow, loadTrip, sendAgain } from '../tender/tender.service';
 import {
   acceptPod,
+  rejectPod,
   approveInvoice,
   markHardCopy,
   payInvoice,
@@ -10,6 +11,7 @@ import {
   raiseClaim,
   withdrawClaim,
 } from '../billing/billing.service';
+import { listPods } from '../billing/pod-review.service';
 import { lrHtml } from '../documents/lr.service';
 import { sendPodPhoto } from '../documents/pod-photo.service';
 import { cancelTrip, decideFix, editBooking, extendDeadline } from './exception.service';
@@ -25,6 +27,7 @@ import {
   parseFixRejection,
   parseInvoiceQuery,
   parsePayment,
+  parsePodRejection,
   parseTripListQuery,
 } from './trip.validation';
 
@@ -51,6 +54,16 @@ export const podPhoto = asyncHandler(async (req, res) => {
 export const acceptPodDoc = asyncHandler(async (req, res) => {
   await acceptPod(req.params.id, companyOf(req), roleActorOf(req));
   res.json({ ok: true });
+});
+
+export const rejectPodDoc = asyncHandler(async (req, res) => {
+  await rejectPod(req.params.id, companyOf(req), roleActorOf(req), parsePodRejection(bodyOf(req)));
+  res.json({ ok: true });
+});
+
+export const pods = asyncHandler(async (req, res) => {
+  await loadTrip(req.params.id, companyOf(req));
+  res.json({ pods: await listPods(req.params.id) });
 });
 
 export const hardCopy = asyncHandler(async (req, res) => {

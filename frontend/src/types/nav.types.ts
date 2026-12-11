@@ -1,5 +1,16 @@
 /** Navigation for each workspace, in the order of the approved design (Navigation and journeys artboard). */
-export type NavIconKey = 'home' | 'shipments' | 'approvals' | 'masters' | 'fleet' | 'reports' | 'insights' | 'policies';
+export type NavIconKey =
+  | 'home'
+  | 'shipments'
+  | 'approvals'
+  | 'masters'
+  | 'fleet'
+  | 'reports'
+  | 'insights'
+  | 'policies'
+  | 'history'
+  | 'bell'
+  | 'profile';
 
 export interface NavItem {
   href: string;

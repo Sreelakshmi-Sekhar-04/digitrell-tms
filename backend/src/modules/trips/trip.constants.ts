@@ -24,7 +24,15 @@ export const OFFER_LABEL: Record<string, string> = {
 };
 
 /** The audit actions whose reason is shown after the activity text. */
-export const REASON_SHOWN_FOR = ['ACCEPTANCE_REJECTED', 'AWARD_REJECTED', 'INVOICE_QUERIED', 'TRIP_CANCELLED', 'FIX_REJECTED'];
+export const REASON_SHOWN_FOR = [
+  'ACCEPTANCE_REJECTED',
+  'AWARD_REJECTED',
+  'INVOICE_QUERIED',
+  'TRIP_CANCELLED',
+  'FIX_REJECTED',
+  'CONSIGNEE_CHANGED',
+  'CONSIGNEE_REMOVED',
+];
 
 /** Plain-words activity line for each audit action. */
 export const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string> = {
@@ -37,8 +45,7 @@ export const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string>
   OFFER_DECLINED: (d) => `${d.carrier} passed${d.reason ? ` — “${d.reason}”` : ''}`,
   OFFER_EXPIRED: (d) => `${d.carrier} did not answer in time`,
   OFFERS_EXHAUSTED: () => 'No carrier accepted',
-  AWARD_REQUESTED: (d) =>
-    `Award to ${d.carrier} at ₹${Number(d.amount).toLocaleString('en-IN')} sent for approval`,
+  AWARD_REQUESTED: (d) => `Award to ${d.carrier} at ₹${Number(d.amount).toLocaleString('en-IN')} sent for approval`,
   AWARD_REJECTED: () => 'Award not approved; choose another quote',
   QUOTES_CLOSED: (d) => `Quote window closed with ${d.quoted} ${Number(d.quoted) === 1 ? 'quote' : 'quotes'}`,
   QUOTE_SUBMITTED: (d) => `${d.carrier} quoted ₹${Number(d.amount).toLocaleString('en-IN')}`,
@@ -54,11 +61,13 @@ export const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string>
   TRACK_REACHED_PICKUP: () => 'Driver reached pickup',
   TRACK_LOADED: () => 'Loaded; on the way',
   TRACK_LOCATION: (d) => `Location: ${d.location ?? 'shared'}`,
+  EVENT_NOTE: (d) => (d.remarks ? `Note: ${d.remarks}` : d.photoFileId ? 'Photo added' : `Place: ${d.place ?? ''}`),
   TRACK_REACHED_DROP: () => 'Driver reached drop',
   DELIVERED: (d) => `Delivered: ${d.goodQty} good${Number(d.damagedQty) ? `, ${d.damagedQty} damaged` : ''}`,
   POD_RECEIVED: (d) =>
-    `POD photo received${d.qrMatched ? ', QR matches LR' : ', QR did not match'}${d.remarks ? ` — “${d.remarks}”` : ''}`,
+    `POD received, waiting for verification${d.qrMatched ? ' (LR number matches)' : ' (LR number did not match)'}${d.remarks ? ` — “${d.remarks}”` : ''}`,
   POD_ACCEPTED: () => 'POD accepted',
+  POD_REJECTED: () => 'POD rejected',
   POD_HARD_COPY_RECEIVED: () => 'POD hard copy received',
   CLAIM_RAISED: (d) => `Claim ${d.claim} raised: ₹${Number(d.amount).toLocaleString('en-IN')}`,
   CLAIM_ACCEPTED: (d) => `Carrier accepted claim ${d.claim}`,
@@ -85,6 +94,28 @@ export const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string>
   FIX_APPROVED: (d) => `Fix approved: ${d.label}`,
   FIX_REJECTED: (d) => `Fix rejected: ${d.label}`,
   EXCEPTION_RESOLVED: (d) => `Back on the road${d.truck ? ` with truck ${d.truck}` : ''}`,
+  // Driver portal
+  DRIVER_ACKNOWLEDGED: (d) => `Driver ${d.driver ?? ''} acknowledged the trip`.replace('  ', ' '),
+  DRIVER_LOADING_STARTED: () => 'Driver: loading started',
+  DRIVER_LOADING_COMPLETED: () => 'Driver: loading completed',
+  DRIVER_ISSUE_REPORTED: (d) => `Driver reported: ${d.label ?? d.reason}${d.description ? ` — ${d.description}` : ''}`,
+  // Receiving party
+  CONSIGNEE_ASSIGNED: (d) => `Consignee set: ${d.to}`,
+  CONSIGNEE_CHANGED: (d) => `Consignee changed from ${d.from} to ${d.to}`,
+  CONSIGNEE_REMOVED: (d) => `Consignee ${d.from} removed`,
+  DELIVERY_DETAILS_CHANGED: (d) =>
+    `Delivery details changed${d.location ? `: location ${d.location}` : ''}${d.contact ? `, receiving contact ${d.contact}` : ''}`,
+  CONSIGNEE_READY: (d) => `Consignee ready to receive${d.note ? ` — “${d.note}”` : ''}`,
+  RECEIPT_CONFIRMED: (d) => {
+    const bits = [
+      Number(d.shortQty) && `${d.shortQty} short`,
+      Number(d.damagedQty) && `${d.damagedQty} damaged`,
+      Number(d.wrongQty) && `${d.wrongQty} wrong`,
+    ].filter(Boolean);
+    return `${d.onBehalf ? 'Receipt recorded by the shipper' : 'Consignee confirmed receipt'}${bits.length ? ` with ${bits.join(', ')}` : ''}`;
+  },
+  RECEIPT_DISCREPANCY_RESOLVED: () => 'Receipt discrepancy resolved',
+  RECEIPT_REJECTED: (d) => `Consignee rejected the delivery${d.reason ? ` — “${d.reason}”` : ''}`,
 };
 export const AGENTS: Record<string, string> = {
   'tender-agent': 'Tender agent',

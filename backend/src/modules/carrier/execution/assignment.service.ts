@@ -9,6 +9,8 @@ import { loadTrip } from '../../tender/tender.service';
 import { auditWith, inTx, type After, type Db } from '../../trips/trip.tx';
 import { truckStatus } from '../fleet/fleet.mapper';
 import { BUSY } from '../fleet/fleet.constants';
+import { notifyDriver } from '../../notifications/notification.service';
+import { recordDriverAssignment } from './driver-history.service';
 
 /**
  * Carrier phase 4: assign a truck and driver. The LR is issued by the carrier (trips/lr.service.ts).
@@ -76,10 +78,11 @@ export async function busyIds(carrierId: string, exceptTripId: string, db: Db = 
 
 /** Choices for the assign form: trucks of the load's type first, free and compliant ones first. */
 export async function assignmentOptions(carrierId: string, trip: { id: string; truckType: string | null }) {
-  const [trucks, drivers, busy] = await Promise.all([
+  const [trucks, drivers, busy, carrier] = await Promise.all([
     prisma.truck.findMany({ where: { carrierId, isActive: true } }),
     prisma.driver.findMany({ where: { carrierId, isActive: true }, orderBy: { name: 'asc' } }),
     busyIds(carrierId, trip.id),
+    prisma.company.findUnique({ where: { id: carrierId }, select: { name: true } }),
   ]);
   const rank = { READY: 0, EXPIRING: 1, ON_TRIP: 2, BLOCKED: 3, INACTIVE: 4 } as const;
   const truckRows = trucks
@@ -94,6 +97,7 @@ export async function assignmentOptions(carrierId: string, trip: { id: string; t
         note: s.note,
         usualDriverId: t.usualDriverId,
         capacityKg: toNumber(t.capacityKg),
+        papers: s.docs.map((d) => ({ label: d.label, expiry: d.expiry, state: d.state })),
       };
     })
     .sort(
@@ -109,8 +113,11 @@ export async function assignmentOptions(carrierId: string, trip: { id: string; t
       const on = busy.driver.get(d.id);
       return {
         id: d.id,
+        code: d.code,
         name: d.name,
         phone: d.phone,
+        countryCode: d.countryCode,
+        carrierName: carrier?.name ?? null,
         licenceClass: d.licenceClass,
         licenceExpiry: isoDate(d.licenceExpiry),
         status: blocked ? 'BLOCKED' : on ? 'ON_TRIP' : 'FREE',
@@ -166,8 +173,20 @@ export async function checkAssignment(tripId: string, carrierId: string, by: Act
   ]);
   if (!truck) throw badRequest('Pick one of your trucks.', { truckId: 'Pick one of your trucks.' });
   if (!driver) throw badRequest('Pick one of your drivers.', { driverId: 'Pick one of your drivers.' });
-  if (!truck.isActive) throw badRequest('That truck is deactivated.', { truckId: 'That truck is deactivated.' });
-  if (!driver.isActive) throw badRequest('That driver is deactivated.', { driverId: 'That driver is deactivated.' });
+  if (!truck.isActive)
+    throw new HttpError(
+      409,
+      'TRUCK_INACTIVE',
+      `${formatTruckNumber(truck.number)} is inactive. Reactivate the truck in Fleet or choose another truck.`,
+      { truckId: 'That truck is inactive.' },
+    );
+  if (!driver.isActive)
+    throw new HttpError(
+      409,
+      'DRIVER_INACTIVE',
+      `${driver.name} (${driver.code}) is inactive. Reactivate the driver in Fleet or choose another driver.`,
+      { driverId: 'That driver is inactive.' },
+    );
   const busy = await busyIds(carrierId, trip.id, db);
   if (busy.truck.has(truck.id))
     throw new HttpError(
@@ -227,8 +246,25 @@ export async function assignTruckTx(
       lastUpdateAt: new Date(),
     },
   });
+  const history = await recordDriverAssignment(db, trip.id, driver.id, formatTruckNumber(truck.number), by.id);
   return async (meta) => {
     const audit = auditWith(meta);
+    if (history.changed) {
+      const lane = `${trip.pickupAddress?.city ?? ''} → ${trip.dropAddress?.city ?? ''}`;
+      await notifyDriver(driver.id, {
+        kind: 'TRIP_ASSIGNED',
+        tripId: trip.id,
+        title: `New trip ${trip.number}: ${lane}`,
+        body: `Truck ${formatTruckNumber(truck.number)}. Open the trip for pickup details.`,
+      });
+      if (history.previousDriverId)
+        await notifyDriver(history.previousDriverId, {
+          kind: 'TRIP_REASSIGNED',
+          tripId: trip.id,
+          title: `${trip.number} has been given to another driver`,
+          body: 'You no longer need to run this trip.',
+        });
+    }
     await audit(
       `carrier:${carrierId}`,
       'TRUCK_CONFIRMED',

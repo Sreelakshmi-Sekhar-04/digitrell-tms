@@ -27,12 +27,12 @@ export async function listApprovals(companyId: string, db: Db = prisma): Promise
       a.kind === 'AWARD'
         ? toAwardItem(a, trip)
         : a.kind === 'PAYMENT'
-        ? toPaymentItem(a, trip)
-        : a.kind === 'CLAIM'
-          ? toClaimItem(a, trip)
-          : a.kind === 'EXCEPTION'
-            ? toExceptionItem(a, trip)
-            : null;
+          ? toPaymentItem(a, trip)
+          : a.kind === 'CLAIM'
+            ? toClaimItem(a, trip)
+            : a.kind === 'EXCEPTION'
+              ? toExceptionItem(a, trip)
+              : null;
     if (item) items.push(item);
   }
   return items;

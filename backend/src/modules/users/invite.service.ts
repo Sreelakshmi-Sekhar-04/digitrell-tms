@@ -2,12 +2,21 @@ import { prisma } from '../../lib/prisma';
 import { badRequest, notFound } from '../../errors/http-error';
 import { hashPassword, newSessionToken } from '../../lib/password';
 import { audit } from '../../lib/audit';
-import { sessionUser } from '../../middleware/auth.middleware';
+import { portalLinkActive, sessionUser } from '../../middleware/auth.middleware';
 import { parseInvitePassword } from './invite.validation';
 
 async function findInvite(token: string) {
-  const user = await prisma.user.findUnique({ where: { inviteToken: token }, include: { company: true } });
-  if (!user || !user.isActive || !user.inviteExpiresAt || user.inviteExpiresAt < new Date()) {
+  const user = await prisma.user.findUnique({
+    where: { inviteToken: token },
+    include: { company: true, driver: true, consignee: true },
+  });
+  if (
+    !user ||
+    !user.isActive ||
+    !portalLinkActive(user) ||
+    !user.inviteExpiresAt ||
+    user.inviteExpiresAt < new Date()
+  ) {
     throw notFound('This invite link has expired or was already used. Ask your logistics head for a new one.');
   }
   return user;

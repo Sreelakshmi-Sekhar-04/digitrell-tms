@@ -5,6 +5,10 @@ export interface ApiErrorBody {
   code: string;
   message: string;
   fields?: Record<string, string>;
+  /** LR_INCOMPLETE: what is still missing before the LR can be issued. */
+  missing?: string[];
+  /** DUPLICATE_CONSIGNEE: the record that already exists. */
+  duplicateOf?: { id: string; number: string; name: string; isActive: boolean };
 }
 
 /** Error thrown for any non-2xx response or network failure. */

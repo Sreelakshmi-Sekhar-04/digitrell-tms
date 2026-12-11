@@ -13,7 +13,15 @@ export const PRE_PICKUP = ['AWARDED', 'SOURCING_TRUCK', 'TRUCK_CONFIRMED', 'CLEA
 /** Statuses that can still need attention: not yet paid for (DELIVERED waits for POD review). */
 export const LIVE_STATUSES = [...PRE_PICKUP, 'IN_TRANSIT', 'ON_HOLD', 'DELIVERED'];
 
-export const TRIP_VIEWS = ['in_transit', 'arriving_today', 'delayed', 'at_risk', 'late', 'exceptions', 'pods_pending'] as const;
+export const TRIP_VIEWS = [
+  'in_transit',
+  'arriving_today',
+  'delayed',
+  'at_risk',
+  'late',
+  'exceptions',
+  'pods_pending',
+] as const;
 export type TripView = (typeof TRIP_VIEWS)[number];
 
 export type ExceptionType = 'DELAYED' | 'MISSED_PICKUP' | 'NO_TRUCK_DRIVER' | 'NO_TRACKING' | 'MISSING_DOCS';

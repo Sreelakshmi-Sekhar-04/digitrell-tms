@@ -16,7 +16,7 @@ test('capture key screens', async ({ page, request }) => {
   const compare = await book(anita, r, { reference: 'PO-77810' });
   await carrierAccepts(request, compare.number, r.deccan);
   const billed = await deliveredTrip(request, anita, r);
-  await integration.pod(request, billed.number);
+  await integration.podAccepted(request, billed.number);
   await integration.invoice(request, billed.number, { number: 'INV-0902', freight: 43800 });
   const damaged = await deliveredTrip(request, anita, r, 2);
   await integration.pod(request, damaged.number, { remarks: '2 ctn damaged' });

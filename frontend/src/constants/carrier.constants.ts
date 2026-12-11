@@ -1,5 +1,6 @@
 import type { Tone } from '@/components/ui/Chip';
 import type {
+  DriverAccess,
   CarrierUserForm,
   DocState,
   Driver,
@@ -105,9 +106,26 @@ export const POLICY_AGENTS: { id: PolicyAgent; name: string; desc: string }[] = 
 export const POLICY_LEVELS = ['Suggest only', 'Ask first', 'Act within limits'];
 
 export const EMPTY_USER_FORM: CarrierUserForm = { name: '', phone: '', email: '', roles: [], language: 'en' };
+export const ASSOCIATION_OPTIONS = [
+  { value: 'EMPLOYEE', label: 'Employee' },
+  { value: 'CONTRACT', label: 'Contract driver' },
+  { value: 'OWNER_DRIVER', label: 'Owner-driver' },
+  { value: 'HIRED', label: 'Hired for trips' },
+];
+export const ASSOCIATION_LABEL: Record<string, string> = Object.fromEntries(
+  ASSOCIATION_OPTIONS.map((o) => [o.value, o.label]),
+);
 export const EMPTY_DRIVER_FORM: DriverForm = {
   name: '',
+  countryCode: '+91',
   phone: '',
+  altPhone: '',
+  address: '',
+  associationType: '',
+  licenceIssuingState: '',
+  licenceIssueDate: '',
+  usualTruckId: '',
+  email: '',
   licenceNumber: '',
   licenceClass: '',
   licenceExpiry: '',
@@ -185,6 +203,27 @@ export const PROBLEM_KIND_OPTIONS = [
   { value: 'OTHER', label: 'Other' },
 ];
 
+/** The 9 problem categories (mirror backend DRIVER_EXCEPTION_REASONS); a DELAY kind is only a notice, the rest hold the trip. */
+export const PROBLEM_REASON_OPTIONS = [
+  { value: 'VEHICLE_BREAKDOWN', label: 'Vehicle breakdown', kind: 'BREAKDOWN' },
+  { value: 'ACCIDENT', label: 'Accident', kind: 'ACCIDENT' },
+  { value: 'TRAFFIC_DELAY', label: 'Traffic delay', kind: 'DELAY' },
+  { value: 'ROAD_BLOCKAGE', label: 'Road blockage', kind: 'DELAY' },
+  { value: 'PICKUP_DELAY', label: 'Pickup delay', kind: 'DELAY' },
+  { value: 'DELIVERY_DELAY', label: 'Delivery delay', kind: 'DELAY' },
+  { value: 'VEHICLE_ISSUE', label: 'Vehicle issue', kind: 'OTHER' },
+  { value: 'CARGO_ISSUE', label: 'Cargo issue', kind: 'OTHER' },
+  { value: 'OTHER', label: 'Other', kind: 'OTHER' },
+];
+/** Older reason codes still stored on past problems. */
+export const LEGACY_PROBLEM_LABELS: Record<string, string> = {
+  PICKUP_NOT_READY: 'Pickup delay',
+  DELIVERY_LOCATION_UNAVAILABLE: 'Delivery delay',
+  VEHICLE_OR_CARGO_ISSUE: 'Vehicle or cargo issue',
+};
+export const problemLabel = (reason: string | null | undefined) =>
+  reason ? (PROBLEM_REASON_OPTIONS.find((o) => o.value === reason)?.label ?? LEGACY_PROBLEM_LABELS[reason] ?? reason) : '';
+
 export const FIX_OPTIONS = [
   { value: 'SWAP', label: 'Swap the truck' },
   { value: 'WAIT', label: 'Wait' },
@@ -198,3 +237,10 @@ export const PAYER_OPTIONS = [
 ];
 
 export const CLAIM_STATUS_TONES: Record<string, Tone> = { RAISED: 'action', ACCEPTED: 'billing', DISPUTED: 'danger' };
+
+export const DRIVER_ACCESS_UI: Record<DriverAccess['status'], { label: string; tone: Tone }> = {
+  NONE: { label: 'No app access', tone: 'neutral' },
+  INVITED: { label: 'Invited', tone: 'action' },
+  ACTIVE: { label: 'App active', tone: 'success' },
+  REVOKED: { label: 'Access removed', tone: 'neutral' },
+};

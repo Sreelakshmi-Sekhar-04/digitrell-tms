@@ -48,6 +48,9 @@ export const nowIstLocal = () => new Date(Date.now() + IST_OFFSET_MS).toISOStrin
 /** Calendar day in India (YYYY-MM-DD) of a given moment. */
 export const istDayOf = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
+/** A datetime-local value typed as India time (pairs with nowIstLocal), as an ISO string; whatever the device's zone. */
+export const istLocalToIso = (local: string) => (local ? new Date(`${local}:00+05:30`).toISOString() : undefined);
+
 /** A datetime-local input value as an ISO string, or undefined when empty. */
 export const localToIso = (local: string) => (local ? new Date(local).toISOString() : undefined);
 

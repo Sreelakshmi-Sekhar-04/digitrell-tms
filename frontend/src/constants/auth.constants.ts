@@ -6,6 +6,8 @@ export const ROLE_LABELS: Record<string, string> = {
   OWNER: 'Owner (approver)',
   TRAFFIC_MANAGER: 'Traffic manager',
   ACCOUNTS: 'Accounts',
+  DRIVER: 'Driver',
+  CONSIGNEE: 'Consignee (receiving)',
 };
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
