@@ -36,11 +36,18 @@ const ICONS: Record<string, string> = {
   invoice: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
   box: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8',
   doc: 'M7 3h7l4 4v14H7zM14 3v4h4M10 13h5M10 17h5',
+  alert: 'M12 3l9 16H3zM12 10v4M12 17v.01',
+  people: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M16 5.5a3 3 0 0 1 0 5.5M18 20a6 6 0 0 0-3-5.2',
+  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   ask: 'M12 17v.01M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
 };
 
 const iconFor = (q: string) => {
   const t = q.toLowerCase();
+  if (/exception/.test(t)) return ICONS.alert!;
+  if (/carrier/.test(t)) return ICONS.people!;
+  if (/manage/.test(t)) return ICONS.doc!;
+  if (/^view shipments/.test(t)) return ICONS.list!;
   if (/book|assign/.test(t)) return ICONS.truck!;
   if (/approval|waiting/.test(t)) return ICONS.check!;
   if (/award|quote/.test(t)) return ICONS.award!;

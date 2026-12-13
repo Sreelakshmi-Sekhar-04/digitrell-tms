@@ -3,6 +3,7 @@ import { asyncHandler } from '../../utils/async-handler';
 import { bodyOf, companyOf, userOf } from '../../utils/request.utils';
 import * as assistantActions from './assistant.actions';
 import * as assistantService from './assistant.service';
+import * as assistantGuide from './assistant.guide';
 import { MODEL_ERROR_MESSAGE } from './assistant.constants';
 import { parseSendMessage } from './assistant.validation';
 import { attachmentsOf, withAttachmentNote } from './attachments';
@@ -88,4 +89,20 @@ export const confirmAction = asyncHandler(async (req, res) => {
 
 export const cancelAction = asyncHandler(async (req, res) => {
   res.json(await assistantActions.cancelAction(contextOf(req), req.params.id));
+});
+
+/** Guided booking: the grouped form with this company's options (GET) and its answers prepared as a card (POST). */
+export const guidedBookingForm = asyncHandler(async (req, res) => {
+  res.json(await assistantGuide.guidedBookingForm(contextOf(req)));
+});
+
+export const guidedBooking = asyncHandler(async (req, res) => {
+  const body = bodyOf(req) as { conversationId?: unknown };
+  const conversationId = typeof body?.conversationId === 'string' && body.conversationId ? body.conversationId : null;
+  res.json(
+    await assistantGuide.prepareGuidedBooking(contextOf(req), {
+      conversationId,
+      values: assistantGuide.parseGuidedValues(body),
+    }),
+  );
 });

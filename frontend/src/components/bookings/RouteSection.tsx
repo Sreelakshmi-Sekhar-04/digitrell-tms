@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { istDate, nowIstLocal } from '@/utils/date.utils';
-import { WEIGHT_PLACEHOLDER, WEIGHT_UNITS } from '@/constants/booking.constants';
-import type { BookingForm, WeightUnit } from '@/types/booking.types';
+import { QuickPicks } from '@/components/bookings/QuickPicks';
+import type { BookingForm } from '@/types/booking.types';
 import type { Address } from '@/types/master.types';
 
 export interface SectionProps {
@@ -13,7 +13,14 @@ export interface SectionProps {
   clearErrors: (match: (key: string) => boolean) => void;
 }
 
-/** Pickup, drop, pickup date, reporting time and weight. */
+const DAYS = [
+  { label: 'Today', offset: 0 },
+  { label: 'Tomorrow', offset: 1 },
+  { label: 'Day after', offset: 2 },
+];
+const TIMES = ['09:00', '12:00', '15:00'];
+
+/** Pickup, drop, pickup date and reporting time, with one-tap days and times. */
 export function RouteSection({
   form,
   errors,
@@ -59,48 +66,45 @@ export function RouteSection({
           </option>
         ))}
       </SelectField>
-      <TextField
-        label="Pickup date"
-        required
-        type="date"
-        min={istDate(0)}
-        value={form.pickupDate}
-        onChange={(e) => set('pickupDate', e.target.value)}
-        error={errors.pickupDate}
-      />
-      <TextField
-        label="Reporting time"
-        required
-        type="datetime-local"
-        min={nowIstLocal()}
-        value={form.reportingAt}
-        onChange={(e) => set('reportingAt', e.target.value)}
-        error={errors.reportingAt}
-        help="When the truck must be at the plant."
-      />
-      <TextField
-        label="Weight"
-        required
-        inputMode="decimal"
-        placeholder={WEIGHT_PLACEHOLDER[form.weightUnit]}
-        value={form.weight}
-        onChange={(e) => set('weight', e.target.value.replace(/[^\d.,]/g, ''))}
-        error={errors.weight}
-        trailing={
-          <select
-            aria-label="Weight unit"
-            value={form.weightUnit}
-            onChange={(e) => set('weightUnit', e.target.value as WeightUnit)}
-            className="h-9 rounded-md border-0 bg-transparent pr-1 text-sm font-semibold text-ink-soft focus:outline focus:outline-2 focus:outline-brand"
-          >
-            {WEIGHT_UNITS.map((u) => (
-              <option key={u.value} value={u.value}>
-                {u.label}
-              </option>
-            ))}
-          </select>
-        }
-      />
+      <div>
+        <TextField
+          label="Pickup date"
+          required
+          type="date"
+          min={istDate(0)}
+          value={form.pickupDate}
+          onChange={(e) => set('pickupDate', e.target.value)}
+          error={errors.pickupDate}
+        />
+        <QuickPicks
+          label="Pickup day"
+          testId="booking-day-pick"
+          value={form.pickupDate}
+          onPick={(v) => set('pickupDate', v)}
+          items={DAYS.map((d) => ({ label: d.label, value: istDate(d.offset) }))}
+        />
+      </div>
+      <div>
+        <TextField
+          label="Reporting time"
+          required
+          type="datetime-local"
+          min={nowIstLocal()}
+          value={form.reportingAt}
+          onChange={(e) => set('reportingAt', e.target.value)}
+          error={errors.reportingAt}
+          help="When the truck must be at the plant."
+        />
+        {form.pickupDate && (
+          <QuickPicks
+            label="Reporting time on the pickup date"
+            testId="booking-time-pick"
+            value={form.reportingAt}
+            onPick={(v) => set('reportingAt', v)}
+            items={TIMES.map((t) => ({ label: t, value: `${form.pickupDate}T${t}` }))}
+          />
+        )}
+      </div>
     </div>
   );
 }

@@ -179,7 +179,7 @@ export class FakeChatModel implements ChatModel {
     }
     // A voice transcript with everything a booking needs goes straight to prepare_booking (no form).
     const isVoice = messages.some((m) => m.role === 'system' && /speech transcript/.test(m.content));
-    if (isVoice && /book a truck/i.test(text)) {
+    if (isVoice && /book a (truck|shipment)/i.test(text)) {
       const r = text.match(/from\s+(.+?)\s+to\s+([A-Za-z]+)/i);
       const wm = weightAndMode(text);
       const q = text.match(/(\d+)\s*(bags?|cartons?|boxes)\s+(?:of\s+)?([A-Za-z ]+?)(?:,|\s+\d|$)/i);
@@ -199,7 +199,7 @@ export class FakeChatModel implements ChatModel {
         });
     }
     // A voice transcript (the service adds the voice note): the form comes back pre-filled with what was heard.
-    if (/book a truck/i.test(text) && messages.some((m) => m.role === 'system' && /speech transcript/.test(m.content))) {
+    if (/book a (truck|shipment)/i.test(text) && messages.some((m) => m.role === 'system' && /speech transcript/.test(m.content))) {
       const route = text.match(/from\s+(.+?)\s+to\s+([A-Za-z]+)/i);
       const weight = text.match(/(\d+(?:\.\d+)?)\s*(?:ton|tonne|tonnes)/i);
       const prefill: Record<string, string | number> = {
@@ -212,7 +212,7 @@ export class FakeChatModel implements ChatModel {
         fields: BOOKING_FORM.fields.map((f) => (f.key in prefill ? { ...f, value: prefill[f.key] } : f)),
       });
     }
-    if (/book a truck/i.test(text)) return call('request_details', BOOKING_FORM);
+    if (/book a (truck|shipment)/i.test(text)) return call('request_details', BOOKING_FORM);
     if (/addresses/i.test(text)) return call('list_addresses', {});
     const read = text.match(/^\s*(invoice|claims)\s*:(.*)$/is);
     if (read)

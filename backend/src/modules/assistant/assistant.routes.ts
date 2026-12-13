@@ -22,6 +22,9 @@ assistantRouter.get('/conversations/:id', assistantController.conversation);
 /** The user's decision on something the assistant prepared (for example a booking). */
 assistantRouter.post('/actions/:id/confirm', assistantController.confirmAction);
 assistantRouter.post('/actions/:id/cancel', assistantController.cancelAction);
+/** Guided booking (click-first chat): the grouped form, and its answers prepared as a card (nothing is booked). */
+assistantRouter.get('/guide/booking-form', assistantController.guidedBookingForm);
+assistantRouter.post('/guide/booking', assistantController.guidedBooking);
 
 /** Serves the assistant to one company type and lets every other request fall through to the next module. */
 const assistantFor = (type: 'SHIPPER' | 'CARRIER') => (req: Request, res: Response, next: NextFunction) =>

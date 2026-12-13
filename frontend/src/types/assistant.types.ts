@@ -60,6 +60,70 @@ export interface AssistantForm {
   id: string;
   title: string;
   fields: AssistantFormField[];
+  /** Set on the chat's own Book a shipment form: its answers are prepared directly (not sent to the AI as text). */
+  guided?: 'booking';
+}
+
+/** What a click in the guided (click-first) chat asks for. Each one maps to an existing page or API. */
+export type GuideIntent =
+  | { kind: 'menu' }
+  | { kind: 'book'; prefill?: Record<string, string | number>; label?: string }
+  | { kind: 'track' }
+  | { kind: 'search'; q: string }
+  | { kind: 'shipment'; id: string }
+  | { kind: 'shipments' }
+  | { kind: 'shipmentList'; label: string; tab?: string; view?: string; from?: 'shipments' | 'exceptions' | 'bookings' }
+  | { kind: 'exceptions' }
+  | { kind: 'bookings' }
+  | { kind: 'carriers' }
+  | { kind: 'carrierList'; q?: string }
+  | { kind: 'carrier'; id: string }
+  | { kind: 'lanes' }
+  | { kind: 'lane'; id: string }
+  | { kind: 'other' }
+  /** Sends the text to the AI as a normal message. */
+  | { kind: 'ask'; text: string };
+
+export interface GuideOption {
+  label: string;
+  intent: GuideIntent;
+  /** A short count or note shown beside the label, e.g. "4". */
+  hint?: string;
+}
+
+/** A compact selectable record (shipment, carrier, lane). */
+export interface GuideRecord {
+  id: string;
+  title: string;
+  subtitle?: string;
+  meta?: string;
+  /** Trip status code, shown as the app's status chip. */
+  status?: string;
+  /** A plain chip (carrier status, lane rule). */
+  badge?: string;
+  intent?: GuideIntent;
+}
+
+/** A read-only summary of one record, with its fields as label/value lines. */
+export interface GuideDetail {
+  title: string;
+  status?: string;
+  badge?: string;
+  lines: { label: string; value: string }[];
+}
+
+/** The click-first parts of an assistant message. */
+export interface GuideBlock {
+  /** The choices for the next step. */
+  options?: GuideOption[];
+  records?: GuideRecord[];
+  detail?: GuideDetail;
+  /** Buttons that open an existing page (the panel closes). */
+  links?: { label: string; href: string; primary?: boolean }[];
+  /** A search box; typed text in the composer answers it too. */
+  search?: { placeholder: string; target: 'shipment' | 'carrier' };
+  /** Small navigation chips: back to the previous step, main menu. */
+  nav?: GuideOption[];
 }
 
 export interface AssistantMessageRecord {
@@ -119,4 +183,10 @@ export interface ChatMessage {
   /** Set when the text was spoken and transcribed. */
   source?: 'voice';
   error?: ChatError;
+  /** Click-first content of a guided reply (options, records, links). */
+  guide?: GuideBlock;
+  /** A guided reply that is loading: what it is looking up. */
+  pendingLabel?: string;
+  /** A failed guided reply: the step to run again on Retry. */
+  retryIntent?: GuideIntent;
 }

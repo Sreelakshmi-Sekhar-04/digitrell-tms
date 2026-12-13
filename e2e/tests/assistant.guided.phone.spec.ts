@@ -1,0 +1,49 @@
+import type { Page } from '@playwright/test';
+import { USERS, expect, loginUi, test } from './helpers';
+
+/** The click-first assistant and Book a shipment on a phone (390 × 844): no sideways scroll, tap targets fit. */
+const lastReply = (page: Page) => page.locator('[data-testid="assistant-message"][data-role="assistant"]').last();
+const noOverflow = async (page: Page) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+const shot = (page: Page, name: string) => page.screenshot({ path: `../docs/assistant/screenshots/${name}.png` });
+
+test.describe('Guided assistant on a phone', () => {
+  test('main options, a guided list and the grouped booking card fit the screen', async ({ page }) => {
+    await loginUi(page, USERS.demoHead);
+    await page.getByTestId('assistant-open').click();
+    await expect(page.getByTestId('assistant-starter')).toHaveCount(7);
+    await noOverflow(page);
+    await shot(page, '20-phone-welcome');
+
+    await page.getByTestId('assistant-starter').filter({ hasText: 'Track a shipment' }).click();
+    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+    await expect(lastReply(page).getByTestId('assistant-guide-record').first()).toBeVisible();
+    await noOverflow(page);
+    await shot(page, '21-phone-track');
+
+    await page.getByTestId('assistant-menu').click();
+    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+    await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'Book a shipment' }).click();
+    const form = lastReply(page).getByTestId('assistant-form');
+    await expect(form).toBeVisible();
+    await expect(form.getByTestId('assistant-form-step')).toHaveAttribute('data-step', 'route');
+    await form.locator('[data-field="pickup"]').getByTestId('assistant-form-option').first().click();
+    await form.locator('[data-field="drop"]').getByTestId('assistant-form-option').first().click();
+    await expect(form.getByTestId('assistant-form-step')).toHaveAttribute('data-step', 'schedule');
+    await noOverflow(page);
+    // Every option is a comfortable tap target.
+    const box = (await form.getByTestId('assistant-form-option').first().boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    await shot(page, '22-phone-booking-schedule');
+  });
+
+  test('the Book a shipment page groups and one-tap days fit the screen', async ({ page }) => {
+    await loginUi(page, USERS.demoHead, '/shipments/new');
+    await expect(page.getByRole('heading', { level: 1, name: 'Book a shipment' })).toBeVisible();
+    await expect(page.getByTestId('booking-group')).toHaveCount(3);
+    await page.getByTestId('booking-day-pick').filter({ hasText: 'Tomorrow' }).click();
+    await expect(page.getByTestId('booking-time-pick').first()).toBeVisible();
+    await noOverflow(page);
+    await shot(page, '23-phone-booking-page');
+  });
+});
