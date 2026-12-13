@@ -35,8 +35,10 @@ test.describe('Guided booking API', () => {
   });
 
   test('prepares a card in the conversation, books nothing until Confirm, and Confirm books it', async ({ request }) => {
-    const api = await asUser(request, USERS.demoHead);
-    const res = await api.post('/assistant/guide/booking', { values: { ...VALUES(), reference: 'GUIDED-API-1' } });
+    // Sunrise Foods (seed), so the demo company keeps its fixed set of shipments for the demo tests.
+    const api = await asUser(request, USERS.shipperHead);
+    const values = { ...VALUES(), pickup: 'Ambattur DC, Chennai', drop: 'Hosur Plant, Bengaluru', truckType: '32ft MXL' };
+    const res = await api.post('/assistant/guide/booking', { values: { ...values, reference: 'GUIDED-API-1' } });
     expect(res.status()).toBe(200);
     const body = await res.json();
     expect(body.action).toMatchObject({ kind: 'CREATE_BOOKING', status: 'PENDING', confirmLabel: 'Confirm booking' });
@@ -46,14 +48,14 @@ test.describe('Guided booking API', () => {
     // The turn is in the conversation like any other (Past chats show it with its card).
     const conv = await (await api.get(`/assistant/conversations/${body.conversationId}`)).json();
     expect(conv.messages.map((m: { role: string }) => m.role)).toEqual(['user', 'assistant']);
-    expect(conv.messages[0].content).toContain('Pickup: Sriperumbudur Plant, Chennai');
+    expect(conv.messages[0].content).toContain('Pickup: Ambattur DC, Chennai');
     expect(conv.messages[1].action.id).toBe(body.action.id);
 
     const ok = await api.post(`/assistant/actions/${body.action.id}/confirm`);
     expect(ok.status()).toBe(200);
     const booked = (await (await api.get('/trips?days=0&q=GUIDED-API-1')).json()).trips;
     expect(booked).toHaveLength(1);
-    expect(booked[0]).toMatchObject({ truckType: '32ft SXL', weightTonnes: 9.5, status: 'QUOTES_REQUESTED' });
+    expect(booked[0]).toMatchObject({ truckType: '32ft MXL', weightTonnes: 9.5, status: 'QUOTES_REQUESTED' });
   });
 
   test('missing or invalid details come back as a message, never a booking', async ({ request }) => {

@@ -69,3 +69,32 @@ and history are unchanged. `GET /api/assistant/guide/booking-form` builds the gr
 
 Book a shipment (page): same fields and rules, now in titled groups (Route and timing, Truck and cargo, How to
 find a carrier, optional receiver details) with one-click date and reporting-time chips.
+
+## 4. Test results (Playwright)
+
+New specs: `assistant.guided.ui.spec.ts` (12), `book-shipment.guided.ui.spec.ts` (5), `assistant.guided.api.spec.ts` (6),
+`assistant.guided.phone.spec.ts` (2), `assistant.guided.tablet.spec.ts` (1). All 26 pass.
+
+Full suite (api, ui, ui-phone, ui-tablet), compared with a clean `main` run on the same machine:
+
+| Run | Passed | Failed | Skipped |
+|---|---|---|---|
+| `main` (baseline) | 342 | 138 | 18 |
+| this branch | 367 | 138* | 18 |
+
+\* The same tests that already fail on `main` (stale truck types such as `20ft SXL`, `/trips/` links now `/shipments/`,
+old wording; see open PR #23). The 3 demo-count tests that first failed here were caused by a new API test booking in
+the demo company; it now books in the seed company and they pass. No test that passes on `main` fails on this branch.
+
+Screenshots: `docs/assistant/screenshots/` (desktop 01-18, phone 20-23, tablet 24).
+
+## 5. Assumptions and limitations
+
+- Labels follow the app's sentence case ("Book a shipment", "Track a shipment"), not the title case in the request.
+- The guided menu is for the shipper workspace. The carrier assistant keeps its existing typed starters.
+- Guided lookups (track, lists, carriers) are read-only views over existing APIs and are not saved in Past chats;
+  the guided booking and anything sent to the AI are saved.
+- "Find a carrier" shows lanes and carrier master data; contract rates per route appear on the booking card itself
+  (from `lane-info` via the booking action), as on the booking page.
+- Lists show the latest 6 records with a link to the full page; the chat is not a replacement for the Shipments list.
+- Truck types in the chat use their master-data names (e.g. `32ft SXL`); the booking page shows the display labels.
