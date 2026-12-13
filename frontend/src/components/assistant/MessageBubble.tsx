@@ -5,7 +5,8 @@ import { MessageText } from './MessageText';
 import { ActionCard } from './ActionCard';
 import { SuggestionChips } from './SuggestionChips';
 import { AssistantForm } from './AssistantForm';
-import type { AssistantAction, ChatMessage } from '@/types/assistant.types';
+import { GuideBlock } from './GuideBlock';
+import type { AssistantAction, ChatMessage, GuideIntent } from '@/types/assistant.types';
 
 interface Props {
   message: ChatMessage;
@@ -18,8 +19,14 @@ interface Props {
   /** Quick replies; only passed for the latest message while no reply is loading. */
   suggestions?: string[];
   onSuggest?: (text: string) => void;
-  /** Only passed for the latest message while no reply is loading; sends the filled form as a message. */
-  onSubmitForm?: (text: string) => void;
+  /** Only passed for the latest message while no reply is loading; sends the filled form (lines, and values by key). */
+  onSubmitForm?: (text: string, values: Record<string, string>) => void;
+  /** A tapped guided option or record. Earlier messages keep theirs, so an earlier choice can be changed. */
+  onGuidePick?: (intent: GuideIntent, said: string) => void;
+  /** True while any reply loads: guided options wait. */
+  guideDisabled?: boolean;
+  /** Retry for a guided step that failed to load. */
+  onGuideRetry?: (messageId: string, intent: GuideIntent) => void;
   /** Registers the open form's answers reader (latest message only). */
   formAnswersRef?: MutableRefObject<(() => string) | null>;
 }
@@ -37,6 +44,9 @@ export function MessageBubble({
   onSuggest,
   onSubmitForm,
   formAnswersRef,
+  onGuidePick,
+  guideDisabled,
+  onGuideRetry,
 }: Props) {
   const waiting = m.status === 'streaming' && m.content === '';
   // A voice answer to an open card: the chosen answers, then "Spoken: …".
@@ -113,7 +123,7 @@ export function MessageBubble({
             {waiting && (
               <div data-testid="assistant-status" className="flex items-center gap-2 text-[13px] text-ink-muted">
                 <TypingDots />
-                <span>{statusLine || 'Thinking…'}</span>
+                <span>{m.pendingLabel || statusLine || 'Thinking…'}</span>
               </div>
             )}
             {m.status === 'streaming' && !waiting && statusLine && (
@@ -129,7 +139,12 @@ export function MessageBubble({
                 className="mt-1 rounded-btn bg-tone-danger-bg px-3 py-2 text-[13px] text-tone-danger"
               >
                 <p>{m.error.message}</p>
-                {m.error.retryable && canRetry && (
+                {m.error.retryable && m.retryIntent && onGuideRetry && (
+                  <Button size="sm" variant="secondary" className="mt-2" onClick={() => onGuideRetry(m.id, m.retryIntent!)} data-testid="assistant-retry">
+                    Retry
+                  </Button>
+                )}
+                {m.error.retryable && !m.retryIntent && canRetry && (
                   <Button size="sm" variant="secondary" className="mt-2" onClick={onRetry} data-testid="assistant-retry">
                     Retry
                   </Button>
@@ -139,6 +154,9 @@ export function MessageBubble({
           </div>
         )}
         {m.action && <ActionCard action={m.action} onPatch={onActionPatch} onRefresh={onActionRefresh} onNavigate={onNavigate} />}
+        {m.status === 'done' && m.guide && onGuidePick && (
+          <GuideBlock block={m.guide} onPick={onGuidePick} onNavigate={onNavigate} disabled={guideDisabled} />
+        )}
         {showForm && <AssistantForm key={m.form!.id} form={m.form} onSubmit={onSubmitForm!} answersRef={formAnswersRef} />}
         {m.status === 'done' && !showForm && suggestions && onSuggest && (
           <SuggestionChips items={suggestions.slice(0, 4)} onPick={onSuggest} testId="assistant-suggestion" />

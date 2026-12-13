@@ -1,3 +1,5 @@
+import type { GuideOption } from '@/types/assistant.types';
+
 export const ASSISTANT_MAX_MESSAGE = 2000;
 /** The character counter appears from this length. */
 export const ASSISTANT_COUNTER_FROM = 1800;
@@ -14,8 +16,9 @@ export const CARRIER_ASSISTANT_STARTERS = [
   'Upload a POD',
 ];
 
+/** Typed-question starters the AI answers (shown under Other in the guided menu). */
 export const ASSISTANT_STARTERS = [
-  'Book a truck',
+  'Book a shipment',
   "What's waiting for my approval?",
   'Award the best quote',
   'Show shipments on the road',
@@ -40,3 +43,18 @@ export const ASSISTANT_ERROR_TEXT: Record<string, { message: string; retryable: 
 };
 
 export const ASSISTANT_GENERIC_ERROR = 'The assistant could not answer just now. Please try again.';
+
+/** The guided chat's first question and its options (shipper workspace). Labels match the app's own names. */
+export const GUIDE_GREETING = 'What would you like to do today?';
+export const GUIDE_MENU: GuideOption[] = [
+  { label: 'Book a shipment', intent: { kind: 'book' } },
+  { label: 'Track a shipment', intent: { kind: 'track' } },
+  { label: 'View shipments', intent: { kind: 'shipments' } },
+  { label: 'Find a carrier', intent: { kind: 'carriers' } },
+  { label: 'Manage bookings', intent: { kind: 'bookings' } },
+  { label: 'View exceptions', intent: { kind: 'exceptions' } },
+  { label: 'Other', intent: { kind: 'other' } },
+];
+
+/** How many records a guided reply lists before pointing to the full page. */
+export const GUIDE_LIST_LIMIT = 6;

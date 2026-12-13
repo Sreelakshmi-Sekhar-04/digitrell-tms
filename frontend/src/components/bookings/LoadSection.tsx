@@ -1,10 +1,12 @@
 import { SelectField, TextField } from '@/components/ui/Field';
+import { WEIGHT_PLACEHOLDER, WEIGHT_UNITS } from '@/constants/booking.constants';
+import type { WeightUnit } from '@/types/booking.types';
 import { ChoiceChips, toRupeeInput } from '@/components/ui/Choice';
 import { useVehicleTypes } from '@/hooks/useVehicleTypes';
 import type { SectionProps } from '@/components/bookings/RouteSection';
 import { MaterialsField } from '@/components/bookings/MaterialsField';
 
-/** Truck type, body type, materials (with package counts and sizes) and delivery order number. */
+/** Truck type, body type, weight, materials (with package counts and sizes), delivery order number and budget. */
 export function LoadSection({ form, errors, set, clearErrors }: SectionProps) {
   const { truckChips, bodyTypes } = useVehicleTypes();
   return (
@@ -18,6 +20,29 @@ export function LoadSection({ form, errors, set, clearErrors }: SectionProps) {
         error={errors.truckType}
       />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <TextField
+          label="Weight"
+          required
+          inputMode="decimal"
+          placeholder={WEIGHT_PLACEHOLDER[form.weightUnit]}
+          value={form.weight}
+          onChange={(e) => set('weight', e.target.value.replace(/[^\d.,]/g, ''))}
+          error={errors.weight}
+          trailing={
+            <select
+              aria-label="Weight unit"
+              value={form.weightUnit}
+              onChange={(e) => set('weightUnit', e.target.value as WeightUnit)}
+              className="h-9 rounded-md border-0 bg-transparent pr-1 text-sm font-semibold text-ink-soft focus:outline focus:outline-2 focus:outline-brand"
+            >
+              {WEIGHT_UNITS.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.label}
+                </option>
+              ))}
+            </select>
+          }
+        />
         <SelectField
           label="Body type"
           optional

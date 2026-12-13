@@ -18,18 +18,19 @@ async function ask(page: Page, text: string) {
 }
 
 test.describe('Chat assistant panel (desktop)', () => {
-  test('opens with an empty state and starter questions; a starter sends and gets a reply', async ({ page }) => {
+  test('opens with an empty state and the main options; Other offers questions the AI answers', async ({ page }) => {
     await loginUi(page, USERS.demoHead);
     await expect(page.getByTestId('assistant-panel')).toBeHidden();
     await openPanel(page);
     await expect(page.getByTestId('assistant-empty')).toBeVisible();
-    await expect(page.getByTestId('assistant-starter')).toHaveCount(6);
+    await expect(page.getByTestId('assistant-starter')).toHaveCount(7);
 
-    await page.getByTestId('assistant-starter').filter({ hasText: 'waiting for my approval' }).click();
-    const messages = page.getByTestId('assistant-message');
-    await expect(messages.first()).toHaveAttribute('data-role', 'user');
-    await expect(messages.first()).toContainText('waiting for my approval');
+    await page.getByTestId('assistant-starter').filter({ hasText: 'Other' }).click();
     await expect(page.getByTestId('assistant-empty')).toHaveCount(0);
+    await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'waiting for my approval' }).click();
+    const messages = page.getByTestId('assistant-message');
+    await expect(messages.nth(2)).toHaveAttribute('data-role', 'user');
+    await expect(messages.nth(2)).toContainText('waiting for my approval');
     await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
     await expect(lastReply(page)).toContainText(/approvals? waiting for you|Nothing is waiting for your approval/);
     await expect(lastReply(page)).not.toContainText('{');
@@ -129,15 +130,15 @@ test.describe('Chat assistant panel (desktop)', () => {
   });
 });
 
-test.describe('Chat assistant: book a truck (desktop)', () => {
+test.describe('Chat assistant: book a shipment (desktop)', () => {
   const futureDate = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
   const bookText = `book: pickup=Sriperumbudur Plant; drop=Kompally DC; pickupDate=${futureDate}; truckType=32ft SXL; material=Packed rice bags; weightTonnes=14`;
   const card = (page: Page) => page.getByTestId('assistant-action-card').last();
 
-  test('a "Book a truck" starter is offered', async ({ page }) => {
+  test('a "Book a shipment" starter is offered', async ({ page }) => {
     await loginUi(page, USERS.demoHead);
     await openPanel(page);
-    await expect(page.getByTestId('assistant-starter').filter({ hasText: 'Book a truck' })).toBeVisible();
+    await expect(page.getByTestId('assistant-starter').filter({ hasText: 'Book a shipment' })).toBeVisible();
   });
 
   test('book via chat: card with lines, Confirm shows Booked link, and the link opens the trip', async ({ page }) => {

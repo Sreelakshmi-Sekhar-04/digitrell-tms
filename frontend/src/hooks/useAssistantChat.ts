@@ -14,7 +14,7 @@ import type {
 } from '@/types/assistant.types';
 
 let seq = 0;
-const localId = (p: string) => `${p}-${Date.now()}-${++seq}`;
+export const localId = (p: string) => `${p}-${Date.now()}-${++seq}`;
 
 /** Messages, streaming state, history and abort for the shipper chat assistant. */
 export function useAssistantChat() {
@@ -162,6 +162,21 @@ export function useAssistantChat() {
     [abort],
   );
 
+  /** Adds messages made in the browser (guided steps) to the open chat. */
+  const appendLocal = useCallback((items: ChatMessage[]) => setMessages((all) => [...all, ...items]), []);
+
+  /** Updates one message by its id (a guided step that finished loading). */
+  const patchMessage = useCallback(
+    (id: string, patch: Partial<ChatMessage>) => patchLast(id, () => patch),
+    [patchLast],
+  );
+
+  /** A guided booking opened a conversation on the server: later messages continue it. */
+  const adoptConversation = useCallback((id: string) => {
+    convRef.current = id;
+    setConversationId(id);
+  }, []);
+
   /** Applies a new state to the action card with this id. */
   const patchAction = useCallback((actionId: string, patch: Partial<AssistantAction>) => {
     setMessages((all) =>
@@ -182,6 +197,9 @@ export function useAssistantChat() {
   }, [patchAction]);
 
   return {
+    appendLocal,
+    patchMessage,
+    adoptConversation,
     patchAction,
     refreshActions,
     messages,
