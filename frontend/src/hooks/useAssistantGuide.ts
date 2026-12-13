@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { localId, type useAssistantChat } from '@/hooks/useAssistantChat';
-import { MENU_NAV, pendingLabel, runGuideIntent } from '@/utils/assistant-guide.utils';
+import { BOOK_FALLBACK, MENU_NAV, missingRoute, pendingLabel, runGuideIntent } from '@/utils/assistant-guide.utils';
 import { toChatError } from '@/utils/assistant.utils';
 import type { AssistantAction, AssistantForm, ChatMessage, GuideIntent } from '@/types/assistant.types';
 
@@ -136,6 +136,11 @@ export function useAssistantGuide(chat: Chat) {
           });
         }
       } catch (e) {
+        if (missingRoute(e)) {
+          // The API has no guided booking route (older server): the assistant or the page can still book.
+          chat.patchMessage(reply.id, { status: 'done', pendingLabel: undefined, ...BOOK_FALLBACK });
+          return;
+        }
         const message =
           e instanceof ApiError && e.status < 500 && e.body.message ? e.body.message : toChatError(e).message;
         chat.patchMessage(reply.id, {

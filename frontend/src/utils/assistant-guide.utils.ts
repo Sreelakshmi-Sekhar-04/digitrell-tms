@@ -1,4 +1,4 @@
-import { api } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
 import { dateShort, dateTimeIST } from '@/utils/date.utils';
 import { rupees, tonnes } from '@/utils/format.utils';
 import { TRIP_TABS } from '@/constants/trip.constants';
@@ -79,6 +79,11 @@ async function shipmentList(
 ): Promise<GuideReply> {
   const query: Record<string, string> = intent.view ? { view: intent.view } : { tab: intent.tab ?? 'all' };
   const res = await api<TripListRes>(tripsPath(query));
+  // An API without the waiting tab answers with every shipment: keep only those still finding a carrier.
+  if (intent.tab === 'waiting') {
+    const waiting = res.trips.filter((t) => t.group === 'waiting');
+    if (waiting.length !== res.trips.length) Object.assign(res, { trips: waiting, total: waiting.length });
+  }
   const page = intent.view
     ? `/shipments?view=${encodeURIComponent(intent.view)}`
     : intent.tab && intent.tab !== 'all' && intent.tab !== 'waiting'
@@ -378,8 +383,33 @@ interface BookingFormRes {
   recent: { label: string; values: Record<string, string | number> }[];
 }
 
+/** The API's answer for a route it does not have (an API that is older than this screen). */
+export const missingRoute = (e: unknown) =>
+  e instanceof ApiError && ((e.status === 404 && e.body.message === 'No such API route.') || e.status === 405);
+
+/** When the quick booking form cannot be used: book with the AI (its own booking form) or on the page. */
+export const BOOK_FALLBACK: GuideReply = {
+  content:
+    'The quick booking form is not available on this server yet. You can still book with the assistant, which asks for the same details, or on the Book a shipment page.',
+  guide: {
+    options: [{ label: 'Book with the assistant', intent: { kind: 'ask', text: 'Book a shipment' } }],
+    links: [{ label: 'Open the Book a shipment page', href: '/shipments/new', primary: true }],
+    nav: [MENU_NAV],
+  },
+};
+
 async function book(intent: Extract<GuideIntent, { kind: 'book' }>): Promise<GuideReply> {
-  const { form, recent } = await api<BookingFormRes>('/assistant/guide/booking-form');
+  let res: BookingFormRes;
+  try {
+    res = await api<BookingFormRes>('/assistant/guide/booking-form');
+  } catch (e) {
+    if (missingRoute(e)) {
+      console.warn('assistant: /assistant/guide/booking-form is missing on the API; restart or redeploy the backend.');
+      return BOOK_FALLBACK;
+    }
+    throw e;
+  }
+  const { form, recent } = res;
   const pickup = form.fields.find((f) => f.key === 'pickup');
   if (!pickup?.options?.length)
     return {
