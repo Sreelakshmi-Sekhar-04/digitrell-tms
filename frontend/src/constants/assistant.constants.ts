@@ -58,3 +58,31 @@ export const GUIDE_MENU: GuideOption[] = [
 
 /** How many records a guided reply lists before pointing to the full page. */
 export const GUIDE_LIST_LIMIT = 6;
+
+/** Carrier roles that may do each kind of work, exactly as the carrier screens and API (load.routes.ts). */
+export const CARRIER_CAN = {
+  answer: ['OWNER', 'TRAFFIC_MANAGER'],
+  assign: ['OWNER', 'TRAFFIC_MANAGER'],
+  run: ['OWNER', 'TRAFFIC_MANAGER'],
+  bill: ['OWNER', 'ACCOUNTS'],
+  approve: ['OWNER', 'ACCOUNTS'],
+  owner: ['OWNER'],
+} as const;
+
+/**
+ * The carrier's guided menu. `roles` lists who sees the option (absent: every carrier role); the API checks the
+ * same roles again on every request, so hiding an option is only a convenience. Labels use the app's own names.
+ */
+export const CARRIER_GUIDE_MENU: (GuideOption & { roles?: readonly string[] })[] = [
+  { label: 'Quote requests', intent: { kind: 'cLoads', view: 'offers', label: 'Quote requests' } },
+  { label: 'Assign truck and driver', intent: { kind: 'cLoads', view: 'assign', label: 'Waiting for a truck' }, roles: CARRIER_CAN.assign },
+  { label: 'Update shipment status', intent: { kind: 'cLoads', view: 'status', label: 'Ready for pickup and in transit' }, roles: CARRIER_CAN.run },
+  { label: 'View shipments', intent: { kind: 'cShipments' } },
+  { label: 'Submit POD', intent: { kind: 'cLoads', view: 'pod', label: 'Waiting for the POD' }, roles: CARRIER_CAN.run },
+  { label: 'Problems and exceptions', intent: { kind: 'cLoads', view: 'hold', label: 'Shipments on hold' } },
+  { label: 'Billing and payments', intent: { kind: 'cBilling' }, roles: CARRIER_CAN.bill },
+  { label: 'Approvals', intent: { kind: 'cApprovals' }, roles: CARRIER_CAN.approve },
+  { label: 'Fleet availability', intent: { kind: 'cFleet' } },
+  { label: 'Performance', intent: { kind: 'cPerformance' } },
+  { label: 'Other', intent: { kind: 'other' } },
+];

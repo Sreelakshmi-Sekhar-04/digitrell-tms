@@ -3,9 +3,24 @@
 import { useCallback, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { localId, type useAssistantChat } from '@/hooks/useAssistantChat';
-import { BOOK_FALLBACK, MENU_NAV, missingRoute, pendingLabel, runGuideIntent } from '@/utils/assistant-guide.utils';
+import {
+  BOOK_FALLBACK,
+  MENU_NAV,
+  missingRoute,
+  pendingLabel,
+  runGuideIntent,
+  type GuideEnv,
+} from '@/utils/assistant-guide.utils';
+import { actionArgs } from '@/utils/assistant-guide.carrier';
 import { toChatError } from '@/utils/assistant.utils';
-import type { AssistantAction, AssistantForm, ChatMessage, GuideIntent } from '@/types/assistant.types';
+import type {
+  AssistantAction,
+  AssistantForm,
+  ChatMessage,
+  GuideAction,
+  GuideIntent,
+  GuideOption,
+} from '@/types/assistant.types';
 
 type Chat = ReturnType<typeof useAssistantChat>;
 
@@ -16,6 +31,15 @@ interface GuidedBookingRes {
   form?: AssistantForm;
   error?: string;
   fields?: Record<string, string>;
+}
+
+interface GuidedActionRes {
+  conversationId: string;
+  reply: string;
+  action?: AssistantAction;
+  error?: string;
+  fields?: Record<string, string>;
+  options?: string[];
 }
 
 const userMsg = (content: string): ChatMessage => ({
@@ -38,14 +62,64 @@ const pending = (label: string): ChatMessage => ({
  * The click-first side of the chat: each option the user taps runs one guided step (see assistant-guide.utils)
  * and adds the user's choice and the reply to the same conversation. "Ask" options go to the AI as text.
  */
-export function useAssistantGuide(chat: Chat) {
+export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
   const [busy, setBusy] = useState(false);
+
+  /**
+   * Carrier: a tapped action (or a small form's answers) prepared by the server's own action as a card. A role
+   * the action does not allow is refused by the server (403) and shown as its message; nothing is stored.
+   */
+  const prepareAction = useCallback(
+    async (replyId: string, action: GuideAction, said: string, attachmentIds: string[] = []) => {
+      const again: GuideOption = { label: 'Main menu', intent: { kind: 'menu' } };
+      // Back to the shipment, to see its new state and the next step once this card is confirmed.
+      const number = typeof action.args.number === 'string' ? action.args.number : '';
+      const nav: GuideOption[] = number
+        ? [{ label: `← ${number}`, intent: { kind: 'cSearch', q: number } }, again]
+        : [again];
+      try {
+        const r = await api<GuidedActionRes>('/assistant/guide/action', {
+          method: 'POST',
+          json: {
+            kind: action.kind,
+            args: action.args,
+            said,
+            ...(attachmentIds.length ? { attachmentIds } : {}),
+            ...(chat.conversationId ? { conversationId: chat.conversationId } : {}),
+          },
+        });
+        chat.adoptConversation(r.conversationId);
+        const detail = r.fields ? Object.values(r.fields).filter((m) => !r.error?.includes(m)) : [];
+        chat.patchMessage(replyId, {
+          status: 'done',
+          pendingLabel: undefined,
+          content: [r.reply, ...detail, ...(r.options?.length ? [`Options: ${r.options.join(', ')}`] : [])].join('\n'),
+          action: r.action,
+          guide: { nav },
+        });
+      } catch (e) {
+        const message =
+          e instanceof ApiError && e.status < 500 && e.body.message ? e.body.message : toChatError(e).message;
+        chat.patchMessage(replyId, {
+          status: 'done',
+          pendingLabel: undefined,
+          content: `That could not be prepared. ${message}`,
+          guide: { nav },
+        });
+      }
+    },
+    [chat],
+  );
 
   const fill = useCallback(
     async (replyId: string, intent: GuideIntent) => {
       setBusy(true);
       try {
-        const r = await runGuideIntent(intent);
+        if (intent.kind === 'cPrepare') {
+          await prepareAction(replyId, intent.action, intent.label);
+          return;
+        }
+        const r = await runGuideIntent(intent, env);
         chat.patchMessage(replyId, {
           status: 'done',
           content: r.content,
@@ -69,7 +143,7 @@ export function useAssistantGuide(chat: Chat) {
         setBusy(false);
       }
     },
-    [chat],
+    [chat, env, prepareAction],
   );
 
   /** Runs a step; `said` is what the user's bubble shows (the option's label, or what they typed). */
@@ -156,5 +230,21 @@ export function useAssistantGuide(chat: Chat) {
     [busy, chat],
   );
 
-  return { busy, run, retry, submitBooking };
+  /** A carrier action's small form (reason, ETA, units, LR number...): its answers prepared as a card. */
+  const submitAction = useCallback(
+    async (action: GuideAction, lines: string, values: Record<string, string>, attachmentIds: string[] = []) => {
+      if (busy || chat.streaming) return;
+      const reply = pending('Checking it with the app’s rules…');
+      chat.appendLocal([userMsg(lines || 'Continue'), reply]);
+      setBusy(true);
+      try {
+        await prepareAction(reply.id, { ...action, args: actionArgs(action, values) }, lines, attachmentIds);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, chat, prepareAction],
+  );
+
+  return { busy, run, retry, submitBooking, submitAction };
 }

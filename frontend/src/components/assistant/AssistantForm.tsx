@@ -226,7 +226,7 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
   const pill = (active: boolean) => (active ? SELECTED_CLASS : CHIP_CLASS);
   // The chat's own booking form offers only master-data values (addresses, truck types, units, carrier search);
   // a material may be new. Forms from the AI keep "Other…" on every choice.
-  const allowOther = (f: AssistantFormField) => !form.guided || f.key === 'material';
+  const allowOther = (f: AssistantFormField) => form.guided !== 'booking' || f.key === 'material';
 
   const renderChoice = (f: AssistantFormField, auto?: () => void) => {
     const options = f.options ?? [];

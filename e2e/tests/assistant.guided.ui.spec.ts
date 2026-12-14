@@ -282,13 +282,12 @@ test.describe('Guided assistant: application data and navigation', () => {
     await expect(lastReply(page).getByTestId('assistant-guide-detail')).toHaveCount(0);
   });
 
-  test('the carrier assistant keeps its own starters', async ({ page }) => {
+  test('the carrier assistant has its own guided menu, never the shipper options', async ({ page }) => {
     await loginUi(page, USERS.carrier);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    const open = page.getByTestId('assistant-open');
-    if ((await open.count()) === 0) return; // carriers without the assistant
-    await open.click();
-    await expect(page.getByTestId('assistant-starter').first()).toContainText('What shipments are waiting for me?');
-    await expect(page.getByTestId('assistant-menu')).toHaveCount(0);
+    await page.getByTestId('assistant-open').click();
+    // Carrier options (see carrier-assistant.guided.ui.spec.ts); none of the shipper's.
+    await expect(page.getByTestId('assistant-starter').first()).toContainText('Quote requests');
+    await expect(page.getByTestId('assistant-starter').filter({ hasText: /Book a shipment|Find a carrier/ })).toHaveCount(0);
   });
 });

@@ -4,6 +4,7 @@ import { bodyOf, companyOf, userOf } from '../../utils/request.utils';
 import * as assistantActions from './assistant.actions';
 import * as assistantService from './assistant.service';
 import * as assistantGuide from './assistant.guide';
+import * as guidedActions from './assistant.guide-action';
 import { MODEL_ERROR_MESSAGE } from './assistant.constants';
 import { parseSendMessage } from './assistant.validation';
 import { attachmentsOf, withAttachmentNote } from './attachments';
@@ -105,4 +106,13 @@ export const guidedBooking = asyncHandler(async (req, res) => {
       values: assistantGuide.parseGuidedValues(body),
     }),
   );
+});
+
+/** Guided action (click-first chat): a tapped option prepared as a card by the action itself; nothing changes yet. */
+export const guidedAction = asyncHandler(async (req, res) => {
+  const body = bodyOf(req);
+  const ctx = contextOf(req);
+  const { def, args, said, conversationId } = guidedActions.parseGuidedAction(body, ctx.user.companyType);
+  const attachments = attachmentsOf(req, body);
+  res.json(await guidedActions.prepareGuidedAction(ctx, def, { conversationId, kind: def.kind, args, said, attachments }));
 });
