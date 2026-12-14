@@ -127,7 +127,27 @@ Changed
 Reused unchanged: carrier actions and their role checks, `savePendingAction`/`confirmAction`, attachments, carrier
 load/fleet/home/approvals APIs, `ActionCard`, `MessageBubble`, `AssistantForm`, `GuideBlock`, `StarterCards`.
 
-## 7. Shipper side
+## 7. Test results (Playwright)
+
+New specs, all passing: `carrier-assistant.guided.api.spec.ts` (8: accept, assign with master data and a busy
+driver refused, status order enforced, report a problem, POD with an attachment, roles 403, isolation and other
+users' cards and conversations 404, bad requests 400), `carrier-assistant.guided.ui.spec.ts` (10: menus per role,
+accounts view-only, quote request accept, assign, status update, problem, POD, shipments/fleet/performance with
+real data and page links, billing, shipper menu unchanged), `.phone` (1) and `.tablet` (1).
+
+Full suite (api, ui, ui-phone, ui-tablet) on the same machine:
+
+| Run | Passed | Failed | Skipped |
+|---|---|---|---|
+| `main` (baseline) | 369 | 136 | 18 |
+| this branch | 449 | 77 | 18 |
+
+No test that passes on `main` fails on this branch (compared by test name). The 59 fewer failures come from the
+truck type fix in the two e2e helpers (same lines as PR #23). The remaining 77 fail on `main` too.
+
+Screenshots: `docs/assistant/screenshots/30-48` (desktop 30-45, phone 46-47, tablet 48).
+
+## 8. Shipper side
 
 The shipper menu, steps, booking form and fallback are unchanged (the shipper path never reaches the carrier steps;
 `POST /guide/action` refuses shipper users). The shipper guided specs still pass (see the test results).
