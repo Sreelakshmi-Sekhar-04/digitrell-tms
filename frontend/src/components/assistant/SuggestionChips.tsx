@@ -39,6 +39,7 @@ const ICONS: Record<string, string> = {
   alert: 'M12 3l9 16H3zM12 10v4M12 17v.01',
   people: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M16 5.5a3 3 0 0 1 0 5.5M18 20a6 6 0 0 0-3-5.2',
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  chart: 'M4 20h16M7 16v-5M12 16V7M17 16v-8',
   ask: 'M12 17v.01M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
 };
 
@@ -53,7 +54,10 @@ const iconFor = (q: string) => {
   if (/award|quote/.test(t)) return ICONS.award!;
   if (/road|transit/.test(t)) return ICONS.road!;
   if (/where|latest|track/.test(t)) return ICONS.pin!;
-  if (/invoice|due/.test(t)) return ICONS.invoice!;
+  if (/invoice|due|billing|payment/.test(t)) return ICONS.invoice!;
+  if (/status/.test(t)) return ICONS.road!;
+  if (/fleet/.test(t)) return ICONS.truck!;
+  if (/performance/.test(t)) return ICONS.chart!;
   if (/deliver|pod|upload/.test(t)) return ICONS.doc!;
   return ICONS.ask!;
 };

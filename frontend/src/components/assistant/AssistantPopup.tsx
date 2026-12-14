@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useToast } from '@/components/ui/Toast';
 import { useAssistantChat } from '@/hooks/useAssistantChat';
 import { useAssistantAttachments } from '@/hooks/useAssistantAttachments';
 import { Sparkle } from '@/components/dashboard/AiInsightParts';
-import { CARRIER_ASSISTANT_STARTERS, GUIDE_GREETING, GUIDE_MENU } from '@/constants/assistant.constants';
+import { GUIDE_GREETING, GUIDE_MENU } from '@/constants/assistant.constants';
+import { carrierMenu } from '@/utils/assistant-guide.carrier';
 import { useAssistantGuide } from '@/hooks/useAssistantGuide';
 import { useAuth } from '@/lib/auth';
 import type { GuideIntent } from '@/types/assistant.types';
@@ -35,8 +36,11 @@ const icon = {
  */
 export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   const chat = useAssistantChat();
-  const guide = useAssistantGuide(chat);
   const { user } = useAuth();
+  // One guided chat for both workspaces: the workspace picks the steps, the user's roles pick the options.
+  const env = useMemo(() => ({ carrier, user }), [carrier, user]);
+  const guide = useAssistantGuide(chat, env);
+  const menu = useMemo(() => (carrier ? carrierMenu(user) : GUIDE_MENU), [carrier, user]);
   const attach = useAssistantAttachments();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -78,8 +82,8 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     return () => document.removeEventListener('keydown', onDocKey);
   }, [open, close]);
 
-  // Guided options (shipper workspace). The carrier assistant keeps its typed starters.
-  const guided = !carrier;
+  // Guided options in both workspaces; typed and spoken text still go to the AI.
+  const guided = true;
   const pick = useCallback(
     (intent: GuideIntent, said: string) => {
       setView('chat');
@@ -101,14 +105,24 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
         // Typed text answers an open search (a shipment number, a carrier name)...
         const l = chat.messages[chat.messages.length - 1];
         const search = l?.role === 'assistant' && l.status === 'done' ? l.guide?.search : undefined;
-        if (search) return guide.run(search.target === 'shipment' ? { kind: 'search', q: t } : { kind: 'carrierList', q: t }, t);
+        if (search)
+          return guide.run(
+            search.target === 'load'
+              ? { kind: 'cSearch', q: t }
+              : search.target === 'shipment'
+                ? { kind: 'search', q: t }
+                : { kind: 'carrierList', q: t },
+            t,
+          );
+        // ...a carrier typing a shipment number gets that shipment's card and next steps...
+        if (carrier && /^SH-?\d+$/i.test(t)) return guide.run({ kind: 'cSearch', q: t.toUpperCase() }, t);
         // ...and a menu option typed out runs that option; anything else goes to the AI.
-        const option = GUIDE_MENU.find((o) => o.label.toLowerCase() === t.toLowerCase().replace(/[.!?]+$/, ''));
+        const option = menu.find((o) => o.label.toLowerCase() === t.toLowerCase().replace(/[.!?]+$/, ''));
         if (option && option.intent.kind !== 'other') return guide.run(option.intent, t);
       }
       await chat.send(t, files);
     },
-    [chat, guide, guided, attach],
+    [chat, guide, guided, attach, menu, carrier],
   );
 
   // Spoken text goes through the same path as typed text, marked as voice.
@@ -309,16 +323,16 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                     </h3>
                     <p className="mt-1 text-[14px] text-ink-muted">
                       {carrier
-                        ? 'I can look up shipments and quotes, assign a truck, mark a shipment delivered or attach a POD.'
+                        ? 'Pick an option to start: I will show your shipments, trucks and drivers to choose from. You can also type or speak.'
                         : 'Pick an option to start; I will show you the choices for each step. You can also type or speak.'}{' '}
                       Nothing changes until you press Confirm.
                     </p>
                   </div>
                   {guided && (
                     <StarterCards
-                      items={GUIDE_MENU.map((o) => o.label)}
+                      items={menu.map((o) => o.label)}
                       onPick={(label) => {
-                        const o = GUIDE_MENU.find((x) => x.label === label);
+                        const o = menu.find((x) => x.label === label);
                         if (o) pick(o.intent, o.label);
                       }}
                       testId="assistant-starter"
@@ -338,24 +352,20 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                           className="inline-flex min-h-[52px] items-center gap-2.5 rounded-xl bg-brand px-5 text-[15px] font-semibold text-white shadow-sm hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                         >
                           <MicIcon size={22} />
-                          Speak your booking
+                          {carrier ? 'Speak your request' : 'Speak your booking'}
                         </button>
                         <VoiceLangPicker voice={voice} />
                       </div>
                       <p className="mt-2.5 text-[12.5px] text-ink-soft" data-testid="assistant-voice-hint">
-                        Speak in any language — e.g. &apos;Kal Bhiwandi se Pune, 32 feet, 200 bags atta, 10 ton&apos;
+                        {carrier
+                          ? 'Speak in any language — e.g. ‘SH-1042 reached the drop’ or ‘Which shipments need a truck?’'
+                          : "Speak in any language — e.g. 'Kal Bhiwandi se Pune, 32 feet, 200 bags atta, 10 ton'"}
                       </p>
                       {voice.mode === 'browser' && (
                         <p className="mt-1 text-[12px] text-ink-muted" data-testid="assistant-voice-privacy">
                           Your browser&apos;s speech service converts your voice to text.
                         </p>
                       )}
-                    </div>
-                  )}
-                  {!guided && (
-                    <div>
-                      <p className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-ink-muted">Or start with</p>
-                      <StarterCards items={CARRIER_ASSISTANT_STARTERS} onPick={(q) => void submit(q)} testId="assistant-starter" label="Suggested questions" disabled={chat.streaming} />
                     </div>
                   )}
                 </section>
@@ -375,7 +385,16 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                     onSuggest={(t) => void submit(t)}
                     onSubmitForm={
                       i === chat.messages.length - 1 && !busy
-                        ? (t, values) => (m.form?.guided === 'booking' ? void guide.submitBooking(t, values) : void submit(t))
+                        ? (t, values) => {
+                            if (m.form?.guided === 'booking') return void guide.submitBooking(t, values);
+                            if (m.form?.guided === 'action' && m.form.guideAction) {
+                              // The signed POD photo waiting in the composer goes with the form's answers.
+                              const ids = m.form.guideAction.withFiles ? attach.readyRefs.map((f) => f.id) : [];
+                              if (ids.length) attach.clear();
+                              return void guide.submitAction(m.form.guideAction, t, values, ids);
+                            }
+                            void submit(t);
+                          }
                         : undefined
                     }
                     formAnswersRef={formAnswersRef}

@@ -39,7 +39,7 @@ export function GuideBlock({ block, onPick, onNavigate, disabled }: Props) {
           <header className="flex flex-wrap items-center gap-2 border-b border-line bg-brand-soft px-4 py-2.5">
             <h4 className="text-[14px] font-bold text-ink">{block.detail.title}</h4>
             {block.detail.status && <TripStatusChip status={block.detail.status} />}
-            {block.detail.badge && <Chip>{block.detail.badge}</Chip>}
+            {block.detail.badge && <Chip tone={block.detail.tone}>{block.detail.badge}</Chip>}
           </header>
           <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-1 px-4 py-2.5 text-[13px]">
             {block.detail.lines.map((l) => (
@@ -66,7 +66,7 @@ export function GuideBlock({ block, onPick, onNavigate, disabled }: Props) {
                 <span className="flex w-full flex-wrap items-center justify-between gap-1.5">
                   <span className="truncate text-[14px] font-semibold text-ink">{r.title}</span>
                   {r.status && <TripStatusChip status={r.status} />}
-                  {r.badge && <Chip>{r.badge}</Chip>}
+                  {r.badge && <Chip tone={r.tone}>{r.badge}</Chip>}
                 </span>
                 {r.subtitle && <span className="truncate text-[13px] text-ink-soft">{r.subtitle}</span>}
                 {r.meta && <span className="line-clamp-2 text-[12px] text-ink-muted">{r.meta}</span>}
@@ -84,7 +84,14 @@ export function GuideBlock({ block, onPick, onNavigate, disabled }: Props) {
             e.preventDefault();
             const t = q.trim();
             if (!t) return;
-            onPick(search.target === 'shipment' ? { kind: 'search', q: t } : { kind: 'carrierList', q: t }, t);
+            onPick(
+              search.target === 'load'
+                ? { kind: 'cSearch', q: t }
+                : search.target === 'shipment'
+                  ? { kind: 'search', q: t }
+                  : { kind: 'carrierList', q: t },
+              t,
+            );
             setQ('');
           }}
           className="flex gap-2"

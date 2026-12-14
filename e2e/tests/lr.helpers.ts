@@ -17,7 +17,7 @@ const rnd = (n: number) => String(Math.floor(Math.random() * 10 ** n)).padStart(
 export async function freshFleet(request: APIRequestContext) {
   const vijay = await asUser(request, USERS.carrier);
   const tRes = await vijay.post('/carrier/trucks', {
-    number: `TN${10 + Math.floor(Math.random() * 89)}LR${1000 + Math.floor(Math.random() * 8999)}`, truckType: '20ft SXL', ownership: 'OWN', capacityKg: 9000,
+    number: `TN${10 + Math.floor(Math.random() * 89)}LR${1000 + Math.floor(Math.random() * 8999)}`, truckType: '32ft SXL', ownership: 'OWN', capacityKg: 9000,
     rcExpiry: isoDay(900), insuranceExpiry: isoDay(300), permitExpiry: isoDay(300), fitnessExpiry: isoDay(300), pucExpiry: isoDay(100),
   });
   expect(tRes.status(), await tRes.text()).toBe(201);

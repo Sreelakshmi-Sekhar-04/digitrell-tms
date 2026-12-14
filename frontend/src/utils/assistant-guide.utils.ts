@@ -2,10 +2,23 @@ import { ApiError, api } from '@/lib/api';
 import { dateShort, dateTimeIST } from '@/utils/date.utils';
 import { rupees, tonnes } from '@/utils/format.utils';
 import { TRIP_TABS } from '@/constants/trip.constants';
-import { ASSISTANT_STARTERS, GUIDE_LIST_LIMIT, GUIDE_MENU } from '@/constants/assistant.constants';
+import {
+  ASSISTANT_STARTERS,
+  CARRIER_ASSISTANT_STARTERS,
+  GUIDE_LIST_LIMIT,
+  GUIDE_MENU,
+} from '@/constants/assistant.constants';
 import type { AssistantForm, GuideBlock, GuideIntent, GuideOption, GuideRecord } from '@/types/assistant.types';
 import type { TripDetail, TripListRes, TripSummary } from '@/types/trip.types';
 import type { Carrier, Lane } from '@/types/master.types';
+import type { SessionUser } from '@/types/auth.types';
+import { carrierPendingLabel, runCarrierIntent } from '@/utils/assistant-guide.carrier';
+
+/** Who the guided chat is for: the workspace picks the menu and steps, the user's roles pick the options. */
+export interface GuideEnv {
+  carrier: boolean;
+  user: SessionUser | null;
+}
 
 /**
  * The guided chat's steps. Each click runs one of these against the APIs the pages already use (same company
@@ -25,6 +38,8 @@ export function intentLabel(intent: GuideIntent, fallback: string): string {
 
 /** While a step loads: what it is looking up. */
 export function pendingLabel(intent: GuideIntent): string {
+  const carrier = carrierPendingLabel(intent);
+  if (carrier) return carrier;
   switch (intent.kind) {
     case 'book':
       return 'Getting your addresses and truck types…';
@@ -439,7 +454,9 @@ async function book(intent: Extract<GuideIntent, { kind: 'book' }>): Promise<Gui
 }
 
 /** Runs one guided step. Throws on API failure (the caller shows Retry). */
-export async function runGuideIntent(intent: GuideIntent): Promise<GuideReply> {
+export async function runGuideIntent(intent: GuideIntent, env?: GuideEnv): Promise<GuideReply> {
+  // The carrier workspace has its own steps over the carrier APIs; the chat around them is the same.
+  if (env?.carrier && intent.kind !== 'other' && intent.kind !== 'ask') return runCarrierIntent(intent, env.user);
   switch (intent.kind) {
     case 'menu':
       return { content: 'What would you like to do next?', guide: { options: GUIDE_MENU } };
@@ -481,7 +498,7 @@ export async function runGuideIntent(intent: GuideIntent): Promise<GuideReply> {
         content:
           'Sure. Type your question below, or pick one of these. I can look things up and prepare changes for you to confirm.',
         guide: {
-          options: ASSISTANT_STARTERS.filter((s) => !/^book/i.test(s)).map((s) => ({
+          options: (env?.carrier ? CARRIER_ASSISTANT_STARTERS : ASSISTANT_STARTERS.filter((s) => !/^book/i.test(s))).map((s) => ({
             label: s,
             intent: { kind: 'ask', text: s },
           })),
@@ -490,5 +507,7 @@ export async function runGuideIntent(intent: GuideIntent): Promise<GuideReply> {
       };
     case 'ask':
       throw new Error('ask is sent to the AI, not run as a guided step');
+    default:
+      throw new Error(`${intent.kind} is a carrier step`);
   }
 }

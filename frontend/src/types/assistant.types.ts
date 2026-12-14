@@ -1,4 +1,5 @@
 /** Shapes of /api/assistant (see backend assistant.mapper.ts and assistant.service.ts). */
+import type { Tone } from '@/components/ui/Chip';
 export interface AssistantConversation {
   id: string;
   title: string | null;
@@ -60,9 +61,43 @@ export interface AssistantForm {
   id: string;
   title: string;
   fields: AssistantFormField[];
-  /** Set on the chat's own Book a shipment form: its answers are prepared directly (not sent to the AI as text). */
-  guided?: 'booking';
+  /**
+   * Set on the chat's own forms: their answers are prepared directly (not sent to the AI as text). 'booking' is
+   * the shipper's Book a shipment form; 'action' is a carrier action (see guideAction).
+   */
+  guided?: 'booking' | 'action';
+  /** For guided 'action' forms: the carrier action to prepare and the arguments already chosen by clicks. */
+  guideAction?: GuideAction;
 }
+
+/** A carrier action a click prepares as a card (POST /assistant/guide/action). Kinds are the server's action kinds. */
+export interface GuideAction {
+  kind: string;
+  args: Record<string, string | number | boolean>;
+  /** Form answers that are option labels to send as codes, e.g. { kind: { Breakdown: 'BREAKDOWN' } }. */
+  codes?: Record<string, Record<string, string>>;
+  /** Attach the files waiting in the composer (the signed POD photo). */
+  withFiles?: boolean;
+}
+
+/** Carrier lists in the guided chat: a Shipments tab, or the shipments at one stage (by the load's panel). */
+export type CarrierLoadView =
+  | 'all'
+  | 'action'
+  | 'transit'
+  | 'delivered'
+  | 'closed'
+  | 'offers'
+  | 'assign'
+  | 'status'
+  | 'report'
+  | 'hold'
+  | 'pod'
+  | 'unbilled'
+  | 'invoiced';
+
+/** Small forms the carrier chat asks before preparing an action (each maps to one server action). */
+export type CarrierFormKind = 'decline' | 'loaded' | 'location' | 'delivered' | 'problem' | 'pod' | 'invoice' | 'dispute';
 
 /** What a click in the guided (click-first) chat asks for. Each one maps to an existing page or API. */
 export type GuideIntent =
@@ -82,7 +117,21 @@ export type GuideIntent =
   | { kind: 'lane'; id: string }
   | { kind: 'other' }
   /** Sends the text to the AI as a normal message. */
-  | { kind: 'ask'; text: string };
+  | { kind: 'ask'; text: string }
+  // Carrier workspace (assistant-guide.carrier.ts): the carrier's own shipments, fleet and billing.
+  | { kind: 'cShipments' }
+  | { kind: 'cLoads'; view: CarrierLoadView; label: string; filter?: { field: 'origin' | 'destination' | 'truckType'; value: string } }
+  | { kind: 'cSearch'; q: string }
+  | { kind: 'cLoad'; id: string }
+  | { kind: 'cAssign'; id: string; truck?: string }
+  | { kind: 'cForm'; id: string; form: CarrierFormKind; claim?: string }
+  /** Prepares a carrier action as a card (nothing changes until Confirm). */
+  | { kind: 'cPrepare'; action: GuideAction; label: string }
+  | { kind: 'cAdvances'; id: string }
+  | { kind: 'cFleet'; what?: 'trucks' | 'drivers' }
+  | { kind: 'cBilling' }
+  | { kind: 'cApprovals' }
+  | { kind: 'cPerformance' };
 
 export interface GuideOption {
   label: string;
@@ -101,6 +150,8 @@ export interface GuideRecord {
   status?: string;
   /** A plain chip (carrier status, lane rule). */
   badge?: string;
+  /** The badge's colour (carrier shipment stages use the app's own tones). */
+  tone?: Tone;
   intent?: GuideIntent;
 }
 
@@ -109,6 +160,7 @@ export interface GuideDetail {
   title: string;
   status?: string;
   badge?: string;
+  tone?: Tone;
   lines: { label: string; value: string }[];
 }
 
@@ -121,7 +173,7 @@ export interface GuideBlock {
   /** Buttons that open an existing page (the panel closes). */
   links?: { label: string; href: string; primary?: boolean }[];
   /** A search box; typed text in the composer answers it too. */
-  search?: { placeholder: string; target: 'shipment' | 'carrier' };
+  search?: { placeholder: string; target: 'shipment' | 'carrier' | 'load' };
   /** Small navigation chips: back to the previous step, main menu. */
   nav?: GuideOption[];
 }
