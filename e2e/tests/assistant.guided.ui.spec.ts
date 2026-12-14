@@ -166,6 +166,27 @@ test.describe('Guided assistant: loading and failures', () => {
   });
 });
 
+test.describe('Guided assistant: an API without the guided booking routes', () => {
+  // An API started before this feature (not restarted or redeployed) answers 404 "No such API route.".
+  test.use({ allowedConsole: /status of 404|guide\/booking-form is missing/ });
+
+  test('Book a shipment falls back to the assistant and the page instead of an error', async ({ page }) => {
+    await page.route('**/api/assistant/guide/**', (route) =>
+      route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'No such API route.' } } }),
+    );
+    await openAssistant(page);
+    await menu(page, 'Book a shipment');
+    await expect(lastReply(page).getByTestId('assistant-error')).toHaveCount(0);
+    await expect(lastReply(page)).toContainText('The quick booking form is not available on this server yet');
+    await expect(lastReply(page).getByTestId('assistant-guide-link').filter({ hasText: 'Open the Book a shipment page' })).toBeVisible();
+    await shot(page, '25-book-fallback');
+    // The AI's own booking form still works.
+    await option(page, 'Book with the assistant').click();
+    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+    await expect(lastReply(page).getByTestId('assistant-form')).toBeVisible();
+  });
+});
+
 test.describe('Guided assistant: application data and navigation', () => {
   test('tracking lists the real shipments on the road and opens the right shipment page', async ({ page, request }) => {
     const api = await asUser(request, USERS.demoHead);
