@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { API_URL } from '../test-env';
 import { USERS, apiLogin, asUser } from './helpers';
-import { awardedTrip, bookPune, refs } from './trips.helpers';
+import { awardedTrip, bookMode, bookPune, refs, sourcingLane } from './trips.helpers';
 import { deliveredByCarrier, freshFleet, loadedTrip, readyTrip } from './lr.helpers';
 
 /**
@@ -57,6 +57,37 @@ test.describe('Carrier guided chat actions (API)', () => {
     const conv = await (await divya.get(`/assistant/conversations/${c.conversationId}`)).json();
     expect(conv.messages.map((m: { role: string }) => m.role)).toEqual(['user', 'assistant', 'assistant']);
     expect(conv.messages[0].content).toBe('ACCEPT_OFFER test');
+  });
+
+  test('broadcast with a contract rate: Accept sends that rate as the quote and awards nothing', async ({ request }) => {
+    const anita = await asUser(request, USERS.shipperHead);
+    const trip = await bookMode(anita, await refs(anita), 'BROADCAST');
+    const vijay = await asUser(request, USERS.carrier);
+    const before = await loadOf(vijay, trip.id);
+    expect(before.offer).toMatchObject({ mode: 'BROADCAST', action: 'ACCEPT_OR_PASS' });
+    const c = await card(vijay, 'ACCEPT_OFFER', { number: trip.number });
+    expect(c.action.lines.map((l) => l.label)).toContain('After you accept');
+    const done = await confirm(vijay, c.action.id);
+    expect(done.result.message).toBe(`Quote sent for ${trip.number}, waiting for the shipper to award`);
+    const after = await loadOf(vijay, trip.id);
+    expect(after.panel).toBe('quoted');
+    expect(after.offer.myQuote.amount).toBe(before.offer.contractRate);
+    expect((await (await anita.get(`/trips/${trip.id}`)).json()).trip.status).toBe('QUOTES_REQUESTED');
+  });
+
+  test('broadcast without a contract rate: no accept card; the reply says to send a rate', async ({ request }) => {
+    const anita = await asUser(request, USERS.shipperHead);
+    const r = await refs(anita);
+    const lane = await sourcingLane(anita, { laneCarriers: [r.kaveri, r.northstar] });
+    try {
+      const trip = (await (await lane.book('BROADCAST', { quoteWindowHours: 4 })).json()).trip;
+      const res = await guide(await asUser(request, USERS.carrier), 'ACCEPT_OFFER', { number: trip.number });
+      const body = await res.json();
+      expect(body.action).toBeFalsy();
+      expect(body.reply).toContain('needs your own rate');
+    } finally {
+      await lane.restore();
+    }
   });
 
   test('assign truck and driver from master data; a driver already on a shipment is refused', async ({ request }) => {

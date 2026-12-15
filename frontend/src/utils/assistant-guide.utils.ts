@@ -1,5 +1,5 @@
 import { ApiError, api } from '@/lib/api';
-import { dateShort, dateTimeIST } from '@/utils/date.utils';
+import { dateShort, dateTimeIST, istDate, nowIstLocal } from '@/utils/date.utils';
 import { rupees, tonnes } from '@/utils/format.utils';
 import { TRIP_TABS } from '@/constants/trip.constants';
 import {
@@ -8,7 +8,7 @@ import {
   GUIDE_LIST_LIMIT,
   GUIDE_MENU,
 } from '@/constants/assistant.constants';
-import type { AssistantForm, GuideBlock, GuideIntent, GuideOption, GuideRecord } from '@/types/assistant.types';
+import type { ActionStatus, AssistantAction, AssistantForm, GuideBlock, GuideIntent, GuideOption, GuideRecord } from '@/types/assistant.types';
 import type { TripDetail, TripListRes, TripSummary } from '@/types/trip.types';
 import type { Carrier, Lane } from '@/types/master.types';
 import type { SessionUser } from '@/types/auth.types';
@@ -83,9 +83,10 @@ const tripsPath = (q: Record<string, string>) => `/trips?${new URLSearchParams({
 
 /** Records plus "showing N of M" so long lists stay short in the chat. */
 function listText(total: number, shown: number, noun: string) {
+  const n = total === 1 ? noun.replace(/^(\w+)s\b/, '$1') : noun;
   return total > shown
-    ? `Here are the latest ${shown} of ${total} ${noun}.`
-    : `Here ${total === 1 ? 'is' : 'are'} ${total} ${noun}.`;
+    ? `Here are the latest ${shown} of ${total} ${n}.`
+    : `Here ${total === 1 ? 'is' : 'are'} ${total} ${n}.`;
 }
 
 async function shipmentList(
@@ -111,10 +112,10 @@ async function shipmentList(
     };
   const shown = res.trips.slice(0, GUIDE_LIST_LIMIT);
   return {
-    content: `${intent.label}: ${listText(res.total, shown.length, 'shipments').toLowerCase()} Pick one to see its status.`,
+    content: `${intent.label === 'All' ? 'All shipments' : intent.label}: ${listText(res.total, shown.length, 'shipments').toLowerCase()} Pick one to see its status.`,
     guide: {
       records: shown.map(tripRecord),
-      links: [{ label: `Open ${intent.label} in Shipments`, href: page }],
+      links: [{ label: intent.label === 'All' ? 'Open Shipments' : `Open ${intent.label} in Shipments`, href: page }],
       nav: [parent, MENU_NAV],
     },
   };
@@ -173,7 +174,7 @@ async function search(q: string): Promise<GuideReply> {
   if (exact) return shipmentDetail(exact.id);
   const shown = res.trips.slice(0, GUIDE_LIST_LIMIT);
   return {
-    content: `${listText(res.total, shown.length, `shipments match “${q}”`)} Pick one.`,
+    content: `${listText(res.total, shown.length, `shipments matching “${q}”`)} Pick one.`,
     guide: {
       records: shown.map(tripRecord),
       links: [{ label: 'See all matches in Shipments', href: `/shipments?q=${encodeURIComponent(q)}&days=all` }],
@@ -299,7 +300,7 @@ async function carrierList(q?: string): Promise<GuideReply> {
     };
   const shown = found.slice(0, GUIDE_LIST_LIMIT);
   return {
-    content: `${listText(found.length, shown.length, needle ? `carriers match “${q}”` : 'active carriers')} Pick one, or search by name.`,
+    content: `${listText(found.length, shown.length, needle ? `carriers matching “${q}”` : 'active carriers')} Pick one, or search by name.`,
     guide: {
       records: shown.map((c) => ({
         id: c.id,
@@ -413,6 +414,36 @@ export const BOOK_FALLBACK: GuideReply = {
   },
 };
 
+const norm = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * A prefilled value counts only if the server would accept it: a choice must match one of today's options (ignoring
+ * case, and the option's own spelling is used), a date must not be past. A material may be new text. Anything else
+ * is left blank so the form asks. Returns the values to keep and the labels that were dropped.
+ */
+export function cleanPrefill(
+  fields: AssistantForm['fields'],
+  prefill: Record<string, string | number>,
+): { kept: Record<string, string | number>; dropped: string[] } {
+  const kept: Record<string, string | number> = {};
+  const dropped: string[] = [];
+  for (const f of fields) {
+    const raw = prefill[f.key];
+    if (raw === undefined || raw === '') continue;
+    if (f.kind === 'choice' && f.options?.length) {
+      const hit = f.options.find((o) => norm(o) === norm(raw));
+      if (hit) kept[f.key] = hit;
+      else if (f.key === 'material') kept[f.key] = String(raw);
+      else dropped.push(f.label);
+    } else if (f.kind === 'date' && !(String(raw) >= istDate(0) && String(raw) <= istDate(60))) {
+      dropped.push(f.label);
+    } else if (f.kind === 'datetime' && String(raw) < nowIstLocal()) {
+      dropped.push(f.label);
+    } else kept[f.key] = raw;
+  }
+  return { kept, dropped };
+}
+
 async function book(intent: Extract<GuideIntent, { kind: 'book' }>): Promise<GuideReply> {
   let res: BookingFormRes;
   try {
@@ -431,20 +462,34 @@ async function book(intent: Extract<GuideIntent, { kind: 'book' }>): Promise<Gui
       content: 'Shipments pick the pickup and drop from your saved addresses, so save your addresses first.',
       guide: { links: [{ label: 'Add addresses', href: '/masters?tab=addresses', primary: true }], nav: [MENU_NAV] },
     };
-  const prefill = intent.prefill ?? {};
-  const fields = form.fields.map((f) => (prefill[f.key] !== undefined ? { ...f, value: prefill[f.key] } : f));
+  const { kept, dropped } = cleanPrefill(form.fields, intent.prefill ?? {});
+  // Fields with a server default are selected in their own step, but are not "already answered" until touched.
+  const fields = form.fields.map((f) =>
+    kept[f.key] !== undefined
+      ? { ...f, value: kept[f.key] }
+      : f.value !== undefined && f.value !== ''
+        ? { ...f, isDefault: true }
+        : f,
+  );
+  const askAgain = dropped.length ? ` ${dropped.join(', ')} could not be kept (no longer available), so choose it again.` : '';
+  const content = intent.prefill
+    ? intent.label
+      ? `${dropped.length ? 'I filled in what I could from that shipment.' : 'I filled in the route, truck and material from that shipment.'}${askAgain} Choose the rest: related details are grouped together.`
+      : `Your answers are kept.${askAgain} Change what you need, then show the summary again.`
+    : 'Let’s book a shipment. Pick the details below; related ones are grouped together, and nothing is booked until you confirm.';
   return {
-    content: intent.prefill
-      ? 'I filled in the route, truck and material from that shipment. Choose the rest: related details are grouped together.'
-      : 'Let’s book a shipment. Pick the details below; related ones are grouped together, and nothing is booked until you confirm.',
+    content,
     form: { ...form, fields, guided: 'booking' },
     guide: {
       ...(recent.length && !intent.prefill
         ? {
-            options: recent.map((r) => ({
-              label: `Repeat: ${r.label}`,
-              intent: { kind: 'book', prefill: r.values, label: r.label },
-            })),
+            recent: {
+              label: 'Repeat a recent shipment',
+              options: recent.slice(0, 3).map((r) => ({
+                label: `Repeat: ${r.label}`,
+                intent: { kind: 'book', prefill: r.values, label: r.label },
+              })),
+            },
           }
         : {}),
       links: [{ label: 'Open the Book a shipment page', href: '/shipments/new' }],
@@ -510,4 +555,43 @@ export async function runGuideIntent(intent: GuideIntent, env?: GuideEnv): Promi
     default:
       throw new Error(`${intent.kind} is a carrier step`);
   }
+}
+
+/** A card's state as the user sees it: PENDING past its expiry counts as expired. */
+export const effectiveStatus = (a: AssistantAction): ActionStatus =>
+  a.status === 'PENDING' && Date.parse(a.expiresAt) <= Date.now() ? 'EXPIRED' : a.status;
+
+/**
+ * What to offer under a confirm card, by its state. Waiting: change the details (guided bookings). Confirmed: the
+ * next job, never "Change details" (the booking exists). Cancelled or expired: change the details, or start again.
+ */
+export function actionNext(
+  action: AssistantAction,
+  opts: { carrier: boolean; change?: GuideIntent },
+): GuideBlock | null {
+  const status = effectiveStatus(action);
+  const booking = action.kind === 'CREATE_BOOKING';
+  const change: GuideOption | null = opts.change ? { label: 'Change details', intent: opts.change } : null;
+  if (status === 'PENDING') return change ? { nav: [change, MENU_NAV] } : null;
+  if (status === 'CONFIRMED')
+    return {
+      options: opts.carrier
+        ? [
+            ...(action.tripNumber ? [{ label: `← ${action.tripNumber}`, intent: { kind: 'cSearch', q: action.tripNumber } } as GuideOption] : []),
+            { label: 'View shipments', intent: { kind: 'cShipments' } },
+          ]
+        : [
+            ...(booking ? [{ label: 'Book another shipment', intent: { kind: 'book' } } as GuideOption] : []),
+            { label: 'Track a shipment', intent: { kind: 'track' } },
+          ],
+      nav: [MENU_NAV],
+    };
+  // Cancelled or expired.
+  if (opts.carrier) return { nav: [MENU_NAV] };
+  if (booking)
+    return {
+      options: [change ?? { label: 'Book a shipment', intent: { kind: 'book' } }],
+      nav: [MENU_NAV],
+    };
+  return { nav: [MENU_NAV] };
 }

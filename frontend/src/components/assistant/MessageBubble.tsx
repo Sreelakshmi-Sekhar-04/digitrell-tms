@@ -6,11 +6,16 @@ import { ActionCard } from './ActionCard';
 import { SuggestionChips } from './SuggestionChips';
 import { AssistantForm } from './AssistantForm';
 import { GuideBlock } from './GuideBlock';
+import { actionNext } from '@/utils/assistant-guide.utils';
+import { compactAnswers } from '@/utils/assistant.utils';
+import { TEXT } from '@/constants/assistant.styles';
 import type { AssistantAction, ChatMessage, GuideIntent } from '@/types/assistant.types';
 
 interface Props {
   message: ChatMessage;
   statusLine: string | null;
+  /** The carrier desk: next steps under a card use carrier wording. */
+  carrier?: boolean;
   canRetry: boolean;
   onRetry: () => void;
   onNavigate: () => void;
@@ -35,6 +40,7 @@ interface Props {
 export function MessageBubble({
   message: m,
   statusLine,
+  carrier = false,
   canRetry,
   onRetry,
   onNavigate,
@@ -56,10 +62,11 @@ export function MessageBubble({
     return at < 0 ? null : { answers: m.content.slice(0, at), said: m.content.slice(at + 9) };
   })();
 
+  const compact = m.role === 'user' && !m.source && !m.attachments?.length ? compactAnswers(m.content) : null;
   if (m.role === 'user')
     return (
       <li data-testid="assistant-message" data-role="user" data-status={m.status} className="flex justify-end">
-        <div className="max-w-[80%] min-w-0 rounded-2xl rounded-br-md bg-brand px-3.5 py-2 text-sm text-white shadow-sm">
+        <div className={`min-w-0 max-w-[85%] rounded-xl rounded-br-sm bg-brand px-3 py-1.5 text-white shadow-sm ${TEXT.body}`}>
           <span className="sr-only">You said: </span>
           <p className="whitespace-pre-wrap break-words">
             {m.source === 'voice' && (
@@ -83,10 +90,16 @@ export function MessageBubble({
                 <span className="sr-only">(spoken) </span>
               </>
             )}
-            {spoken ? spoken.said : m.content}
+            {spoken ? spoken.said : compact ? compact : m.content}
           </p>
+          {compact && (
+            <details data-testid="assistant-message-details" className="mt-0.5">
+              <summary className={`cursor-pointer ${TEXT.small} opacity-90 hover:underline`}>All details</summary>
+              <p className={`mt-1 whitespace-pre-wrap break-words border-t border-white/25 pt-1 ${TEXT.small}`}>{m.content}</p>
+            </details>
+          )}
           {spoken && spoken.answers && (
-            <p data-testid="assistant-message-answers" className="mt-1.5 whitespace-pre-wrap break-words border-t border-white/25 pt-1.5 text-[12px] opacity-85">
+            <p data-testid="assistant-message-answers" className={`mt-1 whitespace-pre-wrap break-words border-t border-white/25 pt-1 ${TEXT.small} opacity-90`}>
               {spoken.answers}
             </p>
           )}
@@ -96,7 +109,7 @@ export function MessageBubble({
                 <li
                   key={a.id}
                   data-testid="assistant-message-attachment"
-                  className="max-w-full truncate rounded-full bg-white/20 px-2.5 py-0.5 text-xs"
+                  className={`max-w-full truncate rounded-full bg-white/20 px-2 py-0.5 ${TEXT.small}`}
                 >
                   {a.name}
                 </li>
@@ -107,18 +120,21 @@ export function MessageBubble({
       </li>
     );
 
+  // What to offer under a card follows the card's state: waiting, confirmed, cancelled or expired. A carrier card
+  // prepared by clicks already has its own way back to the shipment.
+  const nextBlock = m.action && onGuidePick && !(carrier && m.guide) && (m.changeIntent || !suggestions?.length) ? actionNext(m.action, { carrier, change: m.changeIntent }) : null;
   const showForm = m.status === 'done' && m.form && onSubmitForm;
   const showBubble = !!m.content || waiting || (m.status === 'streaming' && !!statusLine) || m.status === 'stopped' || (m.status === 'error' && !!m.error);
 
   return (
-    <li data-testid="assistant-message" data-role={m.role} data-status={m.status} className="flex items-start gap-2.5">
-      <span className="mt-0.5 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-tint sm:inline-flex" aria-hidden="true">
-        <Sparkle size={15} />
+    <li data-testid="assistant-message" data-role={m.role} data-status={m.status} className="flex items-start gap-2">
+      <span className="mt-0.5 hidden h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-tint sm:inline-flex" aria-hidden="true">
+        <Sparkle size={14} />
       </span>
-      <div className="min-w-0 flex-1 text-sm leading-relaxed">
+      <div className={`min-w-0 flex-1 ${TEXT.body}`}>
         <span className="sr-only">Assistant said: </span>
         {showBubble && (
-          <div className="rounded-2xl rounded-tl-md border border-line bg-white px-4 py-3 shadow-sm">
+          <div className="rounded-xl rounded-tl-sm border border-line bg-white px-3 py-2 shadow-sm">
             {m.content && <MessageText content={m.content} trips={m.trips} onNavigate={onNavigate} />}
             {waiting && (
               <div data-testid="assistant-status" className="flex items-center gap-2 text-[13px] text-ink-muted">
@@ -154,10 +170,16 @@ export function MessageBubble({
           </div>
         )}
         {m.action && <ActionCard action={m.action} onPatch={onActionPatch} onRefresh={onActionRefresh} onNavigate={onNavigate} />}
+        {m.status === 'done' && nextBlock && onGuidePick && (
+          <GuideBlock block={nextBlock} onPick={onGuidePick} onNavigate={onNavigate} disabled={guideDisabled} />
+        )}
         {m.status === 'done' && m.guide && onGuidePick && (
-          <GuideBlock block={m.guide} onPick={onGuidePick} onNavigate={onNavigate} disabled={guideDisabled} />
+          <GuideBlock block={m.guide} onPick={onGuidePick} onNavigate={onNavigate} disabled={guideDisabled} part={showForm ? 'before' : 'all'} />
         )}
         {showForm && <AssistantForm key={m.form!.id} form={m.form} onSubmit={onSubmitForm!} answersRef={formAnswersRef} />}
+        {showForm && m.guide && onGuidePick && (
+          <GuideBlock block={m.guide} onPick={onGuidePick} onNavigate={onNavigate} disabled={guideDisabled} part="after" />
+        )}
         {m.status === 'done' && !showForm && suggestions && onSuggest && (
           <SuggestionChips items={suggestions.slice(0, 4)} onPick={onSuggest} testId="assistant-suggestion" />
         )}

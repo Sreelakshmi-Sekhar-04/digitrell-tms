@@ -91,10 +91,21 @@ Screenshots: `docs/assistant/screenshots/` (desktop 01-18, phone 20-23, tablet 2
 ## 5. Assumptions and limitations
 
 - Labels follow the app's sentence case ("Book a shipment", "Track a shipment"), not the title case in the request.
-- The guided menu is for the shipper workspace. The carrier assistant keeps its existing typed starters.
+- Both workspaces have a guided menu; the carrier's is described in [CARRIER-GUIDED-CHAT.md](CARRIER-GUIDED-CHAT.md).
 - Guided lookups (track, lists, carriers) are read-only views over existing APIs and are not saved in Past chats;
   the guided booking and anything sent to the AI are saved.
 - "Find a carrier" shows lanes and carrier master data; contract rates per route appear on the booking card itself
   (from `lane-info` via the booking action), as on the booking page.
 - Lists show the latest 6 records with a link to the full page; the chat is not a replacement for the Shipments list.
 - Truck types in the chat use their master-data names (e.g. `32ft SXL`); the booking page shows the display labels.
+
+## 6. Compact redesign (shipper and carrier)
+
+- Look: one type scale and one chip/button style in `frontend/src/constants/assistant.styles.ts`. Panel 920 px wide, header 48 px,
+  one-row message box. Chips are 32 px with a mouse and 44 px on touch. A choice with more than 6 options is a dropdown.
+- Booking: repeat chips are deduplicated; a repeated value that is no longer offered (a retired truck type) is asked again; past dates
+  and times cannot be chosen; options under a card follow its state (waiting, confirmed, cancelled, expired).
+- New chat, or opening a past chat, drops any reply still loading for the old one.
+- Past chats do not link shipments named in old AI replies, except the ones on a booking card.
+- Tests: `assistant.guided.compact`, `assistant.guided.fixes`, `assistant.guided.carrier.phone`. Before and after:
+  `screenshots/00-before-after-desktop.png` and `screenshots/00-before-after-phone.png`.

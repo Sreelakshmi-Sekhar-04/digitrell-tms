@@ -289,7 +289,7 @@ async function loadDetail(id: string, user: Who): Promise<CarrierGuideReply> {
   add('Reporting time', l.reportingAt ? dateTimeIST(l.reportingAt) : null);
   add('Truck type', [l.truckType, l.bodyType].filter(Boolean).join(' · '));
   add('Material', [l.material, l.weightTonnes != null ? tonnes(l.weightTonnes) : ''].filter(Boolean).join(' · '));
-  add(l.panel === 'offer' ? 'Contract rate' : 'Freight', l.amount != null ? rupees(l.amount) : null);
+  add(l.panel === 'offer' ? 'Contract rate' : l.panel === 'quoted' ? 'Your quote' : 'Freight', l.amount != null ? rupees(l.amount) : null);
   add('Answer by', l.panel === 'offer' && l.respondBy ? dateTimeIST(l.respondBy) : null);
   if (x) {
     add('Truck', [x.truckNumber, x.driverName].filter(Boolean).join(' · '));
@@ -319,14 +319,26 @@ async function loadDetail(id: string, user: Who): Promise<CarrierGuideReply> {
   }
   add('Next step', l.nextStep);
   const options = loadOptions(l, user);
+  // A broadcast without a contract rate: the carrier types its own rate on the shipment page (its quote form).
+  const price = l.offer?.action === 'QUOTE' && can(user, CARRIER_CAN.answer);
   return {
-    content: options.length
+    content: price
+      ? l.panel === 'quoted'
+        ? `Your quote for ${l.number} is with the shipper. You can still change it on the shipment page.`
+        : `${l.number} needs your own rate. Press Send your rate to enter it, or pass.`
+      : options.length
       ? `Here is ${l.number}. What would you like to do?`
       : `Here is ${l.number}. There is nothing for you to do on it in the chat right now.`,
     guide: {
       detail: { title: l.number, badge: l.label, tone: l.tone, lines },
       options,
-      links: [{ label: 'Open shipment details', href: `/carrier/shipments/${encodeURIComponent(l.id)}`, primary: true }],
+      links: [
+        {
+          label: price ? (l.panel === 'quoted' ? 'Change your rate' : 'Send your rate') : 'Open shipment details',
+          href: `/carrier/shipments/${encodeURIComponent(l.id)}`,
+          primary: true,
+        },
+      ],
       nav: [back('View shipments', { kind: 'cShipments' }), CARRIER_MENU_NAV],
     },
   };

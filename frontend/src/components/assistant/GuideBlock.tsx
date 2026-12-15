@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Chip, TripStatusChip } from '@/components/ui/Chip';
 import { safeHref } from '@/utils/assistant.utils';
-import { CHIP_CLASS } from './SuggestionChips';
+import { BTN_PRIMARY_CLASS, BTN_SECONDARY_CLASS, CARD_CLASS, CARD_HEAD_CLASS, INPUT_CLASS, OPTION_CLASS, OPTION_HINT_CLASS, TEXT } from '@/constants/assistant.styles';
 import type { GuideBlock as Block, GuideIntent, GuideOption } from '@/types/assistant.types';
 
 interface Props {
@@ -13,35 +13,47 @@ interface Props {
   onPick: (intent: GuideIntent, said: string) => void;
   onNavigate: () => void;
   disabled?: boolean;
+  /** With a form under it: 'before' shows the shortcut row, 'after' the page links and navigation. */
+  part?: 'before' | 'after' | 'all';
 }
 
-const NAV_CLASS =
-  'inline-flex min-h-[36px] items-center rounded-full border border-line bg-canvas px-3 text-[13px] text-ink-soft hover:border-brand hover:bg-brand-tint hover:text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60';
-const LINK_CLASS =
-  'inline-flex min-h-[40px] items-center gap-1.5 rounded-btn border border-line-strong bg-white px-3.5 text-[13.5px] font-semibold text-ink hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
-const PRIMARY_LINK_CLASS =
-  'inline-flex min-h-[40px] items-center gap-1.5 rounded-btn bg-brand px-3.5 text-[13.5px] font-semibold text-white hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+const LINK_CLASS = BTN_SECONDARY_CLASS;
+const PRIMARY_LINK_CLASS = BTN_PRIMARY_CLASS;
 
 /** The click-first part of an assistant reply: options, records, a summary card, page links and navigation. */
-export function GuideBlock({ block, onPick, onNavigate, disabled }: Props) {
+export function GuideBlock({ block, onPick, onNavigate, disabled, part = 'all' }: Props) {
   const [q, setQ] = useState('');
   const pick = (o: GuideOption) => onPick(o.intent, o.label.replace(/^← /, ''));
   const search = block.search;
+  const head = part !== 'after';
+  const tail = part !== 'before';
 
   return (
-    <div className="mt-2 flex flex-col gap-2.5" data-testid="assistant-guide">
-      {block.detail && (
+    <div className="mt-2 flex flex-col gap-2" data-testid="assistant-guide">
+      {head && block.recent && block.recent.options.length > 0 && (
+        <div role="group" aria-label={block.recent.label} data-testid="assistant-guide-recent" className="flex flex-wrap items-center gap-1.5">
+          <span className={`${TEXT.small} font-semibold text-ink-muted`}>{block.recent.label}</span>
+          {block.recent.options.map((o) => (
+            <button key={o.label} type="button" disabled={disabled} onClick={() => pick(o)} data-testid="assistant-guide-option" title={o.label.replace(/^Repeat: /, '')} className={`${OPTION_CLASS} max-w-full`}>
+              <span className="sr-only">Repeat: </span>
+              <span className="truncate">{o.label.replace(/^Repeat: /, '')}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {head && block.detail && (
         <section
           data-testid="assistant-guide-detail"
           aria-label={block.detail.title}
-          className="overflow-hidden rounded-2xl border border-line bg-white shadow-sm"
+          className={CARD_CLASS}
         >
-          <header className="flex flex-wrap items-center gap-2 border-b border-line bg-brand-soft px-4 py-2.5">
-            <h4 className="text-[14px] font-bold text-ink">{block.detail.title}</h4>
+          <header className={CARD_HEAD_CLASS}>
+            <h4 className={`${TEXT.subheading} text-ink`}>{block.detail.title}</h4>
             {block.detail.status && <TripStatusChip status={block.detail.status} />}
             {block.detail.badge && <Chip tone={block.detail.tone}>{block.detail.badge}</Chip>}
           </header>
-          <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-1 px-4 py-2.5 text-[13px]">
+          <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-0.5 px-3 py-2 text-[13px] leading-snug">
             {block.detail.lines.map((l) => (
               <div key={l.label} className="contents" data-testid="assistant-guide-line">
                 <dt className="text-ink-muted">{l.label}</dt>
@@ -52,31 +64,32 @@ export function GuideBlock({ block, onPick, onNavigate, disabled }: Props) {
         </section>
       )}
 
-      {block.records && block.records.length > 0 && (
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2" aria-label="Results">
+      {head && block.records && block.records.length > 0 && (
+        <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2" aria-label="Results">
           {block.records.map((r) => (
             <li key={r.id} className="min-w-0">
+              {/* A record with nothing to open (a driver already on a trip) is listed but cannot be picked. */}
               <button
                 type="button"
                 disabled={disabled || !r.intent}
                 onClick={() => r.intent && onPick(r.intent, r.title)}
                 data-testid="assistant-guide-record"
-                className="flex h-full w-full min-w-0 flex-col gap-1 rounded-xl border border-line bg-white px-3.5 py-2.5 text-left shadow-sm transition hover:border-brand hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-default disabled:opacity-70"
+                className="flex h-full w-full min-w-0 flex-col gap-0.5 rounded-lg border border-line bg-white px-3 py-1.5 text-left shadow-sm transition enabled:hover:border-brand enabled:hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-default disabled:opacity-70 [@media(pointer:coarse)]:min-h-[44px]"
               >
                 <span className="flex w-full flex-wrap items-center justify-between gap-1.5">
-                  <span className="truncate text-[14px] font-semibold text-ink">{r.title}</span>
+                  <span className={`truncate ${TEXT.subheading} text-ink`}>{r.title}</span>
                   {r.status && <TripStatusChip status={r.status} />}
                   {r.badge && <Chip tone={r.tone}>{r.badge}</Chip>}
                 </span>
-                {r.subtitle && <span className="truncate text-[13px] text-ink-soft">{r.subtitle}</span>}
-                {r.meta && <span className="line-clamp-2 text-[12px] text-ink-muted">{r.meta}</span>}
+                {r.subtitle && <span className={`truncate ${TEXT.support} text-ink-soft`}>{r.subtitle}</span>}
+                {r.meta && <span className={`line-clamp-2 ${TEXT.small} text-ink-muted`}>{r.meta}</span>}
               </button>
             </li>
           ))}
         </ul>
       )}
 
-      {search && (
+      {head && search && (
         <form
           role="search"
           data-testid="assistant-guide-search"
@@ -103,7 +116,7 @@ export function GuideBlock({ block, onPick, onNavigate, disabled }: Props) {
             placeholder={search.placeholder}
             aria-label={search.placeholder}
             disabled={disabled}
-            className="h-10 min-w-0 flex-1 rounded-btn border border-line-strong bg-white px-3 text-[14px] text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand"
+            className={`${INPUT_CLASS} min-w-0 flex-1`}
           />
           <button type="submit" disabled={disabled || !q.trim()} className={LINK_CLASS}>
             Search
@@ -111,8 +124,8 @@ export function GuideBlock({ block, onPick, onNavigate, disabled }: Props) {
         </form>
       )}
 
-      {block.options && block.options.length > 0 && (
-        <div role="group" aria-label="Choose one" className="flex flex-wrap gap-2">
+      {head && block.options && block.options.length > 0 && (
+        <div role="group" aria-label="Choose one" className="flex flex-wrap gap-1.5">
           {block.options.map((o) => (
             <button
               key={o.label}
@@ -120,11 +133,11 @@ export function GuideBlock({ block, onPick, onNavigate, disabled }: Props) {
               disabled={disabled}
               onClick={() => pick(o)}
               data-testid="assistant-guide-option"
-              className={`${CHIP_CLASS} inline-flex items-center gap-2`}
+              className={OPTION_CLASS}
             >
               {o.label}
               {o.hint !== undefined && (
-                <span className="rounded-full bg-brand-tint px-2 py-0.5 text-[12px] font-semibold text-brand-dark">
+                <span className={OPTION_HINT_CLASS}>
                   {o.hint}
                 </span>
               )}
@@ -133,8 +146,8 @@ export function GuideBlock({ block, onPick, onNavigate, disabled }: Props) {
         </div>
       )}
 
-      {((block.links?.length ?? 0) > 0 || (block.nav?.length ?? 0) > 0) && (
-        <div className="flex flex-wrap items-center gap-2">
+      {tail && ((block.links?.length ?? 0) > 0 || (block.nav?.length ?? 0) > 0) && (
+        <div className="flex flex-wrap items-center gap-1.5">
           {block.links?.map((l) => {
             const href = safeHref(l.href);
             return href ? (
@@ -157,7 +170,7 @@ export function GuideBlock({ block, onPick, onNavigate, disabled }: Props) {
               disabled={disabled}
               onClick={() => pick(o)}
               data-testid="assistant-guide-nav"
-              className={NAV_CLASS}
+              className={OPTION_CLASS}
             >
               {o.label}
             </button>

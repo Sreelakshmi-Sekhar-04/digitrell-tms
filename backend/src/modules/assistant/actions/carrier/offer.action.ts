@@ -1,4 +1,5 @@
 import { inr } from '../../../../utils/format.utils';
+import { acceptContractRateTx } from '../../../tender/carrier-quote.service';
 import { acceptOfferTx, declineOfferTx } from '../../../tender/tender.service';
 import type { ActionDefinition, SummaryLine } from '../../assistant.types';
 import { str } from '../../tools/booking.tools';
@@ -13,6 +14,7 @@ import {
   wrongState,
   istText,
   type LoadState,
+  type SignatureExtra,
 } from './carrier.shared';
 
 const NUMBER = { type: 'string', description: 'Shipment number as shown in the app, e.g. SH-1042' };
@@ -36,7 +38,13 @@ async function prepareOffer(ctx: Parameters<ActionDefinition['prepare']>[0], arg
   return { trip, state };
 }
 
-/** Accept the offer at the contract rate (carrier spec C2): awards the load; the amount is never taken from the chat. */
+/** Accepting awards the shipment or, on a broadcast, only sends the rate: a card shown for one is stale for the other. */
+const offerMode: SignatureExtra = (trip) => trip.sourcingMode ?? 'WATERFALL';
+
+/**
+ * Accept the offer at the contract rate, as the shipment page does: a broadcast sends that rate as the quote and the
+ * shipper awards; any other offer awards the load at once. The amount is never taken from the chat.
+ */
 export const acceptOfferAction: ActionDefinition = {
   kind: 'ACCEPT_OFFER',
   title: 'Accept shipment',
@@ -50,19 +58,29 @@ export const acceptOfferAction: ActionDefinition = {
   },
   async prepare(ctx, args) {
     const { trip, state } = await prepareOffer(ctx, args);
+    const broadcast = trip.sourcingMode === 'BROADCAST';
+    // No contract rate on this lane: there is nothing to accept, the carrier prices it on the shipment page.
+    if (broadcast && !trip.quotes.some((q) => q.carrierId === ctx.companyId && q.rateCardLineId))
+      throw wrongState(`${trip.number} needs your own rate. Open the shipment, enter it and press Send quote.`);
+    const lines = offerLines(state);
+    if (broadcast) lines.push({ label: 'After you accept', value: 'This is sent as your quote; the shipper then awards one carrier' });
     return {
-      payload: { tripId: trip.id, number: trip.number },
-      lines: offerLines(state),
-      offerSnapshot: stateSignature(state),
+      payload: { tripId: trip.id, number: trip.number, broadcast },
+      lines,
+      offerSnapshot: stateSignature(state, offerMode(trip, state)),
     };
   },
-  stale: (ctx, payload, snapshot, db) => staleLoad(ctx, payload, snapshot, undefined, db),
+  stale: (ctx, payload, snapshot, db) => staleLoad(ctx, payload, snapshot, offerMode, db),
   async confirm(tx, ctx, payload) {
     needRole(ctx, ROLE.answer);
-    const after = await acceptOfferTx(tx, String(payload.tripId), ctx.companyId, ctx.user.id);
+    const accept = payload.broadcast ? acceptContractRateTx : acceptOfferTx;
+    const after = await accept(tx, String(payload.tripId), ctx.companyId, ctx.user.id);
     return {
       afterCommit: after,
-      result: resultFor({ id: String(payload.tripId), number: String(payload.number) }, `Accepted ${payload.number}`),
+      result: resultFor(
+        { id: String(payload.tripId), number: String(payload.number) },
+        payload.broadcast ? `Quote sent for ${payload.number}, waiting for the shipper to award` : `Accepted ${payload.number}`,
+      ),
     };
   },
 };

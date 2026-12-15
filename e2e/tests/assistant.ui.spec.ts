@@ -48,9 +48,9 @@ test.describe('Chat assistant panel (desktop)', () => {
     await ask(page, `What is the status of ${asked.number}?`);
     const link = lastReply(page).getByTestId('assistant-trip-link').first();
     await expect(link).toHaveText(asked.number);
-    await expect(link).toHaveAttribute('href', `/trips/${asked.id}`);
+    await expect(link).toHaveAttribute('href', `/shipments/${asked.id}`);
     await link.click();
-    await expect(page).toHaveURL(new RegExp(`/trips/${asked.id}$`));
+    await expect(page).toHaveURL(new RegExp(`/shipments/${asked.id}$`));
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(panel(page)).toBeHidden();
   });
@@ -123,16 +123,18 @@ test.describe('Chat assistant panel (desktop)', () => {
     await expect(panel(page)).toBeHidden();
   });
 
-  test('a carrier user has no assistant button', async ({ page }) => {
+  test('a carrier user has the assistant button, and it opens the chat', async ({ page }) => {
     await loginUi(page, USERS.carrier);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page.getByTestId('assistant-open')).toHaveCount(0);
+    await expect(page.getByTestId('assistant-open')).toHaveCount(1);
+    await openPanel(page);
+    await expect(panel(page)).toBeVisible();
   });
 });
 
 test.describe('Chat assistant: book a shipment (desktop)', () => {
   const futureDate = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
-  const bookText = `book: pickup=Sriperumbudur Plant; drop=Kompally DC; pickupDate=${futureDate}; truckType=32ft SXL; material=Packed rice bags; weightTonnes=14`;
+  const bookText = `book: pickup=Sriperumbudur Plant; drop=Kompally DC; pickupDate=${futureDate}; truckType=32ft SXL; material=Packed rice bags; packageQty=40; packageUnit=Bags; weight=14; weightUnit=tonnes; reportingAt=${futureDate}T09:00; sourcingMode=Contract`;
   const card = (page: Page) => page.getByTestId('assistant-action-card').last();
 
   test('a "Book a shipment" starter is offered', async ({ page }) => {
@@ -141,7 +143,7 @@ test.describe('Chat assistant: book a shipment (desktop)', () => {
     await expect(page.getByTestId('assistant-starter').filter({ hasText: 'Book a shipment' })).toBeVisible();
   });
 
-  test('book via chat: card with lines, Confirm shows Booked link, and the link opens the trip', async ({ page }) => {
+  test('book via chat: card with lines, Confirm shows Booked link, and the link opens the shipment', async ({ page }) => {
     await loginUi(page, USERS.demoHead);
     await openPanel(page);
     await ask(page, bookText);
@@ -155,14 +157,14 @@ test.describe('Chat assistant: book a shipment (desktop)', () => {
     await card(page).getByTestId('assistant-action-confirm').click();
     await expect(card(page)).toHaveAttribute('data-status', 'CONFIRMED');
     const link = card(page).getByTestId('assistant-action-result-link');
-    await expect(link).toHaveText('View trip');
+    await expect(link).toHaveText('View shipment');
     const result = card(page).getByTestId('assistant-action-result');
     await expect(result).toContainText(/Booked [A-Z]{2,3}-\d+/);
     await expect(card(page).getByTestId('assistant-action-confirm')).toHaveCount(0);
     const number = (await result.textContent())!.match(/[A-Z]{2,3}-\d+/)![0];
 
     await link.click();
-    await expect(page).toHaveURL(/\/trips\/[^/]+$/);
+    await expect(page).toHaveURL(/\/shipments\/[^/]+$/);
     await expect(page.getByText(number).first()).toBeVisible();
   });
 
