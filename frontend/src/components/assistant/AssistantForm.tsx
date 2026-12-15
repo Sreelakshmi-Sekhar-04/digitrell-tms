@@ -1,23 +1,28 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import { CHIP_CLASS } from './SuggestionChips';
+import {
+  BTN_GHOST_CLASS,
+  BTN_PRIMARY_CLASS,
+  INPUT_CLASS,
+  OPTION_HINT_CLASS,
+  TEXT,
+  optionClass,
+} from '@/constants/assistant.styles';
+import { istDate, nowIstLocal } from '@/utils/date.utils';
+import { cleanPrefill } from '@/utils/assistant-guide.utils';
 import type { AssistantForm as FormSpec, AssistantFormField } from '@/types/assistant.types';
 
+/** A choice with more options than this is a dropdown instead of chips. */
 const OPTION_LIMIT = 6;
-const INPUT_CLASS =
-  'h-11 w-full rounded-btn border border-line-strong bg-white px-3 text-[14px] text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
-// A chosen pill uses its own class list instead of adding colours to CHIP_CLASS: stacked Tailwind colour
-// classes resolve by stylesheet order, so CHIP_CLASS's bg-white / border-line-strong would hide the selection.
-const SELECTED_CLASS =
-  'min-h-[44px] rounded-full border border-brand bg-brand px-4 py-2 text-left text-[14px] font-semibold text-white hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60';
-
-const iso = (offset: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + offset);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
+/** The dropdown's own value for "Other…" (never sent as an answer). */
+const OTHER = '\u001eother';
+// The server's rule for a booking: a pickup date from today (India) to 60 days ahead, and a reporting time that
+// has not passed. Other forms' dates are left as the model asked for them.
+const MAX_DAYS_AHEAD = 60;
+const FUTURE_ONLY = new Set(['pickupDate', 'reportingAt']);
+const futureOnly = (f: AssistantFormField) => FUTURE_ONLY.has(f.key);
+const iso = (offset: number) => istDate(offset);
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
@@ -25,8 +30,8 @@ const DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const isValid = (f: AssistantFormField, raw: string) => {
   const v = raw.trim();
   if (!v) return false;
-  if (f.kind === 'date') return DATE_RE.test(v);
-  if (f.kind === 'datetime') return DATETIME_RE.test(v);
+  if (f.kind === 'date') return DATE_RE.test(v) && (!futureOnly(f) || (v >= istDate(0) && v <= istDate(MAX_DAYS_AHEAD)));
+  if (f.kind === 'datetime') return DATETIME_RE.test(v) && (!futureOnly(f) || v >= nowIstLocal());
   if (f.kind === 'number') return Number.isFinite(Number(v)) && Number(v) > 0;
   return true;
 };
@@ -37,10 +42,8 @@ const listOf = (v: string) => (v ? v.split(SEP).filter(Boolean) : []);
 /** The answer as sent and shown: "a, b, c" for multi, the raw value otherwise. */
 const plain = (f: AssistantFormField, v: string) => (f.kind === 'multi' ? listOf(v).join(', ') : v);
 const shown = (f: AssistantFormField, v: string) => `${plain(f, v).replace('T', ' ')}${f.unit ? ' ' + f.unit : ''}`;
-const NEXT_CLASS =
-  'inline-flex min-h-[44px] items-center justify-center rounded-btn bg-brand px-5 text-[14px] font-semibold text-white hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50';
-const BACK_CLASS =
-  'inline-flex min-h-[44px] items-center justify-center rounded-btn px-3 text-[14px] font-medium text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
+const NEXT_CLASS = BTN_PRIMARY_CLASS;
+const BACK_CLASS = BTN_GHOST_CLASS;
 
 const initial = (f: AssistantFormField) => {
   if (f.value === undefined || f.value === null) return '';
@@ -78,9 +81,12 @@ const groupTitle = (id: string, formTitle: string) => GROUPS.find((g) => g.id ==
 const TAP_KINDS = new Set(['choice', 'date', 'datetime']);
 /** Long option lists, multi-selects and date-time pickers take the card's full width; short ones sit side by side. */
 const wide = (f: AssistantFormField) =>
-  f.kind === 'multi' ||
+  f.key !== 'pickup' &&
+  f.key !== 'drop' &&
+  f.key !== 'material' &&
+  (f.kind === 'multi' ||
   f.kind === 'datetime' ||
-  (f.kind === 'choice' && (f.options ?? []).reduce((n, o) => n + o.length + 4, 0) > 40);
+  (f.kind === 'choice' && (f.options ?? []).length <= OPTION_LIMIT && (f.options ?? []).reduce((n, o) => n + o.length + 4, 0) > 40));
 /** Forms with this many missing answers or fewer are asked on one card. */
 const ONE_CARD_MAX = 3;
 
@@ -93,8 +99,21 @@ interface Props {
 }
 
 /** Tap-to-answer card for the inputs the assistant needs. Renders nothing without a form. */
-export function AssistantForm({ form, onSubmit, answersRef }: Props) {
+export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
   const uid = useId();
+  // The chat's booking form offers only today's options: a prefilled choice that is not one of them (a retired truck
+  // type), or a date already past, is left blank and asked, because the server would refuse it. Fixed at mount.
+  const [form] = useState<FormSpec | undefined>(() => {
+    if (spec?.guided !== 'booking') return spec;
+    const given = Object.fromEntries(spec.fields.filter((f) => !f.isDefault && f.value !== undefined).map((f) => [f.key, f.value as string | number]));
+    const { kept } = cleanPrefill(spec.fields, given);
+    return {
+      ...spec,
+      fields: spec.fields.map((f) => (f.isDefault || f.value === undefined || kept[f.key] !== undefined ? f : { ...f, value: undefined })),
+    };
+  });
+  // Answers the user gave or that came from a prefill; a server default (weight unit) is selected but not listed.
+  const [touched, setTouched] = useState<Set<string>>(() => new Set());
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries((form?.fields ?? []).map((f) => [f.key, initial(f)])),
   );
@@ -106,7 +125,6 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
         .map((f) => [f.key, true]),
     ),
   );
-  const [query, setQuery] = useState<Record<string, string>>({});
 
   const { required, optional } = useMemo(
     () => ({
@@ -144,7 +162,7 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const headRef = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const mounted = useRef(false);
+  const shownStep = useRef(current);
   useEffect(
     () => () => {
       if (timerRef.current) clearTimeout(timerRef.current);
@@ -165,10 +183,9 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
     };
   }, [answersRef, form]);
   useEffect(() => {
-    if (!mounted.current) {
-      mounted.current = true;
-      return;
-    }
+    // Only a real change of step moves focus and scroll (not mount, and not React's dev double run of effects).
+    if (shownStep.current === current) return;
+    shownStep.current = current;
     headRef.current?.focus({ preventScroll: true });
     // Show the card's top (progress and question), not just the bottom of the chat.
     formRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
@@ -176,7 +193,8 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
 
   if (!form || form.fields.length === 0) return null;
 
-  const set = (key: string, v: string) =>
+  const set = (key: string, v: string) => {
+    setTouched((t) => (t.has(key) ? t : new Set(t).add(key)));
     setValues((s) => {
       const next = { ...s, [key]: v };
       // Changing a date field moves any chosen date-time onto that day, keeping its time,
@@ -185,11 +203,16 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
       if (changed?.kind === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
         for (const f of form?.fields ?? []) {
           const t = (next[f.key] ?? '').split('T')[1];
-          if (f.kind === 'datetime' && t) next[f.key] = `${v}T${t}`;
+          if (f.kind === 'datetime' && t) {
+            const moved = `${v}T${t}`;
+            // A time that has already passed today is not kept: it would be refused, so it is asked again.
+            next[f.key] = futureOnly(f) && moved < nowIstLocal() ? '' : moved;
+          }
         }
       }
       return next;
     });
+  };
   const ready = required.every((f) => isValid(f, values[f.key] ?? ''));
 
   const stepDone = (step: string) => fieldsOf(step).every((f) => isValid(f, valuesRef.current[f.key] ?? ''));
@@ -223,32 +246,68 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
     onSubmit(lines.join('\n'), Object.fromEntries(answered.map((f) => [f.key, plain(f, values[f.key]!.trim())])));
   };
 
-  const pill = (active: boolean) => (active ? SELECTED_CLASS : CHIP_CLASS);
+  const pill = optionClass;
   // The chat's own booking form offers only master-data values (addresses, truck types, units, carrier search);
   // a material may be new. Forms from the AI keep "Other…" on every choice.
-  const allowOther = (f: AssistantFormField) => form.guided !== 'booking' || f.key === 'material';
+  // A carrier choice sent as a code (the kind of problem) has no free text either: the server takes only its codes.
+  const allowOther = (f: AssistantFormField) =>
+    form.guided === 'booking' ? f.key === 'material' : !form.guideAction?.codes?.[f.key];
 
   const renderChoice = (f: AssistantFormField, auto?: () => void) => {
     const options = f.options ?? [];
     const v = values[f.key] ?? '';
     const isOther = !!other[f.key];
-    const big = options.length > OPTION_LIMIT;
-    const q = (query[f.key] ?? '').trim().toLowerCase();
-    const shown = big && q ? options.filter((o) => o.toLowerCase().includes(q)) : options;
+    const openOther = () => {
+      setOther((s) => ({ ...s, [f.key]: !s[f.key] }));
+      if (!isOther && options.includes(v)) set(f.key, '');
+    };
+    const otherInput = isOther && (
+      <input
+        type="text"
+        aria-label={`${f.label}, other`}
+        placeholder={`Type ${f.label.toLowerCase()}`}
+        value={options.includes(v) ? '' : v}
+        onChange={(e) => set(f.key, e.target.value)}
+        className={`${INPUT_CLASS} mt-1.5`}
+      />
+    );
+    // A long list is one dropdown (typing the first letters jumps to an option); a short one is one-tap chips.
+    // The dropdown does not move on by itself: arrow keys change its value while the user is still choosing.
+    if (options.length > OPTION_LIMIT)
+      return (
+        <>
+          <select
+            aria-label={f.label}
+            data-testid="assistant-form-select"
+            value={isOther ? OTHER : v}
+            onChange={(e) => {
+              if (e.target.value === OTHER) return openOther();
+              setOther((s) => ({ ...s, [f.key]: false }));
+              set(f.key, e.target.value);
+            }}
+            className={`${INPUT_CLASS} cursor-pointer ${v || isOther ? '' : 'text-ink-muted'}`}
+          >
+            <option value="" disabled={!!f.required}>
+              Select {f.label.toLowerCase()}
+            </option>
+            {options.map((o) => (
+              <option key={o} value={o} className="text-ink">
+                {o}
+              </option>
+            ))}
+            {allowOther(f) && (
+              <option value={OTHER} className="text-ink">
+                Other…
+              </option>
+            )}
+          </select>
+          {otherInput}
+        </>
+      );
     return (
       <>
-        {big && (
-          <input
-            type="search"
-            aria-label={`Search ${f.label}`}
-            placeholder={`Search ${f.label.toLowerCase()}`}
-            value={query[f.key] ?? ''}
-            onChange={(e) => setQuery((s) => ({ ...s, [f.key]: e.target.value }))}
-            className={`${INPUT_CLASS} mb-2`}
-          />
-        )}
-        <div className={`flex flex-wrap gap-2 ${big ? 'max-h-48 overflow-y-auto' : ''}`}>
-          {shown.map((o) => (
+        <div className="flex flex-wrap gap-1.5">
+          {options.map((o) => (
             <button
               key={o}
               type="button"
@@ -264,34 +323,19 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
               {o}
             </button>
           ))}
-          {shown.length === 0 && (
-            <p className="text-[13px] text-ink-muted">{allowOther(f) ? 'No match. Use Other.' : 'No match.'}</p>
-          )}
           {allowOther(f) && (
             <button
               type="button"
               aria-pressed={isOther}
               data-testid="assistant-form-option"
-              onClick={() => {
-                setOther((s) => ({ ...s, [f.key]: !s[f.key] }));
-                if (!isOther && options.includes(v)) set(f.key, '');
-              }}
+              onClick={openOther}
               className={pill(isOther)}
             >
               Other…
             </button>
           )}
         </div>
-        {isOther && (
-          <input
-            type="text"
-            aria-label={`${f.label}, other`}
-            placeholder={`Type ${f.label.toLowerCase()}`}
-            value={options.includes(v) ? '' : v}
-            onChange={(e) => set(f.key, e.target.value)}
-            className={`${INPUT_CLASS} mt-2`}
-          />
-        )}
+        {otherInput}
       </>
     );
   };
@@ -313,7 +357,7 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
       set(f.key, options.filter((x) => next.includes(x)).join(SEP));
     };
     return (
-      <div role="group" aria-label={f.label} className="flex flex-wrap gap-2">
+      <div role="group" aria-label={f.label} className="flex flex-wrap gap-1.5">
         {options.map((o) => (
           <button
             key={o}
@@ -339,7 +383,7 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
     ];
     return (
       <>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
           {quick.map(([label, d]) => (
             <button
               key={label}
@@ -360,8 +404,10 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
           type="date"
           aria-label={`${f.label}, pick a date`}
           value={v}
+          min={futureOnly(f) ? istDate(0) : undefined}
+          max={futureOnly(f) ? istDate(MAX_DAYS_AHEAD) : undefined}
           onChange={(e) => set(f.key, e.target.value)}
-          className={`${INPUT_CLASS} mt-2 sm:max-w-[200px]`}
+          className={`${INPUT_CLASS} mt-1.5 sm:max-w-[180px]`}
         />
       </>
     );
@@ -378,11 +424,13 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
     const day = siblingDay || datePart || prefilledDay || iso(0);
     return (
       <>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
           {['09:00', '12:00', '15:00'].map((t) => (
             <button
               key={t}
               type="button"
+              disabled={futureOnly(f) && `${day}T${t}` < nowIstLocal()}
+              title={futureOnly(f) && `${day}T${t}` < nowIstLocal() ? 'That time has already passed today' : undefined}
               aria-pressed={v === `${day}T${t}`}
               data-testid="assistant-form-option"
               onClick={() => {
@@ -392,18 +440,19 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
               className={pill(v === `${day}T${t}`)}
             >
               {t}
-              <span className="ml-1 text-[11px] font-normal text-ink-muted">{day}</span>
+              <span className={`${TEXT.meta} font-normal opacity-80`}>{day}</span>
             </button>
           ))}
         </div>
-        <label className="mt-2 block text-[12.5px] font-medium text-ink-soft">
+        <label className={`mt-1.5 block ${TEXT.small} font-medium text-ink-soft`}>
           Or pick the exact date and time
           <input
             type="datetime-local"
             aria-label={`${f.label}, pick date and time`}
             value={datePart && timePart ? v : ''}
+            min={futureOnly(f) ? nowIstLocal() : undefined}
             onChange={(e) => set(f.key, e.target.value)}
-            className={`${INPUT_CLASS} mt-1 sm:max-w-[260px]`}
+            className={`${INPUT_CLASS} mt-1 sm:max-w-[240px]`}
           />
         </label>
       </>
@@ -416,10 +465,10 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
     const step = (d: number) => set(f.key, String(Math.max(0, (Number.isFinite(n) && v !== '' ? n : 0) + d)));
     const pre = initial(f);
     const btn =
-      'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-btn border border-line-strong bg-white text-lg font-semibold text-ink hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
+      'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-btn border border-line-strong bg-white text-[16px] font-semibold text-ink hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11';
     return (
       <>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button type="button" aria-label={`Decrease ${f.label}`} onClick={() => step(-1)} className={btn}>
             −
           </button>
@@ -430,15 +479,15 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
             aria-label={f.label}
             value={v}
             onChange={(e) => set(f.key, e.target.value)}
-            className={`${INPUT_CLASS} w-28 text-center`}
+            className={`${INPUT_CLASS} !w-24 text-center`}
           />
           <button type="button" aria-label={`Increase ${f.label}`} onClick={() => step(1)} className={btn}>
             +
           </button>
-          {f.unit && <span className="text-[13px] text-ink-muted">{f.unit}</span>}
+          {f.unit && <span className={`${TEXT.support} text-ink-muted`}>{f.unit}</span>}
         </div>
         {pre && (
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
             <button
               type="button"
               aria-pressed={v === pre}
@@ -477,7 +526,7 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
 
   const renderField = (f: AssistantFormField) => (
     <fieldset key={f.key} data-field={f.key} className="min-w-0 border-0 p-0">
-      <legend className="mb-1.5 text-[13px] font-semibold text-ink">
+      <legend className={`mb-1 ${TEXT.option} font-semibold text-ink`}>
         {f.label}
         {f.required ? (
           <>
@@ -502,7 +551,7 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
   const idx = steps.indexOf(current);
   const total = steps.length;
   const shownNow = new Set(curFields.map((f) => f.key));
-  const answered = form.fields.filter((x) => isValid(x, values[x.key] ?? '') && !shownNow.has(x.key));
+  const answered = form.fields.filter((x) => isValid(x, values[x.key] ?? '') && !shownNow.has(x.key) && (!x.isDefault || touched.has(x.key)));
   const announce = isReview
     ? 'Review your answers'
     : idx >= 0
@@ -517,7 +566,7 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
   const summary = (label: string) =>
     answered.length > 0 && (
       <div data-testid="assistant-form-summary">
-        <p className="mb-1 text-[11.5px] font-semibold text-ink-muted">{label}</p>
+        <p className={`mb-1 ${TEXT.small} font-semibold text-ink-muted`}>{label}</p>
         <ul className="flex flex-wrap gap-1">
           {answered.map((x) => (
             <li key={x.key} className="max-w-full">
@@ -526,7 +575,7 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
                 onClick={() => go(x.required ? stepFor(x.key) : 'review')}
                 aria-label={`Change ${x.label}: ${shown(x, values[x.key]!.trim())}`}
                 data-testid="assistant-form-answer"
-                className="inline-flex min-h-[32px] max-w-full items-center rounded-full border border-line bg-canvas px-2.5 text-left text-[12px] text-ink hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand"
+                className={`inline-flex min-h-[28px] max-w-full items-center rounded-full border border-line bg-canvas px-2.5 text-left ${TEXT.small} text-ink hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand [@media(pointer:coarse)]:min-h-[44px]`}
               >
                 <span className="truncate">
                   <span className="text-ink-muted">{x.label}: </span>
@@ -552,10 +601,10 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
         if (isReview) submit();
         else if (curDone) goNext();
       }}
-      className="mt-2 flex scroll-mt-2 flex-col gap-4 rounded-2xl border border-line bg-white p-4 shadow-sm"
+      className="mt-2 flex scroll-mt-2 flex-col gap-2.5 rounded-xl border border-line bg-white p-3 shadow-sm"
     >
-      <div className="-mb-1 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[12px] font-semibold uppercase tracking-wide text-ink-muted">{form.title}</p>
+      <div className="-mb-0.5 flex flex-wrap items-center justify-between gap-2">
+        <p className={`${TEXT.small} font-semibold uppercase tracking-wide text-ink-muted`}>{form.title}</p>
         {total > 1 && (
           <ol aria-hidden="true" className="flex items-center gap-1" data-testid="assistant-form-progress">
             {steps.map((st, i) => (
@@ -573,16 +622,16 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
       </p>
       {summary(isReview ? 'Your answers (tap to change)' : 'Already have (tap to change)')}
       {isReview ? (
-        <div data-testid="assistant-form-step" data-step="review" className="flex flex-col gap-3">
-          <h3 ref={headRef} tabIndex={-1} className="text-[17px] font-bold text-ink outline-none">
+        <div data-testid="assistant-form-step" data-step="review" className="flex flex-col gap-2">
+          <h3 ref={headRef} tabIndex={-1} className={`${TEXT.heading} text-ink outline-none`}>
             {ready ? 'All set. Anything else to add?' : 'Almost there'}
           </h3>
           {optional.length > 0 && (
             <details className="group" data-testid="assistant-form-optional">
-              <summary className="flex min-h-[44px] cursor-pointer items-center text-[13px] font-semibold text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand">
+              <summary className={`flex min-h-[32px] cursor-pointer items-center ${TEXT.option} font-semibold text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand [@media(pointer:coarse)]:min-h-[44px]`}>
                 + Add more details (optional)
               </summary>
-              <div className="mt-2 grid grid-cols-1 gap-4 sm:grid-cols-2">{optional.map(renderField)}</div>
+              <div className="mt-1.5 grid grid-cols-1 gap-3 sm:grid-cols-2">{optional.map(renderField)}</div>
             </details>
           )}
           <div className="flex items-center gap-2">
@@ -595,23 +644,23 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
               type="submit"
               disabled={!ready}
               data-testid="assistant-form-submit"
-              className={`${NEXT_CLASS} min-h-[48px] flex-1 text-[15px]`}
+              className={`${NEXT_CLASS} flex-1 sm:flex-none sm:px-6`}
             >
               {form.guided === 'booking' ? 'Show booking summary' : 'Continue'}
             </button>
           </div>
         </div>
       ) : (
-        <div data-testid="assistant-form-step" data-step={current} className="flex flex-col gap-3">
-          <h3 ref={headRef} tabIndex={-1} className="text-[17px] font-bold leading-snug text-ink outline-none">
+        <div data-testid="assistant-form-step" data-step={current} className="flex flex-col gap-2.5">
+          <h3 ref={headRef} tabIndex={-1} className={`${TEXT.heading} text-ink outline-none`}>
             {curTitle}
             {idx >= 0 && total > 1 && (
-              <span className="ml-2 align-middle text-[12px] font-semibold text-ink-muted">
+              <span className={`ml-2 align-middle ${TEXT.small} font-semibold text-ink-muted`}>
                 Step {idx + 1} of {total}
               </span>
             )}
           </h3>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-x-4 gap-y-2.5 sm:grid-cols-2">
             {curFields.map((f) => (
               <fieldset
                 key={f.key}
@@ -619,7 +668,7 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
                 data-field={f.key}
                 className={`min-w-0 border-0 p-0 ${wide(f) ? 'sm:col-span-2' : ''}`}
               >
-                <legend className="mb-1.5 text-[13px] font-semibold text-ink">
+                <legend className={`mb-1 ${TEXT.option} font-semibold text-ink`}>
                   {f.label}
                   {f.unit ? <span className="font-normal text-ink-muted"> ({f.unit})</span> : null}
                   <span aria-hidden="true" className="text-tone-danger">
@@ -641,7 +690,7 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
               type="submit"
               disabled={!curDone}
               data-testid="assistant-form-next"
-              className={`${NEXT_CLASS} ml-auto`}
+              className={`${NEXT_CLASS} ml-auto sm:px-6`}
             >
               {isLastStep ? 'Review' : 'Continue'}
             </button>

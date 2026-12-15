@@ -35,12 +35,15 @@ async function fillToCarrierStep(page: Page) {
   await tap(page, 'pickupDate', 'Tomorrow');
   await tap(page, 'reportingAt', '09:00');
   await expect(step(page)).toHaveAttribute('data-step', 'cargo');
-  await field(page, 'truckType').getByRole('searchbox').fill('32ft S');
-  await tap(page, 'truckType', '32ft SXL');
+  // A long list is one dropdown: no search box and no wall of chips.
+  await expect(field(page, 'truckType').getByTestId('assistant-form-option')).toHaveCount(0);
+  await expect(field(page, 'truckType').getByRole('searchbox')).toHaveCount(0);
+  await field(page, 'truckType').getByRole('combobox').selectOption('32ft SXL');
   await tap(page, 'material', 'Wheat atta');
   await field(page, 'packageQty').getByRole('spinbutton').fill('200');
-  await tap(page, 'packageUnit', 'Bags');
+  await field(page, 'packageUnit').getByRole('combobox').selectOption('Bags');
   await field(page, 'weight').getByRole('spinbutton').fill('14');
+  await shot(page, '19-chat-booking-cargo');
   // Tonnes is preselected, as on the booking page.
   await expect(field(page, 'weightUnit').getByRole('button', { name: 'tonnes' })).toHaveAttribute('aria-pressed', 'true');
   await form(page).getByTestId('assistant-form-next').click();
@@ -83,7 +86,7 @@ test.describe('Book a shipment in the assistant', () => {
     // Optional details are offered, never required.
     await form(page).getByTestId('assistant-form-optional').locator('summary').click();
     await field(page, 'reference').getByRole('textbox').fill('PO-GUIDED-1');
-    await expect(form(page).getByTestId('assistant-form-answer')).toHaveCount(12); // 11 required answers and the reference
+    await expect(form(page).getByTestId('assistant-form-answer')).toHaveCount(11); // 10 answers given and the reference; the weight unit is a default (tonnes), not listed as chosen
     await shot(page, '13-chat-booking-review');
     await form(page).getByTestId('assistant-form-submit').click();
 

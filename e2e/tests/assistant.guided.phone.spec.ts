@@ -34,6 +34,10 @@ test.describe('Guided assistant on a phone', () => {
     // Every option is a comfortable tap target.
     const box = (await form.getByTestId('assistant-form-option').first().boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(44);
+    // Phone is full screen, with the 16 px input that stops iOS zooming and 44 px menu options.
+    const panelBox = (await page.getByTestId('assistant-panel').boundingBox())!;
+    expect(panelBox.width).toBeGreaterThanOrEqual(389);
+    expect(await page.getByTestId('assistant-input').evaluate((e) => getComputedStyle(e).fontSize)).toBe('16px');
     await shot(page, '22-phone-booking-schedule');
   });
 

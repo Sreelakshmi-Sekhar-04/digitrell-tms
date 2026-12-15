@@ -7,9 +7,11 @@ import { useAssistantAttachments } from '@/hooks/useAssistantAttachments';
 import { Sparkle } from '@/components/dashboard/AiInsightParts';
 import { GUIDE_GREETING, GUIDE_MENU } from '@/constants/assistant.constants';
 import { carrierMenu } from '@/utils/assistant-guide.carrier';
+import { HEAD_BTN_CLASS, TEXT } from '@/constants/assistant.styles';
+import { MENU_NAV } from '@/utils/assistant-guide.utils';
 import { useAssistantGuide } from '@/hooks/useAssistantGuide';
 import { useAuth } from '@/lib/auth';
-import type { GuideIntent } from '@/types/assistant.types';
+import type { ChatMessage, GuideIntent } from '@/types/assistant.types';
 import { useAssistantVoice } from '@/hooks/useAssistantVoice';
 import { Composer, MicIcon, VoiceLangPicker } from './Composer';
 import { ConversationList } from './ConversationList';
@@ -35,7 +37,7 @@ const icon = {
  * viewport with an inset gap. Stays mounted while closed, so the open chat and a reply in progress are kept.
  */
 export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
-  const chat = useAssistantChat();
+  const chat = useAssistantChat(carrier);
   const { user } = useAuth();
   // One guided chat for both workspaces: the workspace picks the steps, the user's roles pick the options.
   const env = useMemo(() => ({ carrier, user }), [carrier, user]);
@@ -50,6 +52,10 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const fabRef = useRef<HTMLButtonElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const arrived = useRef<{ id?: string; status?: string }>({});
+  const streamed = useRef<Set<string>>(new Set());
   const wasOpen = useRef(false);
   const last = chat.messages[chat.messages.length - 1];
 
@@ -63,8 +69,22 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     wasOpen.current = open;
   }, [open]);
 
+  // Scrolling: streaming text is followed to its end. A reply that arrives whole and is taller than the view is shown
+  // from its start (its top is what answers the click); anything else shows the newest message's end.
   useEffect(() => {
-    if (open) endRef.current?.scrollIntoView?.({ block: 'end' });
+    if (!open) return;
+    const body = bodyRef.current;
+    const el = listRef.current?.lastElementChild as HTMLElement | null | undefined;
+    if (last?.status === 'streaming' && last.content) streamed.current.add(last.id);
+    const justArrived =
+      last?.role === 'assistant' && last.status === 'done' && (arrived.current.id !== last.id || arrived.current.status !== 'done');
+    arrived.current = { id: last?.id, status: last?.status };
+    if (justArrived && body && el && !streamed.current.has(last!.id) && el.offsetHeight > body.clientHeight - 24) {
+      const top = el.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 8;
+      body.scrollTop = Math.max(0, top);
+      return;
+    }
+    endRef.current?.scrollIntoView?.({ block: 'end' });
   }, [open, chat.messages.length, last?.content, last?.status, last?.form?.id, chat.statusLine]);
 
   // Keep the typed text when a send fails, so it can be edited and resent.
@@ -168,7 +188,13 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   };
 
   const openConversation = async (id: string) => {
-    if (await chat.openConversation(id)) {
+    // The last open wins; a chat that was replaced while it loaded reports null and changes nothing.
+    // Cards and links come back with the messages; the last message also gets Main menu so there is a way on.
+    const done = await chat.openConversation(id, (loaded: ChatMessage[]) =>
+      loaded.map((m, i) => (i === loaded.length - 1 && m.role === 'assistant' && !m.guide ? { ...m, guide: { nav: [MENU_NAV] } } : m)),
+    );
+    if (done === null) return;
+    if (done) {
       setView('chat');
       setDraft('');
       setFocusKey((k) => k + 1);
@@ -192,8 +218,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
 
   const firstName = (user?.name ?? '').trim().split(/\s+/)[0];
   const busy = chat.streaming || guide.busy;
-  const headBtn =
-    'inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-lg px-2 text-[12.5px] font-semibold text-ink-soft hover:bg-brand-tint hover:text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
+  const headBtn = HEAD_BTN_CLASS;
 
   return (
     <>
@@ -227,24 +252,34 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
         aria-labelledby="assistant-title"
         data-testid="assistant-panel"
         onKeyDown={onKeyDown}
-        className={open ? 'fixed inset-0 z-50 bg-slate-900/30 p-4 backdrop-blur-md sm:p-6 lg:p-8' : 'hidden'}
+        className={open ? 'fixed inset-0 z-50 bg-slate-900/30 p-0 backdrop-blur-md sm:p-3 lg:p-4' : 'hidden'}
       >
-        <div className="mx-auto flex h-full w-full max-w-[1400px] flex-col overflow-hidden rounded-2xl border border-line bg-canvas shadow-float">
+        <div className="mx-auto flex h-full w-full max-w-[920px] flex-col overflow-hidden bg-canvas shadow-float sm:rounded-2xl sm:border sm:border-line">
         {/* Header */}
-        <div className="flex items-center gap-2 border-b border-line bg-white px-3 py-2.5 sm:px-4">
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-tint">
-            <Sparkle size={18} />
+        <div
+          data-testid="assistant-header"
+          className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-white px-3"
+          title="Answers use only your company's data. In the box below, Enter sends and Shift+Enter adds a line."
+        >
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-tint">
+            <Sparkle size={15} />
           </span>
           <div className="mr-auto min-w-0">
-            <h2 id="assistant-title" className="truncate text-[15px] font-bold leading-tight">
+            <h2 id="assistant-title" className={`truncate ${TEXT.title}`}>
               AI assistant
             </h2>
-            <p className="flex items-center gap-1.5 truncate text-[11.5px] text-ink-muted">
+            <p className={`flex items-center gap-1.5 truncate ${TEXT.meta} text-ink-muted`}>
               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${chat.streaming ? 'animate-pulse bg-attention' : 'bg-tone-success'}`} aria-hidden="true" />
-              {chat.streaming ? 'Working on it…' : <>Online<span className="hidden sm:inline"> · asks before it changes anything</span></>}
+              {chat.streaming ? (
+                'Working on it…'
+              ) : (
+                <>
+                  Online<span className="hidden sm:inline"> · asks before it changes anything · uses only your company&apos;s data</span>
+                </>
+              )}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-0.5 rounded-xl bg-canvas p-0.5">
+          <div className="flex shrink-0 items-center gap-0.5">
             {guided && chat.messages.length > 0 && (
               <button
                 type="button"
@@ -288,17 +323,17 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
             data-testid="assistant-close"
             className={headBtn}
           >
-            <svg {...icon} width={18} height={18}>
+            <svg {...icon} width={16} height={16}>
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>
           </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-3 py-4">
+        <div ref={bodyRef} data-testid="assistant-body" className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
           {view === 'history' ? (
-            <div className="mx-auto w-full max-w-[720px] rounded-2xl border border-line bg-white">
-              <p className="border-b border-line px-4 py-2.5 text-sm font-semibold">Past chats</p>
+            <div className="w-full rounded-xl border border-line bg-white">
+              <p className={`border-b border-line px-3 py-2 ${TEXT.subheading}`}>Past chats</p>
               <ConversationList
                 conversations={chat.history}
                 failed={chat.historyError}
@@ -308,20 +343,14 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
               />
             </div>
           ) : (
-            <div className="mx-auto flex w-full max-w-[720px] flex-col gap-4">
+            <div className="flex w-full flex-col gap-3">
               {chat.messages.length === 0 && (
-                <section className="flex flex-col gap-4 pt-2 sm:pt-6" aria-label="Welcome" data-testid="assistant-empty">
+                <section className="flex flex-col gap-3 pt-1" aria-label="Welcome" data-testid="assistant-empty">
                   <div>
-                    <h3 className="text-[22px] font-bold leading-tight text-ink sm:text-[26px]">
-                      {guided ? (
-                        <>
-                          Hi{firstName ? ` ${firstName}` : ''}! {GUIDE_GREETING}
-                        </>
-                      ) : (
-                        'How can I help?'
-                      )}
+                    <h3 className={`${TEXT.welcome} text-ink`}>
+                      Hi{firstName ? ` ${firstName}` : ''}! {GUIDE_GREETING}
                     </h3>
-                    <p className="mt-1 text-[14px] text-ink-muted">
+                    <p className={`mt-0.5 ${TEXT.support} text-ink-muted`}>
                       {carrier
                         ? 'Pick an option to start: I will show your shipments, trucks and drivers to choose from. You can also type or speak.'
                         : 'Pick an option to start; I will show you the choices for each step. You can also type or speak.'}{' '}
@@ -341,7 +370,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                     />
                   )}
                   {voice.enabled && voice.phase === 'idle' && (
-                    <div className="rounded-2xl border border-brand/20 bg-brand-soft p-4">
+                    <div className="rounded-xl border border-brand/20 bg-brand-soft p-3">
                       <div className="flex flex-wrap items-center gap-3">
                         <button
                           type="button"
@@ -349,14 +378,14 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                           aria-pressed={false}
                           aria-label="Start voice input"
                           data-testid="assistant-mic"
-                          className="inline-flex min-h-[52px] items-center gap-2.5 rounded-xl bg-brand px-5 text-[15px] font-semibold text-white shadow-sm hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                          className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-[14px] font-semibold text-white shadow-sm hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand [@media(pointer:coarse)]:min-h-[44px]"
                         >
-                          <MicIcon size={22} />
+                          <MicIcon size={18} />
                           {carrier ? 'Speak your request' : 'Speak your booking'}
                         </button>
                         <VoiceLangPicker voice={voice} />
                       </div>
-                      <p className="mt-2.5 text-[12.5px] text-ink-soft" data-testid="assistant-voice-hint">
+                      <p className="mt-2 text-[12px] text-ink-soft" data-testid="assistant-voice-hint">
                         {carrier
                           ? 'Speak in any language — e.g. ‘SH-1042 reached the drop’ or ‘Which shipments need a truck?’'
                           : "Speak in any language — e.g. 'Kal Bhiwandi se Pune, 32 feet, 200 bags atta, 10 ton'"}
@@ -370,12 +399,13 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                   )}
                 </section>
               )}
-              <ul aria-live="polite" aria-label="Conversation" data-testid="assistant-messages" className="flex flex-col gap-4">
+              <ul ref={listRef} aria-live="polite" aria-label="Conversation" data-testid="assistant-messages" className="flex flex-col gap-3">
                 {chat.messages.map((m, i) => (
                   <MessageBubble
                     key={m.id}
                     message={m}
                     statusLine={chat.statusLine}
+                    carrier={carrier}
                     canRetry={!chat.streaming && i === chat.messages.length - 1}
                     onRetry={retry}
                     onNavigate={close}
@@ -411,10 +441,10 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
 
         {/* Composer */}
         {view === 'chat' && (
-          <div className="border-t border-line bg-white px-3 pb-2 pt-2.5">
-            <div className="mx-auto w-full max-w-[720px]">
+          <div className="shrink-0 border-t border-line bg-white px-3 py-2">
+            <div className="w-full">
             {voiceQueue.length > 0 && (
-              <p role="status" data-testid="assistant-voice-queued" className="mb-1.5 truncate rounded-lg bg-brand-tint px-3 py-1.5 text-[12.5px] text-brand-dark">
+              <p role="status" data-testid="assistant-voice-queued" className={`mb-1.5 truncate rounded-lg bg-brand-tint px-3 py-1 ${TEXT.small} text-brand-dark`}>
                 Heard “{voiceQueue.join(' ')}” — sending when the reply is ready.
               </p>
             )}
@@ -433,7 +463,6 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
               voice={voice}
               showMic={chat.messages.length > 0}
             />
-            <p className="mt-1 text-center text-[11px] text-ink-muted">Answers use only your company&apos;s data.</p>
             </div>
           </div>
         )}

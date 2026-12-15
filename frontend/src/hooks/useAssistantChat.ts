@@ -11,13 +11,14 @@ import type {
   ChatMessage,
   ConversationDetailResponse,
   ConversationListResponse,
+  TripRef,
 } from '@/types/assistant.types';
 
 let seq = 0;
 export const localId = (p: string) => `${p}-${Date.now()}-${++seq}`;
 
 /** Messages, streaming state, history and abort for the shipper chat assistant. */
-export function useAssistantChat() {
+export function useAssistantChat(carrier = false) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [streaming, setStreaming] = useState(false);
@@ -26,6 +27,14 @@ export function useAssistantChat() {
   const [historyError, setHistoryError] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const convRef = useRef<string | null>(null);
+  // Bumped by New chat and by opening a past chat: anything that started before it belongs to the old conversation.
+  const epochRef = useRef(0);
+  const [epoch, setEpoch] = useState(0);
+  const bump = useCallback(() => {
+    epochRef.current += 1;
+    setEpoch(epochRef.current);
+    return epochRef.current;
+  }, []);
 
   const patchLast = useCallback((id: string, patch: (m: ChatMessage) => Partial<ChatMessage>) => {
     setMessages((all) => all.map((m) => (m.id === id ? { ...m, ...patch(m) } : m)));
@@ -70,6 +79,8 @@ export function useAssistantChat() {
           const parsed = parseSse(buffer);
           buffer = parsed.rest;
           for (const ev of parsed.events) {
+            // New chat or another chat was opened while this reply streamed: it must not touch the new conversation.
+            if (ac.signal.aborted) break;
             if (ev.event === 'conversation') {
               convRef.current = ev.data.conversationId;
               setConversationId(ev.data.conversationId);
@@ -126,13 +137,14 @@ export function useAssistantChat() {
   })();
 
   const newChat = useCallback(() => {
+    bump();
     abort();
     convRef.current = null;
     setConversationId(null);
     setMessages([]);
     setStreaming(false);
     setStatusLine(null);
-  }, [abort]);
+  }, [abort, bump]);
 
   const loadHistory = useCallback(async () => {
     setHistoryError(false);
@@ -144,22 +156,39 @@ export function useAssistantChat() {
     }
   }, []);
 
+  /**
+   * Opens a past chat. Resolves true when opened, false on failure, and null when a newer New chat or open replaced
+   * this one while it loaded (the last request wins; nothing from this one is applied).
+   */
   const openConversation = useCallback(
-    async (id: string): Promise<boolean> => {
+    async (id: string, decorate?: (loaded: ChatMessage[]) => ChatMessage[]): Promise<boolean | null> => {
+      const mine = bump();
       abort();
       setStreaming(false);
       setStatusLine(null);
       try {
         const r = await api<ConversationDetailResponse>(`/assistant/conversations/${encodeURIComponent(id)}`);
+        if (epochRef.current !== mine) return null;
         convRef.current = r.conversation.id;
         setConversationId(r.conversation.id);
-        setMessages(r.messages.map((m) => ({ id: m.id, role: m.role, content: m.content, status: 'done', trips: [], action: m.action ?? null, suggestions: m.suggestions })));
+        // The server does not store which shipments a reply named. A booking card knows its own, and the plain
+        // "Booked SH-..." line the server adds after it names the same one, so both link to it.
+        let booked: TripRef | null = null;
+        const loaded: ChatMessage[] = r.messages.map((m) => {
+          const tripId = m.action?.result?.tripId ?? m.action?.tripId;
+          const tripNumber = m.action?.result?.tripNumber ?? m.action?.tripNumber;
+          if (tripId && tripNumber)
+            booked = { id: tripId, number: tripNumber, href: `${carrier ? '/carrier' : ''}/shipments/${encodeURIComponent(tripId)}` };
+          const named: TripRef | null = booked && m.content.includes((booked as TripRef).number) ? booked : null;
+          return { id: m.id, role: m.role, content: m.content, status: 'done', trips: named ? [named] : [], action: m.action ?? null, suggestions: m.suggestions };
+        });
+        setMessages(decorate ? decorate(loaded) : loaded);
         return true;
       } catch {
-        return false;
+        return epochRef.current === mine ? false : null;
       }
     },
-    [abort],
+    [abort, bump, carrier],
   );
 
   /** Adds messages made in the browser (guided steps) to the open chat. */
@@ -184,6 +213,18 @@ export function useAssistantChat() {
     );
   }, []);
 
+  // A newer waiting card replaces an older one: the server cancels the older, so it stops offering Confirm here too.
+  useEffect(() => {
+    let newest = -1;
+    messages.forEach((m, i) => {
+      if (m.action?.status === 'PENDING') newest = i;
+    });
+    if (newest < 0 || !messages.some((m, i) => i < newest && m.action?.status === 'PENDING')) return;
+    setMessages((all) =>
+      all.map((m, i) => (i < newest && m.action?.status === 'PENDING' ? { ...m, action: { ...m.action!, status: 'CANCELLED' } } : m)),
+    );
+  }, [messages]);
+
   /** Reloads the stored state of cards after a 409 "already done". */
   const refreshActions = useCallback(async () => {
     const id = convRef.current;
@@ -203,6 +244,8 @@ export function useAssistantChat() {
     patchAction,
     refreshActions,
     messages,
+    epoch,
+    epochRef,
     conversationId,
     streaming,
     statusLine,

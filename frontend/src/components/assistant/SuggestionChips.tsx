@@ -1,10 +1,7 @@
-/** Pill used by form options. Selected options use their own class list in AssistantForm, never both. */
-export const CHIP_CLASS =
-  'min-h-[44px] rounded-full border border-line-strong bg-white px-4 py-2 text-left text-[14px] font-medium text-ink hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60';
+import { OPTION_CLASS, TEXT } from '@/constants/assistant.styles';
 
-/** Quick replies under a reply: lighter and smaller than form options so they do not compete with a card or form. */
-const QUICK_CLASS =
-  'min-h-[36px] rounded-full border border-line bg-canvas px-3 py-1.5 text-left text-[13px] text-ink-soft hover:border-brand hover:bg-brand-tint hover:text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60';
+/** The one option look (see assistant.styles): form options, quick replies and guided options all use it. */
+export const CHIP_CLASS = OPTION_CLASS;
 
 interface Props {
   items: string[];
@@ -19,7 +16,7 @@ export function SuggestionChips({ items, onPick, testId, label = 'Suggested repl
   return (
     <div role="group" aria-label={label} className="mt-2 flex flex-wrap gap-1.5">
       {items.map((q) => (
-        <button key={q} type="button" onClick={() => onPick(q)} disabled={disabled} data-testid={testId} className={QUICK_CLASS}>
+        <button key={q} type="button" onClick={() => onPick(q)} disabled={disabled} data-testid={testId} className={OPTION_CLASS}>
           {q}
         </button>
       ))}
@@ -45,7 +42,9 @@ const ICONS: Record<string, string> = {
 
 const iconFor = (q: string) => {
   const t = q.toLowerCase();
-  if (/exception/.test(t)) return ICONS.alert!;
+  if (/exception|needs action/.test(t)) return ICONS.alert!;
+  if (/fleet/.test(t)) return ICONS.truck!;
+  if (/^my shipments/.test(t)) return ICONS.list!;
   if (/carrier/.test(t)) return ICONS.people!;
   if (/manage/.test(t)) return ICONS.doc!;
   if (/^view shipments/.test(t)) return ICONS.list!;
@@ -65,7 +64,7 @@ const iconFor = (q: string) => {
 /** Empty-chat starter actions as a grid of icon cards. */
 export function StarterCards({ items, onPick, testId, label, disabled }: Props) {
   return (
-    <div role="group" aria-label={label} className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:grid-cols-3">
+    <div role="group" aria-label={label} className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
       {items.map((q) => (
         <button
           key={q}
@@ -73,10 +72,10 @@ export function StarterCards({ items, onPick, testId, label, disabled }: Props) 
           onClick={() => onPick(q)}
           disabled={disabled}
           data-testid={testId}
-          className="flex min-h-[56px] items-center gap-3 rounded-xl border border-line bg-white px-3.5 py-2.5 text-left text-[14px] font-medium text-ink shadow-sm transition hover:-translate-y-px hover:border-brand hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60"
+          className={`flex min-h-[44px] items-center gap-2 rounded-xl border border-line bg-white px-2.5 py-1.5 text-left ${TEXT.option} font-medium text-ink shadow-sm transition hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50`}
         >
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-tint text-brand-dark">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-tint text-brand-dark">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d={iconFor(q)} />
             </svg>
           </span>

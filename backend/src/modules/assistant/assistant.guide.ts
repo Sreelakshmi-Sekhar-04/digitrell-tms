@@ -56,6 +56,12 @@ export interface RecentPrefill {
   values: Record<string, string | number>;
 }
 
+const sameKey = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+/** "kochi → bengaluru" shown as "Kochi → Bengaluru": the label only, the booking values are untouched. */
+const titleCase = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/(^|[\s(-])(\p{L})/gu, (_m, a: string, b: string) => a + b.toUpperCase());
+const prettyLane = (lane: string | null | undefined) =>
+  lane ? lane.split('→').map((part) => titleCase(part)).join(' → ') : lane;
+
 const onlyShippers = (ctx: ToolContext) => {
   if (ctx.user.companyType !== 'SHIPPER') throw forbidden('Booking is for shipper users.');
 };
@@ -72,14 +78,18 @@ export async function guidedBookingForm(ctx: ToolContext): Promise<{ form: FormV
   const addresses = await prisma.address.findMany({ where: { companyId: ctx.companyId, id: { in: ids } } });
   const byId = new Map(addresses.map((a) => [a.id, a]));
   const prefills: RecentPrefill[] = [];
+  const seen = new Set<string>();
   for (const r of recent) {
     const pickup = r.pickupAddressId ? byId.get(r.pickupAddressId) : undefined;
     const drop = r.dropAddressId ? byId.get(r.dropAddressId) : undefined;
     if (!pickup || !drop || !r.truckType) continue;
     const material = r.materials?.[0];
     const materialName = material?.name ?? (r.material ?? '').split(',')[0].trim();
-    const label = [r.lane, r.truckType, materialName].filter(Boolean).join(' · ');
-    if (prefills.some((x) => x.label === label)) continue;
+    // Same shipment typed with other capitals or spacing is one chip; only the shown place names are capitalised.
+    const label = [prettyLane(r.lane), r.truckType, materialName].filter(Boolean).join(' · ');
+    const key = sameKey(label);
+    if (seen.has(key)) continue;
+    seen.add(key);
     prefills.push({
       label,
       values: {

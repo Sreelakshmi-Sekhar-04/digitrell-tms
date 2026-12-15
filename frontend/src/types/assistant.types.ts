@@ -54,6 +54,8 @@ export interface AssistantFormField {
   /** For 'multi': an array of option labels, or a ", "-joined string, to pre-tick. */
   value?: string | number | string[];
   unit?: string;
+  /** A server default (not chosen by the user): shown selected, but not listed as "Already have" until touched. */
+  isDefault?: boolean;
 }
 
 /** Inputs the assistant needs, answered by tapping instead of typing. */
@@ -174,6 +176,8 @@ export interface GuideBlock {
   links?: { label: string; href: string; primary?: boolean }[];
   /** A search box; typed text in the composer answers it too. */
   search?: { placeholder: string; target: 'shipment' | 'carrier' | 'load' };
+  /** A labelled row of shortcut chips placed before a form, e.g. "Repeat a recent shipment". */
+  recent?: { label: string; options: GuideOption[] };
   /** Small navigation chips: back to the previous step, main menu. */
   nav?: GuideOption[];
 }
@@ -239,6 +243,8 @@ export interface ChatMessage {
   guide?: GuideBlock;
   /** A guided reply that is loading: what it is looking up. */
   pendingLabel?: string;
+  /** The guided booking's answers: "Change details" on its card reopens the form with them. */
+  changeIntent?: GuideIntent;
   /** A failed guided reply: the step to run again on Retry. */
   retryIntent?: GuideIntent;
 }
