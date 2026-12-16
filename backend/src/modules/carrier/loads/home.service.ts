@@ -4,6 +4,7 @@ import { toNumber } from '../../../utils/number.utils';
 import { currentInvoice } from '../../billing/billing.service';
 import { pendingInvoiceApprovals } from '../execution/invoice.service';
 import { getCarrierPolicy } from '../setup/policy.service';
+import { latestReasons } from '../../trips/trip-reason.service';
 import { carrierBoard } from './home.board';
 import { LIST_LIMIT, RANK } from './load.constants';
 import { summary } from './load.mapper';
@@ -39,6 +40,9 @@ export async function getHome(carrierId: string, isOwner: boolean) {
     const amt = toNumber(t.awardedAmount)!;
     if (cost != null && amt > 0) margins.push(((amt - cost) / amt) * 100);
   }
+  const board = carrierBoard(trips, carrierId, extras);
+  // The shipper's latest reason per trip, for trips currently assigned to this carrier only (the carrier's own words are not echoed back).
+  const shipperReasons = await latestReasons(board.activeTrips.map((t) => t.id));
   const policy = await getCarrierPolicy(carrierId);
   const invoiceApprovals = isOwner ? await pendingInvoiceApprovals(carrierId) : [];
   const sum = (xs: typeof trips) => xs.reduce((s, t) => s + (toNumber(t.awardedAmount) ?? 0), 0);
@@ -58,7 +62,8 @@ export async function getHome(carrierId: string, isOwner: boolean) {
       },
       onRoad: loads.filter((l) => l.panel === 'transit' || l.panel === 'hold').length,
     },
-    ...carrierBoard(trips, carrierId, extras),
+    activeStats: board.activeStats,
+    activeTrips: board.activeTrips.map((t) => ({ ...t, shipperReason: shipperReasons.get(t.id)?.shipper ?? null })),
     approvals: invoiceApprovals.slice(0, 3),
     approvalsCount: invoiceApprovals.length,
     active: loads

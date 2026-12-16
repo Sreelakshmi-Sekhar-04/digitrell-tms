@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { requireRole } from '../../middleware/auth.middleware';
 import * as insightController from './insight.controller';
 import { feedHandlers } from './insight-feed.controller';
 import { detectShipperInsights, SHIPPER_WORDING_PROMPT } from './insight-detectors';
@@ -13,6 +14,8 @@ insightsRouter.get('/intelligence', insightController.intelligence);
 insightsRouter.get('/ai', insightController.aiInsightsHandler);
 insightsRouter.post('/ask', insightController.aiAskHandler);
 insightsRouter.post('/trips/:tripId/remind-carrier', insightController.remindCarrierHandler);
+insightsRouter.post('/trips/:tripId/ask-reason', insightController.askReasonHandler);
+insightsRouter.post('/carriers/:carrierId/rate-request', requireRole('LOGISTICS_HEAD'), insightController.rateRequestHandler);
 insightsRouter.get('/scorecard', insightController.scorecard);
 insightsRouter.get('/reports/trips.csv', insightController.tripsCsv);
 

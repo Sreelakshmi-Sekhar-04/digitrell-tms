@@ -1,4 +1,5 @@
 import { prisma } from '../../lib/prisma';
+import { latestReasons } from '../trips/trip-reason.service';
 import { DAY_MS } from '../../constants/time.constants';
 import { toNumber } from '../../utils/number.utils';
 import { listApprovals } from '../approvals/approval.service';
@@ -23,7 +24,8 @@ import {
  * No AI is involved; the AI only words the insights and reports built on top of these figures.
  */
 
-const ACTIVE = ['AWARDED', 'SOURCING_TRUCK', 'TRUCK_CONFIRMED', 'CLEARED', 'READY_FOR_PICKUP', 'IN_TRANSIT'] as const;
+// ON_HOLD = on the road with a reported problem; still active, and can be late.
+const ACTIVE = ['AWARDED', 'SOURCING_TRUCK', 'TRUCK_CONFIRMED', 'CLEARED', 'READY_FOR_PICKUP', 'IN_TRANSIT', 'ON_HOLD'] as const;
 
 const loadTrips = (shipperId: string, since: Date) =>
   prisma.trip.findMany({
@@ -256,6 +258,11 @@ export async function shipperIntelligence(shipperId: string, periodKey: Intellig
     };
   });
 
+  const attention = late
+    .sort((a, b) => (a.h.due ?? Infinity) - (b.h.due ?? Infinity))
+    .slice(0, 8);
+  const reasons = await latestReasons(attention.map(({ t }) => t.id));
+
   return {
     period: { key: period.key, label: period.label, from: period.from, to: period.to },
     granularity,
@@ -276,10 +283,7 @@ export async function shipperIntelligence(shipperId: string, periodKey: Intellig
       active: active.length,
       delayed: health.filter((x) => x.h.health === 'delayed').length,
       atRisk: health.filter((x) => x.h.health === 'at-risk').length,
-      attentionTrips: late
-        .sort((a, b) => (a.h.due ?? Infinity) - (b.h.due ?? Infinity))
-        .slice(0, 8)
-        .map(({ t, h }) => ({
+      attentionTrips: attention.map(({ t, h }) => ({
           tripId: t.id,
           shipment: t.number,
           lane: laneName(t),
@@ -287,6 +291,8 @@ export async function shipperIntelligence(shipperId: string, periodKey: Intellig
           health: h.health,
           reasons: h.reasons,
           hoursLate: h.due != null && h.due < now ? round1((now - h.due) / HOUR_MS) : null,
+          /** The carrier's latest reason (own words), or null when it has not given one. */
+          carrierReason: reasons.get(t.id)?.carrier ?? null,
         })),
       avgTransitHours: compare(cur.avgTransitHours, prev.avgTransitHours),
       pickupOnTimePct: compare(cur.pickupOnTimePct, prev.pickupOnTimePct),

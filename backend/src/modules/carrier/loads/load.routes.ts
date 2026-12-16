@@ -62,6 +62,8 @@ loadsRouter.post('/exceptions/:id/proposal', canRun, executionController.propose
 loadsRouter.post('/exceptions/:id/resolve', canRun, executionController.resolveException);
 loadsRouter.post('/loads/:id/pod', canRun, podUpload, executionController.pod);
 loadsRouter.get('/loads/:id/pod/photo', executionController.podPhoto);
+loadsRouter.get('/loads/:id/reasons', executionController.reasons);
+loadsRouter.post('/loads/:id/reasons', canRun, executionController.addReason);
 loadsRouter.post('/claims/:id/respond', canRun, executionController.claimResponse);
 
 // Phase 6: billing, and approvals (owner: invoices above the limit)

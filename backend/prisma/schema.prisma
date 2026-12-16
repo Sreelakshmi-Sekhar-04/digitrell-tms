@@ -483,6 +483,10 @@ model Trip {
   driverAdvances    DriverAdvance[]
   driverSettlements DriverSettlement[]
   exceptions        TripException[]
+  reasons           TripReason[]
+  // Pointers to the latest reason from each side (no FK; written in the same transaction as the reason row).
+  carrierReasonId   String?
+  shipperReasonId   String?
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
@@ -649,6 +653,22 @@ model TripException {
   updatedAt      DateTime  @updatedAt
 
   @@index([tripId])
+}
+
+// Why a shipment is late or changed, from either side. Append-only: a newer row replaces the older one in the UI, the
+// history stays. side SHIPPER | CARRIER; categories live in constants/trip-reason.constants.ts.
+model TripReason {
+  id          String   @id @default(cuid())
+  tripId      String
+  trip        Trip     @relation(fields: [tripId], references: [id])
+  side        String
+  category    String
+  note        String?  @db.VarChar(280)
+  eta         DateTime?
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@index([tripId, side, createdAt(sort: Desc)])
 }
 
 // In-app notification for a shipper user (bell in the header). One row per user.

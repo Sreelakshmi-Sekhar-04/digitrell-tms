@@ -65,7 +65,22 @@ export interface QuoteRow {
   score?: number | null;
 }
 
+/** One reason from a side of the shipment, or the carrier's reported problem. `text` is ready to show. */
+export interface ReasonView {
+  id: string;
+  source: 'REASON' | 'PROBLEM';
+  side: 'SHIPPER' | 'CARRIER';
+  category: string;
+  label: string;
+  note: string | null;
+  eta: string | null;
+  createdAt: string;
+  text: string;
+}
+
 export interface TripDetail extends TripSummary {
+  /** Latest reason from each side; carrier = newer of its latest reason and open reported problem. */
+  reasons?: { carrier: ReasonView | null; shipper: ReasonView | null };
   pickup: { id: string; name: string; city: string; line1: string } | null;
   drop: { id: string; name: string; city: string; line1: string } | null;
   laneId: string | null;

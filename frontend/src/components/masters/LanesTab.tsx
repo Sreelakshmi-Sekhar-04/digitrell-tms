@@ -11,6 +11,7 @@ import { Chip } from '@/components/ui/Chip';
 import { EmptyState, Skeleton } from '@/components/ui/Card';
 import { Drawer } from '@/components/ui/Drawer';
 import { TextField } from '@/components/ui/Field';
+import { LocationField } from '@/components/carrier/road/LocationField';
 import { ChoiceChips } from '@/components/ui/Choice';
 import { useToast } from '@/components/ui/Toast';
 import { DataTable, td } from '@/components/masters/Table';
@@ -199,27 +200,24 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
             {formError}
           </p>
         )}
-        <datalist id="lane-cities">
-          {cities.map((c) => (
-            <option key={c} value={c} />
-          ))}
-        </datalist>
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <TextField
+          <LocationField
             label="Pickup city"
             required
-            list="lane-cities"
+            nameOnly
+            tripCities={cities}
             value={form.origin}
-            onChange={(e) => set('origin', e.target.value)}
+            onChange={(v) => set('origin', v)}
             error={errors.origin}
             placeholder="e.g. Chennai"
           />
-          <TextField
+          <LocationField
             label="Drop city"
             required
-            list="lane-cities"
+            nameOnly
+            tripCities={cities}
             value={form.destination}
-            onChange={(e) => set('destination', e.target.value)}
+            onChange={(v) => set('destination', v)}
             error={errors.destination}
             placeholder="e.g. Bengaluru"
           />

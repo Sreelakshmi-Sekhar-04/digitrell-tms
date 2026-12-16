@@ -322,12 +322,8 @@ export function RateCardsTab({
             />
           </div>
 
-          <datalist id="rate-cities">
-            {cities.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
           <RateLinesEditor
+            cities={cities}
             lines={form.lines}
             errors={errors}
             canManage={canManage}

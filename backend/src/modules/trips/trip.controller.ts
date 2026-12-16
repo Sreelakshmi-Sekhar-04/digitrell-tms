@@ -15,6 +15,8 @@ import { sendPodPhoto } from '../documents/pod-photo.service';
 import { cancelTrip, decideFix, editBooking, extendDeadline } from './exception.service';
 import * as tripService from './trip.service';
 import { roleActorOf } from './trip.utils';
+import { inTxValue } from './trip.tx';
+import { listReasons, recordReasonTx } from './trip-reason.service';
 import {
   parseAward,
   parseBookingEdit,
@@ -129,4 +131,26 @@ export const approveFix = asyncHandler(async (req, res) => {
 export const rejectFix = asyncHandler(async (req, res) => {
   await decideFix(req.params.id, companyOf(req), roleActorOf(req), false, parseFixRejection(bodyOf(req)));
   res.json({ ok: true });
+});
+
+/** The shipper adds a reason (material not ready, dock delay, ...). The carrier is told. */
+export const addReason = asyncHandler(async (req, res) => {
+  const u = userOf(req);
+  const body = bodyOf(req);
+  const eta = typeof body.eta === 'string' && body.eta ? new Date(body.eta) : null;
+  await loadTrip(req.params.id, companyOf(req));
+  const { reason } = await inTxValue((db) =>
+    recordReasonTx(db, { id: req.params.id! }, 'SHIPPER', { id: u.id, name: u.name, companyId: companyOf(req) }, {
+      category: String(body.category ?? ''),
+      note: typeof body.note === 'string' ? body.note : null,
+      eta,
+    }),
+  );
+  res.status(201).json({ reason });
+});
+
+/** Reasons from both sides, newest first. */
+export const reasons = asyncHandler(async (req, res) => {
+  await loadTrip(req.params.id, companyOf(req));
+  res.json({ reasons: await listReasons(req.params.id!, companyOf(req)) });
 });

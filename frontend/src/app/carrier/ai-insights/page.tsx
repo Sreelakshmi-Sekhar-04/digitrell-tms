@@ -1,24 +1,6 @@
-'use client';
+import { redirect } from 'next/navigation';
 
-import { AiInsightsPage } from '@/components/dashboard/AiInsightsPage';
-import { CARRIER_TARGET_HREF } from '@/constants/carrier.insights';
-
-/** The 4 carrier reports; ids match POST /carrier/insights/ask. */
-const QUESTIONS = [
-  { id: 'today', label: 'Daily trip operations' },
-  { id: 'fleet', label: 'Fleet utilisation' },
-  { id: 'revenue', label: 'Revenue and financial summary' },
-  { id: 'compliance', label: 'Fleet compliance and expiring documents' },
-];
-
+/** The carrier AI insights page now lives on Home (the AI insights rail). Kept so old links still work. */
 export default function CarrierAiInsightsRoute() {
-  return (
-    <AiInsightsPage
-      side="carrier"
-      subtitle="Understand trip performance, fleet and revenue."
-      questions={QUESTIONS}
-      apiBase="/carrier/insights"
-      targetHref={CARRIER_TARGET_HREF}
-    />
-  );
+  redirect('/carrier');
 }

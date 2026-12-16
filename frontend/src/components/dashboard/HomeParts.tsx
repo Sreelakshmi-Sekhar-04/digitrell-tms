@@ -34,12 +34,14 @@ export function SectionSkeleton({ title, lines = 3 }: { title: string; lines?: n
 export function SectionCard({
   id,
   title,
+  subtitle,
   link,
   footer,
   children,
 }: {
   id: string;
   title: string;
+  subtitle?: string;
   link?: ReactNode;
   /** Pinned to the bottom of the card so paired cards end level. */
   footer?: ReactNode;
@@ -48,9 +50,12 @@ export function SectionCard({
   return (
     <section aria-labelledby={id} className="flex h-full min-w-0 flex-col rounded-card border border-line bg-white">
       <div className="flex min-h-[52px] items-center justify-between gap-3 border-b border-line px-4 py-3">
-        <h2 id={id} className="text-[16px] font-semibold">
-          {title}
-        </h2>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <h2 id={id} className="text-[16px] font-semibold">
+            {title}
+          </h2>
+          {subtitle && <span className="text-[12.5px] text-ink-muted">{subtitle}</span>}
+        </div>
         {link}
       </div>
       {children}

@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { latestReasons } from './trip-reason.service';
 import { prisma } from '../../lib/prisma';
 import { CARRIER_PRIVATE_ACTIONS } from '../../constants/carrier.constants';
 import { DAY_MS } from '../../constants/time.constants';
@@ -111,6 +112,7 @@ export async function getTripDetail(shipperId: string, role: string, id: string)
     edit: editRules(trip),
     canApprove: false,
     ...sourcingActions(trip),
+    reasons: (await latestReasons([trip.id])).get(trip.id)!,
   };
   return {
     trip: {

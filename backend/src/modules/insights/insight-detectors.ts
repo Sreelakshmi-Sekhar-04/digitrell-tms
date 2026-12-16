@@ -20,6 +20,9 @@ const MIN_DELIVERIES = 5;
 const MIN_CARRIER_DELIVERIES = 3;
 const MIN_OFFERS = 5;
 
+/** The carrier's own reason, added to a trip fact so the wording step can use it. Empty when there is none. */
+const reasonNote = (t: { carrierReason: { text: string } | null }) => (t.carrierReason ? ` · carrier says: ${t.carrierReason.text}` : '');
+
 export async function detectShipperInsights(shipperId: string): Promise<Signal[]> {
   const now = Date.now();
   const [d, approvals, claims, exceptions, cards] = await Promise.all([
@@ -58,7 +61,7 @@ export async function detectShipperInsights(shipperId: string): Promise<Signal[]
           .slice(0, 5)
           .map((t) => ({
             label: `${t.shipment} · ${t.lane}`,
-            value: `${hrs(t.hoursLate ?? 0)} late${t.carrier ? ` · ${t.carrier}` : ''}`,
+            value: `${hrs(t.hoursLate ?? 0)} late${t.carrier ? ` · ${t.carrier}` : ''}${reasonNote(t)}`,
           })),
       ],
       sampleSize: null,
@@ -81,7 +84,7 @@ export async function detectShipperInsights(shipperId: string): Promise<Signal[]
       category: 'shipment-health',
       severity: o.atRisk >= 3 ? 'HIGH' : 'MEDIUM',
       metric: { label: 'shipments at risk of late delivery', value: String(o.atRisk) },
-      facts: risky.slice(0, 5).map((t) => ({ label: `${t.shipment} · ${t.lane}`, value: t.reasons.join(', ') })),
+      facts: risky.slice(0, 5).map((t) => ({ label: `${t.shipment} · ${t.lane}`, value: `${t.reasons.join(', ')}${reasonNote(t)}` })),
       sampleSize: null,
       period: 'Now',
       target: 'shipments',

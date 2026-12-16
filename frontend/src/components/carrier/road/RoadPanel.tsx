@@ -5,6 +5,8 @@ import { useCall } from '@/hooks/useCall';
 import { useCanRun } from '@/hooks/useCanRun';
 import { ERR_BOX } from '@/constants/carrier.constants';
 import { localToIso } from '@/utils/date.utils';
+import { etaNeedsReason } from '@/constants/carrier.reasons';
+import { DelayReasonFields } from '@/components/carrier/road/DelayReasonFields';
 import type { LoadDetail } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
@@ -24,11 +26,15 @@ export function RoadPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
   const [eta, setEta] = useState('');
   const [where, setWhere] = useState('');
   const [locEta, setLocEta] = useState('');
+  const [reasonCat, setReasonCat] = useState('');
+  const [reasonNote, setReasonNote] = useState('');
   const [good, setGood] = useState('');
   const [damaged, setDamaged] = useState('0');
   const [remarks, setRemarks] = useState('');
   const [problem, setProblem] = useState(false);
   const post = (path: string, body: unknown, ok: string) => c.run(`/carrier/loads/${load.id}/${path}`, body, ok);
+  // Hint only: the server decides whether the reason is required and answers 422 REASON_REQUIRED.
+  const reasonNeeded = etaNeedsReason(locEta, x.tracking.promisedEta, x.tracking.eta) || c.code === 'REASON_REQUIRED';
   const reachedPickup = x.tracking.reachedPickup;
   const reachedDrop = x.tracking.reachedDrop;
   const pickupCity = load.pickup?.city;
@@ -124,15 +130,30 @@ export function RoadPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
                     onChange={(e) => setLocEta(e.target.value)}
                   />
                 </div>
+                {locEta && (
+                  <DelayReasonFields
+                    category={reasonCat}
+                    note={reasonNote}
+                    required={reasonNeeded}
+                    errors={{ category: c.fields.category, note: c.fields.note }}
+                    onCategory={setReasonCat}
+                    onNote={setReasonNote}
+                  />
+                )}
                 <Button
                   variant="secondary"
                   loading={c.busy}
                   onClick={() =>
                     post(
                       'events',
-                      { type: 'LOCATION', location: where, eta: localToIso(locEta) },
+                      {
+                        type: 'LOCATION',
+                        location: where,
+                        eta: localToIso(locEta),
+                        reason: locEta && reasonCat ? { category: reasonCat, note: reasonNote.trim() || undefined } : undefined,
+                      },
                       'Location updated.',
-                    ).then((ok) => ok && (setWhere(''), setLocEta('')))
+                    ).then((ok) => ok && (setWhere(''), setLocEta(''), setReasonCat(''), setReasonNote('')))
                   }
                 >
                   Update location

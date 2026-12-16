@@ -11,6 +11,7 @@ import { Chip } from '@/components/ui/Chip';
 import { EmptyState, Skeleton } from '@/components/ui/Card';
 import { Drawer } from '@/components/ui/Drawer';
 import { TextField } from '@/components/ui/Field';
+import { LocationField } from '@/components/carrier/road/LocationField';
 import { useToast } from '@/components/ui/Toast';
 import { DataTable, td } from '@/components/masters/Table';
 import { CarrierStatusChip } from '@/components/masters/CarrierStatusChip';
@@ -260,20 +261,26 @@ export function CarriersTab({
             error={errors.email}
             placeholder="ops@carrier.com"
           />
-          <TextField
+          <LocationField
             label="City"
             optional
+            nameOnly
             value={form.city}
-            onChange={(e) => set('city', e.target.value)}
+            onChange={(v) => set('city', v)}
             error={errors.city}
             placeholder="e.g. Chennai"
           />
         </div>
-        <TextField
+        <LocationField
           label="Office address"
           optional
           value={form.address}
-          onChange={(e) => set('address', e.target.value)}
+          onChange={(v) => set('address', v)}
+          onPick={(label) => {
+            // "Hosur, Krishnagiri, Tamil Nadu" -> Krishnagiri; "Guntur, Andhra Pradesh" -> Guntur (only when City is empty)
+            const parts = label.split(', ');
+            if (!form.city.trim()) set('city', parts.length >= 3 ? parts[1]! : parts[0]!);
+          }}
           error={errors.address}
         />
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">

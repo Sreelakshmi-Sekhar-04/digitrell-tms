@@ -11,6 +11,7 @@ import { Chip } from '@/components/ui/Chip';
 import { EmptyState, Skeleton } from '@/components/ui/Card';
 import { Drawer } from '@/components/ui/Drawer';
 import { TextField } from '@/components/ui/Field';
+import { LocationField } from '@/components/carrier/road/LocationField';
 import { ChoiceChips } from '@/components/ui/Choice';
 import { useToast } from '@/components/ui/Toast';
 import { DataTable, td } from '@/components/masters/Table';
@@ -42,6 +43,14 @@ export function AddressesTab({ addSignal }: { addSignal: number }) {
   const set = (k: keyof AddressForm, v: string) => {
     setForm((f) => ({ ...f, [k]: v }));
     setErrors((e) => ({ ...e, [k]: '' }));
+  };
+  // A place picked in Short name or Street fills City when it is still empty
+  // ("Ambattur, Chennai, Tamil Nadu" -> Chennai; "Guntur, Andhra Pradesh" -> Guntur).
+  const fillCity = (label: string) => {
+    const parts = label.split(', ');
+    const city = parts.length >= 3 ? parts[1]! : parts[0]!;
+    setForm((f) => (f.city.trim() ? f : { ...f, city }));
+    setErrors((e) => ({ ...e, city: '' }));
   };
 
   const submit = async (body: Record<string, unknown>, done: string) => {
@@ -182,28 +191,32 @@ export function AddressesTab({ addSignal }: { addSignal: number }) {
           </p>
         )}
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <TextField
+          <LocationField
             label="Short name"
             required
+            nameOnly
             value={form.name}
-            onChange={(e) => set('name', e.target.value)}
+            onChange={(v) => set('name', v)}
+            onPick={fillCity}
             error={errors.name}
             placeholder="e.g. Ambattur DC"
           />
-          <TextField
+          <LocationField
             label="City"
             required
+            nameOnly
             value={form.city}
-            onChange={(e) => set('city', e.target.value)}
+            onChange={(v) => set('city', v)}
             error={errors.city}
             placeholder="e.g. Chennai"
           />
         </div>
-        <TextField
+        <LocationField
           label="Street address"
           required
           value={form.line1}
-          onChange={(e) => set('line1', e.target.value)}
+          onChange={(v) => set('line1', v)}
+          onPick={fillCity}
           error={errors.line1}
           placeholder="Plot, street, area"
         />

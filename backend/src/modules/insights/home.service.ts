@@ -1,5 +1,6 @@
 import { prisma } from '../../lib/prisma';
 import { DAY_MS } from '../../constants/time.constants';
+import { latestReasons } from '../trips/trip-reason.service';
 import { listApprovals } from '../approvals/approval.service';
 import { listActivity } from '../activity/activity.service';
 import { getPolicy } from '../policies/policy.service';
@@ -148,6 +149,7 @@ async function todayAndExceptions(shipperId: string) {
     podsPending: all.filter((c) => c.podPending).length,
   };
   const rows = exceptionRows(all);
+  const reasons = await latestReasons(rows.slice(0, EXCEPTION_LIMIT).map((c) => c.t.id));
   const exceptions = {
     total: rows.length,
     items: rows.slice(0, EXCEPTION_LIMIT).map((c) => ({
@@ -162,6 +164,8 @@ async function todayAndExceptions(shipperId: string) {
       /** Whole hours since the last tracking update; null = none received yet. */
       trackingStaleHours: c.staleHours,
       missingDocs: c.missingDocs,
+      /** The carrier's latest reason or reported problem, in its own words; null = none yet. */
+      carrierReason: reasons.get(c.t.id)?.carrier ?? null,
     })),
   };
   return { today, exceptions };

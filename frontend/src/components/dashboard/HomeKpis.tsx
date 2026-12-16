@@ -48,6 +48,19 @@ function Tile({
   );
 }
 
+/** One Home tile, as a link when `href` is given. The carrier Home uses this so both desks share the same tile. */
+export function KpiTile({ href, ...tile }: React.ComponentProps<typeof Tile> & { href?: string }) {
+  return href ? (
+    <Link href={href} className={card}>
+      <Tile {...tile} />
+    </Link>
+  ) : (
+    <div className={card}>
+      <Tile {...tile} />
+    </div>
+  );
+}
+
 /**
  * Four live tiles; each is a link to the filtered shipment list (the same rules count and filter, see
  * backend trips/trip-attention.ts). No monthly figures, no comparisons.
