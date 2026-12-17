@@ -1,0 +1,50 @@
+- generic [active] [ref=f19e1]:
+  - generic [ref=f19e28]:
+    - banner [ref=f19e29]:
+      - link "DigitRell TMS home" [ref=f19e30] [cursor=pointer]:
+        - /url: /
+        - generic [aria-hidden] [ref=f19e31]: D
+        - generic [ref=f19e32]:
+          - generic [ref=f19e33]: DigitRell TMS
+          - generic [ref=f19e34]: Vasudha Agro Foods Pvt Ltd
+      - search [ref=f19e35]:
+        - generic [ref=f19e36]:
+          - textbox "Search all shipments" [ref=f19e40]:
+            - /placeholder: Search shipment, city, carrier, ref.
+          - generic [ref=f19e41]: Ctrl K
+      - generic [ref=f19e42]:
+        - button "Notifications, 30 unread" [ref=f19e44] [cursor=pointer]:
+          - generic [ref=f19e48]: 9+
+        - button "Account menu, Lakshmi Menon" [ref=f19e50] [cursor=pointer]:
+          - generic [aria-hidden] [ref=f19e51]: LM
+          - generic [ref=f19e52]:
+            - generic [ref=f19e53]: Lakshmi Menon
+            - generic [ref=f19e54]: Logistics head (approver)
+    - generic [ref=f19e57]:
+      - navigation "Main" [ref=f19e58]:
+        - link "Home" [ref=f19e59] [cursor=pointer]:
+          - /url: /
+        - link "Shipments" [ref=f19e63] [cursor=pointer]:
+          - /url: /shipments
+        - link "Approvals , 3 waiting" [ref=f19e69] [cursor=pointer]:
+          - /url: /approvals
+          - generic [ref=f19e73]: Approvals
+          - generic [aria-hidden] [ref=f19e74]: "3"
+          - generic [ref=f19e75]: ", 3 waiting"
+        - link "Master data" [ref=f19e76] [cursor=pointer]:
+          - /url: /masters
+        - link "Reports" [ref=f19e81] [cursor=pointer]:
+          - /url: /reports
+        - link "AI insights" [ref=f19e85] [cursor=pointer]:
+          - /url: /ai-insights
+        - link "Policies" [ref=f19e90] [cursor=pointer]:
+          - /url: /policies
+        - button "Collapse sidebar" [expanded] [ref=f19e95] [cursor=pointer]
+      - main [ref=f19e99]:
+        - generic [ref=f19e101]:
+          - heading "Shipment not found" [level=2] [ref=f19e102]
+          - paragraph [ref=f19e103]: That shipment no longer exists.
+          - link "Back to shipments" [ref=f19e105] [cursor=pointer]:
+            - /url: /shipments
+    - button "Open AI assistant" [ref=f19e106] [cursor=pointer]
+  - alert [ref=f19e110]

@@ -21,10 +21,26 @@ const iso = (offset: number) => {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+/** Earliest pickable moment: now, local, rounded up to the next 15 min (YYYY-MM-DDTHH:mm). */
+const minDateTime = () => {
+  const step = 15 * 60 * 1000;
+  const d = new Date(Math.ceil(Date.now() / step) * step);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+const PAST_HINT = 'That time has passed — pick a later one';
+/** A date/datetime answer earlier than the earliest allowed moment. */
+const isPast = (f: AssistantFormField, raw: string) => {
+  const v = raw.trim();
+  if (f.kind === 'date') return DATE_RE.test(v) && v < iso(0);
+  if (f.kind === 'datetime') return DATETIME_RE.test(v) && v < minDateTime();
+  return false;
+};
 /** A value that answers its question (used to skip prefilled fields and to enable Next). */
 const isValid = (f: AssistantFormField, raw: string) => {
   const v = raw.trim();
   if (!v) return false;
+  if (isPast(f, v)) return false;
   if (f.kind === 'date') return DATE_RE.test(v);
   if (f.kind === 'datetime') return DATETIME_RE.test(v);
   if (f.kind === 'number') return Number.isFinite(Number(v)) && Number(v) > 0;
@@ -56,13 +72,21 @@ interface Props {
   onSubmit: (text: string) => void;
   /** Lets the chat read the answers chosen so far (for a spoken answer to continue this card). */
   answersRef?: MutableRefObject<(() => string) | null>;
+  /** Draw the bubble tail (first bubble of the assistant's run). */
+  tail?: boolean;
 }
 
 /** Tap-to-answer card for the inputs the assistant needs. Renders nothing without a form. */
-export function AssistantForm({ form, onSubmit, answersRef }: Props) {
+export function AssistantForm({ form, onSubmit, answersRef, tail = false }: Props) {
   const uid = useId();
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries((form?.fields ?? []).map((f) => [f.key, initial(f)])),
+    Object.fromEntries(
+      (form?.fields ?? []).map((f) => [
+        f.key,
+        // An unanswered weight unit starts on the first option (tonnes) so the weight step is all that is asked.
+        f.key === 'weightUnit' && f.kind === 'choice' && !initial(f) ? (f.options?.[0] ?? '') : initial(f),
+      ]),
+    ),
   );
   // Choice fields whose "Other…" input is open (also when a prefilled value is not one of the options).
   const [other, setOther] = useState<Record<string, boolean>>(() =>
@@ -81,8 +105,12 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
   );
 
   // The questions to ask: required fields without a valid prefilled value. Fixed at mount.
+  // The weight unit is answered inline beside the weight, so it is never a step of its own.
+  const unitField = (form?.fields ?? []).some((x) => x.key === 'weight' && x.kind === 'number')
+    ? (form?.fields ?? []).find((x) => x.key === 'weightUnit' && x.kind === 'choice' && (x.options ?? []).length > 0)
+    : undefined;
   const [steps] = useState<AssistantFormField[]>(() =>
-    (form?.fields ?? []).filter((x) => x.required && !isValid(x, initial(x))),
+    (form?.fields ?? []).filter((x) => x.required && x.key !== unitField?.key && !isValid(x, initial(x))),
   );
   const [current, setCurrent] = useState<string>(steps[0]?.key ?? 'review');
   const [trail, setTrail] = useState<string[]>([]);
@@ -94,6 +122,9 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
   const headRef = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const mounted = useRef(false);
+  // Once the answers are sent the card is locked: repeated taps or Enter must not send twice.
+  const submittedRef = useRef(false);
+  const [submitted, setSubmitted] = useState(false);
   useEffect(
     () => () => {
       if (timerRef.current) clearTimeout(timerRef.current);
@@ -118,7 +149,11 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
       mounted.current = true;
       return;
     }
-    headRef.current?.focus({ preventScroll: true });
+    // Typed steps put the cursor in their input; tap steps focus the question heading (read out by the live region).
+    const typed = formRef.current?.querySelector<HTMLElement>(
+      '[data-testid="assistant-form-step"] input[type="text"]:not([aria-label$=", other"]), [data-testid="assistant-form-step"] input[type="number"]',
+    );
+    (typed ?? headRef.current)?.focus({ preventScroll: true });
     // Show the card's top (progress and question), not just the bottom of the chat.
     formRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
   }, [current]);
@@ -147,11 +182,23 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
     setTrail((t) => [...t, currentRef.current]);
     setCurrent(key);
   };
-  const goNext = () => go(nextKey());
-  // Selecting a pill shows the selection first, then moves on.
+  // Moves to the next unanswered step; when none is left and every required answer is valid, sends the form (no review step).
+  const goNext = () => {
+    if (submittedRef.current) return;
+    const k = nextKey();
+    if (k === 'review' && required.every((f) => isValid(f, valuesRef.current[f.key] ?? ''))) {
+      submitWith(valuesRef.current);
+      return;
+    }
+    go(k);
+  };
+  // Selecting a pill shows the selection first, then moves on (only if still on the same step).
   const adv = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(goNext, 250);
+    const key = currentRef.current;
+    timerRef.current = setTimeout(() => {
+      if (currentRef.current === key) goNext();
+    }, 150);
   };
   const goBack = () => {
     const prev = trail[trail.length - 1];
@@ -160,12 +207,57 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
     setCurrent(prev);
   };
 
+  const submitWith = (vals: Record<string, string>) => {
+    if (submittedRef.current) return;
+    submittedRef.current = true;
+    setSubmitted(true);
+    if (timerRef.current) clearTimeout(timerRef.current);
+    const lines = form.fields
+      .filter((f) => (vals[f.key] ?? '').trim() !== '')
+      .map((f) => `${f.label}: ${plain(f, vals[f.key]!.trim())}${f.unit ? ' ' + f.unit : ''}`);
+    onSubmit(lines.join('\n'));
+  };
   const submit = () => {
     if (!ready) return;
-    const lines = form.fields
-      .filter((f) => (values[f.key] ?? '').trim() !== '')
-      .map((f) => `${f.label}: ${plain(f, values[f.key]!.trim())}${f.unit ? ' ' + f.unit : ''}`);
-    onSubmit(lines.join('\n'));
+    submitWith(values);
+  };
+
+  const pickupV = (values.pickup ?? '').trim();
+  const dropV = (values.drop ?? '').trim();
+  const routePresets =
+    pickupV && dropV && current !== 'pickup' && current !== 'drop'
+      ? form.presetsByRoute?.find((r) => r.pickup === pickupV && r.drop === dropV)?.presets
+      : undefined;
+  const presets = (form.presets ?? routePresets ?? []).slice(0, 3);
+  const applyPreset = (p: NonNullable<FormSpec['presets']>[number]) => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    const next = { ...valuesRef.current };
+    const nextOther: Record<string, boolean> = {};
+    for (const f of form.fields) {
+      const raw = p.values[f.key];
+      if (raw === undefined || raw === null) continue;
+      const v = String(raw).trim();
+      if (!v) continue;
+      if (f.kind === 'choice') {
+        if (!(f.options ?? []).includes(v)) continue;
+        nextOther[f.key] = false;
+      } else if (f.kind === 'multi') {
+        const hit = (f.options ?? []).filter((o) => v.split(',').map((s) => s.trim()).includes(o));
+        if (!hit.length) continue;
+        next[f.key] = hit.join(SEP);
+        continue;
+      }
+      next[f.key] = v;
+    }
+    setValues(next);
+    setOther((s) => ({ ...s, ...nextOther }));
+    if (required.every((f) => isValid(f, next[f.key] ?? ''))) {
+      submitWith(next);
+      return;
+    }
+    const open = steps.find((s) => !isValid(s, next[s.key] ?? ''))?.key ?? 'review';
+    valuesRef.current = next;
+    go(open);
   };
 
   const pill = (active: boolean) => (active ? SELECTED_CLASS : CHIP_CLASS);
@@ -284,7 +376,12 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
             </button>
           ))}
         </div>
-        <input type="date" aria-label={`${f.label}, pick a date`} value={v} onChange={(e) => set(f.key, e.target.value)} className={`${INPUT_CLASS} mt-2 sm:max-w-[200px]`} />
+        <input type="date" aria-label={`${f.label}, pick a date`} min={iso(0)} value={v} onChange={(e) => set(f.key, e.target.value)} className={`${INPUT_CLASS} mt-2 sm:max-w-[200px]`} />
+        {isPast(f, v) && (
+          <p role="alert" data-testid="assistant-form-past-hint" className="mt-1 text-[12.5px] font-medium text-danger">
+            {PAST_HINT}
+          </p>
+        )}
       </>
     );
   };
@@ -323,11 +420,17 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
           <input
             type="datetime-local"
             aria-label={`${f.label}, pick date and time`}
+            min={minDateTime()}
             value={datePart && timePart ? v : ''}
             onChange={(e) => set(f.key, e.target.value)}
             className={`${INPUT_CLASS} mt-1 sm:max-w-[260px]`}
           />
         </label>
+        {isPast(f, v) && (
+          <p role="alert" data-testid="assistant-form-past-hint" className="mt-1 text-[12.5px] font-medium text-danger">
+            {PAST_HINT}
+          </p>
+        )}
       </>
     );
   };
@@ -337,6 +440,7 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
     const n = Number(v);
     const step = (d: number) => set(f.key, String(Math.max(0, (Number.isFinite(n) && v !== '' ? n : 0) + d)));
     const pre = initial(f);
+    const unit = f.key === 'weight' ? unitField : undefined;
     const btn =
       'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-btn border border-line-strong bg-white text-lg font-semibold text-ink hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
     return (
@@ -348,16 +452,33 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
           <input
             type="number"
             inputMode="decimal"
+            enterKeyHint={lastStep ? 'done' : 'next'}
             min={0}
             aria-label={f.label}
             value={v}
             onChange={(e) => set(f.key, e.target.value)}
-            className={`${INPUT_CLASS} w-28 text-center`}
+            className={`${INPUT_CLASS} ${unit ? 'w-20 min-w-0' : 'w-28'} text-center`}
           />
           <button type="button" aria-label={`Increase ${f.label}`} onClick={() => step(1)} className={btn}>
             +
           </button>
-          {f.unit && <span className="text-[13px] text-ink-muted">{f.unit}</span>}
+          {unit ? (
+            <select
+              aria-label={unit.label}
+              data-testid="assistant-form-unit"
+              value={values[unit.key] ?? ''}
+              onChange={(e) => set(unit.key, e.target.value)}
+              className={`${INPUT_CLASS} min-w-0 flex-1 px-2`}
+            >
+              {(unit.options ?? []).map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+          ) : (
+            f.unit && <span className="text-[13px] text-ink-muted">{f.unit}</span>
+          )}
         </div>
         {pre && (
           <div className="mt-2 flex flex-wrap gap-2">
@@ -383,6 +504,7 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
           type="text"
           aria-label={f.label}
           id={`${uid}-${f.key}`}
+          enterKeyHint={lastStep ? 'done' : 'next'}
           value={values[f.key] ?? ''}
           onChange={(e) => set(f.key, e.target.value)}
           className={INPUT_CLASS}
@@ -412,7 +534,10 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
   const cur = form.fields.find((x) => x.key === current);
   const idx = steps.findIndex((s) => s.key === current);
   const total = steps.length;
-  const answered = form.fields.filter((x) => isValid(x, values[x.key] ?? '') && x.key !== current);
+  // True when this is the only unanswered step left (Enter then sends the form).
+  const lastStep = steps.every((s) => s.key === current || isValid(s, values[s.key] ?? ''));
+  const hideNext = cur?.kind === 'choice' && !other[cur.key];
+  const answered = form.fields.filter((x) => isValid(x, values[x.key] ?? '') && x.key !== current && x.key !== unitField?.key);
   const announce = isReview
     ? 'Review your answers'
     : idx >= 0
@@ -453,8 +578,14 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
         if (isReview) submit();
         else if (cur && isValid(cur, values[cur.key] ?? '')) goNext();
       }}
-      className="mt-2 flex scroll-mt-2 flex-col gap-4 rounded-2xl border border-line bg-white p-4 shadow-sm"
+      className={`relative flex w-full min-w-0 max-w-[min(92%,440px)] scroll-mt-2 flex-col gap-4 rounded-lg bg-chat-in p-3.5 text-ink shadow-[0_1px_1px_rgba(23,33,43,.14)] ${tail ? 'rounded-tl-none' : ''}`}
     >
+      {tail && (
+        <span
+          aria-hidden="true"
+          className="absolute -left-[7px] top-0 h-3 w-2 bg-chat-in [clip-path:polygon(100%_0,0_0,100%_100%)]"
+        />
+      )}
       <p className="-mb-1 text-[12px] font-semibold uppercase tracking-wide text-ink-muted">{form.title}</p>
       <p role="status" aria-live="polite" className="sr-only">
         {announce}
@@ -492,6 +623,28 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
       ) : (
         cur && (
           <div data-testid="assistant-form-step" data-step={cur.key} className="flex flex-col gap-3">
+            {presets.length > 0 && (
+              <div data-testid="assistant-form-presets">
+                <p className="mb-1.5 text-[12px] font-semibold text-ink-muted">From your past bookings on this route</p>
+                <ul className="flex flex-col gap-1.5">
+                  {presets.map((p) => (
+                    <li key={p.id}>
+                      <button
+                        type="button"
+                        data-testid="assistant-form-preset"
+                        aria-label={`Use: ${p.label}, ${p.detail}`}
+                        onClick={() => applyPreset(p)}
+                        className="flex min-h-[44px] w-full flex-col items-start rounded-btn border border-line-strong bg-white px-3 py-2 text-left hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand"
+                      >
+                        <span className="text-[14px] font-bold text-ink">{p.label}</span>
+                        <span className="text-[12px] text-ink-muted">{p.detail}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-[12px] text-ink-muted">or fill in something new</p>
+              </div>
+            )}
             {idx >= 0 && (
               <div>
                 <p className="mb-1 text-[12px] font-semibold text-ink-muted" aria-hidden="true">
@@ -506,24 +659,25 @@ export function AssistantForm({ form, onSubmit, answersRef }: Props) {
               {cur.label}
               {cur.unit ? <span className="font-normal text-ink-muted"> ({cur.unit})</span> : null}
             </h3>
-            <fieldset className="min-w-0 border-0 p-0" aria-label={cur.label}>
+            <fieldset className="min-w-0 border-0 p-0" aria-label={cur.label} disabled={submitted}>
               {renderBody(cur, adv)}
             </fieldset>
             <div className="flex items-center gap-2">
               {trail.length > 0 && (
-                <button type="button" onClick={goBack} data-testid="assistant-form-back" className={BACK_CLASS}>
+                <button type="button" onClick={goBack} disabled={submitted} data-testid="assistant-form-back" className={BACK_CLASS}>
                   Back
                 </button>
               )}
-              <button
-                type="button"
-                onClick={goNext}
-                disabled={!isValid(cur, values[cur.key] ?? '')}
-                data-testid="assistant-form-next"
-                className={`${NEXT_CLASS} ml-auto`}
-              >
-                Next
-              </button>
+              {!hideNext && (
+                <button
+                  type="submit"
+                  disabled={submitted || !isValid(cur, values[cur.key] ?? '')}
+                  data-testid="assistant-form-next"
+                  className={`${NEXT_CLASS} ml-auto`}
+                >
+                  Next
+                </button>
+              )}
             </div>
           </div>
         )

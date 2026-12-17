@@ -89,6 +89,11 @@ export function toQuoteList(t: TripDetail, names: string[] = []) {
     status: t.status,
     quoteDeadline: t.quoteDeadline,
     noCarrierAccepted: t.noCarrierAccepted,
+    // What the user can do next: switch to Broadcast once offers closed with no winner, or award a quote they name.
+    sourcingMode: t.sourcingMode,
+    canBroadcast: t.canBroadcast,
+    canAward: t.canAward,
+    awardWaitingForApproval: t.awardPending ? { carrier: t.awardPending.carrier, amount: t.awardPending.amount } : null,
     offers: t.quotes.slice(0, MAX_LIST_ITEMS).map((q) => ({
       carrier: q.carrier,
       order: q.sequence,

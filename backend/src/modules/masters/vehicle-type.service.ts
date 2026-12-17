@@ -59,6 +59,103 @@ export function capacityText(t: Pick<TruckType, 'capacityMinKg' | 'capacityMaxKg
   return null;
 }
 
+// ---------- truck recommendation (assistant) ----------
+
+/** Special handling a commodity can need. Only the flags change the choice; no capacity or limit is invented. */
+export interface HandlingFlags {
+  refrigerated?: boolean;
+  hazardous?: boolean;
+  oversized?: boolean;
+  /** Per-package dimensions, when known. The master data holds no dimension limits, so they are only recorded. */
+  dimensions?: { length: number; width: number; height: number; unit: string };
+}
+
+export interface TruckOption {
+  name: string;
+  label: string;
+  capacity: string | null;
+}
+
+export type TruckRecommendation =
+  | { suitable: true; primary: TruckOption; alternatives: TruckOption[]; fits: TruckOption[]; bodyType: string | null; reason: string }
+  | { suitable: false; reason: string };
+
+const option = (t: TruckType): TruckOption => ({ name: t.name, label: t.label, capacity: capacityText(t) });
+const firstBody = (...patterns: RegExp[]) => {
+  for (const p of patterns) {
+    const hit = cache.bodyTypes.find((b) => p.test(b.name));
+    if (hit) return hit.name;
+  }
+  return null;
+};
+
+/**
+ * The smallest ACTIVE truck types whose recorded maximum capacity covers the weight, smallest first (up to 3),
+ * and the body type the cargo needs, using only the TruckType and BodyType tables. A type with no capacity figure
+ * (ISO containers: "Based on configuration") is never picked. Nothing fits: { suitable: false }.
+ * Call refreshVehicleMasters() first when the cache may be cold.
+ */
+export function recommendTruck(weightKg: number, flags: HandlingFlags = {}): TruckRecommendation {
+  if (!Number.isFinite(weightKg) || weightKg <= 0) return { suitable: false, reason: 'The weight is missing or not a positive number.' };
+  const sized = activeTruckTypes().filter((t) => t.capacityMaxKg != null);
+  let fit = sized.filter((t) => t.capacityMaxKg! >= weightKg);
+  // Oversized cargo goes on open or trailer bodies when the master data has such a truck; otherwise the size rule alone applies.
+  if (flags.oversized) {
+    const open = fit.filter((t) => /open|trailer|flat/i.test(t.name));
+    if (open.length) fit = open;
+  }
+  fit.sort((a, b) => a.capacityMaxKg! - b.capacityMaxKg! || a.sortOrder - b.sortOrder);
+  const kgText = `${tonnes(weightKg)} T`;
+  if (!fit.length) {
+    const biggest = sized.reduce<TruckType | null>((m, t) => (!m || t.capacityMaxKg! > m.capacityMaxKg! ? t : m), null);
+    return {
+      suitable: false,
+      reason: biggest
+        ? `The biggest truck I have is a ${biggest.label}, at up to ${capacityText(biggest)}.`
+        : 'No active truck type has a recorded capacity.',
+    };
+  }
+  const bodyType = flags.refrigerated
+    ? firstBody(/reefer|refrigerat/i)
+    : flags.oversized
+      ? firstBody(/^flatbed$/i, /^platform$/i, /^trailer$/i, /^open$/i)
+      : null;
+  const [primary, ...rest] = fit;
+  const parts = [`smallest active truck that carries ${kgText} (${capacityText(primary)})`];
+  if (flags.refrigerated) parts.push(bodyType ? `${bodyType} body for temperature control` : 'needs temperature control but no reefer body type is set up');
+  if (flags.oversized) parts.push(bodyType ? `${bodyType} body for oversized cargo` : 'oversized: check dimensions with the carrier');
+  if (flags.hazardous) parts.push('hazardous: the carrier must be allowed to carry it');
+  return {
+    suitable: true,
+    primary: option(primary),
+    alternatives: rest.slice(0, 2).map(option),
+    // Every fitting truck in size order (for finding one with carriers); alternatives is the short list to show.
+    fits: fit.map(option),
+    bodyType,
+    reason: parts.join('; '),
+  };
+}
+
+/** Does the named truck type carry this weight? ok:false with a plain warning when the recorded capacity is lower; ok:true with a note when no figure exists. */
+export function checkTruckFit(truckName: string, weightKg: number): { ok: boolean; warning?: string } {
+  const t = activeTruckTypes().find((x) => x.name === truckName);
+  if (!t) return { ok: false, warning: `${truckName} is not an active truck type.` };
+  if (t.capacityMaxKg == null)
+    return { ok: true, warning: `${t.label} has no fixed capacity on record (${t.capacityNote ?? 'varies'}), so ${tonnes(weightKg)} T could not be checked.` };
+  if (weightKg > t.capacityMaxKg)
+    return { ok: false, warning: `${t.label} is recorded at up to ${capacityText(t)}, below ${tonnes(weightKg)} T.` };
+  return { ok: true };
+}
+
+/** What the commodity name suggests (a prompt for one follow-up question, never a decision). */
+export function inferHandling(commodity: string): Required<Pick<HandlingFlags, 'refrigerated' | 'hazardous' | 'oversized'>> {
+  return {
+    refrigerated: /frozen|refrigerat|cold chain|chilled|ice ?cream|dairy|vaccine|perishable|fresh (fish|meat|produce)|reefer/i.test(commodity),
+    hazardous: /hazard|chemical|explosive|flammable|corrosive|\bacid\b|petrol|diesel|\blpg\b|gas cylinder|pesticide|firework/i.test(commodity),
+    oversized: /oversize|over[- ]?dimension|\bodc\b|transformer|turbine|girder|boiler/i.test(commodity),
+  };
+}
+
 /** GET /vehicle-types: both lists for dropdowns, read fresh from the tables. */
 export async function listVehicleTypes() {
   await refreshVehicleMasters(true);

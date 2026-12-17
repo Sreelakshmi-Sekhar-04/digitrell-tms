@@ -22,7 +22,7 @@ export const metadata = {
   title: 'DigitRell TMS',
   description: 'Shipper and carrier workspace for DigitRell road freight',
 };
-export const viewport = { width: 'device-width', initialScale: 1 };
+export const viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' as const };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

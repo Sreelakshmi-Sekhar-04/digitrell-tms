@@ -29,7 +29,7 @@ export function ConversationList({ conversations, failed, activeId, onLoad, onOp
       ) : conversations.length === 0 ? (
         <p className="text-sm text-ink-muted">No past chats yet.</p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col divide-y divide-line-faint">
           {conversations.map((c) => (
             <li key={c.id}>
               <button
@@ -37,10 +37,15 @@ export function ConversationList({ conversations, failed, activeId, onLoad, onOp
                 onClick={() => onOpen(c.id)}
                 aria-current={c.id === activeId ? 'true' : undefined}
                 data-testid="assistant-conversation"
-                className={`flex min-h-[44px] w-full flex-col items-start rounded-btn border px-3.5 py-2 text-left hover:bg-brand-tint ${c.id === activeId ? 'border-brand bg-brand-tint' : 'border-line-strong bg-white'}`}
+                className={`flex min-h-[56px] w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand ${c.id === activeId ? 'bg-brand-tint' : 'bg-white'}`}
               >
-                <span className="line-clamp-2 text-sm font-semibold">{c.title || 'Untitled chat'}</span>
-                <span className="text-xs text-ink-muted">{dateTimeIST(c.updatedAt)}</span>
+                <span aria-hidden="true" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-[15px] font-bold text-white">
+                  {(c.title || 'C').trim().charAt(0).toUpperCase()}
+                </span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="line-clamp-2 text-sm font-semibold">{c.title || 'Untitled chat'}</span>
+                  <span className="text-xs text-ink-muted">{dateTimeIST(c.updatedAt)}</span>
+                </span>
               </button>
             </li>
           ))}

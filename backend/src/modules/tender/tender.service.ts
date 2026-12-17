@@ -700,49 +700,76 @@ export async function awardQuote(
   quoteId: string,
   reason?: string | null,
 ) {
-  const trip = await loadTrip(tripId, shipperId);
+  const { after, ...result } = await prisma.$transaction((db) => awardQuoteTx(db, tripId, shipperId, actor, quoteId, reason));
+  await after();
+  return result;
+}
+
+/**
+ * awardQuote's decision inside the caller's transaction (the screen and the assistant both use it): within the
+ * user's approval limit the quote is awarded now, above it an AWARD approval is created. `after` sends the
+ * audits and notifications once the transaction has committed.
+ */
+export async function awardQuoteTx(
+  db: Db,
+  tripId: string,
+  shipperId: string,
+  actor: Actor,
+  quoteId: string,
+  reason?: string | null,
+): Promise<
+  { after: After } & (
+    | { pending: false; carrier: string; amount: number }
+    | { pending: true; approvalId: string; carrier: string; amount: number }
+  )
+> {
+  const trip = await loadTrip(tripId, shipperId, db);
   if (trip.sourcingMode !== 'BROADCAST')
     throw new HttpError(409, 'WRONG_MODE', 'Quotes can be awarded only on shipments sent for quotes.');
   const q = trip.quotes.find((x) => x.id === quoteId);
   if (!q) throw notFound('That quote no longer exists.');
   const now = new Date();
   assertAwardable(q, now);
-  if (await prisma.approval.findFirst({ where: { tripId, kind: 'AWARD', status: 'PENDING' }, select: { id: true } }))
+  if (await db.approval.findFirst({ where: { tripId, kind: 'AWARD', status: 'PENDING' }, select: { id: true } }))
     throw awardPending();
   const amount = toNumber(q.amount)!;
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: actor.id }, select: { approvalLimit: true } });
+  const user = await db.user.findUniqueOrThrow({ where: { id: actor.id }, select: { approvalLimit: true } });
   const limit = toNumber(user.approvalLimit);
-  if (limit != null && amount <= limit) return { pending: false as const, ...(await awardQuoteNow(tripId, actor, quoteId, reason)) };
+  if (limit != null && amount <= limit) {
+    const r = await awardQuoteNowTx(db, tripId, actor, quoteId, reason);
+    return { pending: false as const, carrier: r.carrier, amount: r.amount, after: r.after };
+  }
 
-  const approval = await prisma.$transaction(async (tx) => {
-    await lockOpenTrip(tx, tripId, now);
-    const row = await tx.quote.findFirst({ where: { id: quoteId, tripId } });
-    if (!row) throw notFound('That quote no longer exists.');
-    assertAwardable(row, now);
-    if (await tx.approval.findFirst({ where: { tripId, kind: 'AWARD', status: 'PENDING' }, select: { id: true } }))
-      throw awardPending();
-    return tx.approval.create({
-      data: {
-        tripId,
-        companyId: shipperId,
-        kind: 'AWARD',
-        payload: { quoteId, carrierId: q.carrierId, amount, requestedBy: actor.id, note: reason?.trim() || null },
-      },
+  await lockOpenTrip(db, tripId, now);
+  const row = await db.quote.findFirst({ where: { id: quoteId, tripId } });
+  if (!row) throw notFound('That quote no longer exists.');
+  assertAwardable(row, now);
+  // Re-checked under the trip lock so two concurrent over-limit awards cannot both create an approval.
+  if (await db.approval.findFirst({ where: { tripId, kind: 'AWARD', status: 'PENDING' }, select: { id: true } }))
+    throw awardPending();
+  const approval = await db.approval.create({
+    data: {
+      tripId,
+      companyId: shipperId,
+      kind: 'AWARD',
+      payload: { quoteId, carrierId: q.carrierId, amount, requestedBy: actor.id, note: reason?.trim() || null },
+    },
+  });
+  const after: After = async (meta) => {
+    await auditWith(meta)(
+      actor.id,
+      'AWARD_REQUESTED',
+      { carrier: q.carrier.name, amount, limit },
+      { tripId, reason: reason?.trim() || undefined },
+    );
+    await notifyShipper(shipperId, {
+      kind: 'AWARD_APPROVAL',
+      tripId,
+      title: `Approve awarding ${trip.number} to ${q.carrier.name} at ${inr(amount)}`,
+      body: 'The amount is above the requester\'s approval limit.',
     });
-  });
-  await audit(
-    actor.id,
-    'AWARD_REQUESTED',
-    { carrier: q.carrier.name, amount, limit },
-    { tripId, reason: reason?.trim() || undefined },
-  );
-  await notifyShipper(shipperId, {
-    kind: 'AWARD_APPROVAL',
-    tripId,
-    title: `Approve awarding ${trip.number} to ${q.carrier.name} at ${inr(amount)}`,
-    body: 'The amount is above the requester\'s approval limit.',
-  });
-  return { pending: true as const, approvalId: approval.id };
+  };
+  return { pending: true as const, approvalId: approval.id, carrier: q.carrier.name, amount, after };
 }
 
 /**
@@ -851,8 +878,13 @@ export async function rejectAwardTx(
  * audit trail); DECLINED rows are left alone (that carrier said no); new carriers get new rows.
  * Contract carriers keep their contract amount and can Accept at it; the rest quote.
  */
-export async function broadcastNow(tripId: string, shipperId: string, actor: Actor, hours?: number) {
-  const trip = await loadTrip(tripId, shipperId);
+export function broadcastNow(tripId: string, shipperId: string, actor: Actor, hours?: number) {
+  return inTxValue((db) => broadcastNowTx(db, tripId, shipperId, actor, hours));
+}
+
+/** broadcastNow inside the caller's transaction (the screen and the assistant both use it); `after` audits and notifies once committed. */
+export async function broadcastNowTx(db: Db, tripId: string, shipperId: string, actor: Actor, hours?: number) {
+  const trip = await loadTrip(tripId, shipperId, db);
   if (trip.sourcingMode == null)
     throw new HttpError(409, 'WRONG_MODE', 'This shipment is offered one carrier at a time: use Send again.');
   const origin = trip.pickupAddress?.city ?? trip.lane?.origin ?? '';
@@ -868,7 +900,7 @@ export async function broadcastNow(tripId: string, shipperId: string, actor: Act
   const windowHours = hours ?? (await getPolicy(shipperId)).quoteWindowHours;
   const now = new Date();
   const respondBy = new Date(now.getTime() + windowHours * 3600_000);
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await (async (tx: Db) => {
     await lockOpenTrip(tx, tripId, now);
     const t = await tx.trip.findUniqueOrThrow({ where: { id: tripId } });
     if (!(t.status === 'QUOTES_REQUESTED' && t.quotesClosedAt != null))
@@ -931,22 +963,24 @@ export async function broadcastNow(tripId: string, shipperId: string, actor: Act
       data: { sourcingMode: 'BROADCAST', status: 'QUOTES_REQUESTED', quotesClosedAt: null, quoteDeadline: respondBy },
     });
     return { reopened, added, asked, previousMode: t.sourcingMode };
-  });
-  await audit(
-    actor.id,
-    'BROADCAST_SENT',
-    {
-      from: result.previousMode,
-      carriers: result.asked.length,
-      reopened: result.reopened,
-      added: result.added,
-      notJoined: eligible.notJoined,
-      hours: windowHours,
-    },
-    { tripId },
-  );
-  for (const id of result.asked) await notifyOfferToCarrier(tripId, id);
-  return { carriers: result.asked.length, quoteDeadline: respondBy, notJoined: eligible.notJoined };
+  })(db);
+  const after: After = async (meta) => {
+    await auditWith(meta)(
+      actor.id,
+      'BROADCAST_SENT',
+      {
+        from: result.previousMode,
+        carriers: result.asked.length,
+        reopened: result.reopened,
+        added: result.added,
+        notJoined: eligible.notJoined,
+        hours: windowHours,
+      },
+      { tripId },
+    );
+    for (const id of result.asked) await notifyOfferToCarrier(tripId, id);
+  };
+  return { carriers: result.asked.length, quoteDeadline: respondBy, notJoined: eligible.notJoined, after };
 }
 
 // ---------- restart (waterfall only) ----------

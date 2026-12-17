@@ -164,6 +164,18 @@ export function formatToolReply(toolName: string, content: string, number: strin
       );
       return list(`${n} ${plural(n, 'quote', 'quotes')} for ${data.trip ?? number}:`, lines, n);
     }
+    case 'recommend_truck':
+      return data.suitable === false
+        ? String(data.reason)
+        : `Recommended: ${(data.primary as Obj).label} — ${data.reason}`;
+    case 'recent_bookings': {
+      const items = (data.suggestions as Obj[]) ?? [];
+      if (!items.length) return 'No recent bookings to repeat.';
+      const lines = items.map(
+        (s) => `${s.pickup} to ${s.drop}, ${s.material}, ${s.weightTonnes} t, ${s.truckType}${(s.warnings as string[]).length ? ` (${(s.warnings as string[]).join(' ')})` : ''}`,
+      );
+      return list(`${items.length} recent ${plural(items.length, 'booking', 'bookings')}:`, lines, items.length);
+    }
     default:
       return "Sorry, I couldn't get that: unknown lookup.";
   }

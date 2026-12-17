@@ -2,9 +2,9 @@
 export const CHIP_CLASS =
   'min-h-[44px] rounded-full border border-line-strong bg-white px-4 py-2 text-left text-[14px] font-medium text-ink hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60';
 
-/** Quick replies under a reply: lighter and smaller than form options so they do not compete with a card or form. */
+/** Quick-reply pills shown above the composer for the latest reply. */
 const QUICK_CLASS =
-  'min-h-[36px] rounded-full border border-line bg-canvas px-3 py-1.5 text-left text-[13px] text-ink-soft hover:border-brand hover:bg-brand-tint hover:text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60';
+  'min-h-[44px] rounded-full border border-brand/40 bg-white px-4 py-2 text-left text-[13.5px] font-medium text-brand-dark shadow-[0_1px_1px_rgba(23,33,43,.12)] hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60';
 
 interface Props {
   items: string[];
@@ -17,7 +17,7 @@ interface Props {
 export function SuggestionChips({ items, onPick, testId, label = 'Suggested replies', disabled }: Props) {
   if (items.length === 0) return null;
   return (
-    <div role="group" aria-label={label} className="mt-2 flex flex-wrap gap-1.5">
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
       {items.map((q) => (
         <button key={q} type="button" onClick={() => onPick(q)} disabled={disabled} data-testid={testId} className={QUICK_CLASS}>
           {q}

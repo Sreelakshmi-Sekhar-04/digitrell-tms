@@ -1,0 +1,134 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e28]:
+    - banner [ref=e29]:
+      - link "DigitRell TMS home" [ref=e30] [cursor=pointer]:
+        - /url: /
+        - generic [aria-hidden] [ref=e31]: D
+        - generic [ref=e32]:
+          - generic [ref=e33]: DigitRell TMS
+          - generic [ref=e34]: Vasudha Agro Foods Pvt Ltd
+      - search [ref=e35]:
+        - textbox "Search all shipments" [ref=e40]:
+          - /placeholder: Search shipment, city, carrier, ref.
+      - generic [ref=e41]:
+        - button "Notifications, 29 unread" [ref=e43] [cursor=pointer]:
+          - generic [ref=e47]: 9+
+        - button "Account menu, Lakshmi Menon" [ref=e49] [cursor=pointer]:
+          - generic [aria-hidden] [ref=e50]: LM
+          - generic [ref=e51]:
+            - generic [ref=e52]: Lakshmi Menon
+            - generic [ref=e53]: Logistics head (approver)
+    - generic [ref=e56]:
+      - navigation "Main" [ref=e57]:
+        - link "Home" [ref=e58] [cursor=pointer]:
+          - /url: /
+        - link "Shipments" [ref=e62] [cursor=pointer]:
+          - /url: /shipments
+        - link "Approvals , 3 waiting" [ref=e68] [cursor=pointer]:
+          - /url: /approvals
+          - generic [ref=e72]: Approvals
+          - generic [aria-hidden] [ref=e73]: "3"
+          - generic [ref=e74]: ", 3 waiting"
+        - link "Master data" [ref=e75] [cursor=pointer]:
+          - /url: /masters
+        - link "Reports" [ref=e80] [cursor=pointer]:
+          - /url: /reports
+        - link "AI insights" [ref=e84] [cursor=pointer]:
+          - /url: /ai-insights
+        - link "Policies" [ref=e89] [cursor=pointer]:
+          - /url: /policies
+      - main [ref=e94]:
+        - generic [ref=e95]:
+          - generic [ref=e96]:
+            - generic [ref=e97]:
+              - heading "Good afternoon, Lakshmi" [level=1] [ref=e98]
+              - paragraph [ref=e99]: 3 decisions are waiting for you.
+            - generic [ref=e100]:
+              - link "Repeat last shipment" [ref=e101] [cursor=pointer]:
+                - /url: /shipments/new?repeat=last
+              - link "Book a shipment" [ref=e104] [cursor=pointer]:
+                - /url: /shipments/new
+          - generic [ref=e107]:
+            - generic [ref=e108]:
+              - region "This month" [ref=e109]:
+                - generic [ref=e110]:
+                  - heading "This month" [level=2] [ref=e111]
+                  - link "Reports" [ref=e112] [cursor=pointer]:
+                    - /url: /reports
+                - group "This month" [ref=e113]:
+                  - generic [ref=e114]:
+                    - generic [ref=e115]: Shipments booked
+                    - generic [ref=e122]: "10"
+                    - generic "3 delivered" [ref=e123]
+                  - generic [ref=e124]:
+                    - generic [ref=e125]: On time
+                    - generic [ref=e131]: 100%
+                    - generic "Delivered by the ETA given at loading" [ref=e132]
+                  - generic [ref=e133]:
+                    - generic [ref=e134]: Freight awarded
+                    - generic [ref=e140]: ₹2,82,900
+                    - generic "At contract rates" [ref=e141]
+                  - generic [ref=e142]:
+                    - generic [ref=e143]: PODs to review
+                    - generic [ref=e149]: "1"
+                    - generic "Delivered, waiting for POD" [ref=e150]
+              - region "Needs your decision" [ref=e151]:
+                - generic [ref=e152]:
+                  - heading "Needs your decision" [level=2] [ref=e153]
+                  - link "See all 3" [ref=e154] [cursor=pointer]:
+                    - /url: /approvals
+                - list "Rate cards ending soon" [ref=e155]:
+                  - listitem [ref=e156]:
+                    - generic [ref=e158]:
+                      - generic [ref=e164]:
+                        - generic [ref=e165]: Rate card
+                        - generic [ref=e166]: "Thirumala Roadways's rate card ends in 21 days: renew"
+                      - link "Open rate cards" [ref=e168] [cursor=pointer]:
+                        - /url: /masters?tab=rate-cards
+                - list [ref=e169]:
+                  - listitem [ref=e170]:
+                    - generic [ref=e172]:
+                      - generic [ref=e177]:
+                        - generic [ref=e178]: Payment · STC/26-27/410
+                        - generic [ref=e179]: Pay Shivam Transport Co for SH-24119 (Chennai → Hyderabad)
+                        - generic [ref=e180]: POD accepted, invoice matches the award.
+                      - generic [ref=e181]:
+                        - generic [ref=e182]: ₹48,900
+                        - generic [ref=e183]: Waiting 6 days
+                      - generic [ref=e186]:
+                        - button "Approve" [ref=e187] [cursor=pointer]
+                        - link "Review" [ref=e188] [cursor=pointer]:
+                          - /url: /shipments/cmxd4i5na00pwem318gmsd9ce
+                  - listitem [ref=e189]:
+                    - generic [ref=e191]:
+                      - generic [ref=e196]:
+                        - generic [ref=e197]: Payment · STC/26-27/411
+                        - generic [ref=e198]: Pay Shivam Transport Co for SH-24120 (Chennai → Bengaluru)
+                        - generic [ref=e199]: "Check: detention — ₹2,500 billed; no delay is logged on this shipment."
+                      - generic [ref=e200]:
+                        - generic [ref=e201]: ₹44,800
+                        - generic [ref=e202]: Waiting 5 days
+                      - generic [ref=e205]:
+                        - button "Approve" [ref=e206] [cursor=pointer]
+                        - link "Review" [ref=e207] [cursor=pointer]:
+                          - /url: /shipments/cmxd4i5xp00r5em3155b5ayjj
+                  - listitem [ref=e208]:
+                    - generic [ref=e210]:
+                      - generic [ref=e216]:
+                        - generic [ref=e217]: Exception fix · SH-24125
+                        - generic [ref=e218]: Send a replacement 19ft truck from Salem and transfer the load on Bengaluru → Coimbatore
+                        - generic [ref=e219]: Gearbox failure on NH 544 near Dharmapuri. New ETA 8 Dec, 00:24. Extra ₹4,500, billed to you.
+                      - generic [ref=e220]:
+                        - generic [ref=e221]: ₹4,500
+                        - generic [ref=e222]: Waiting 2 h 43 min
+                      - generic [ref=e225]:
+                        - button "Approve" [ref=e226] [cursor=pointer]
+                        - link "Review" [ref=e227] [cursor=pointer]:
+                          - /url: /shipments/cmxd4i7e100wuem310h1obeak
+            - generic [ref=e229]:
+              - generic [ref=e230]:
+                - heading "AI Insights" [level=2] [ref=e234]
+                - link "View all" [ref=e235] [cursor=pointer]:
+                  - /url: /ai-insights
+              - status "Loading" [ref=e236]
+  - alert [ref=e27]

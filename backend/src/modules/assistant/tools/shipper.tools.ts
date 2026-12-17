@@ -4,6 +4,7 @@ import { listApprovals } from '../../approvals/approval.service';
 import { MAX_LIST_ITEMS } from '../assistant.constants';
 import { BOOKING_TOOLS } from './booking.tools';
 import { BILLING_TOOLS } from './billing.tools';
+import { SMART_BOOKING_TOOLS } from './smart-booking.tools';
 import { peopleNames, tripIdByNumber } from './tool.helpers';
 import type { Tool, ToolContext } from '../assistant.types';
 import { toApprovalList, toQuoteList, toTripBrief, toTripSearchResult } from '../assistant.mapper';
@@ -88,5 +89,6 @@ export const SHIPPER_TOOLS: Tool[] = [
     },
   },
   ...BOOKING_TOOLS,
+  ...SMART_BOOKING_TOOLS,
   ...BILLING_TOOLS,
 ];

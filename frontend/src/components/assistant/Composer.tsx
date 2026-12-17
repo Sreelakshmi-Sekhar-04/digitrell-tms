@@ -134,7 +134,6 @@ export function Composer({
   onAttach,
   onRemoveAttachment,
   busy = false,
-  secondary = false,
   voice,
   showMic = true,
 }: Props) {
@@ -187,11 +186,15 @@ export function Composer({
       : '';
 
   const attachBtn =
-    'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-canvas hover:text-brand-dark disabled:opacity-60';
+    'flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-canvas hover:text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:opacity-60';
+  // Empty box and voice available: the round button is a mic. The (disabled) send button stays in the DOM, out of sight.
+  const micMode = voiceOn && showMic && empty && !streaming && attachments.length === 0;
+  const roundBtn =
+    'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-white shadow-sm transition-colors hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50';
 
   return (
     <div
-      className={`rounded-2xl border p-2 focus-within:border-brand ${secondary ? 'bg-canvas' : 'bg-white shadow-[0_6px_20px_rgba(23,33,43,.08)]'} ${dragging ? 'border-brand bg-brand-tint' : 'border-line'}`}
+      className={`rounded-3xl ${dragging ? 'bg-brand-tint ring-2 ring-brand' : ''}`}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
@@ -270,7 +273,7 @@ export function Composer({
         </div>
       )}
       {voiceOn && (recording || transcribing) ? (
-        <div className="flex min-h-[48px] items-center gap-3 rounded-xl bg-tone-danger-bg/60 px-2" data-testid="assistant-voice-bar">
+        <div className="flex min-h-[48px] items-center gap-3 rounded-3xl border border-line bg-white px-3" data-testid="assistant-voice-bar">
           {recording ? (
             <>
               <span className="h-3 w-3 shrink-0 animate-pulse rounded-full bg-tone-danger" aria-hidden="true" />
@@ -329,7 +332,8 @@ export function Composer({
           )}
         </div>
       ) : (
-      <div className="flex items-end gap-1.5">
+      <div className="flex items-end gap-2">
+        <div className="flex min-w-0 flex-1 items-end gap-0.5 rounded-3xl border border-line-strong bg-white px-1 shadow-sm focus-within:border-brand focus-within:ring-1 focus-within:ring-brand">
         <input
           ref={fileRef}
           type="file"
@@ -377,57 +381,56 @@ export function Composer({
           aria-label="Your question"
           placeholder="Ask anything…"
           data-testid="assistant-input"
-          className="max-h-40 min-h-[40px] min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-[15px] outline-none placeholder:text-ink-muted disabled:opacity-60"
+          className="max-h-40 min-h-[44px] min-w-0 flex-1 resize-none bg-transparent px-1.5 py-3 text-[15px] leading-5 outline-none placeholder:text-ink-muted disabled:opacity-60"
         />
-        {voiceOn && showMic && (
-          <button
-            type="button"
-            onClick={() => void voice!.start()}
-            disabled={streaming}
-            title={streaming ? 'Wait for the reply…' : undefined}
-            aria-pressed={false}
-            aria-label={streaming ? 'Voice input, wait for the reply' : 'Start voice input'}
-            data-testid="assistant-mic"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-brand-dark hover:bg-brand-tint disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand"
-          >
-            <MicIcon size={20} />
-          </button>
-        )}
+        </div>
         {streaming ? (
           <button
             type="button"
             onClick={onStop}
             aria-label="Stop"
             data-testid="assistant-stop"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ink text-white hover:bg-ink-soft"
+            className={`${roundBtn} bg-ink hover:bg-ink-soft`}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <rect x="6" y="6" width="12" height="12" rx="2" />
             </svg>
           </button>
         ) : (
-          <button
-            type="button"
-            onClick={onSend}
-            disabled={blocked || busy}
-            aria-label="Send"
-            data-testid="assistant-send"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ink text-white transition-colors hover:bg-ink-soft disabled:opacity-40"
-          >
-            <svg
-              width="17"
-              height="17"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+          <>
+            {micMode && (
+              <button
+                type="button"
+                onClick={() => void voice!.start()}
+                aria-pressed={false}
+                aria-label="Start voice input"
+                data-testid="assistant-mic"
+                className={roundBtn}
+              >
+                <MicIcon size={20} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onSend}
+              disabled={blocked || busy}
+              aria-label="Send"
+              data-testid="assistant-send"
+              className={micMode ? 'pointer-events-none absolute h-px w-px overflow-hidden opacity-0' : roundBtn}
+              tabIndex={micMode ? -1 : 0}
+              aria-hidden={micMode ? true : undefined}
             >
-              <path d="M12 19V5M6 11l6-6 6 6" />
-            </svg>
-          </button>
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path d="M3.4 20.4l17.5-7.5a1 1 0 0 0 0-1.8L3.4 3.6a.8.8 0 0 0-1.1.9L4 10.5l9 1.5-9 1.5-1.7 6a.8.8 0 0 0 1.1.9z" />
+              </svg>
+            </button>
+          </>
         )}
       </div>
       )}
@@ -437,7 +440,7 @@ export function Composer({
           <VoiceLangPicker voice={voice!} up />
         </div>
       )}
-      <div className="mt-1 flex min-h-[8px] items-center justify-between gap-2 px-1 text-[11px] text-ink-muted">
+      <div className="mt-1 flex min-h-[8px] items-center justify-between gap-2 px-3 text-[11px] text-ink-muted">
         {voiceOn && streaming ? (
           <span data-testid="assistant-voice-wait">Wait for the reply to use voice…</span>
         ) : voiceOn && showMic && !recording && !transcribing && voice!.mode === 'browser' && !uploading && !failed ? (

@@ -1,0 +1,292 @@
+- generic [active] [ref=f1e1]:
+  - generic [ref=f1e7]:
+    - banner [ref=f1e8]:
+      - link "DigitRell TMS home" [ref=f1e9] [cursor=pointer]:
+        - /url: /
+        - generic [aria-hidden] [ref=f1e10]: D
+        - generic [ref=f1e11]:
+          - generic [ref=f1e12]: DigitRell TMS
+          - generic [ref=f1e13]: Vasudha Agro Foods Pvt Ltd
+      - search [ref=f1e14]:
+        - generic [ref=f1e15]:
+          - textbox "Search all shipments" [ref=f1e19]:
+            - /placeholder: Search shipment, city, carrier, ref.
+          - generic [ref=f1e20]: Ctrl K
+      - generic [ref=f1e21]:
+        - button "Notifications, 30 unread" [ref=f1e23] [cursor=pointer]:
+          - generic [ref=f1e27]: 9+
+        - button "Account menu, Lakshmi Menon" [ref=f1e29] [cursor=pointer]:
+          - generic [aria-hidden] [ref=f1e30]: LM
+          - generic [ref=f1e31]:
+            - generic [ref=f1e32]: Lakshmi Menon
+            - generic [ref=f1e33]: Logistics head (approver)
+    - generic [ref=f1e36]:
+      - navigation "Main" [ref=f1e37]:
+        - link "Home" [ref=f1e38] [cursor=pointer]:
+          - /url: /
+        - link "Shipments" [ref=f1e42] [cursor=pointer]:
+          - /url: /shipments
+        - link "Approvals , 3 waiting" [ref=f1e48] [cursor=pointer]:
+          - /url: /approvals
+          - generic [ref=f1e52]: Approvals
+          - generic [aria-hidden] [ref=f1e53]: "3"
+          - generic [ref=f1e54]: ", 3 waiting"
+        - link "Master data" [ref=f1e55] [cursor=pointer]:
+          - /url: /masters
+        - link "Reports" [ref=f1e60] [cursor=pointer]:
+          - /url: /reports
+        - link "AI insights" [ref=f1e64] [cursor=pointer]:
+          - /url: /ai-insights
+        - link "Policies" [ref=f1e69] [cursor=pointer]:
+          - /url: /policies
+        - button "Collapse sidebar" [expanded] [ref=f1e74] [cursor=pointer]
+      - main [ref=f1e78]:
+        - generic [ref=f1e79]:
+          - generic [ref=f1e80]:
+            - generic [ref=f1e81]:
+              - heading "Good evening, Lakshmi" [level=1] [ref=f1e82]
+              - paragraph [ref=f1e83]: Here's your logistics overview for today. 5 decisions are waiting for you.
+            - generic [ref=f1e84]:
+              - generic [ref=f1e85]: Thu, 10 Dec
+              - link "Repeat last shipment" [ref=f1e86] [cursor=pointer]:
+                - /url: /shipments/new?repeat=last
+              - link "Book a shipment" [ref=f1e89] [cursor=pointer]:
+                - /url: /shipments/new
+          - group "Today" [ref=f1e92]:
+            - link "In transit 2 0 moving as expected" [ref=f1e93] [cursor=pointer]:
+              - /url: /shipments?view=in_transit
+              - generic [ref=f1e100]:
+                - generic [ref=f1e101]: In transit
+                - generic [ref=f1e102]: "2"
+                - generic "0 moving as expected" [ref=f1e103]
+            - link "Arriving today 0 0 delivered today" [ref=f1e104] [cursor=pointer]:
+              - /url: /shipments?view=arriving_today
+              - generic [ref=f1e110]:
+                - generic [ref=f1e111]: Arriving today
+                - generic [ref=f1e112]: "0"
+                - generic "0 delivered today" [ref=f1e113]
+            - link "Delayed / at risk 3 3 delayed, 0 at risk" [ref=f1e114] [cursor=pointer]:
+              - /url: /shipments?view=late
+              - generic [ref=f1e119]:
+                - generic [ref=f1e120]: Delayed / at risk
+                - generic [ref=f1e121]: "3"
+                - generic "3 delayed, 0 at risk" [ref=f1e122]
+            - link "PODs to review 1 Delivered, waiting for you" [ref=f1e123] [cursor=pointer]:
+              - /url: /shipments?view=pods_pending
+              - generic [ref=f1e129]:
+                - generic [ref=f1e130]: PODs to review
+                - generic [ref=f1e131]: "1"
+                - generic "Delivered, waiting for you" [ref=f1e132]
+          - generic [ref=f1e133]:
+            - generic [ref=f1e134]: AI insights
+            - generic [ref=f1e138]: · 5 insights · 1 critical
+            - generic "2 shipments are past their promised ETA" [ref=f1e139]: — 2 shipments are past their promised ETA
+            - link "View AI Insights →" [ref=f1e140] [cursor=pointer]:
+              - /url: /ai-insights
+          - generic [ref=f1e141]:
+            - region "Needs your decision" [ref=f1e142]:
+              - generic [ref=f1e143]:
+                - heading "Needs your decision" [level=2] [ref=f1e144]
+                - generic [ref=f1e145]: "5"
+              - list [ref=f1e146]:
+                - listitem [ref=f1e147]:
+                  - generic [ref=f1e148]: Invoice
+                  - generic "Pay Shivam Transport Co for SH-24119 (Chennai → Hyderabad) · POD accepted, invoice matches the award." [ref=f1e153]:
+                    - generic [ref=f1e154]: STC/26-27/410
+                    - generic [ref=f1e155]: Pay Shivam Transport Co for SH-24119 (Chennai → Hyderabad)
+                    - generic [ref=f1e156]: Urgent
+                  - generic [ref=f1e157]: ₹48,900
+                  - generic [ref=f1e158]: Due 16 Dec
+                  - generic [ref=f1e159]:
+                    - button "Approve" [ref=f1e160] [cursor=pointer]
+                    - link "Review" [ref=f1e161] [cursor=pointer]:
+                      - /url: /shipments/cmxd4i5na00pwem318gmsd9ce
+                - listitem [ref=f1e162]:
+                  - generic [ref=f1e163]: Invoice
+                  - 'generic "Pay Shivam Transport Co for SH-24120 (Chennai → Bengaluru) · Check: detention — ₹2,500 billed; no delay is logged on this shipment." [ref=f1e168]':
+                    - generic [ref=f1e169]: STC/26-27/411
+                    - generic [ref=f1e170]: Pay Shivam Transport Co for SH-24120 (Chennai → Bengaluru)
+                    - generic [ref=f1e171]: Urgent
+                  - generic [ref=f1e172]: ₹44,800
+                  - generic [ref=f1e173]: Due 17 Dec
+                  - generic [ref=f1e174]:
+                    - button "Approve" [ref=f1e175] [cursor=pointer]
+                    - link "Review" [ref=f1e176] [cursor=pointer]:
+                      - /url: /shipments/cmxd4i5xp00r5em3155b5ayjj
+                - listitem [ref=f1e177]:
+                  - generic [ref=f1e178]: POD
+                  - generic "SH-24123 is delivered; review the POD · Shivam Transport Co" [ref=f1e183]:
+                    - generic [ref=f1e184]: SH-24123
+                    - generic [ref=f1e185]: SH-24123 is delivered; review the POD
+                    - generic [ref=f1e186]: Urgent
+                  - generic [ref=f1e187]: Waiting 5 days
+                  - link "Review POD" [ref=f1e189] [cursor=pointer]:
+                    - /url: /shipments/cmxd4i6uq00urem31seb0r638
+                - listitem [ref=f1e190]:
+                  - generic [ref=f1e191]: Exception
+                  - generic "Send a replacement 19ft truck from Salem and transfer the load on Bengaluru → Coimbatore · Gearbox failure on NH 544 near Dharmapuri. New ETA 8 Dec, 00:24. Extra ₹4,500, billed to you." [ref=f1e195]:
+                    - generic [ref=f1e196]: SH-24125
+                    - generic [ref=f1e197]: Send a replacement 19ft truck from Salem and transfer the load on Bengaluru → Coimbatore
+                    - generic [ref=f1e198]: Urgent
+                  - generic [ref=f1e199]: ₹4,500
+                  - generic [ref=f1e200]: Waiting 3 days
+                  - generic [ref=f1e201]:
+                    - button "Approve" [ref=f1e202] [cursor=pointer]
+                    - link "Review" [ref=f1e203] [cursor=pointer]:
+                      - /url: /shipments/cmxd4i7e100wuem310h1obeak
+                - listitem [ref=f1e204]:
+                  - generic [ref=f1e205]: Rate card
+                  - generic "Thirumala Roadways's rate card ends in 18 days" [ref=f1e210]: Thirumala Roadways
+                  - generic [ref=f1e213]: Due 28 Dec
+                  - link "Open rate cards" [ref=f1e215] [cursor=pointer]:
+                    - /url: /masters?tab=rate-cards
+              - link "View all 5 decisions" [ref=f1e217] [cursor=pointer]:
+                - /url: /approvals
+                - text: View all 5 decisions
+                - generic [aria-hidden] [ref=f1e218]: →
+            - region "Shipment exceptions" [ref=f1e219]:
+              - heading "Shipment exceptions" [level=2] [ref=f1e221]
+              - list [ref=f1e222]:
+                - listitem [ref=f1e223]:
+                  - link "SH-24125 Delayed 3 d 3 h late Bengaluru → Coimbatore · Thirumala Roadways · due 7 Dec, 18:24" [ref=f1e224] [cursor=pointer]:
+                    - /url: /shipments/cmxd4i7e100wuem310h1obeak
+                    - generic [ref=f1e225]:
+                      - generic [ref=f1e226]:
+                        - generic [ref=f1e227]: SH-24125
+                        - generic [ref=f1e228]: Delayed
+                        - generic [ref=f1e231]: 3 d 3 h late
+                      - generic [ref=f1e232]: Bengaluru → Coimbatore · Thirumala Roadways · due 7 Dec, 18:24
+                - listitem [ref=f1e235]:
+                  - link "SH-24126 Delayed No tracking update for 77h 3 d 1 h late Chennai → Bengaluru · Shivam Transport Co · due 7 Dec, 20:24" [ref=f1e236] [cursor=pointer]:
+                    - /url: /shipments/cmxd4i7lg00xsem314cvyf0bc
+                    - generic [ref=f1e237]:
+                      - generic [ref=f1e238]:
+                        - generic [ref=f1e239]: SH-24126
+                        - generic [ref=f1e240]:
+                          - generic [ref=f1e241]: Delayed
+                          - generic [ref=f1e243]: No tracking update for 77h
+                        - generic [ref=f1e245]: 3 d 1 h late
+                      - generic [ref=f1e246]: Chennai → Bengaluru · Shivam Transport Co · due 7 Dec, 20:24
+                - listitem [ref=f1e249]:
+                  - link "SH-24124 Delayed No tracking update for 80h 2 d 24 h late Chennai → Hyderabad · Shivam Transport Co · due 7 Dec, 21:24" [ref=f1e250] [cursor=pointer]:
+                    - /url: /shipments/cmxd4i75q00vyem31is83thh1
+                    - generic [ref=f1e251]:
+                      - generic [ref=f1e252]:
+                        - generic [ref=f1e253]: SH-24124
+                        - generic [ref=f1e254]:
+                          - generic [ref=f1e255]: Delayed
+                          - generic [ref=f1e257]: No tracking update for 80h
+                        - generic [ref=f1e259]: 2 d 24 h late
+                      - generic [ref=f1e260]: Chennai → Hyderabad · Shivam Transport Co · due 7 Dec, 21:24
+                - listitem [ref=f1e263]:
+                  - link "SH-24129 Missed pickup No truck or driver assigned Chennai → Hyderabad · Shivam Transport Co" [ref=f1e264] [cursor=pointer]:
+                    - /url: /shipments/cmxd4i83d0101em31u3j1yf0a
+                    - generic [ref=f1e265]:
+                      - generic [ref=f1e266]:
+                        - generic [ref=f1e267]: SH-24129
+                        - generic [ref=f1e268]:
+                          - generic [ref=f1e269]: Missed pickup
+                          - generic [ref=f1e271]: No truck or driver assigned
+                      - generic [ref=f1e273]: Chennai → Hyderabad · Shivam Transport Co
+                - listitem [ref=f1e276]:
+                  - link "SH-24130 Missed pickup No truck or driver assigned Chennai → Hyderabad · Godavari Freight Lines" [ref=f1e277] [cursor=pointer]:
+                    - /url: /shipments/cmxd4i85x010iem31ilxae86a
+                    - generic [ref=f1e278]:
+                      - generic [ref=f1e279]:
+                        - generic [ref=f1e280]: SH-24130
+                        - generic [ref=f1e281]:
+                          - generic [ref=f1e282]: Missed pickup
+                          - generic [ref=f1e284]: No truck or driver assigned
+                      - generic [ref=f1e286]: Chennai → Hyderabad · Godavari Freight Lines
+              - link "View all (6)" [ref=f1e290] [cursor=pointer]:
+                - /url: /shipments?view=exceptions
+                - text: View all (6)
+                - generic [aria-hidden] [ref=f1e291]: →
+    - button "Close AI assistant" [expanded] [ref=f1e292] [cursor=pointer]
+    - dialog "AI assistant" [ref=f1e295]:
+      - generic [ref=f1e296]:
+        - generic [ref=f1e297]:
+          - generic [ref=f1e302]:
+            - heading "AI assistant" [level=2] [ref=f1e303]
+            - paragraph [ref=f1e304]: Asks before it changes anything
+          - button "New chat" [ref=f1e305] [cursor=pointer]
+          - button "Past chats" [ref=f1e309] [cursor=pointer]
+          - button "Close assistant" [ref=f1e313] [cursor=pointer]
+        - generic [ref=f1e317]:
+          - paragraph [ref=f1e324]: Hi! I can look up shipments, approvals and quotes, book a truck or award a quote. Nothing changes until you press Confirm.
+          - list "Conversation" [ref=f1e357]:
+            - listitem [ref=f1e358]:
+              - generic [ref=f1e359]:
+                - generic [ref=f1e360]: "You said:"
+                - paragraph [ref=f1e361]: Book a truck
+            - listitem [ref=f1e362]:
+              - generic [ref=f1e369]:
+                - generic [ref=f1e370]: "Assistant said:"
+                - paragraph [ref=f1e372]: "Booking details:"
+            - listitem [ref=f1e484]:
+              - generic [ref=f1e485]:
+                - generic [ref=f1e486]: "You said:"
+                - paragraph [ref=f1e487]: "Pickup: Bhiwandi Warehouse, Mumbai Drop: Hinjewadi DC, Pune Pickup date: 2026-12-12 Truck type: 32ft SXL Material: Wheat atta Package quantity: 200 Package unit: Bags Weight in tonnes: 10 tonnes Reporting time: 2026-12-12T09:00"
+            - listitem [ref=f1e488]:
+              - generic [ref=f1e495]:
+                - generic [ref=f1e496]: "Assistant said:"
+                - paragraph [ref=f1e498]: The booking card is ready. Check the details and press Confirm to send the shipment to carriers.
+                - region "New booking" [ref=f1e499]:
+                  - heading "New booking" [level=4] [ref=f1e500]
+                  - generic [ref=f1e501]:
+                    - generic [ref=f1e502]:
+                      - term [ref=f1e503]: Pickup
+                      - definition [ref=f1e504]: Bhiwandi Warehouse, Mumbai
+                    - generic [ref=f1e505]:
+                      - term [ref=f1e506]: Drop
+                      - definition [ref=f1e507]: Hinjewadi DC, Pune
+                    - generic [ref=f1e508]:
+                      - term [ref=f1e509]: Pickup date
+                      - definition [ref=f1e510]: 2026-12-12
+                    - generic [ref=f1e511]:
+                      - term [ref=f1e512]: Truck
+                      - definition [ref=f1e513]: 32ft SXL
+                    - generic [ref=f1e514]:
+                      - term [ref=f1e515]: Material
+                      - definition [ref=f1e516]: Wheat atta (200 Bags)
+                    - generic [ref=f1e517]:
+                      - term [ref=f1e518]: Weight
+                      - definition [ref=f1e519]: 10 t
+                    - generic [ref=f1e520]:
+                      - term [ref=f1e521]: Reporting at
+                      - definition [ref=f1e522]: 2026-12-12 09:00
+                    - generic [ref=f1e523]:
+                      - term [ref=f1e524]: Offered to
+                      - definition [ref=f1e525]: Shivam Transport Co at ₹15,000 (contract rate)
+                  - paragraph [ref=f1e526]: Confirm within 15 min
+                  - generic [ref=f1e527]:
+                    - button "Confirm booking" [ref=f1e528] [cursor=pointer]
+                    - button "Cancel" [ref=f1e529] [cursor=pointer]
+                - group "Suggested replies" [ref=f1e530]:
+                  - button "Change pickup date" [ref=f1e531] [cursor=pointer]
+                  - button "Change truck type" [ref=f1e532] [cursor=pointer]
+                  - button "Change material" [ref=f1e533] [cursor=pointer]
+                  - button "Change reporting time" [ref=f1e534] [cursor=pointer]
+        - generic [ref=f1e342]:
+          - generic [ref=f1e343]:
+            - status [ref=f1e344]
+            - generic [ref=f1e345]:
+              - button "Attach a file (JPG, PNG or PDF, up to 5 MB)" [ref=f1e346] [cursor=pointer]
+              - textbox "Your question" [ref=f1e349]:
+                - /placeholder: Ask anything, or tell me what to do…
+              - button "Send" [disabled] [ref=f1e350]
+              - combobox "Speaking language" [ref=f1e536]:
+                - option "English (India)" [selected]
+                - option "हिन्दी"
+                - option "தமிழ்"
+                - option "മലയാളം"
+                - option "తెలుగు"
+                - option "ಕನ್ನಡ"
+                - option "मराठी"
+                - option "বাংলা"
+                - option "ગુજરાતી"
+                - option "ਪੰਜਾਬੀ"
+              - button "Start voice input" [ref=f1e537] [cursor=pointer]
+            - generic [ref=f1e353]: Enter to send, Shift+Enter for a new line
+          - paragraph [ref=f1e355]: Answers use only your company's data.
+  - alert [ref=f1e356]

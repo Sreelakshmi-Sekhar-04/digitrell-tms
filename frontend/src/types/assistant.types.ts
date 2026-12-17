@@ -8,6 +8,22 @@ export interface AssistantConversation {
 
 export type ActionStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED';
 
+export interface ActionSelectOption {
+  id: string;
+  name: string;
+  detail: string;
+  note?: string;
+  warn?: boolean;
+  selected: boolean;
+}
+
+export interface ActionSelect {
+  key: 'carriers';
+  label: string;
+  min: 1;
+  options: ActionSelectOption[];
+}
+
 export interface AssistantAction {
   id: string;
   kind: string;
@@ -17,6 +33,12 @@ export interface AssistantAction {
   expiresAt: string;
   confirmLabel?: string;
   danger?: boolean;
+  /** Offers the other sourcing mode as a new card. */
+  switch?: { mode: 'BROADCAST' | 'CONTRACT'; label: string };
+  /** Client only: replaced by a newer card after a switch. */
+  superseded?: boolean;
+  /** Optional checklist; confirm then sends the ticked ids. */
+  select?: ActionSelect;
   /** Booking cards also keep the new trip. */
   tripId?: string;
   tripNumber?: string;
@@ -55,11 +77,23 @@ export interface AssistantFormField {
   unit?: string;
 }
 
+/** A past booking on this route that fills several fields in one tap (max 3). */
+export interface AssistantFormPreset {
+  id: string;
+  label: string;
+  detail: string;
+  /** Keyed by the form's field keys; a choice value is one of that field's option labels. */
+  values: Record<string, string | number>;
+}
+
 /** Inputs the assistant needs, answered by tapping instead of typing. */
 export interface AssistantForm {
   id: string;
   title: string;
   fields: AssistantFormField[];
+  presets?: AssistantFormPreset[];
+  /** Presets per route, used when pickup/drop are answered inside the form (strings are the option labels). */
+  presetsByRoute?: { pickup: string; drop: string; presets: AssistantFormPreset[] }[];
 }
 
 export interface AssistantMessageRecord {

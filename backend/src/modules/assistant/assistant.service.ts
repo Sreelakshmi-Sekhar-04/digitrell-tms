@@ -30,9 +30,9 @@ import { SUGGESTIONS_PROMPT, SuggestionStreamFilter, dropCardSuggestions, splitS
 let azure: ChatModel | null = null;
 
 /** The form keys a booking needs; when all are known the server prepares it directly. */
-const BOOKING_KEYS = ['pickup', 'drop', 'pickupDate', 'truckType', 'material', 'packageQty', 'packageUnit', 'weight', 'weightUnit', 'reportingAt', 'sourcingMode'];
+const BOOKING_KEYS = ['pickup', 'drop', 'material', 'pickupAt', 'weight', 'weightUnit'];
 const cardWordingPrompt = (lang: Lang) =>
-  `An action card was just prepared for the user (see the tool result). Reply in ${replyLanguage(lang)}, whatever language earlier messages used. Use ONE short sentence saying what the card will do, and ask them to check it and press the button. Never say it is done.`;
+  `An action card was just prepared for the user (see the tool result). Reply in ${replyLanguage(lang)}, whatever language earlier messages used. Write like a friendly logistics coordinator on WhatsApp, in first person, a short paragraph (a few sentences, plain text): say what you set up, explain why with the specifics on the card (the suggested truck and its reason, the carriers and contract rates or how many will be asked, where the package count came from), using ONLY facts that appear in the tool result and never inventing any. If a carrier in the result has warning true, mention it naturally (for example: Heads up, NorthStar was late for pickup on your last two trips, you can untick them on the card), using only its note. Then ask them to check the card, untick any carrier they do not want, and press the button, or say what to change. Never say it is done.`;
 
 /** The model to use: the fake in tests, Azure otherwise, or a 503 when Azure is not set up. */
 function chatModel(): ChatModel {
@@ -135,7 +135,7 @@ async function runTurn(
   const toolset = toolsetFor(baseCtx.user.companyType);
   const trips = new Map<string, string>();
   const prepared: { action: ActionView | null } = { action: null };
-  const shown: { form: FormView | null } = { form: null };
+  const shown: { form: FormView | null; lead?: string } = { form: null };
   const ctx: ToolContext = { ...baseCtx, trips, conversationId, prepared, shown };
   let lastAssistantId = '';
   let autoCard = false;
@@ -144,6 +144,7 @@ async function runTurn(
 
   const history = await loadHistory(conversationId);
   await save({ role: 'user', content: message });
+  ctx.lastUserText = message;
   ctx.userText = [...history.filter((m) => m.role === 'user').map((m) => m.content), message].join('\n');
   // One system message (fewer tokens than several); today's date changes daily so it is added per turn.
   const system = [
@@ -189,7 +190,8 @@ async function runTurn(
       throw new HttpError(502, 'ASSISTANT_UNAVAILABLE', MODEL_ERROR_MESSAGE);
     }
     const calls = round < MAX_TOOL_ROUNDS ? out.toolCalls : [];
-    const split = splitSuggestions(out.content);
+    const split0 = splitSuggestions(out.content);
+    const split = { ...split0, text: stripPlaceholders(split0.text) };
     messages.push({ role: 'assistant', content: split.text, ...(calls.length ? { toolCalls: calls } : {}) });
     const savedReply = await save({
       role: 'assistant',
@@ -230,22 +232,19 @@ async function runTurn(
       messages.push({ role: 'tool', content, toolCallId: call.id, toolName: call.name });
       await save({ role: 'tool', content, toolCallId: call.id, toolName: call.name });
     }
-    // The card was prepared by the server: a fixed line ends the turn (no second model call).
+    // The card was prepared by the server: the model then talks the user through it (card-wording prompt, no tools).
     if (autoCard) {
-      reply = bookingReadyLine(lang);
-      const done = await save({ role: 'assistant', content: reply });
-      lastAssistantId = done.id;
-      sink?.delta(reply);
-      break;
+      slim = true;
+      autoCard = false;
     }
     if (prepared.action && prepared.action !== cardBefore) slim = true;
     // A form ends the turn: the user answers it as their next message.
     if (shown.form) {
-      reply = formReply(split.text, shown.form);
+      reply = shown.lead ?? formReply(split.text, shown.form, !!lastAssistant?.content.includes('[form asked:'));
       // The saved copy carries a compact note of what the form asked and what is known, so later turns keep it.
       const done = await save({ role: 'assistant', content: `${reply}${formNote(shown.form)}` });
       lastAssistantId = done.id;
-      if (!split.text.trim()) sink?.delta(reply);
+      if (shown.lead || !split.text.trim()) sink?.delta(reply);
       break;
     }
   }
@@ -269,6 +268,10 @@ async function runTurn(
   };
 }
 
+/** Drops lines that are only an angle-bracket placeholder the model wrote instead of acting (e.g. <ask the user ...>); other text is untouched. */
+export const stripPlaceholders = (text: string) =>
+  text.replace(/^[ \t]*<[^<>\n]{3,}>[ \t]*$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+
 /** Machine note kept in history (stripped from what the user sees by the mapper): what was asked, what is known. */
 function formNote(form: FormView): string {
   const asked = form.fields.filter((f) => f.value === undefined).map((f) => f.label);
@@ -276,10 +279,14 @@ function formNote(form: FormView): string {
   return `\n[form asked: ${asked.join(', ') || 'nothing'}; already known: ${known.join('; ') || 'nothing'}]`;
 }
 
-/** One short line to go with a form: the model's own line if it wrote one, else the form title. */
-function formReply(text: string, form: FormView): string {
+/** The line that goes with a form: the model's own opening if it wrote one, else a friendly lead-in built from the form title. */
+function formReply(text: string, form: FormView, reask = false): string {
   const line = text.split('\n').find((l) => l.trim())?.trim() ?? '';
-  return line && line.length <= 120 ? line : `${form.title}:`;
+  if (line && line.length <= 300) return line;
+  const t = form.title.replace(/[.!?:]+$/, '');
+  // A form asked again must not read like the first ask: say it is a correction.
+  if (reask) return `Thanks, but I still need to fix one thing before I can go on: ${t.toLowerCase()}.`;
+  return /[.!?]$/.test(form.title) ? form.title : `Happy to help with that. Could you fill in these details (${t.toLowerCase()})?`;
 }
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

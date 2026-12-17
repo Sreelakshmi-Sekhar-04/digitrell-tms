@@ -44,16 +44,17 @@ const PATHS: Record<NavIconKey, JSX.Element> = {
 };
 
 /** 20px stroke icon for a menu item; decorative (the label carries the meaning). */
-export function NavIcon({ name }: { name?: NavIconKey }) {
+export function NavIcon({ name, size = 20, active = false }: { name?: NavIconKey; size?: number; active?: boolean }) {
   if (!name) return null;
   return (
     <svg
-      width="20"
-      height="20"
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
-      fill="none"
+      fill={active ? 'currentColor' : 'none'}
+      fillOpacity={active ? 0.16 : undefined}
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth={active ? 2.1 : 1.8}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

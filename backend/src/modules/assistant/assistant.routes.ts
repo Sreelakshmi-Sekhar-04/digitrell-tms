@@ -21,6 +21,7 @@ assistantRouter.get('/conversations', assistantController.conversations);
 assistantRouter.get('/conversations/:id', assistantController.conversation);
 /** The user's decision on something the assistant prepared (for example a booking). */
 assistantRouter.post('/actions/:id/confirm', assistantController.confirmAction);
+assistantRouter.post('/actions/:id/switch', assistantController.switchAction);
 assistantRouter.post('/actions/:id/cancel', assistantController.cancelAction);
 
 /** Serves the assistant to one company type and lets every other request fall through to the next module. */

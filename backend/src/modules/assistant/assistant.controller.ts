@@ -83,7 +83,11 @@ export const conversation = asyncHandler(async (req, res) => {
 });
 
 export const confirmAction = asyncHandler(async (req, res) => {
-  res.json(await assistantActions.confirmAction(contextOf(req), req.params.id));
+  res.json(await assistantActions.confirmAction(contextOf(req), req.params.id, (req.body as { selected?: unknown } | undefined)?.selected));
+});
+
+export const switchAction = asyncHandler(async (req, res) => {
+  res.json(await assistantActions.switchAction(contextOf(req), req.params.id, (req.body as { mode?: unknown } | undefined)?.mode));
 });
 
 export const cancelAction = asyncHandler(async (req, res) => {

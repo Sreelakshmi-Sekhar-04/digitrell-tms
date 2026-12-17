@@ -169,6 +169,23 @@ export function useAssistantChat() {
     );
   }, []);
 
+  /** Switches sourcing mode: the old card is marked replaced, the reply and new card are appended. Throws on failure. */
+  const switchAction = useCallback(
+    async (actionId: string, mode: 'BROADCAST' | 'CONTRACT') => {
+      const r = await api<{ action: AssistantAction; message: string }>(`/assistant/actions/${encodeURIComponent(actionId)}/switch`, {
+        method: 'POST',
+        json: { mode },
+      });
+      setMessages((all) => [
+        ...all.map((m) =>
+          m.action?.id === actionId ? { ...m, action: { ...m.action, status: 'CANCELLED', superseded: true } as AssistantAction } : m,
+        ),
+        { id: localId('a'), role: 'assistant', content: r.message, status: 'done', trips: [], action: r.action },
+      ]);
+    },
+    [],
+  );
+
   /** Reloads the stored state of cards after a 409 "already done". */
   const refreshActions = useCallback(async () => {
     const id = convRef.current;
@@ -183,6 +200,7 @@ export function useAssistantChat() {
 
   return {
     patchAction,
+    switchAction,
     refreshActions,
     messages,
     conversationId,

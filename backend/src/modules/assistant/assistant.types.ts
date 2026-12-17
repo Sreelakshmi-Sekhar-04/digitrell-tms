@@ -17,6 +17,20 @@ export interface ActionResult {
   [extra: string]: unknown;
 }
 
+/** Carriers (or other choices) the user can untick on the card before confirming; the ids are checked again at confirm. */
+export interface ActionSelect {
+  key: 'carriers';
+  label: string;
+  min: 1;
+  options: { id: string; name: string; detail: string; note?: string; warn?: boolean; selected: boolean }[];
+}
+
+/** One-tap change of how the booking card sources carriers (Contract or Broadcast); the server re-prepares the card. */
+export interface ActionSwitch {
+  mode: 'BROADCAST' | 'CONTRACT';
+  label: string;
+}
+
 /** The card the chat shows (SSE `action`, `done.action`, POST /messages, GET conversation). */
 export interface ActionView {
   id: string;
@@ -28,6 +42,8 @@ export interface ActionView {
   confirmLabel: string;
   danger: boolean;
   result?: ActionResult;
+  select?: ActionSelect;
+  switch?: ActionSwitch;
 }
 
 /** A file the user attached to this message (see attachments.ts). Bytes and id stay server-side. */
@@ -52,12 +68,14 @@ export interface ToolContext {
   prepared?: { action: ActionView | null };
   /** The user's messages of this conversation (recent history plus this one), to check a prefilled date was really said. */
   userText?: string;
+  /** Only the user's latest message (this turn). */
+  lastUserText?: string;
   /** Set by request_details when every required value is known: the values (form key to value) for the server to prepare directly. */
   autoPrepare?: Record<string, string | number>;
   /** Set by the service when a prepare_ tool returned problems this turn: a form is then always shown, never skipped. */
   prepareRejected?: boolean;
   /** Set by request_details: the form to show the user (the turn then ends). */
-  shown?: { form: FormView | null };
+  shown?: { form: FormView | null; /** A friendly sentence that goes with the form (the server wrote it, so the model need not). */ lead?: string };
 }
 
 export interface Tool {
@@ -81,6 +99,11 @@ export interface PreparedAction {
   lines: SummaryLine[];
   /** What the user was shown that can drift (a rate, a count). stale() compares it with the situation at confirm time. */
   offerSnapshot?: string;
+  /** Choices the user can untick before confirming (carriers); kept with the stored action. */
+  select?: ActionSelect;
+  /** The prepare arguments, kept so the card can be re-prepared (switch) without asking the model. */
+  args?: Record<string, unknown>;
+  switch?: ActionSwitch;
 }
 
 /** Audit fields every action writes after it commits (channel is always 'assistant'). */
@@ -107,7 +130,7 @@ export interface ActionDefinition {
   /** Validates with the same rules as the screen. Writes nothing. */
   prepare(ctx: ToolContext, args: Record<string, unknown>): Promise<PreparedAction | ToolError>;
   /** Runs inside the one transaction that claims the action. Throw HttpError to refuse (the claim rolls back). */
-  confirm(tx: Prisma.TransactionClient, ctx: ToolContext, payload: Record<string, unknown>): Promise<ConfirmOutcome>;
+  confirm(tx: Prisma.TransactionClient, ctx: ToolContext, payload: Record<string, unknown>, selected?: string[]): Promise<ConfirmOutcome>;
   /** True when what the user saw no longer holds (the action is then cancelled with 409 ACTION_STALE). */
   stale?(
     ctx: ToolContext,

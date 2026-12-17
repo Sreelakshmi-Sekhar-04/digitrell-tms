@@ -16,6 +16,10 @@ import { NavIcon } from '@/components/shell/NavIcon';
 import { NotificationBell } from '@/components/trips/NotificationBell';
 import { AssistantPopup } from '@/components/assistant/AssistantPopup';
 
+const TAB =
+  'flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-btn px-1 text-[11.5px] font-semibold leading-tight focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
+const PILL = 'relative flex h-7 w-14 items-center justify-center rounded-full transition-colors';
+
 function initials(name: string) {
   return name
     .split(/\s+/)
@@ -229,7 +233,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </nav>
 
-        <main className="min-w-0 flex-1 px-4 pb-28 pt-6 md:px-7 md:pb-12">{children}</main>
+        <main className="min-w-0 flex-1 px-4 pb-[calc(8.5rem+env(safe-area-inset-bottom))] pt-6 md:px-7 md:pb-12">{children}</main>
       </div>
 
       <AssistantPopup carrier={isCarrier} />
@@ -237,7 +241,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Phone: 4 bottom tabs; "More" opens the rest. */}
       <nav
         aria-label="Main (phone)"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-white md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 gap-1 border-t border-line bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] pt-1.5 shadow-[0_-4px_16px_rgba(23,33,43,.06)] backdrop-blur md:hidden"
       >
         {phonePrimary.map((n) => {
           const active = isActive(pathname, n.href);
@@ -246,12 +250,22 @@ export function AppShell({ children }: { children: ReactNode }) {
               key={n.href}
               href={n.href}
               aria-current={active ? 'page' : undefined}
-              className={`flex min-h-[60px] items-center justify-center text-xs font-semibold ${active ? 'text-brand' : 'text-ink-muted'}`}
+              className={`${TAB} ${active ? 'text-brand' : 'text-ink-muted'}`}
             >
-              <span className="flex items-center gap-1">
-                {n.label}
-                {badge(n.href)}
+              <span className={`${PILL} ${active ? 'bg-brand-tint' : ''}`}>
+                <NavIcon name={n.icon} size={22} active={active} />
+                {n.href === approvalsHref && approvals > 0 && (
+                  <span
+                    aria-hidden="true"
+                    data-testid="approvals-badge"
+                    className="absolute -right-1 -top-1 min-w-[18px] rounded-full border-2 border-white bg-attention px-1 text-center text-[10px] font-bold leading-[14px] text-white"
+                  >
+                    {approvals > 99 ? '99+' : approvals}
+                  </span>
+                )}
               </span>
+              <span className="max-w-full truncate">{n.label}</span>
+              {n.href === approvalsHref && approvals > 0 && <span className="sr-only">, {approvals} waiting</span>}
             </Link>
           );
         })}
@@ -260,15 +274,31 @@ export function AppShell({ children }: { children: ReactNode }) {
           aria-expanded={moreOpen}
           aria-controls="more-menu"
           onClick={() => setMoreOpen((o) => !o)}
-          className={`min-h-[60px] text-xs font-semibold ${moreActive || moreOpen ? 'text-brand' : 'text-ink-muted'}`}
+          className={`${TAB} ${moreActive || moreOpen ? 'text-brand' : 'text-ink-muted'}`}
         >
-          More
+          <span className={`${PILL} ${moreActive || moreOpen ? 'bg-brand-tint' : ''}`}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="5.5" cy="12" r="1.9" />
+              <circle cx="12" cy="12" r="1.9" />
+              <circle cx="18.5" cy="12" r="1.9" />
+            </svg>
+          </span>
+          <span>More</span>
         </button>
       </nav>
       {moreOpen && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          onClick={() => setMoreOpen(false)}
+          className="fixed inset-0 z-[39] cursor-default bg-ink/30 md:hidden"
+        />
+      )}
+      {moreOpen && (
         <div
           id="more-menu"
-          className="fixed inset-x-0 bottom-[60px] z-40 border-t border-line bg-white p-3 shadow-float md:hidden"
+          className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-40 rounded-t-2xl border-t border-line bg-white p-3 shadow-float md:hidden"
         >
           {phoneMore.map((n) => (
             <Link

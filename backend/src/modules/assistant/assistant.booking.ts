@@ -4,12 +4,15 @@
  * Mirrors frontend/src/constants/booking.constants.ts and utils/booking.utils.ts; keep both in step.
  */
 import { prisma } from '../../lib/prisma';
+import { PACKAGE_UNITS } from '../../constants/master.constants';
 import { inr } from '../../utils/format.utils';
 import { laneInfo } from '../trips/booking.service';
 import { MAX_WEIGHT_TONNES } from '../trips/booking.validation';
 import type { ContractOption } from '../tender/sourcing.service';
-import { matchAddress, str } from './tools/booking.tools';
-import type { FormField, FormView } from './assistant.forms';
+import type { Address } from '@prisma/client';
+import { matchAddress, norm, str, where } from './tools/booking.tools';
+import { presetsByRoute, routePresets } from './tools/smart-booking.tools';
+import { resolveSource, type FormField, type FormView } from './assistant.forms';
 import type { ToolContext } from './assistant.types';
 
 export type WeightUnit = 't' | 'kg' | 'lb';
@@ -153,18 +156,174 @@ function said(userText: string | undefined) {
  */
 export async function completeBookingForm(ctx: ToolContext, form: FormView): Promise<void> {
   const at = (k: string) => form.fields.findIndex((f) => f.key === k);
-  if (at('weight') < 0 || at('pickup') < 0) return;
-  const heard = said(ctx.userText);
-  const unit: FormField = { key: 'weightUnit', label: 'Weight unit', kind: 'choice', options: WEIGHT_UNITS.map((u) => u.label), required: true };
-  const mode: FormField = { key: 'sourcingMode', label: MODE_FORM_LABEL, kind: 'choice', options: Object.values(MODE_LABEL), required: true };
-  if (at('weightUnit') < 0) form.fields.splice(at('weight') + 1, 0, unit);
-  if (at('sourcingMode') < 0) {
-    const firstOptional = form.fields.findIndex((f) => !f.required);
-    form.fields.splice(firstOptional < 0 ? form.fields.length : firstOptional, 0, mode);
+  // Pickup date and time: the next few slots to pick from, unless the user already gave a specific time (kept as is).
+  // Done before the full-form check: the model often asks for the pickup time alone.
+  const pa = form.fields[at('pickupAt')];
+  if (pa) {
+    const slots = nextPickupSlots();
+    const hit = typeof pa.value === 'string' ? slots.find((s) => s.iso === pa.value) : undefined;
+    if (pa.value === undefined || hit) {
+      pa.kind = 'choice';
+      pa.options = slots.map((s) => s.label);
+      if (hit) pa.value = hit.label;
+    }
   }
+  // Any form that asks for the weight, material or pickup time is a booking form, even when the route is not in it.
+  if (at('weight') < 0 && at('material') < 0 && at('pickupAt') < 0) return;
+  await ensureRouteFields(ctx, form);
+  const heard = said(ctx.userText);
+  await attachPresets(ctx, form);
+  // The route is still to be picked in the form: send the presets of every recent route for the client to show after both steps.
+  if (['pickup', 'drop'].some((k) => form.fields.some((f) => f.key === k && (f.value === undefined || f.value === '')))) {
+    const byRoute = await presetsByRoute(ctx);
+    if (byRoute.length) form.presetsByRoute = byRoute;
+  }
+  // The weight unit sits beside the weight, tonnes unless the user said otherwise. The truck, packages, Contract or
+  // Broadcast and the carriers are never asked: the server fills them in and shows them on the card.
+  const unit: FormField = { key: 'weightUnit', label: 'Weight unit', kind: 'choice', options: WEIGHT_UNITS.map((u) => u.label), required: true };
+  if (at('weightUnit') < 0) form.fields.splice(at('weight') + 1, 0, unit);
   const wu = form.fields[at('weightUnit')];
-  if (wu.value === undefined && heard.unit) wu.value = heard.unit;
-  const sm = form.fields[at('sourcingMode')];
-  if (sm.value === undefined && heard.mode) sm.value = MODE_LABEL[heard.mode];
-  await narrowSourcing(ctx, form);
+  if (wu.value === undefined) wu.value = heard.unit ?? unitOf('t').label;
+  for (const key of ['truckType', 'packageQty', 'packageUnit', 'sourcingMode', 'carriers', 'quoteWindow', 'reportingAt']) {
+    const i = at(key);
+    if (i >= 0) form.fields.splice(i, 1);
+  }
+  // Pickup time goes last: tapping a slot is the final answer, and the form sends itself (no Continue click).
+  const p = at('pickupAt');
+  if (p >= 0 && p < form.fields.length - 1) form.fields.push(...form.fields.splice(p, 1));
 }
+
+// ---------- pickup slots ----------
+
+/** The hours (India time, 24 h) a pickup can be booked for through the chat form. Change here to change the slots. */
+export const PICKUP_SLOT_HOURS = [9, 12, 15, 18];
+export const PICKUP_SLOT_COUNT = 5;
+/** A slot counts only if it starts at least this long from now. */
+const PICKUP_SLOT_LEAD_MS = 60 * 60_000;
+const IST_MS = 330 * 60_000;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const two = (n: number) => String(n).padStart(2, '0');
+
+export interface PickupSlot {
+  /** YYYY-MM-DDTHH:mm, India time. */
+  iso: string;
+  /** What the user sees and the form sends back, for example "Tomorrow, 17 Dec · 9:00 am". */
+  label: string;
+}
+
+/** The next PICKUP_SLOT_COUNT slots from `now`, in India time. */
+export function nextPickupSlots(now: number = Date.now()): PickupSlot[] {
+  const ist = new Date(now + IST_MS);
+  const slots: PickupSlot[] = [];
+  for (let day = 0; slots.length < PICKUP_SLOT_COUNT && day < 10; day++) {
+    const d = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + day));
+    for (const h of PICKUP_SLOT_HOURS) {
+      if (slots.length === PICKUP_SLOT_COUNT) break;
+      if (d.getTime() + h * 3600_000 < ist.getTime() + PICKUP_SLOT_LEAD_MS) continue;
+      const when = day === 0 ? 'Today' : day === 1 ? 'Tomorrow' : DAYS[d.getUTCDay()];
+      const clock = `${h % 12 || 12}:00 ${h < 12 ? 'am' : 'pm'}`;
+      slots.push({
+        iso: `${d.getUTCFullYear()}-${two(d.getUTCMonth() + 1)}-${two(d.getUTCDate())}T${two(h)}:00`,
+        label: `${when}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} · ${clock}`,
+      });
+    }
+  }
+  return slots;
+}
+
+/** A slot label the form sent back ("Fri, 18 Dec · 9:00 am") to YYYY-MM-DDTHH:mm; undefined when it is not one. Never left to the model. */
+export function parsePickupSlot(text: string, now: number = Date.now()): string | undefined {
+  const m = text.match(/(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s*[·,.\-]?\s*(\d{1,2}):(\d{2})\s*(am|pm)/i);
+  if (!m) return undefined;
+  const month = MONTHS.findIndex((x) => x.toLowerCase() === m[2].toLowerCase());
+  if (month < 0) return undefined;
+  const ist = new Date(now + IST_MS);
+  let year = ist.getUTCFullYear();
+  // A label for early January seen in December belongs to next year.
+  if (month < ist.getUTCMonth() - 6) year += 1;
+  const h = (Number(m[3]) % 12) + (m[5].toLowerCase() === 'pm' ? 12 : 0);
+  return `${year}-${two(month + 1)}-${two(Number(m[1]))}T${two(h)}:${m[4]}`;
+}
+/**
+ * Once pickup and drop are known and something else is still to be asked, offer full sets from earlier bookings on
+ * this route (form.presets). The form's own fields stay as they are; a preset only fills them in on the client.
+ */
+export async function attachPresets(ctx: ToolContext, form: FormView): Promise<void> {
+  const val = (k: string) => {
+    const v = form.fields.find((f) => f.key === k)?.value;
+    return typeof v === 'string' ? v : '';
+  };
+  if (!val('pickup') || !val('drop')) return;
+  const open = ['material', 'weight', 'pickupAt'].some((k) => {
+    const f = form.fields.find((x) => x.key === k);
+    return f && (f.value === undefined || f.value === '');
+  });
+  if (!open) return;
+  const rows = await prisma.address.findMany({ where: { companyId: ctx.companyId, isActive: true } });
+  const pickup = matchAddress(rows.filter((a) => a.kind !== 'DROP'), val('pickup')).address;
+  const drop = matchAddress(rows.filter((a) => a.kind !== 'PICKUP'), val('drop')).address;
+  if (!pickup || !drop) return;
+  const presets = await routePresets(ctx, pickup, drop);
+  if (presets.length) form.presets = presets;
+}
+/**
+ * A booking form the model built without the pickup and drop (the user already said them): resolve both from what the user
+ * wrote against the company's active saved addresses and put them at the top, prefilled; if they do not resolve, put them
+ * in unfilled so the user picks.
+ */
+async function ensureRouteFields(ctx: ToolContext, form: FormView): Promise<void> {
+  if (form.fields.some((f) => f.key === 'pickup') && form.fields.some((f) => f.key === 'drop')) return;
+  const rows = await prisma.address.findMany({ where: { companyId: ctx.companyId, isActive: true } });
+  const found = (text: string) => {
+    const t = norm(text);
+    const hits = rows
+      .map((a) => ({ a, at: t.indexOf(norm(a.name)) }))
+      .filter((x) => x.at >= 0 && norm(x.a.name).length >= 3)
+      .sort((x, y) => x.at - y.at || norm(y.a.name).length - norm(x.a.name).length);
+    const pickup = hits.find((h) => h.a.kind !== 'DROP');
+    const drop = hits.find((h) => h.a.kind !== 'PICKUP' && h.a.id !== pickup?.a.id && (!pickup || h.at > pickup.at));
+    return { pickup: pickup?.a, drop: drop?.a };
+  };
+  let route = found(ctx.lastUserText ?? '');
+  if (!route.pickup || !route.drop) route = found(ctx.userText ?? '');
+  const field = async (key: 'pickup' | 'drop', label: string, source: string, a?: Address): Promise<FormField> => {
+    const options = (await resolveSource(ctx, source)) ?? [];
+    const value = a ? where(a) : undefined;
+    if (value && !options.includes(value)) options.unshift(value);
+    return { key, label, kind: 'choice', options, required: true, ...(value ? { value } : {}) };
+  };
+  const add: FormField[] = [];
+  if (!form.fields.some((f) => f.key === 'pickup')) add.push(await field('pickup', 'Pickup', 'pickupAddress', route.pickup));
+  if (!form.fields.some((f) => f.key === 'drop')) add.push(await field('drop', 'Drop', 'dropAddress', route.drop));
+  form.fields.unshift(...add);
+}
+/** Package unit by what the material is (used only when the company has never booked it before). */
+const UNIT_WORDS: [RegExp, (typeof PACKAGE_UNITS)[number]][] = [
+  [/rice|wheat|atta|flour|sugar|cement|fertili[sz]er|grain|dal|pulses|salt|seed/i, 'Bags'],
+  [/oil|chemical|lubricant|paint|solvent/i, 'Drums'],
+  [/steel coil|wire coil|coil/i, 'Coils'],
+  [/paper|film|fabric|textile/i, 'Rolls'],
+  [/biscuit|snack|noodle|soap|packaged|fmcg|tea|coffee/i, 'Cartons'],
+  [/pallet/i, 'Pallets'],
+];
+
+/**
+ * Packages the user did not give: the unit and count of this company's latest booking of the same material (count scaled
+ * to the new weight), else a unit guessed from the material and a count of 1. Always shown as a suggestion on the card.
+ */
+export async function suggestPackages(companyId: string, material: string, weightKg: number) {
+  const last = await prisma.tripMaterial.findFirst({
+    where: { name: { equals: material, mode: 'insensitive' }, trip: { shipperId: companyId } },
+    orderBy: { createdAt: 'desc' },
+    include: { trip: { select: { weightKg: true } } },
+  });
+  if (last && (PACKAGE_UNITS as readonly string[]).includes(last.packageUnit)) {
+    const was = last.trip.weightKg ? Number(last.trip.weightKg) : 0;
+    const qty = was > 0 ? Math.max(1, Math.round((last.packageQty * weightKg) / was)) : last.packageQty;
+    return { qty, unit: last.packageUnit, basis: 'from your last booking of this material' };
+  }
+  const unit = UNIT_WORDS.find(([re]) => re.test(material))?.[1] ?? 'Pieces';
+  return { qty: 1, unit: unit as string, basis: 'a placeholder: tell me the real count, for example "200 bags"' };
+}
+
