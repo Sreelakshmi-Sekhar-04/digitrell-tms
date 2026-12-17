@@ -186,17 +186,23 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   const route = useCallback(
     async (text: string, source?: 'voice'): Promise<'sent' | 'done'> => {
       const t = text.trim();
+      // When the AI cannot answer (switched off, down, timed out), the reply says why and offers the next steps:
+      // back to the open booking, the actions the text was about, and the menu. The chat never dead-ends.
+      const toAi = async (message: string) => {
+        const r = await chat.send(message, [], source);
+        if (r.error && r.replyId) chat.patchMessage(r.replyId, { guide: talk.recoverBlock(t) });
+      };
       const said = await talk.say(t, source);
       if (said === 'handled') return 'done';
       if (said === 'ai') {
         const taps = source === 'voice' ? talk.answersText() : '';
-        await chat.send(taps ? `${taps}\nSpoken: ${t}` : t, [], source);
+        await toAi(taps ? `${taps}\nSpoken: ${t}` : t);
         return 'sent';
       }
       const f = talk.free(t, chat.messages[chat.messages.length - 1], source);
       if (f === 'handled') return 'done';
       if (f === 'ai') {
-        await chat.send(t, [], source);
+        await toAi(t);
         return 'sent';
       }
       if (f.run.kind === 'book') void talk.startBooking(f.run, f.said);
@@ -232,10 +238,9 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     [guide, talk, route],
   );
 
-  const submit = useCallback(
-    async (text: string) => {
-      const t = text.trim();
-      if (!t || chat.streaming || guide.busy || attach.uploading || attach.hasFailed) return;
+  const sending = useRef(false);
+  const submitNow = useCallback(
+    async (t: string) => {
       const refs = attach.readyRefs.map(({ id, name, size, mimeType }) => ({ id, name, size, mimeType }));
       setView('chat');
       setDraft('');
@@ -251,7 +256,22 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
       }
       await route(t);
     },
-    [chat, guide, attach, talk, route],
+    [chat, attach, talk, route],
+  );
+
+  const submit = useCallback(
+    async (text: string) => {
+      const t = text.trim();
+      // One send at a time: a second Enter or click before the first is under way does nothing.
+      if (!t || sending.current || chat.streaming || guide.busy || attach.uploading || attach.hasFailed) return;
+      sending.current = true;
+      try {
+        await submitNow(t);
+      } finally {
+        sending.current = false;
+      }
+    },
+    [chat, guide, attach, submitNow],
   );
 
   // Spoken text goes through the same path as typed text, marked as voice.

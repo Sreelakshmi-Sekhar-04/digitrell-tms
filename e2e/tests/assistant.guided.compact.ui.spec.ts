@@ -49,7 +49,7 @@ test.describe('Assistant is compact (1493 x 718)', () => {
     const header = (await page.getByTestId('assistant-header').boundingBox())!;
     const composer = (await page.getByTestId('assistant-composer').boundingBox())!;
     expect(header.height).toBeLessThanOrEqual(52);
-    expect(composer.height).toBeLessThanOrEqual(52); // one row
+    expect(composer.height).toBeLessThanOrEqual(100); // two rows: full-width text box, toolbar below
     const box = (await panel(page).locator('> div').first().boundingBox())!;
     expect(box.width).toBeLessThanOrEqual(960);
     // Header plus composer (with its padding) are about a sixth of the panel, not 200 of 660 px.

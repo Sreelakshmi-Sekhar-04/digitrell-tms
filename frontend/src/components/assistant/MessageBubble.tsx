@@ -170,7 +170,7 @@ export function MessageBubble({
         {m.status === 'done' && nextBlock && (
           <GuideBlock block={nextBlock} onPick={onGuidePick} onNavigate={onNavigate} onMore={() => onMore({ ...m, guide: nextBlock })} expanded={m.expanded} disabled={guideDisabled} />
         )}
-        {m.status === 'done' && m.guide && (
+        {(m.status === 'done' || m.status === 'error') && m.guide && (
           <GuideBlock block={m.guide} onPick={onGuidePick} onNavigate={onNavigate} onMore={() => onMore(m)} expanded={m.expanded} disabled={guideDisabled} isSelected={select} isLive={isLive} />
         )}
         {aiBlock && <GuideBlock block={aiBlock} onPick={onGuidePick} onNavigate={onNavigate} onMore={() => onMore({ ...m, guide: aiBlock })} expanded={m.expanded} disabled={guideDisabled} isLive={isLive} />}

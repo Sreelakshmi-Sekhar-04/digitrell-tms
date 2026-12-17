@@ -63,8 +63,14 @@ import {
   isStop,
   isUnsure,
   looksLikeQuestion,
+  asksAbout,
   matchMenu,
   SHIPMENT_NUMBER_RE,
+  fixTypos,
+  wantsRepeat,
+  wantsPastShipments,
+  modeWord,
+  topicsOf,
 } from '@/utils/assistant-talk/phrases';
 import { cleanPrefill, REPEAT_SKIPS } from '@/utils/assistant-talk/prefill';
 import {
@@ -98,6 +104,7 @@ import type {
   BookingEditor,
   SummaryEdit,
   ChatMessage,
+  GuideBlock,
   GuideChip,
   GuideIntent,
   GuideOption,
@@ -1101,6 +1108,8 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
         return 'handled';
       }
     }
+    // "What does broadcast mean?" names a choice but asks about it: the AI answers, the question stays open.
+    if (asksAbout(t)) return 'ai';
     // A word that is itself an option ("No" on a yes/no question) is an answer first.
     const first = isSkip(t) || isNo(t) ? parseAnswer(T, key, t, false) : null;
     if (first && first.ok && !first.free) {
@@ -1166,11 +1175,24 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
         if (intent.label && Object.keys(kept).length) {
           T.start = 'repeat';
           T.from = intent.label;
+        } else if (intent.start && T.recent.length > 0) {
+          // Typed "repeat my last shipment" or "new shipment": the repeat-or-new question is already answered.
+          T.start = intent.start;
+          T.detailsDone = true;
+        }
+        // "Book a contract shipment": the method the user named, as the form's own choice.
+        const said = intent.prefill?.sourcingMode;
+        if (!intent.label && typeof said === 'string' && !T.values.sourcingMode) {
+          const want = said.toLowerCase() === 'broadcast' ? isBroadcast : isContract;
+          const label = choicesFor(T, 'sourcingMode').find((c) => want(c.value))?.value;
+          if (label) T.values = { ...T.values, sourcingMode: label };
         }
         tRef.current = T;
         const lead = intent.label
           ? `I filled in what I could from that shipment.${dropped.length ? ` ${dropped.join(', ')} could not be kept, so I'll ask again.` : ''}`
-          : '';
+          : intent.start === 'repeat' && T.recent.length === 0
+            ? "You haven't booked a shipment I can repeat yet, so let's create a new one."
+            : '';
         await proceed(T, mine, lead, slot);
       } catch {
         if (epochRef.current !== mine) return;
@@ -1208,13 +1230,36 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
       appendLocal([userMsg(t, source ? { source } : {}), assistantMsg({ text: content, chips: menuChips() }, null)]);
       return 'handled' as const;
     };
+    const replyWith = (content: string, options: GuideOption[]) => {
+      appendLocal([userMsg(t, source ? { source } : {}), assistantMsg({ text: content, chips: mergeChips({ options }) }, null)]);
+      return 'handled' as const;
+    };
+    const withMode = (said: string): { prefill?: Record<string, string> } => {
+      const m = modeWord(said);
+      return m ? { prefill: { sourcingMode: m } } : {};
+    };
     if (isGreeting(t)) return reply(`${greetBack(t)}${firstName ? ` ${firstName}` : ''}! What can I help you with today?`);
     if (isHelp(t)) return reply('I can help you ' + (env.carrier ? 'find shipments, assign trucks, update trips and send bills.' : 'book and track shipments, find carriers and look into delays.') + ' What would you like to do?');
     if (isUnsure(t) || isNo(t) || isSkip(t)) return reply("No problem! Just tell me when you're ready, or pick one of these.");
+    const option = (re: RegExp) => env.menu.find((o) => re.test(o.label.toLowerCase()));
+    const book = option(/^book/);
+    // "Repeat my last shipment": a booking that starts with the shipments to repeat (shippers who can book only).
+    if (book && wantsRepeat(t)) return { run: { kind: 'book', start: 'repeat', ...withMode(t) }, said: t };
+    // "Show my previous shipments": the shipments list (the carrier's trips).
+    const past = wantsPastShipments(t) ? option(/^view shipments|^manage trips/) : undefined;
+    if (past) return { run: past.intent, said: t };
+    // "Book a contract shipment", "new broadcast booking": a booking with the way to find a carrier already said.
+    if (book && modeWord(t) && /^(?:(?:i want to|i'd like to|please|lets|let's|can you|can i) )?(?:book|create|new|start)\b/i.test(fixTypos(t)) && t.split(/\s+/).length <= 7)
+      return { run: { kind: 'book', ...withMode(t) }, said: t };
     const hit = matchMenu(t, env.menu);
-    if (hit) return { run: hit.intent, said: t };
+    if (hit) return { run: hit.intent.kind === 'book' ? { ...hit.intent, ...withMode(t) } : hit.intent, said: t };
+    // "Change the pickup" with no booking open: say so, and offer to start one or open the bookings.
+    const ct = changeTarget(t);
+    if (ct && !ct.value && book)
+      return replyWith("There's no booking open right now. Start a new one, or open your bookings to change one you made.", [book, ...env.menu.filter((o) => o !== book)]);
     if (SHIPMENT_NUMBER_RE.test(t)) return { run: env.carrier ? { kind: 'cSearch', q: t.toUpperCase() } : { kind: 'search', q: t.toUpperCase() }, said: t };
-    const search = last?.role === 'assistant' && last.status === 'done' ? last.guide?.search : undefined;
+    // An open search takes typed words as the search term, but a question ("what can you help me with?") is for the AI.
+    const search = last?.role === 'assistant' && last.status === 'done' && !looksLikeQuestion(t) && !asksAbout(t) ? last.guide?.search : undefined;
     if (search)
       return {
         run: search.target === 'load' ? { kind: 'cSearch', q: t } : search.target === 'shipment' ? { kind: 'search', q: t } : { kind: 'carrierList', q: t },
@@ -1236,6 +1281,16 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     run,
     say,
     free,
+    /**
+     * The next steps under a reply the AI could not give: a way back to the open conversation, then the menu actions
+     * the text is about, then the rest of the menu (two show, the others are under More options).
+     */
+    recoverBlock: (text: string): GuideBlock => {
+      const back = T && T.phase === 'asking' && T.current ? resumeChip(T, isBooking(T) ? 'Continue booking' : 'Continue') : null;
+      const about = topicsOf(text, env.menu);
+      const rest = env.menu.filter((o) => !about.includes(o));
+      return { chips: [...(back ? [back] : []), ...mergeChips({ options: [...about, ...rest] })] };
+    },
     /** A chip that goes back to the open conversation (offered under an AI reply). */
     continueChip: (): GuideChip | null => (T && T.phase === 'asking' && T.current ? resumeChip(T, isBooking(T) ? 'Continue booking' : 'Continue') : null),
     /** True when the chip or intent belongs to the open conversation (or to none). */
