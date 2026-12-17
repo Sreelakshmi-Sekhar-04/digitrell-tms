@@ -86,7 +86,7 @@ export function VoiceLangPicker({ voice, up = false, alignEnd = false }: { voice
         aria-label={`Speaking language: ${current.label}. Change`}
         data-testid="assistant-voice-lang"
         title={voice.langSaved ? `Speaking language: ${current.label}` : `Speaking in ${current.label}. Tap to change.`}
-        className={`inline-flex h-8 items-center gap-1 rounded-full border px-2 text-[11.5px] font-semibold leading-none hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand [@media(pointer:coarse)]:h-11 ${voice.langSaved ? 'border-line-strong bg-white text-ink-soft' : 'border-brand bg-brand-tint text-brand-dark'}`}
+        className={`inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11.5px] font-semibold leading-none hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand [@media(pointer:coarse)]:h-11 ${voice.langSaved ? 'border-line-strong bg-white text-ink-soft' : 'border-brand bg-brand-tint text-brand-dark'}`}
       >
         <svg {...icon} width={13} height={13}>
           <circle cx="12" cy="12" r="9" />
@@ -197,11 +197,11 @@ export function Composer({
       : '';
 
   const attachBtn =
-    'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-brand-tint hover:text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11';
+    'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-brand-tint hover:text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11';
 
   return (
     <div
-      className={`rounded-xl border p-1 focus-within:border-brand ${secondary ? 'bg-canvas' : 'bg-white shadow-[0_6px_20px_rgba(23,33,43,.08)]'} ${dragging ? 'border-brand bg-brand-tint' : 'border-line'}`}
+      className={`rounded-[22px] border p-1 transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/10 ${secondary ? 'bg-white' : 'bg-white shadow-[0_6px_20px_rgba(23,33,43,.08)]'} ${dragging ? 'border-brand bg-brand-tint' : 'border-line-strong'}`}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
@@ -360,11 +360,11 @@ export function Composer({
           maxLength={ASSISTANT_MAX_MESSAGE}
           rows={1}
           aria-label="Your message"
-          placeholder="Type a message…"
+          placeholder="Ask anything…"
           data-testid="assistant-input"
           title="Enter to send, Shift+Enter for a new line"
           aria-describedby="assistant-composer-hint"
-          className={`block max-h-32 min-h-[44px] w-full resize-none bg-transparent px-2.5 pb-1 pt-2.5 leading-5 outline-none placeholder:text-ink-muted disabled:opacity-60 ${TEXT.input}`}
+          className={`block max-h-32 min-h-[44px] w-full resize-none bg-transparent px-3 pb-1 pt-2.5 leading-5 outline-none placeholder:text-ink-muted disabled:opacity-60 ${TEXT.input}`}
         />
         <div className="flex items-center gap-1 px-0.5 pb-0.5">
         <button
@@ -403,7 +403,7 @@ export function Composer({
             aria-pressed={false}
             aria-label={streaming ? 'Voice input, wait for the reply' : 'Start voice input'}
             data-testid="assistant-mic"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-brand-dark hover:bg-brand-tint disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-brand/30 bg-brand-tint text-brand-dark hover:border-brand hover:bg-brand-tint disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           >
             <MicIcon size={18} />
           </button>
@@ -414,7 +414,7 @@ export function Composer({
             onClick={onStop}
             aria-label="Stop"
             data-testid="assistant-stop"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ink text-white hover:bg-ink-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-white hover:bg-ink-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <rect x="6" y="6" width="12" height="12" rx="2" />
@@ -427,7 +427,7 @@ export function Composer({
             disabled={blocked || busy}
             aria-label="Send"
             data-testid="assistant-send"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ink text-white transition-colors hover:bg-ink-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-40 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-dark text-white shadow-sm transition-colors hover:bg-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-40 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           >
             <svg
               width="17"
