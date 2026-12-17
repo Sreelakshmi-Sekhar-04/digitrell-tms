@@ -214,6 +214,9 @@ export function useAssistantChat(carrier = false) {
   }, []);
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   /** Switches sourcing mode: the old card is marked replaced, the reply and new card are appended. Throws on failure. */
   const switchAction = useCallback(
     async (actionId: string, mode: 'BROADCAST' | 'CONTRACT') => {
@@ -230,7 +233,10 @@ export function useAssistantChat(carrier = false) {
     },
     [],
   );
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   // A newer waiting card replaces an older one: the server cancels the older, so it stops offering Confirm here too.
   useEffect(() => {
     let newest = -1;
@@ -242,7 +248,10 @@ export function useAssistantChat(carrier = false) {
       all.map((m, i) => (i < newest && m.action?.status === 'PENDING' ? { ...m, action: { ...m.action!, status: 'CANCELLED' } } : m)),
     );
   }, [messages]);
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
 
   /** Reloads the stored state of cards after a 409 "already done". */
   const refreshActions = useCallback(async () => {

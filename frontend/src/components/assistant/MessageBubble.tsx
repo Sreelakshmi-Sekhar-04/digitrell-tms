@@ -20,10 +20,16 @@ interface Props {
   onActionPatch: (id: string, patch: Partial<AssistantAction>) => void;
   onActionRefresh: () => void;
 <<<<<<< HEAD
+<<<<<<< HEAD
   onActionSwitch?: (id: string, mode: 'BROADCAST' | 'CONTRACT') => Promise<void>;
   /** Only passed for the latest message while no reply is loading; sends the filled form as a message. */
   onSubmitForm?: (text: string) => void;
 =======
+=======
+  onActionSwitch?: (id: string, mode: 'BROADCAST' | 'CONTRACT') => Promise<void>;
+  /** Only passed for the latest message while no reply is loading; sends the filled form as a message. */
+  onSubmitForm?: (text: string) => void;
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   /** Quick replies; only passed for the latest message while no reply is loading. */
   suggestions?: string[];
   onSuggest?: (text: string) => void;
@@ -35,7 +41,10 @@ interface Props {
   guideDisabled?: boolean;
   /** Retry for a guided step that failed to load. */
   onGuideRetry?: (messageId: string, intent: GuideIntent) => void;
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   /** Registers the open form's answers reader (latest message only). */
   formAnswersRef?: MutableRefObject<(() => string) | null>;
   /** When the message was sent or received on this device (shown as HH:mm). */
@@ -128,6 +137,7 @@ export function MessageBubble({
   onSubmitForm,
   formAnswersRef,
 <<<<<<< HEAD
+<<<<<<< HEAD
   time,
   first = true,
   delivered = false,
@@ -136,6 +146,14 @@ export function MessageBubble({
   guideDisabled,
   onGuideRetry,
 >>>>>>> origin/main
+=======
+  time,
+  first = true,
+  delivered = false,
+  onGuidePick,
+  guideDisabled,
+  onGuideRetry,
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
 }: Props) {
   const waiting = m.status === 'streaming' && m.content === '';
   // A voice answer to an open card: the chosen answers, then "Spoken: …".
@@ -150,15 +168,23 @@ export function MessageBubble({
   if (m.role === 'user')
     return (
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
       <li data-testid="assistant-message" data-role="user" data-status={m.status} className={`flex justify-end ${gap}`}>
         <div
           className={`relative min-w-0 max-w-[80%] rounded-lg bg-chat-out px-2.5 pb-1.5 pt-1.5 text-sm text-ink ${BUBBLE_SHADOW} ${first ? 'rounded-tr-none' : ''}`}
         >
           {first && <Tail side="right" />}
+<<<<<<< HEAD
 =======
       <li data-testid="assistant-message" data-role="user" data-status={m.status} className="flex justify-end">
         <div className={`min-w-0 max-w-[85%] rounded-xl rounded-br-sm bg-brand px-3 py-1.5 text-white shadow-sm ${TEXT.body}`}>
 >>>>>>> origin/main
+=======
+      <li data-testid="assistant-message" data-role="user" data-status={m.status} className="flex justify-end">
+        <div className={`min-w-0 max-w-[85%] rounded-xl rounded-br-sm bg-brand px-3 py-1.5 text-white shadow-sm ${TEXT.body}`}>
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
           <span className="sr-only">You said: </span>
           <p className="whitespace-pre-wrap break-words">
             {m.source === 'voice' && (
@@ -192,10 +218,15 @@ export function MessageBubble({
           )}
           {spoken && spoken.answers && (
 <<<<<<< HEAD
+<<<<<<< HEAD
             <p data-testid="assistant-message-answers" className="mt-1.5 whitespace-pre-wrap break-words border-t border-ink/15 pt-1.5 text-[12px] text-ink-soft">
 =======
             <p data-testid="assistant-message-answers" className={`mt-1 whitespace-pre-wrap break-words border-t border-white/25 pt-1 ${TEXT.small} opacity-90`}>
 >>>>>>> origin/main
+=======
+            <p data-testid="assistant-message-answers" className="mt-1.5 whitespace-pre-wrap break-words border-t border-ink/15 pt-1.5 text-[12px] text-ink-soft">
+            <p data-testid="assistant-message-answers" className={`mt-1 whitespace-pre-wrap break-words border-t border-white/25 pt-1 ${TEXT.small} opacity-90`}>
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
               {spoken.answers}
             </p>
           )}
@@ -206,10 +237,15 @@ export function MessageBubble({
                   key={a.id}
                   data-testid="assistant-message-attachment"
 <<<<<<< HEAD
+<<<<<<< HEAD
                   className="max-w-full truncate rounded-full bg-white/70 px-2.5 py-0.5 text-xs text-ink"
 =======
                   className={`max-w-full truncate rounded-full bg-white/20 px-2 py-0.5 ${TEXT.small}`}
 >>>>>>> origin/main
+=======
+                  className="max-w-full truncate rounded-full bg-white/70 px-2.5 py-0.5 text-xs text-ink"
+                  className={`max-w-full truncate rounded-full bg-white/20 px-2 py-0.5 ${TEXT.small}`}
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
                 >
                   {a.name}
                 </li>
@@ -232,6 +268,9 @@ export function MessageBubble({
 
   return (
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
     <li data-testid="assistant-message" data-role={m.role} data-status={m.status} className={`flex flex-col items-start gap-1 text-sm leading-relaxed ${gap}`}>
       <span className="sr-only">Assistant said: </span>
       {showBubble && (
@@ -269,7 +308,10 @@ export function MessageBubble({
       )}
       {m.action && <ActionCard action={m.action} onPatch={onActionPatch} onRefresh={onActionRefresh} onSwitch={onActionSwitch} onNavigate={onNavigate} tail={tailOnCard} time={time} />}
       {showForm && <AssistantForm key={m.form!.id} form={m.form} onSubmit={onSubmitForm!} answersRef={formAnswersRef} tail={tailOnCard && !m.action} />}
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
     <li data-testid="assistant-message" data-role={m.role} data-status={m.status} className="flex items-start gap-2">
       <span className="mt-0.5 hidden h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-tint sm:inline-flex" aria-hidden="true">
         <Sparkle size={14} />
@@ -327,7 +369,10 @@ export function MessageBubble({
           <SuggestionChips items={suggestions.slice(0, 4)} onPick={onSuggest} testId="assistant-suggestion" />
         )}
       </div>
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
     </li>
   );
 }

@@ -95,10 +95,16 @@ export interface AssistantForm {
   title: string;
   fields: AssistantFormField[];
 <<<<<<< HEAD
+<<<<<<< HEAD
   presets?: AssistantFormPreset[];
   /** Presets per route, used when pickup/drop are answered inside the form (strings are the option labels). */
   presetsByRoute?: { pickup: string; drop: string; presets: AssistantFormPreset[] }[];
 =======
+=======
+  presets?: AssistantFormPreset[];
+  /** Presets per route, used when pickup/drop are answered inside the form (strings are the option labels). */
+  presetsByRoute?: { pickup: string; drop: string; presets: AssistantFormPreset[] }[];
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   /**
    * Set on the chat's own forms: their answers are prepared directly (not sent to the AI as text). 'booking' is
    * the shipper's Book a shipment form; 'action' is a carrier action (see guideAction).
@@ -216,7 +222,10 @@ export interface GuideBlock {
   recent?: { label: string; options: GuideOption[] };
   /** Small navigation chips: back to the previous step, main menu. */
   nav?: GuideOption[];
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
 }
 
 export interface AssistantMessageRecord {

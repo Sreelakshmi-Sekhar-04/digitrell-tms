@@ -197,6 +197,9 @@ export function Composer({
 
   const attachBtn =
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
     'flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-canvas hover:text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:opacity-60';
   // Empty box and voice available: the round button is a mic. The (disabled) send button stays in the DOM, out of sight.
   const micMode = voiceOn && showMic && empty && !streaming && attachments.length === 0;
@@ -206,13 +209,19 @@ export function Composer({
   return (
     <div
       className={`rounded-3xl ${dragging ? 'bg-brand-tint ring-2 ring-brand' : ''}`}
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
     'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-brand-tint hover:text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11';
 
   return (
     <div
       className={`rounded-xl border p-1 focus-within:border-brand ${secondary ? 'bg-canvas' : 'bg-white shadow-[0_6px_20px_rgba(23,33,43,.08)]'} ${dragging ? 'border-brand bg-brand-tint' : 'border-line'}`}
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
@@ -292,10 +301,15 @@ export function Composer({
       )}
       {voiceOn && (recording || transcribing) ? (
 <<<<<<< HEAD
+<<<<<<< HEAD
         <div className="flex min-h-[48px] items-center gap-3 rounded-3xl border border-line bg-white px-3" data-testid="assistant-voice-bar">
 =======
         <div className="flex min-h-[40px] items-center gap-3 rounded-lg bg-tone-danger-bg/60 px-2" data-testid="assistant-voice-bar">
 >>>>>>> origin/main
+=======
+        <div className="flex min-h-[48px] items-center gap-3 rounded-3xl border border-line bg-white px-3" data-testid="assistant-voice-bar">
+        <div className="flex min-h-[40px] items-center gap-3 rounded-lg bg-tone-danger-bg/60 px-2" data-testid="assistant-voice-bar">
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
           {recording ? (
             <>
               <span className="h-3 w-3 shrink-0 animate-pulse rounded-full bg-tone-danger" aria-hidden="true" />
@@ -355,11 +369,17 @@ export function Composer({
         </div>
       ) : (
 <<<<<<< HEAD
+<<<<<<< HEAD
       <div className="flex items-end gap-2">
         <div className="flex min-w-0 flex-1 items-end gap-0.5 rounded-3xl border border-line-strong bg-white px-1 shadow-sm focus-within:border-brand focus-within:ring-1 focus-within:ring-brand">
 =======
       <div className="flex items-center gap-1">
 >>>>>>> origin/main
+=======
+      <div className="flex items-end gap-2">
+        <div className="flex min-w-0 flex-1 items-end gap-0.5 rounded-3xl border border-line-strong bg-white px-1 shadow-sm focus-within:border-brand focus-within:ring-1 focus-within:ring-brand">
+      <div className="flex items-center gap-1">
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
         <input
           ref={fileRef}
           type="file"
@@ -408,10 +428,16 @@ export function Composer({
           placeholder="Ask anything…"
           data-testid="assistant-input"
 <<<<<<< HEAD
+<<<<<<< HEAD
           className="max-h-40 min-h-[44px] min-w-0 flex-1 resize-none bg-transparent px-1.5 py-3 text-[15px] leading-5 outline-none placeholder:text-ink-muted disabled:opacity-60"
         />
         </div>
 =======
+=======
+          className="max-h-40 min-h-[44px] min-w-0 flex-1 resize-none bg-transparent px-1.5 py-3 text-[15px] leading-5 outline-none placeholder:text-ink-muted disabled:opacity-60"
+        />
+        </div>
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
           title="Enter to send, Shift+Enter for a new line"
           aria-describedby="assistant-composer-hint"
           className={`max-h-32 min-h-[36px] min-w-0 flex-1 resize-none bg-transparent px-1 py-[7px] leading-5 outline-none placeholder:text-ink-muted disabled:opacity-60 [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:py-[11px] ${TEXT.input}`}
@@ -431,7 +457,10 @@ export function Composer({
             <MicIcon size={18} />
           </button>
         )}
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
         {streaming ? (
           <button
             type="button"
@@ -439,10 +468,15 @@ export function Composer({
             aria-label="Stop"
             data-testid="assistant-stop"
 <<<<<<< HEAD
+<<<<<<< HEAD
             className={`${roundBtn} bg-ink hover:bg-ink-soft`}
 =======
             className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ink text-white hover:bg-ink-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
 >>>>>>> origin/main
+=======
+            className={`${roundBtn} bg-ink hover:bg-ink-soft`}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ink text-white hover:bg-ink-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <rect x="6" y="6" width="12" height="12" rx="2" />
@@ -450,6 +484,9 @@ export function Composer({
           </button>
         ) : (
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
           <>
             {micMode && (
               <button
@@ -472,7 +509,10 @@ export function Composer({
               className={micMode ? 'pointer-events-none absolute h-px w-px overflow-hidden opacity-0' : roundBtn}
               tabIndex={micMode ? -1 : 0}
               aria-hidden={micMode ? true : undefined}
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
           <button
             type="button"
             onClick={onSend}
@@ -491,7 +531,10 @@ export function Composer({
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden="true"
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
             >
               <svg
                 width="18"
@@ -514,6 +557,9 @@ export function Composer({
         </div>
       )}
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
       <div className="mt-1 flex min-h-[8px] items-center justify-between gap-2 px-3 text-[11px] text-ink-muted">
         {voiceOn && streaming ? (
           <span data-testid="assistant-voice-wait">Wait for the reply to use voice…</span>
@@ -533,7 +579,10 @@ export function Composer({
           </span>
         )}
       </div>
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
       <span id="assistant-composer-hint" className="sr-only">
         Enter to send, Shift+Enter for a new line.
       </span>
@@ -552,7 +601,10 @@ export function Composer({
           )}
         </div>
       )}
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
     </div>
   );
 }

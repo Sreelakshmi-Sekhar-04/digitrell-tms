@@ -1,6 +1,7 @@
 import { OPTION_CLASS, TEXT } from '@/constants/assistant.styles';
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 /** Quick-reply pills shown above the composer for the latest reply. */
 const QUICK_CLASS =
   'min-h-[44px] rounded-full border border-brand/40 bg-white px-4 py-2 text-left text-[13.5px] font-medium text-brand-dark shadow-[0_1px_1px_rgba(23,33,43,.12)] hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60';
@@ -8,6 +9,13 @@ const QUICK_CLASS =
 /** The one option look (see assistant.styles): form options, quick replies and guided options all use it. */
 export const CHIP_CLASS = OPTION_CLASS;
 >>>>>>> origin/main
+=======
+/** Quick-reply pills shown above the composer for the latest reply. */
+const QUICK_CLASS =
+  'min-h-[44px] rounded-full border border-brand/40 bg-white px-4 py-2 text-left text-[13.5px] font-medium text-brand-dark shadow-[0_1px_1px_rgba(23,33,43,.12)] hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60';
+/** The one option look (see assistant.styles): form options, quick replies and guided options all use it. */
+export const CHIP_CLASS = OPTION_CLASS;
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
 
 interface Props {
   items: string[];

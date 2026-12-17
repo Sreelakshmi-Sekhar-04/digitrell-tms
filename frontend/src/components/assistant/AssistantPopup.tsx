@@ -1,10 +1,15 @@
 'use client';
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 =======
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 >>>>>>> origin/main
+=======
+import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
 import { useToast } from '@/components/ui/Toast';
 import { useAssistantChat } from '@/hooks/useAssistantChat';
 import { useAssistantAttachments } from '@/hooks/useAssistantAttachments';
@@ -233,6 +238,9 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   };
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   const starters = carrier ? CARRIER_ASSISTANT_STARTERS : ASSISTANT_STARTERS;
   const headBtn =
     'inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-full px-2 text-[12.5px] font-semibold text-white hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white';
@@ -248,11 +256,17 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     return t;
   };
   const showChips = !!last && !chat.streaming && last.status === 'done' && !last.form && !!last.suggestions?.length;
+<<<<<<< HEAD
 =======
   const firstName = (user?.name ?? '').trim().split(/\s+/)[0];
   const busy = chat.streaming || guide.busy;
   const headBtn = HEAD_BTN_CLASS;
 >>>>>>> origin/main
+=======
+  const firstName = (user?.name ?? '').trim().split(/\s+/)[0];
+  const busy = chat.streaming || guide.busy;
+  const headBtn = HEAD_BTN_CLASS;
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
 
   return (
     <>
@@ -287,6 +301,9 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
         data-testid="assistant-panel"
         onKeyDown={onKeyDown}
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
         className={open ? 'fixed inset-0 z-50 bg-slate-900/30 p-0 backdrop-blur-md sm:p-6 lg:p-8' : 'hidden'}
       >
         <div className="mx-auto flex h-full w-full max-w-[1400px] flex-col overflow-hidden border-line bg-canvas shadow-float sm:rounded-2xl sm:border">
@@ -304,7 +321,10 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
         className={open ? 'fixed inset-0 z-50 bg-slate-900/30 p-0 backdrop-blur-md sm:p-3 lg:p-4' : 'hidden'}
       >
         <div className="mx-auto flex h-full w-full max-w-[920px] flex-col overflow-hidden bg-canvas shadow-float sm:rounded-2xl sm:border sm:border-line">
@@ -348,7 +368,10 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                 <span className="hidden sm:inline">Menu</span>
               </button>
             )}
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
             <button type="button" onClick={startNew} className={headBtn} data-testid="assistant-new-chat" title="New chat">
               <svg {...icon}>
                 <path d="M12 5v14M5 12h14" />
@@ -385,10 +408,15 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
 
         {/* Body */}
 <<<<<<< HEAD
+<<<<<<< HEAD
         <div className={`flex-1 overflow-y-auto px-3 py-4 ${view === 'chat' ? 'chat-wallpaper' : ''}`}>
 =======
         <div ref={bodyRef} data-testid="assistant-body" className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
 >>>>>>> origin/main
+=======
+        <div className={`flex-1 overflow-y-auto px-3 py-4 ${view === 'chat' ? 'chat-wallpaper' : ''}`}>
+        <div ref={bodyRef} data-testid="assistant-body" className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
           {view === 'history' ? (
             <div className="w-full rounded-xl border border-line bg-white">
               <p className={`border-b border-line px-3 py-2 ${TEXT.subheading}`}>Past chats</p>
@@ -404,10 +432,15 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
             <div className="flex w-full flex-col gap-3">
               {chat.messages.length === 0 && (
 <<<<<<< HEAD
+<<<<<<< HEAD
                 <section className="flex flex-col gap-4 pt-2 sm:pt-6" aria-label="Welcome" data-testid="assistant-empty">
 =======
                 <section className="flex flex-col gap-3 pt-1" aria-label="Welcome" data-testid="assistant-empty">
 >>>>>>> origin/main
+=======
+                <section className="flex flex-col gap-4 pt-2 sm:pt-6" aria-label="Welcome" data-testid="assistant-empty">
+                <section className="flex flex-col gap-3 pt-1" aria-label="Welcome" data-testid="assistant-empty">
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
                   <div>
                     <h3 className={`${TEXT.welcome} text-ink`}>
                       Hi{firstName ? ` ${firstName}` : ''}! {GUIDE_GREETING}
@@ -462,6 +495,9 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                 </section>
               )}
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
               <ul aria-live="polite" aria-label="Conversation" data-testid="assistant-messages" className="flex flex-col gap-0.5">
                 {chat.messages.map((m, i) => {
                   const prev = chat.messages[i - 1];
@@ -496,7 +532,10 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                     </Fragment>
                   );
                 })}
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
               <ul ref={listRef} aria-live="polite" aria-label="Conversation" data-testid="assistant-messages" className="flex flex-col gap-3">
                 {chat.messages.map((m, i) => (
                   <MessageBubble
@@ -531,7 +570,10 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                     onGuideRetry={guide.retry}
                   />
                 ))}
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
               </ul>
               <div ref={endRef} />
             </div>
@@ -541,6 +583,9 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
         {/* Composer */}
         {view === 'chat' && (
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
           <div className="border-t border-line bg-chat-bg px-3 pb-2 pt-2.5">
             <div className="mx-auto w-full max-w-[720px]">
             {showChips && (
@@ -548,10 +593,15 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                 <SuggestionChips items={last!.suggestions!.slice(0, 4)} onPick={(t) => void submit(t)} testId="assistant-suggestion" />
               </div>
             )}
+<<<<<<< HEAD
 =======
           <div className="shrink-0 border-t border-line bg-white px-3 py-2">
             <div className="w-full">
 >>>>>>> origin/main
+=======
+          <div className="shrink-0 border-t border-line bg-white px-3 py-2">
+            <div className="w-full">
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
             {voiceQueue.length > 0 && (
               <p role="status" data-testid="assistant-voice-queued" className={`mb-1.5 truncate rounded-lg bg-brand-tint px-3 py-1 ${TEXT.small} text-brand-dark`}>
                 Heard “{voiceQueue.join(' ')}” — sending when the reply is ready.

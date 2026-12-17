@@ -38,6 +38,9 @@ export function ConversationList({ conversations, failed, activeId, onLoad, onOp
                 aria-current={c.id === activeId ? 'true' : undefined}
                 data-testid="assistant-conversation"
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
                 className={`flex min-h-[56px] w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand ${c.id === activeId ? 'bg-brand-tint' : 'bg-white'}`}
               >
                 <span aria-hidden="true" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-[15px] font-bold text-white">
@@ -47,12 +50,18 @@ export function ConversationList({ conversations, failed, activeId, onLoad, onOp
                   <span className="line-clamp-2 text-sm font-semibold">{c.title || 'Untitled chat'}</span>
                   <span className="text-xs text-ink-muted">{dateTimeIST(c.updatedAt)}</span>
                 </span>
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
                 className={`flex min-h-[44px] w-full flex-col items-start rounded-lg border px-3 py-1.5 text-left hover:bg-brand-tint ${c.id === activeId ? 'border-brand bg-brand-tint' : 'border-line-strong bg-white'}`}
               >
                 <span className="line-clamp-2 text-[14px] font-semibold">{c.title || 'Untitled chat'}</span>
                 <span className="text-[12px] text-ink-muted">{dateTimeIST(c.updatedAt)}</span>
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
               </button>
             </li>
           ))}

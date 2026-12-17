@@ -27,15 +27,24 @@ const DANGER_TEXT = 'This cannot be undone.';
 
 /** Confirm card under an assistant message: all values are shown as plain text. */
 <<<<<<< HEAD
+<<<<<<< HEAD
 export function ActionCard({ action, onPatch, onRefresh, onSwitch, onNavigate, tail = false, time }: Props) {
   const [busy, setBusy] = useState<'confirm' | 'cancel' | 'switch' | null>(null);
   const busyRef = useRef(false);
 =======
+=======
+export function ActionCard({ action, onPatch, onRefresh, onSwitch, onNavigate, tail = false, time }: Props) {
+  const [busy, setBusy] = useState<'confirm' | 'cancel' | 'switch' | null>(null);
+  const busyRef = useRef(false);
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
 export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
   const [busy, setBusy] = useState<'confirm' | 'cancel' | null>(null);
   // A second click in the same tick must not send twice (state is stale until the next render).
   const inFlight = useRef(false);
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   // `detail` set means "no retry": the person has to change something or ask again.
   const [error, setError] = useState<{ message: string; retry?: 'confirm' | 'cancel' | 'switch'; detail?: string[] } | null>(null);
 
@@ -48,6 +57,7 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
   const base = `/assistant/actions/${encodeURIComponent(action.id)}`;
 
 <<<<<<< HEAD
+<<<<<<< HEAD
   async function run(kind: 'confirm' | 'cancel' | 'switch') {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -56,6 +66,14 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
     if (busy || inFlight.current) return;
     inFlight.current = true;
 >>>>>>> origin/main
+=======
+  async function run(kind: 'confirm' | 'cancel' | 'switch') {
+    if (busyRef.current) return;
+    busyRef.current = true;
+  async function run(kind: 'confirm' | 'cancel') {
+    if (busy || inFlight.current) return;
+    inFlight.current = true;
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
     setBusy(kind);
     setError(null);
     try {
@@ -100,10 +118,15 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
       }
     } finally {
 <<<<<<< HEAD
+<<<<<<< HEAD
       busyRef.current = false;
 =======
       inFlight.current = false;
 >>>>>>> origin/main
+=======
+      busyRef.current = false;
+      inFlight.current = false;
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
       setBusy(null);
     }
   }
@@ -119,6 +142,9 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
       data-status={status}
       aria-label={action.title}
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
       className={`relative w-full min-w-0 max-w-[min(92%,440px)] rounded-lg bg-chat-in text-ink shadow-[0_1px_1px_rgba(23,33,43,.14)] ${tail ? 'rounded-tl-none' : ''} ${action.superseded ? 'opacity-70' : ''}`}
     >
       {tail && (
@@ -129,12 +155,18 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
       )}
       <h4 className="rounded-t-lg border-b border-dashed border-line-strong bg-brand-soft px-3.5 py-2.5 text-[14px] font-bold">{action.title}</h4>
       <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 px-3.5 py-2 text-[13px]">
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
       className={`mt-2 ${CARD_CLASS} text-ink`}
     >
       <h4 className={`border-b border-dashed border-line-strong bg-brand-soft px-3 py-2 ${TEXT.subheading}`}>{action.title}</h4>
       <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 px-3 py-1 text-[13px] leading-snug">
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
         {action.lines.map((l, i) => {
           const key = /offer|amount|price|total|rate|₹/i.test(l.label + l.value);
           return (
@@ -142,10 +174,15 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
               key={`${l.label}-${i}`}
               data-testid="assistant-action-line"
 <<<<<<< HEAD
+<<<<<<< HEAD
               className={`col-span-2 grid grid-cols-subgrid items-baseline py-1.5 ${i > 0 ? 'border-t border-line-faint' : ''} ${key ? '-mx-3.5 bg-brand-tint px-3.5' : ''}`}
 =======
               className={`col-span-2 grid grid-cols-subgrid items-baseline py-1 ${i > 0 ? 'border-t border-line-faint' : ''} ${key ? '-mx-3 bg-brand-tint px-3' : ''}`}
 >>>>>>> origin/main
+=======
+              className={`col-span-2 grid grid-cols-subgrid items-baseline py-1.5 ${i > 0 ? 'border-t border-line-faint' : ''} ${key ? '-mx-3.5 bg-brand-tint px-3.5' : ''}`}
+              className={`col-span-2 grid grid-cols-subgrid items-baseline py-1 ${i > 0 ? 'border-t border-line-faint' : ''} ${key ? '-mx-3 bg-brand-tint px-3' : ''}`}
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
             >
               <dt className="text-ink-muted">{l.label}</dt>
               <dd className={`break-words text-right ${key ? 'text-[15px] font-bold text-brand-dark' : 'font-medium'}`}>{l.value}</dd>
@@ -154,6 +191,9 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
         })}
       </dl>
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
       {select && (
         <fieldset className="min-w-0 border-t border-line-faint px-3.5 py-2" disabled={!pending || busy !== null}>
           <legend className="sr-only">{select.label}</legend>
@@ -227,9 +267,13 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
         </fieldset>
       )}
       <div className="px-3.5 pb-1">
+<<<<<<< HEAD
 =======
       <div className="px-3 pb-3">
 >>>>>>> origin/main
+=======
+      <div className="px-3 pb-3">
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
 
       {pending && (
         <>
@@ -239,6 +283,9 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
             </p>
           )}
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
           <p className="mt-2 flex items-center gap-1.5 text-[12.5px] text-ink-muted">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
@@ -246,7 +293,10 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
             </svg>
             Confirm within 15 min
           </p>
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
           <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
             <Button
               size="sm"
@@ -277,7 +327,10 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
               Confirm within 15 min
             </p>
           </div>
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
         </>
       )}
 

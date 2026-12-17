@@ -46,6 +46,7 @@ const isValid = (f: AssistantFormField, raw: string) => {
   const v = raw.trim();
   if (!v) return false;
 <<<<<<< HEAD
+<<<<<<< HEAD
   if (isPast(f, v)) return false;
   if (f.kind === 'date') return DATE_RE.test(v);
   if (f.kind === 'datetime') return DATETIME_RE.test(v);
@@ -53,6 +54,13 @@ const isValid = (f: AssistantFormField, raw: string) => {
   if (f.kind === 'date') return DATE_RE.test(v) && (!futureOnly(f) || (v >= istDate(0) && v <= istDate(MAX_DAYS_AHEAD)));
   if (f.kind === 'datetime') return DATETIME_RE.test(v) && (!futureOnly(f) || v >= nowIstLocal());
 >>>>>>> origin/main
+=======
+  if (isPast(f, v)) return false;
+  if (f.kind === 'date') return DATE_RE.test(v);
+  if (f.kind === 'datetime') return DATETIME_RE.test(v);
+  if (f.kind === 'date') return DATE_RE.test(v) && (!futureOnly(f) || (v >= istDate(0) && v <= istDate(MAX_DAYS_AHEAD)));
+  if (f.kind === 'datetime') return DATETIME_RE.test(v) && (!futureOnly(f) || v >= nowIstLocal());
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   if (f.kind === 'number') return Number.isFinite(Number(v)) && Number(v) > 0;
   return true;
 };
@@ -123,10 +131,15 @@ interface Props {
 
 /** Tap-to-answer card for the inputs the assistant needs. Renders nothing without a form. */
 <<<<<<< HEAD
+<<<<<<< HEAD
 export function AssistantForm({ form, onSubmit, answersRef, tail = false }: Props) {
 =======
 export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
 >>>>>>> origin/main
+=======
+export function AssistantForm({ form, onSubmit, answersRef, tail = false }: Props) {
+export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   const uid = useId();
   // The chat's booking form offers only today's options: a prefilled choice that is not one of them (a retired truck
   // type), or a date already past, is left blank and asked, because the server would refuse it. Fixed at mount.
@@ -168,6 +181,9 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
   );
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   // The questions to ask: required fields without a valid prefilled value. Fixed at mount.
   // The weight unit is answered inline beside the weight, so it is never a step of its own.
   const unitField = (form?.fields ?? []).some((x) => x.key === 'weight' && x.kind === 'number')
@@ -177,7 +193,10 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
     (form?.fields ?? []).filter((x) => x.required && x.key !== unitField?.key && !isValid(x, initial(x))),
   );
   const [current, setCurrent] = useState<string>(steps[0]?.key ?? 'review');
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   // The groups to ask: those with a required field that has no valid prefilled value. Fixed at mount.
   // A short form (a few answers missing) is one card; a booking is a few grouped cards, never one per field.
   const [steps] = useState<string[]>(() => {
@@ -198,7 +217,10 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
       ? all.filter((x) => !isValid(x, initial(x)))
       : all.filter((x) => groupIdOf(x.key) === DETAILS);
   };
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   const [trail, setTrail] = useState<string[]>([]);
   const valuesRef = useRef(values);
   valuesRef.current = values;
@@ -208,13 +230,20 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
   const headRef = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   const mounted = useRef(false);
   // Once the answers are sent the card is locked: repeated taps or Enter must not send twice.
   const submittedRef = useRef(false);
   const [submitted, setSubmitted] = useState(false);
+<<<<<<< HEAD
 =======
   const shownStep = useRef(current);
 >>>>>>> origin/main
+=======
+  const shownStep = useRef(current);
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   useEffect(
     () => () => {
       if (timerRef.current) clearTimeout(timerRef.current);
@@ -236,6 +265,9 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
   }, [answersRef, form]);
   useEffect(() => {
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
     if (!mounted.current) {
       mounted.current = true;
       return;
@@ -245,12 +277,18 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
       '[data-testid="assistant-form-step"] input[type="text"]:not([aria-label$=", other"]), [data-testid="assistant-form-step"] input[type="number"]',
     );
     (typed ?? headRef.current)?.focus({ preventScroll: true });
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
     // Only a real change of step moves focus and scroll (not mount, and not React's dev double run of effects).
     if (shownStep.current === current) return;
     shownStep.current = current;
     headRef.current?.focus({ preventScroll: true });
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
     // Show the card's top (progress and question), not just the bottom of the chat.
     formRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
   }, [current]);
@@ -287,6 +325,9 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
     setCurrent(key);
   };
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   // Moves to the next unanswered step; when none is left and every required answer is valid, sends the form (no review step).
   const goNext = () => {
     if (submittedRef.current) return;
@@ -304,7 +345,10 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
     timerRef.current = setTimeout(() => {
       if (currentRef.current === key) goNext();
     }, 150);
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   const goNext = () => go(nextKey());
   // A pill that completes a tap-only group shows the selection first, then moves on.
   const adv = () => {
@@ -314,7 +358,10 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
       const fs = fieldsOf(step);
       if (step !== 'review' && fs.every((f) => TAP_KINDS.has(f.kind)) && stepDone(step)) goNext();
     }, 350);
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   };
   const goBack = () => {
     const prev = trail[trail.length - 1];
@@ -332,10 +379,18 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
       .filter((f) => (vals[f.key] ?? '').trim() !== '')
       .map((f) => `${f.label}: ${plain(f, vals[f.key]!.trim())}${f.unit ? ' ' + f.unit : ''}`);
     onSubmit(lines.join('\n'));
-  };
   const submit = () => {
     if (!ready) return;
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+    const answered = form.fields.filter((f) => (values[f.key] ?? '').trim() !== '');
+    const lines = answered.map((f) => `${f.label}: ${plain(f, values[f.key]!.trim())}${f.unit ? ' ' + f.unit : ''}`);
+    onSubmit(lines.join('\n'), Object.fromEntries(answered.map((f) => [f.key, plain(f, values[f.key]!.trim())])));
+  };
+  const submit = () => {
+    if (!ready) return;
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
     submitWith(values);
   };
 
@@ -375,11 +430,14 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
     const open = steps.find((s) => !isValid(s, next[s.key] ?? ''))?.key ?? 'review';
     valuesRef.current = next;
     go(open);
+<<<<<<< HEAD
 =======
     const answered = form.fields.filter((f) => (values[f.key] ?? '').trim() !== '');
     const lines = answered.map((f) => `${f.label}: ${plain(f, values[f.key]!.trim())}${f.unit ? ' ' + f.unit : ''}`);
     onSubmit(lines.join('\n'), Object.fromEntries(answered.map((f) => [f.key, plain(f, values[f.key]!.trim())])));
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   };
 
   const pill = optionClass;
@@ -537,13 +595,19 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
           ))}
         </div>
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
         <input type="date" aria-label={`${f.label}, pick a date`} min={iso(0)} value={v} onChange={(e) => set(f.key, e.target.value)} className={`${INPUT_CLASS} mt-2 sm:max-w-[200px]`} />
         {isPast(f, v) && (
           <p role="alert" data-testid="assistant-form-past-hint" className="mt-1 text-[12.5px] font-medium text-danger">
             {PAST_HINT}
           </p>
         )}
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
         <input
           type="date"
           aria-label={`${f.label}, pick a date`}
@@ -553,7 +617,10 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
           onChange={(e) => set(f.key, e.target.value)}
           className={`${INPUT_CLASS} mt-1.5 sm:max-w-[180px]`}
         />
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
       </>
     );
   };
@@ -633,15 +700,23 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
             value={v}
             onChange={(e) => set(f.key, e.target.value)}
 <<<<<<< HEAD
+<<<<<<< HEAD
             className={`${INPUT_CLASS} ${unit ? 'w-20 min-w-0' : 'w-28'} text-center`}
 =======
             className={`${INPUT_CLASS} !w-24 text-center`}
 >>>>>>> origin/main
+=======
+            className={`${INPUT_CLASS} ${unit ? 'w-20 min-w-0' : 'w-28'} text-center`}
+            className={`${INPUT_CLASS} !w-24 text-center`}
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
           />
           <button type="button" aria-label={`Increase ${f.label}`} onClick={() => step(1)} className={btn}>
             +
           </button>
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
           {unit ? (
             <select
               aria-label={unit.label}
@@ -659,9 +734,13 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
           ) : (
             f.unit && <span className="text-[13px] text-ink-muted">{f.unit}</span>
           )}
+<<<<<<< HEAD
 =======
           {f.unit && <span className={`${TEXT.support} text-ink-muted`}>{f.unit}</span>}
 >>>>>>> origin/main
+=======
+          {f.unit && <span className={`${TEXT.support} text-ink-muted`}>{f.unit}</span>}
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
         </div>
         {pre && (
           <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -729,14 +808,22 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
   const idx = steps.indexOf(current);
   const total = steps.length;
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   // True when this is the only unanswered step left (Enter then sends the form).
   const lastStep = steps.every((s) => s.key === current || isValid(s, values[s.key] ?? ''));
   const hideNext = cur?.kind === 'choice' && !other[cur.key];
   const answered = form.fields.filter((x) => isValid(x, values[x.key] ?? '') && x.key !== current && x.key !== unitField?.key);
+<<<<<<< HEAD
 =======
   const shownNow = new Set(curFields.map((f) => f.key));
   const answered = form.fields.filter((x) => isValid(x, values[x.key] ?? '') && !shownNow.has(x.key) && (!x.isDefault || touched.has(x.key)));
 >>>>>>> origin/main
+=======
+  const shownNow = new Set(curFields.map((f) => f.key));
+  const answered = form.fields.filter((x) => isValid(x, values[x.key] ?? '') && !shownNow.has(x.key) && (!x.isDefault || touched.has(x.key)));
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
   const announce = isReview
     ? 'Review your answers'
     : idx >= 0
@@ -787,6 +874,9 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
         else if (curDone) goNext();
       }}
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
       className={`relative flex w-full min-w-0 max-w-[min(92%,440px)] scroll-mt-2 flex-col gap-4 rounded-lg bg-chat-in p-3.5 text-ink shadow-[0_1px_1px_rgba(23,33,43,.14)] ${tail ? 'rounded-tl-none' : ''}`}
     >
       {tail && (
@@ -796,7 +886,10 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
         />
       )}
       <p className="-mb-1 text-[12px] font-semibold uppercase tracking-wide text-ink-muted">{form.title}</p>
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
       className="mt-2 flex scroll-mt-2 flex-col gap-2.5 rounded-xl border border-line bg-white p-3 shadow-sm"
     >
       <div className="-mb-0.5 flex flex-wrap items-center justify-between gap-2">
@@ -813,7 +906,10 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
           </ol>
         )}
       </div>
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
       <p role="status" aria-live="polite" className="sr-only">
         {announce}
       </p>
@@ -849,6 +945,9 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
         </div>
       ) : (
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
         cur && (
           <div data-testid="assistant-form-step" data-step={cur.key} className="flex flex-col gap-3">
             {presets.length > 0 && (
@@ -907,7 +1006,10 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
                 </button>
               )}
             </div>
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
         <div data-testid="assistant-form-step" data-step={current} className="flex flex-col gap-2.5">
           <h3 ref={headRef} tabIndex={-1} className={`${TEXT.heading} text-ink outline-none`}>
             {curTitle}
@@ -936,7 +1038,10 @@ export function AssistantForm({ form: spec, onSubmit, answersRef }: Props) {
                 {renderBody(f, adv)}
               </fieldset>
             ))}
+<<<<<<< HEAD
 >>>>>>> origin/main
+=======
+>>>>>>> 86de106efe6e18ab63f14b2672b9dd3a1401629c
           </div>
           <div className="flex items-center gap-2">
             {trail.length > 0 && (
