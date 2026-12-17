@@ -1,16 +1,16 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { CHIP_CLASS } from './SuggestionChips';
 import type { AssistantForm as FormSpec, AssistantFormField } from '@/types/assistant.types';
 
 const OPTION_LIMIT = 6;
 const INPUT_CLASS =
-  'h-11 w-full rounded-btn border border-line-strong bg-white px-3 text-[14px] text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
+  'h-11 w-full rounded-btn border border-line-strong bg-white px-3 text-[14px] lg:h-10 text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
 // A chosen pill uses its own class list instead of adding colours to CHIP_CLASS: stacked Tailwind colour
 // classes resolve by stylesheet order, so CHIP_CLASS's bg-white / border-line-strong would hide the selection.
 const SELECTED_CLASS =
-  'min-h-[44px] rounded-full border border-brand bg-brand px-4 py-2 text-left text-[14px] font-semibold text-white hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60';
+  'min-h-[44px] rounded-btn border border-brand bg-brand px-3 py-1.5 text-left text-[13px] font-semibold leading-snug text-white hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60 lg:min-h-[36px]';
 
 const iso = (offset: number) => {
   const d = new Date();
@@ -54,9 +54,9 @@ const listOf = (v: string) => (v ? v.split(SEP).filter(Boolean) : []);
 const plain = (f: AssistantFormField, v: string) => (f.kind === 'multi' ? listOf(v).join(', ') : v);
 const shown = (f: AssistantFormField, v: string) => `${plain(f, v).replace('T', ' ')}${f.unit ? ' ' + f.unit : ''}`;
 const NEXT_CLASS =
-  'inline-flex min-h-[44px] items-center justify-center rounded-btn bg-brand px-5 text-[14px] font-semibold text-white hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex min-h-[44px] items-center justify-center rounded-btn bg-brand px-4 text-[13px] font-semibold text-white lg:min-h-[36px] hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50';
 const BACK_CLASS =
-  'inline-flex min-h-[44px] items-center justify-center rounded-btn px-3 text-[14px] font-medium text-ink-muted underline-offset-2 hover:text-ink hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
+  'inline-flex min-h-[44px] items-center justify-center rounded-btn px-3 text-[13px] font-medium text-ink-muted lg:min-h-[36px] underline-offset-2 hover:text-ink hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
 
 const initial = (f: AssistantFormField) => {
   if (f.value === undefined || f.value === null) return '';
@@ -72,12 +72,12 @@ interface Props {
   onSubmit: (text: string) => void;
   /** Lets the chat read the answers chosen so far (for a spoken answer to continue this card). */
   answersRef?: MutableRefObject<(() => string) | null>;
-  /** Draw the bubble tail (first bubble of the assistant's run). */
-  tail?: boolean;
+  /** The assistant's text for this message, drawn inside the same card. */
+  lead?: ReactNode;
 }
 
 /** Tap-to-answer card for the inputs the assistant needs. Renders nothing without a form. */
-export function AssistantForm({ form, onSubmit, answersRef, tail = false }: Props) {
+export function AssistantForm({ form, onSubmit, answersRef, lead }: Props) {
   const uid = useId();
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -547,19 +547,19 @@ export function AssistantForm({ form, onSubmit, answersRef, tail = false }: Prop
   const summary = (label: string) =>
     answered.length > 0 && (
       <div data-testid="assistant-form-summary">
-        <p className="mb-1 text-[11.5px] font-semibold text-ink-muted">{label}</p>
-        <ul className="flex flex-wrap gap-1">
+        <p className="mb-0.5 text-[11.5px] font-semibold text-ink-muted">{label}</p>
+        <ul className="flex flex-col">
           {answered.map((x) => (
             <li key={x.key} className="max-w-full">
               <button
                 type="button"
                 onClick={() => go(x.key)}
                 aria-label={`Change ${x.label}: ${shown(x, values[x.key]!.trim())}`}
-                className="inline-flex min-h-[32px] max-w-full items-center rounded-full border border-line bg-canvas px-2.5 text-left text-[12px] text-ink hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand"
+                className="inline-flex min-h-[28px] max-w-full items-center rounded-btn text-left text-[12.5px] text-ink-soft hover:text-brand-dark hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand"
               >
-                <span className="truncate">
-                  <span className="text-ink-muted">{x.label}: </span>
-                  <span className="font-medium">{shown(x, values[x.key]!.trim())}</span>
+                <span className="break-words">
+                  <strong className="font-semibold">{x.label}: </strong>
+                  {shown(x, values[x.key]!.trim())}
                 </span>
               </button>
             </li>
@@ -567,6 +567,19 @@ export function AssistantForm({ form, onSubmit, answersRef, tail = false }: Prop
         </ul>
       </div>
     );
+
+  const cardHead = (
+    <>
+      <p className="break-words text-[14px] font-bold">
+        <span aria-hidden="true">📝 </span>
+        {form.title}
+      </p>
+      {lead}
+      {answered.length > 0 && <hr className="border-0 border-t border-dashed border-line-strong" />}
+      {summary(isReview ? 'Your answers (tap to change)' : 'Already have')}
+    </>
+  );
+  const CARD_BOX = 'flex min-w-0 flex-col gap-2 rounded-card border border-line bg-white px-3.5 py-3 text-[13.5px] leading-snug';
 
   return (
     <form
@@ -578,30 +591,25 @@ export function AssistantForm({ form, onSubmit, answersRef, tail = false }: Prop
         if (isReview) submit();
         else if (cur && isValid(cur, values[cur.key] ?? '')) goNext();
       }}
-      className={`relative flex w-full min-w-0 max-w-[min(92%,440px)] scroll-mt-2 flex-col gap-4 rounded-lg bg-chat-in p-3.5 text-ink shadow-[0_1px_1px_rgba(23,33,43,.14)] ${tail ? 'rounded-tl-none' : ''}`}
+      className="relative flex w-full min-w-0 max-w-[min(100%,440px)] scroll-mt-2 flex-col gap-1.5 text-ink"
     >
-      {tail && (
-        <span
-          aria-hidden="true"
-          className="absolute -left-[7px] top-0 h-3 w-2 bg-chat-in [clip-path:polygon(100%_0,0_0,100%_100%)]"
-        />
-      )}
-      <p className="-mb-1 text-[12px] font-semibold uppercase tracking-wide text-ink-muted">{form.title}</p>
       <p role="status" aria-live="polite" className="sr-only">
         {announce}
       </p>
-      {summary(isReview ? 'Your answers (tap to change)' : 'Already have')}
       {isReview ? (
-        <div data-testid="assistant-form-step" data-step="review" className="flex flex-col gap-3">
-          <h3 ref={headRef} tabIndex={-1} className="text-[17px] font-bold text-ink outline-none">
-            {ready ? 'Ready to continue?' : 'Almost there'}
-          </h3>
+        <div data-testid="assistant-form-step" data-step="review" className="flex flex-col gap-1.5">
+          <div className={CARD_BOX}>
+            {cardHead}
+            <h3 ref={headRef} tabIndex={-1} className="text-[14px] font-bold leading-snug text-ink outline-none">
+              {ready ? 'Ready to continue?' : 'Almost there'}
+            </h3>
+          </div>
           {optional.length > 0 && (
             <details className="group">
-              <summary className="flex min-h-[44px] cursor-pointer items-center text-[13px] font-semibold text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand">
+              <summary className="flex min-h-[44px] cursor-pointer items-center text-[13px] font-semibold text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand lg:min-h-[36px]">
                 Add more details (optional)
               </summary>
-              <div className="mt-2 flex flex-col gap-4">{optional.map(renderField)}</div>
+              <div className="mt-2 flex flex-col gap-3 rounded-card border border-line bg-white px-3.5 py-3">{optional.map(renderField)}</div>
             </details>
           )}
           <div className="flex items-center gap-2">
@@ -610,22 +618,34 @@ export function AssistantForm({ form, onSubmit, answersRef, tail = false }: Prop
                 Back
               </button>
             )}
-            <button
-              type="submit"
-              disabled={!ready}
-              data-testid="assistant-form-submit"
-              className={`${NEXT_CLASS} min-h-[48px] flex-1 text-[15px]`}
-            >
+            <button type="submit" disabled={!ready} data-testid="assistant-form-submit" className={`${NEXT_CLASS} flex-1`}>
               Continue
             </button>
           </div>
         </div>
       ) : (
         cur && (
-          <div data-testid="assistant-form-step" data-step={cur.key} className="flex flex-col gap-3">
+          <div data-testid="assistant-form-step" data-step={cur.key} className="flex flex-col gap-1.5">
+            <div className={CARD_BOX}>
+              {cardHead}
+              {idx >= 0 && (
+                <div>
+                  <p className="mb-1 text-[12px] text-ink-muted" aria-hidden="true">
+                    {idx + 1} of {total}
+                  </p>
+                  <div className="h-1 overflow-hidden rounded-full bg-line" aria-hidden="true">
+                    <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${((idx + 1) / total) * 100}%` }} />
+                  </div>
+                </div>
+              )}
+              <h3 ref={headRef} tabIndex={-1} className="text-[14px] font-bold leading-snug text-ink outline-none">
+                {cur.label}
+                {cur.unit ? <span className="font-normal text-ink-muted"> ({cur.unit})</span> : null}
+              </h3>
+            </div>
             {presets.length > 0 && (
               <div data-testid="assistant-form-presets">
-                <p className="mb-1.5 text-[12px] font-semibold text-ink-muted">From your past bookings on this route</p>
+                <p className="mb-1 text-[12px] text-ink-muted">From your past bookings on this route</p>
                 <ul className="flex flex-col gap-1.5">
                   {presets.map((p) => (
                     <li key={p.id}>
@@ -634,31 +654,17 @@ export function AssistantForm({ form, onSubmit, answersRef, tail = false }: Prop
                         data-testid="assistant-form-preset"
                         aria-label={`Use: ${p.label}, ${p.detail}`}
                         onClick={() => applyPreset(p)}
-                        className="flex min-h-[44px] w-full flex-col items-start rounded-btn border border-line-strong bg-white px-3 py-2 text-left hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand"
+                        className="flex min-h-[44px] w-full flex-col items-start rounded-btn border border-line-strong bg-white px-3 py-1.5 text-left hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand lg:min-h-[36px]"
                       >
-                        <span className="text-[14px] font-bold text-ink">{p.label}</span>
+                        <span className="text-[13px] font-semibold text-brand-dark">{p.label}</span>
                         <span className="text-[12px] text-ink-muted">{p.detail}</span>
                       </button>
                     </li>
                   ))}
                 </ul>
-                <p className="mt-2 text-[12px] text-ink-muted">or fill in something new</p>
+                <p className="mt-1.5 text-[12px] text-ink-muted">or fill in something new</p>
               </div>
             )}
-            {idx >= 0 && (
-              <div>
-                <p className="mb-1 text-[12px] font-semibold text-ink-muted" aria-hidden="true">
-                  {idx + 1} of {total}
-                </p>
-                <div className="h-1 overflow-hidden rounded-full bg-line" aria-hidden="true">
-                  <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${((idx + 1) / total) * 100}%` }} />
-                </div>
-              </div>
-            )}
-            <h3 ref={headRef} tabIndex={-1} className="text-[17px] font-bold leading-snug text-ink outline-none">
-              {cur.label}
-              {cur.unit ? <span className="font-normal text-ink-muted"> ({cur.unit})</span> : null}
-            </h3>
             <fieldset className="min-w-0 border-0 p-0" aria-label={cur.label} disabled={submitted}>
               {renderBody(cur, adv)}
             </fieldset>
@@ -669,12 +675,7 @@ export function AssistantForm({ form, onSubmit, answersRef, tail = false }: Prop
                 </button>
               )}
               {!hideNext && (
-                <button
-                  type="submit"
-                  disabled={submitted || !isValid(cur, values[cur.key] ?? '')}
-                  data-testid="assistant-form-next"
-                  className={`${NEXT_CLASS} ml-auto`}
-                >
+                <button type="submit" disabled={submitted || !isValid(cur, values[cur.key] ?? '')} data-testid="assistant-form-next" className={`${NEXT_CLASS} ml-auto`}>
                   Next
                 </button>
               )}

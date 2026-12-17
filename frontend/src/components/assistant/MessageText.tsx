@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { toBlocks, type TextPart } from '@/utils/assistant.utils';
+import { Chip } from '@/components/ui/Chip';
+import { statusTone, toBlocks, type TextPart } from '@/utils/assistant.utils';
 import type { TripRef } from '@/types/assistant.types';
 
 function Parts({ parts, onNavigate }: { parts: TextPart[]; onNavigate: () => void }) {
@@ -16,6 +17,8 @@ function Parts({ parts, onNavigate }: { parts: TextPart[]; onNavigate: () => voi
           >
             {p.text}
           </Link>
+        ) : p.bold ? (
+          <strong key={i} className="font-semibold">{p.text}</strong>
         ) : (
           <span key={i}>{p.text}</span>
         ),
@@ -35,10 +38,42 @@ export function MessageText({
   onNavigate: () => void;
 }) {
   return (
-    <div className="space-y-2 break-words">
+    <div className="space-y-1.5 break-words">
       {toBlocks(content, trips).map((b, i) =>
-        b.kind === 'p' ? (
-          <p key={i}>
+        b.kind === 'cards' ? (
+          <ul key={i} className="divide-y divide-dashed divide-line-strong">
+            {b.rows.map((r, j) => (
+              <li key={j} className="min-w-0 py-1.5 first:pt-0 last:pb-0" data-testid="assistant-card-row">
+                {(r.title || r.amount) && (
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="min-w-0 break-words font-bold">{r.title && <Parts parts={r.title} onNavigate={onNavigate} />}</span>
+                    {r.amount && (
+                      <span className="shrink-0 font-bold tabular-nums">
+                        <Parts parts={r.amount} onNavigate={onNavigate} />
+                      </span>
+                    )}
+                  </div>
+                )}
+                {r.detail && (
+                  <p className="break-words text-[13px] text-ink-soft">
+                    <Parts parts={r.detail} onNavigate={onNavigate} />
+                  </p>
+                )}
+                {r.status && (
+                  <span className="mt-1 block max-w-full overflow-hidden rounded-full" title={r.status}>
+                    <Chip tone={statusTone(r.status)}>{r.status}</Chip>
+                  </span>
+                )}
+                {r.note && (
+                  <p className="mt-0.5 break-words text-[12px] text-ink-muted">
+                    <Parts parts={r.note} onNavigate={onNavigate} />
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : b.kind === 'p' ? (
+          <p key={i} className={i === 0 && b.parts.every((p) => p.bold) ? 'text-[14px] font-bold' : undefined}>
             <Parts parts={b.parts} onNavigate={onNavigate} />
           </p>
         ) : (

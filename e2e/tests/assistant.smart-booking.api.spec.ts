@@ -581,3 +581,83 @@ test.describe('Smart booking: five fields, suggestions and edits (API)', () => {
     await cancel(lakshmi, bags.action);
   });
 });
+
+test.describe('Smart booking: pickup and drop from the user\'s own words (API)', () => {
+  /** "Book a truck", then the form answer with only a spoken line; the fake model sends the form back with empty pickup and drop. */
+  const said = async (c: Client, spoken: string) => {
+    const first = await chat(c, 'Book a truck');
+    expect(first.form, first.reply).toBeTruthy();
+    return chat(c, `Weight unit: tonnes\nSpoken: ${spoken}`, first.conversationId);
+  };
+  const value = (b: Chat, key: string) => b.form!.fields.find((f) => f.key === key)?.value;
+
+  test('"Chennai to Bangalore" fills Ambattur DC and Hosur Plant, so the next question is the material', async ({ request }) => {
+    const lakshmi = await asUser(request, USERS.shipperHead);
+    const body = await said(lakshmi, 'Chennai to Bangalore');
+    expect(body.form, body.reply).toBeTruthy();
+    expect(value(body, 'pickup')).toBe('Ambattur DC, Chennai');
+    expect(value(body, 'drop')).toBe('Hosur Plant, Bengaluru');
+    expect(value(body, 'material')).toBeUndefined();
+    expect(body.reply).toContain('Got it, Ambattur DC, Chennai → Hosur Plant, Bengaluru');
+    expect(body.reply).not.toMatch(/fix one thing/i);
+  });
+
+  test('"to Bangalore from Chennai" puts Chennai as the pickup', async ({ request }) => {
+    const lakshmi = await asUser(request, USERS.shipperHead);
+    const body = await said(lakshmi, 'to Bangalore from Chennai');
+    expect(value(body, 'pickup')).toBe('Ambattur DC, Chennai');
+    expect(value(body, 'drop')).toBe('Hosur Plant, Bengaluru');
+  });
+
+  test('one place needs a clear cue; without one nothing is filled and the reply says it was not caught', async ({ request }) => {
+    const lakshmi = await asUser(request, USERS.shipperHead);
+    const from = await said(lakshmi, 'from Chennai');
+    expect(value(from, 'pickup')).toBe('Ambattur DC, Chennai');
+    expect(value(from, 'drop')).toBeUndefined();
+    const bare = await said(lakshmi, 'Bangalore');
+    expect(value(bare, 'pickup')).toBeUndefined();
+    expect(value(bare, 'drop')).toBeUndefined();
+    expect(bare.reply).toMatch(/didn't catch/i);
+    expect(bare.reply).not.toMatch(/fix one thing/i);
+  });
+
+  test('a city with two eligible addresses is never guessed; the other side is still filled', async ({ request }) => {
+    const lakshmi = await asUser(request, USERS.shipperHead);
+    const extra = (await (await lakshmi.post('/addresses', { name: `Guindy Yard ${uniq()}`, city: 'Chennai', line1: 'Guindy Industrial Estate', kind: 'PICKUP' })).json()).address;
+    try {
+      const body = await said(lakshmi, 'Chennai to Bangalore');
+      expect(value(body, 'pickup')).toBeUndefined();
+      expect(value(body, 'drop')).toBe('Hosur Plant, Bengaluru');
+    } finally {
+      await lakshmi.patch(`/addresses/${extra.id}`, { isActive: false });
+    }
+  });
+});
+
+test.describe('Smart booking: an open form answered in prose (API)', () => {
+  const FAKE_FALLBACK = /I can look up a trip by its number/;
+
+  test('a typed route with no tool call still brings the form back, route filled, and the prose is not kept', async ({ request }) => {
+    const anita = await asUser(request, USERS.shipperHead);
+    const first = await chat(anita, 'Book a truck');
+    expect(first.form, first.reply).toBeTruthy();
+    const body = await chat(anita, 'Chennai to Bangalore', first.conversationId);
+    expect(body.form, body.reply).toBeTruthy();
+    const f = (k: string) => body.form!.fields.find((x) => x.key === k)?.value;
+    expect(f('pickup')).toBe('Ambattur DC, Chennai');
+    expect(f('drop')).toBe('Hosur Plant, Bengaluru');
+    expect(body.reply).toContain('Got it, Ambattur DC, Chennai → Hosur Plant, Bengaluru');
+    expect(body.reply).not.toMatch(FAKE_FALLBACK);
+    const saved = await (await anita.get(`/assistant/conversations/${first.conversationId}`)).json();
+    expect(JSON.stringify(saved.messages)).not.toMatch(FAKE_FALLBACK);
+  });
+
+  test('a real question while the form is open gets its text answer, not a form', async ({ request }) => {
+    const anita = await asUser(request, USERS.shipperHead);
+    const first = await chat(anita, 'Book a truck');
+    const body = await chat(anita, 'what is a 32ft SXL?', first.conversationId);
+    expect(body.form ?? null).toBeNull();
+    expect(body.action ?? null).toBeNull();
+    expect(body.reply).toMatch(FAKE_FALLBACK);
+  });
+});

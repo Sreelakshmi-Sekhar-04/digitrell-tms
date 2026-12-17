@@ -12,6 +12,7 @@ import type { ContractOption } from '../tender/sourcing.service';
 import type { Address } from '@prisma/client';
 import { matchAddress, norm, str, where } from './tools/booking.tools';
 import { presetsByRoute, routePresets } from './tools/smart-booking.tools';
+import { routeFromUserText } from './assistant.route';
 import { resolveSource, type FormField, type FormView } from './assistant.forms';
 import type { ToolContext } from './assistant.types';
 
@@ -273,20 +274,22 @@ export async function attachPresets(ctx: ToolContext, form: FormView): Promise<v
  * in unfilled so the user picks.
  */
 async function ensureRouteFields(ctx: ToolContext, form: FormView): Promise<void> {
-  if (form.fields.some((f) => f.key === 'pickup') && form.fields.some((f) => f.key === 'drop')) return;
+  const has = (k: string) => form.fields.find((f) => f.key === k);
+  const empty = (f?: FormField) => !f || f.value === undefined || f.value === '';
+  if (!empty(has('pickup')) && !empty(has('drop'))) return;
   const rows = await prisma.address.findMany({ where: { companyId: ctx.companyId, isActive: true } });
-  const found = (text: string) => {
-    const t = norm(text);
-    const hits = rows
-      .map((a) => ({ a, at: t.indexOf(norm(a.name)) }))
-      .filter((x) => x.at >= 0 && norm(x.a.name).length >= 3)
-      .sort((x, y) => x.at - y.at || norm(y.a.name).length - norm(x.a.name).length);
-    const pickup = hits.find((h) => h.a.kind !== 'DROP');
-    const drop = hits.find((h) => h.a.kind !== 'PICKUP' && h.a.id !== pickup?.a.id && (!pickup || h.at > pickup.at));
-    return { pickup: pickup?.a, drop: drop?.a };
-  };
-  let route = found(ctx.lastUserText ?? '');
-  if (!route.pickup || !route.drop) route = found(ctx.userText ?? '');
+  const route = routeFromUserText(ctx.lastUserText, ctx.userText, rows);
+  // A side the model already gave (and that matched an option) is never overridden; an empty one is filled from the user's words.
+  const kept = (k: string) => (empty(has(k)) ? undefined : String(has(k)!.value));
+  if (route.drop && kept('pickup') === where(route.drop)) route.drop = undefined;
+  if (route.pickup && kept('drop') === where(route.pickup)) route.pickup = undefined;
+  for (const [k, a] of [['pickup', route.pickup], ['drop', route.drop]] as const) {
+    const f = has(k);
+    if (!f || !empty(f) || !a) continue;
+    const value = where(a);
+    if (f.options && !f.options.includes(value)) f.options.unshift(value);
+    f.value = value;
+  }
   const field = async (key: 'pickup' | 'drop', label: string, source: string, a?: Address): Promise<FormField> => {
     const options = (await resolveSource(ctx, source)) ?? [];
     const value = a ? where(a) : undefined;
@@ -294,8 +297,8 @@ async function ensureRouteFields(ctx: ToolContext, form: FormView): Promise<void
     return { key, label, kind: 'choice', options, required: true, ...(value ? { value } : {}) };
   };
   const add: FormField[] = [];
-  if (!form.fields.some((f) => f.key === 'pickup')) add.push(await field('pickup', 'Pickup', 'pickupAddress', route.pickup));
-  if (!form.fields.some((f) => f.key === 'drop')) add.push(await field('drop', 'Drop', 'dropAddress', route.drop));
+  if (!has('pickup')) add.push(await field('pickup', 'Pickup', 'pickupAddress', route.pickup));
+  if (!has('drop')) add.push(await field('drop', 'Drop', 'dropAddress', route.drop));
   form.fields.unshift(...add);
 }
 /** Package unit by what the material is (used only when the company has never booked it before). */
@@ -327,3 +330,40 @@ export async function suggestPackages(companyId: string, material: string, weigh
   return { qty: 1, unit: unit as string, basis: 'a placeholder: tell me the real count, for example "200 bags"' };
 }
 
+
+/** Open booking form in the last assistant message ("[form asked: ...]" naming a booking question): its note, else undefined. */
+export function openBookingNote(content: string | undefined): string | undefined {
+  const m = (content ?? '').match(/\[form asked: ([^;\]]*); already known: ([^\]]*)\]/);
+  return m && /Pickup|Drop|Material|Weight/.test(m[1]) ? m[0] : undefined;
+}
+
+/**
+ * The standard booking form (the five questions) built by the server when the model would not: what the form note says is
+ * known, plus the route found in the user's words. Handed to request_details, so it is completed and auto-prepared as usual.
+ */
+export function fallbackBookingArgs(note: string, rows: Address[], lastText: string | undefined, allText: string | undefined) {
+  const known: Record<string, string> = {};
+  const tail = note.match(/already known: ([^\]]*)\]/)?.[1] ?? '';
+  for (const part of tail.split('; ')) {
+    const i = part.indexOf('=');
+    if (i > 0) known[part.slice(0, i).trim()] = part.slice(i + 1).trim();
+  }
+  const route = routeFromUserText(lastText, allText, rows);
+  const pickup = known['Pickup'] || (route.pickup ? where(route.pickup) : undefined);
+  const drop = known['Drop'] || (route.drop && where(route.drop) !== pickup ? where(route.drop) : undefined);
+  const at = known['Pickup date and time'];
+  const iso = at ? (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at) ? at : parsePickupSlot(at)) : undefined;
+  const weight = Number(known['Weight']);
+  const v = <T,>(x: T | undefined) => (x !== undefined && x !== '' ? { value: x } : {});
+  return {
+    title: 'Booking details',
+    fields: [
+      { key: 'pickup', label: 'Pickup', kind: 'choice', source: 'pickupAddress', ...v(pickup) },
+      { key: 'drop', label: 'Drop', kind: 'choice', source: 'dropAddress', ...v(drop) },
+      { key: 'material', label: 'Material', kind: 'choice', source: 'material', ...v(known['Material']) },
+      { key: 'pickupAt', label: 'Pickup date and time', kind: 'datetime', ...v(iso) },
+      { key: 'weight', label: 'Weight', kind: 'number', ...(weight > 0 ? { value: weight } : {}) },
+      { key: 'weightUnit', label: 'Weight unit', kind: 'choice', source: 'weightUnit', value: known['Weight unit'] || 'tonnes' },
+    ],
+  };
+}

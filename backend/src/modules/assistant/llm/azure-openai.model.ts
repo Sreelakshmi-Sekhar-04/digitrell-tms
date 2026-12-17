@@ -71,6 +71,7 @@ export class AzureOpenAiModel implements ChatModel {
             })),
           }
         : {}),
+      ...(tools.length && options.toolChoice ? { tool_choice: { type: 'function' as const, function: { name: options.toolChoice } } } : {}),
     };
     const requestOptions = options.signal ? { signal: options.signal } : undefined;
     if (!options.onDelta) {

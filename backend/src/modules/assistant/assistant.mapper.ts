@@ -1,6 +1,7 @@
 import type { AssistantConversation, AssistantMessage } from '@prisma/client';
 import type { listTrips, getTripDetail } from '../trips/trip.service';
 import type { ApprovalItem } from '../approvals/approval.types';
+import { istDateTime } from '../../utils/date.utils';
 import { redact } from './assistant.redact';
 import { MAX_LIST_ITEMS, MAX_TOOL_RESULT_CHARS, type MessageRole } from './assistant.constants';
 
@@ -19,7 +20,7 @@ export const toConversationView = (c: AssistantConversation) => ({
 export const toMessageView = (m: AssistantMessage) => ({
   id: m.id,
   role: m.role as Exclude<MessageRole, 'tool'>,
-  content: m.content.replace(/\n?\[form asked:[^\n]*\]\s*$/, ''),
+  content: m.content.replace(/\n?\[(?:form asked|quick):[^\n]*\]\s*$/, ''),
   createdAt: m.createdAt,
 });
 
@@ -123,9 +124,14 @@ export function toApprovalList(items: ApprovalItem[], names: string[] = []) {
   };
 }
 
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+/** Stored dates (midnight UTC) as YYYY-MM-DD and instants as India time, so the model never converts a time itself. */
+const indiaTime = (_key: string, v: unknown) =>
+  typeof v !== 'string' || !INSTANT.test(v) ? v : /T00:00:00(\.0+)?Z$/.test(v) ? v.slice(0, 10) : istDateTime(v);
+
 /** JSON text for the model, cut to a safe size. */
 export function toToolText(value: unknown): string {
-  const text = JSON.stringify(value);
+  const text = JSON.stringify(value, indiaTime);
   return text.length <= MAX_TOOL_RESULT_CHARS
     ? text
     : JSON.stringify({ truncated: true, partial: text.slice(0, MAX_TOOL_RESULT_CHARS) });

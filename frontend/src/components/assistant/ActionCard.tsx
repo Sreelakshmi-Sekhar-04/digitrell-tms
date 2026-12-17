@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { safeHref } from '@/utils/assistant.utils';
 import { Button } from '@/components/ui/Button';
+import { pillClass } from './SuggestionChips';
 import type { ActionStatus, AssistantAction } from '@/types/assistant.types';
 
 interface Props {
@@ -14,17 +15,15 @@ interface Props {
   /** Switches sourcing mode; resolves once the new card is appended, rejects on failure. */
   onSwitch?: (id: string, mode: 'BROADCAST' | 'CONTRACT') => Promise<void>;
   onNavigate: () => void;
-  /** Draw the bubble tail (first bubble of the assistant's run). */
-  tail?: boolean;
-  /** When the card arrived, shown as HH:mm in the bubble. */
-  time?: Date;
+  /** The assistant's text for this message, drawn inside the same card. */
+  lead?: ReactNode;
 }
 
 const EXPIRED_TEXT = 'This request expired — ask the assistant again.';
 const DANGER_TEXT = 'This cannot be undone.';
 
 /** Confirm card under an assistant message: all values are shown as plain text. */
-export function ActionCard({ action, onPatch, onRefresh, onSwitch, onNavigate, tail = false, time }: Props) {
+export function ActionCard({ action, onPatch, onRefresh, onSwitch, onNavigate, lead }: Props) {
   const [busy, setBusy] = useState<'confirm' | 'cancel' | 'switch' | null>(null);
   const busyRef = useRef(false);
   // `detail` set means "no retry": the person has to change something or ask again.
@@ -94,242 +93,207 @@ export function ActionCard({ action, onPatch, onRefresh, onSwitch, onNavigate, t
   const tripNumber = action.result?.tripNumber ?? action.tripNumber;
   const resultHref = safeHref(action.result?.href) ?? (tripId ? `/shipments/${encodeURIComponent(tripId)}` : null);
 
+  const spinner = <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" aria-hidden="true" />;
+  const headEmoji = action.kind === 'CREATE_BOOKING' ? '🚚' : action.danger ? '⚠️' : /award/i.test(action.title) ? '🏆' : /deliver|pod/i.test(action.title) ? '📄' : /accept|approve/i.test(action.title) ? '✅' : '📋';
+
   return (
     <section
       data-testid="assistant-action-card"
       data-status={status}
       aria-label={action.title}
-      className={`relative w-full min-w-0 max-w-[min(92%,440px)] rounded-lg bg-chat-in text-ink shadow-[0_1px_1px_rgba(23,33,43,.14)] ${tail ? 'rounded-tl-none' : ''} ${action.superseded ? 'opacity-70' : ''}`}
+      className={`flex w-full min-w-0 max-w-[min(100%,440px)] flex-col items-start gap-1.5 text-ink ${action.superseded ? 'opacity-70' : ''}`}
     >
-      {tail && (
-        <span
-          aria-hidden="true"
-          className="absolute -left-[7px] top-0 h-3 w-2 bg-chat-in [clip-path:polygon(100%_0,0_0,100%_100%)]"
-        />
-      )}
-      <h4 className="rounded-t-lg border-b border-dashed border-line-strong bg-brand-soft px-3.5 py-2.5 text-[14px] font-bold">{action.title}</h4>
-      <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 px-3.5 py-2 text-[13px]">
-        {action.lines.map((l, i) => {
-          const key = /offer|amount|price|total|rate|₹/i.test(l.label + l.value);
-          return (
-            <div
-              key={`${l.label}-${i}`}
-              data-testid="assistant-action-line"
-              className={`col-span-2 grid grid-cols-subgrid items-baseline py-1.5 ${i > 0 ? 'border-t border-line-faint' : ''} ${key ? '-mx-3.5 bg-brand-tint px-3.5' : ''}`}
-            >
-              <dt className="text-ink-muted">{l.label}</dt>
-              <dd className={`break-words text-right ${key ? 'text-[15px] font-bold text-brand-dark' : 'font-medium'}`}>{l.value}</dd>
-            </div>
-          );
-        })}
-      </dl>
-      {select && (
-        <fieldset className="min-w-0 border-t border-line-faint px-3.5 py-2" disabled={!pending || busy !== null}>
-          <legend className="sr-only">{select.label}</legend>
-          <div className="flex items-center justify-between gap-2 py-1">
-            <span aria-hidden="true" className="text-[13px] font-bold">{select.label}</span>
-            {pending && (
-              <button
-                type="button"
-                data-testid="assistant-select-all"
-                onClick={() =>
-                  setPicked(picked.length === select.options.length ? [] : select.options.map((o) => o.id))
-                }
-                className="inline-flex min-h-[44px] items-center px-2 text-[13px] font-semibold text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
-              >
-                {picked.length === select.options.length ? 'Clear all' : 'Select all'}
-              </button>
-            )}
-          </div>
-          <ul className="flex flex-col">
-            {select.options
-              .filter((o) => pending || picked.includes(o.id))
-              .map((o) => {
-                const noteId = `${action.id}-${o.id}-note`;
-                return (
-                  <li key={o.id} className="border-t border-line-faint first:border-t-0">
-                    <label
-                      data-testid="assistant-carrier-option"
-                      className={`flex min-h-[44px] w-full items-start gap-3 py-2 ${pending ? 'cursor-pointer' : ''}`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={picked.includes(o.id)}
-                        disabled={!pending}
-                        aria-describedby={o.note ? noteId : undefined}
-                        onChange={(e) =>
-                          setPicked((p) => (e.target.checked ? [...p, o.id] : p.filter((x) => x !== o.id)))
-                        }
-                        className="mt-0.5 h-5 w-5 shrink-0 accent-[#0F766E]"
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block break-words text-[14px] font-bold">{o.name}</span>
-                        <span className="block break-words text-[12.5px] text-ink-muted">{o.detail}</span>
-                        {o.note &&
-                          (o.warn ? (
-                            <span
-                              id={noteId}
-                              data-testid="assistant-carrier-warning"
-                              className="mt-0.5 flex items-start gap-1 text-[12.5px] font-semibold text-attention"
-                            >
-                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mt-0.5 shrink-0">
-                                <path d="M12 3 2 20h20L12 3z" />
-                                <path d="M12 10v4M12 17.5v.01" />
-                              </svg>
-                              <span className="sr-only">Warning: </span>
-                              {o.note}
-                            </span>
-                          ) : (
-                            <span id={noteId} className="mt-0.5 block text-[12.5px] text-ink-muted">{o.note}</span>
-                          ))}
-                      </span>
-                    </label>
-                  </li>
-                );
-              })}
-          </ul>
-          <p data-testid="assistant-select-count" className="py-1 text-[12.5px] text-ink-muted">
-            {pending
-              ? `${picked.length} of ${select.options.length} selected`
-              : `Sent to ${picked.length} of ${select.options.length}`}
-          </p>
-        </fieldset>
-      )}
-      <div className="px-3.5 pb-1">
-
-      {pending && (
-        <>
-          {action.danger && (
-            <p data-testid="assistant-action-warning" className="mt-2 text-[13px] font-semibold text-tone-danger">
-              {DANGER_TEXT}
-            </p>
-          )}
-          <p className="mt-2 flex items-center gap-1.5 text-[12.5px] text-ink-muted">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 7v5l3 2" />
-            </svg>
-            Confirm within 15 min
-          </p>
-        </>
-      )}
-
-      <div aria-live="polite" role="status" className="mt-2 text-[13px] empty:hidden">
-        {status === 'CONFIRMED' && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-tone-success" data-testid="assistant-action-result">
-              {action.result?.message ?? (tripNumber ? 'Booked' : 'Done')}
-              {!action.result?.message && tripNumber && (
-                <>
-                  {' '}
-                  <Link
-                    href={resultHref ?? '#'}
-                    onClick={onNavigate}
-                    data-testid="assistant-action-result-link"
-                    className="underline"
-                  >
-                    {tripNumber}
-                  </Link>
-                </>
+      <div className="flex w-full min-w-0 flex-col gap-2 rounded-card border border-line bg-white px-3.5 py-3 text-[13.5px] leading-snug">
+        <h4 className="break-words text-[14px] font-bold">
+          <span aria-hidden="true">{headEmoji} </span>
+          {action.title}
+        </h4>
+        {lead}
+        {(action.lines.length > 0 || select) && <hr className="border-0 border-t border-dashed border-line-strong" />}
+        <dl className="flex flex-col gap-0.5 text-[13px] text-ink-soft">
+          {action.lines.map((l, i) => {
+            const key = /\b(offer|amount|price|total|rate)\b/i.test(l.label) || /^₹/.test(l.value);
+            return (
+              <div key={`${l.label}-${i}`} data-testid="assistant-action-line" className="break-words">
+                <dt className="inline font-semibold text-ink">{l.label}: </dt>
+                <dd className={`inline ${key ? 'font-bold text-ink' : ''}`}>{l.value}</dd>
+              </div>
+            );
+          })}
+        </dl>
+        {select && (
+          <fieldset className="min-w-0 border-0 p-0" disabled={!pending || busy !== null}>
+            <legend className="sr-only">{select.label}</legend>
+            <div className="flex items-center justify-between gap-2">
+              <span aria-hidden="true" className="text-[13px] font-bold">{select.label}</span>
+              {pending && (
+                <button
+                  type="button"
+                  data-testid="assistant-select-all"
+                  onClick={() => setPicked(picked.length === select.options.length ? [] : select.options.map((o) => o.id))}
+                  className="inline-flex min-h-[44px] items-center rounded-btn px-2 text-[13px] font-semibold text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand lg:min-h-[32px]"
+                >
+                  {picked.length === select.options.length ? 'Clear all' : 'Select all'}
+                </button>
               )}
+            </div>
+            <ul className="flex flex-col">
+              {select.options
+                .filter((o) => pending || picked.includes(o.id))
+                .map((o) => {
+                  const noteId = `${action.id}-${o.id}-note`;
+                  return (
+                    <li key={o.id}>
+                      <label
+                        data-testid="assistant-carrier-option"
+                        className={`flex min-h-[44px] w-full items-start gap-2.5 py-1.5 text-[13px] lg:min-h-[36px] ${pending ? 'cursor-pointer' : ''}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={picked.includes(o.id)}
+                          disabled={!pending}
+                          aria-describedby={o.note ? noteId : undefined}
+                          onChange={(e) => setPicked((p) => (e.target.checked ? [...p, o.id] : p.filter((x) => x !== o.id)))}
+                          className="mt-0.5 h-5 w-5 shrink-0 accent-[#0F766E]"
+                        />
+                        <span className="min-w-0 flex-1 break-words">
+                          {o.warn && <span aria-hidden="true">⚠️ </span>}
+                          <strong className="font-semibold text-ink">{o.name}</strong>
+                          {o.detail && <span className="text-ink-soft"> · {o.detail}</span>}
+                          {o.note &&
+                            (o.warn ? (
+                              <span id={noteId} data-testid="assistant-carrier-warning" className="font-medium text-attention">
+                                {' · '}
+                                <span className="sr-only">Warning: </span>
+                                {o.note}
+                              </span>
+                            ) : (
+                              <span id={noteId} className="text-ink-muted">
+                                {' · '}
+                                {o.note}
+                              </span>
+                            ))}
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+            </ul>
+            <p data-testid="assistant-select-count" className="text-[12px] text-ink-muted">
+              {pending ? `${picked.length} of ${select.options.length} selected` : `Sent to ${picked.length} of ${select.options.length}`}
+            </p>
+          </fieldset>
+        )}
+
+        {pending && (
+          <>
+            {action.danger && (
+              <p data-testid="assistant-action-warning" className="text-[13px] font-semibold text-tone-danger">
+                <span aria-hidden="true">⚠️ </span>
+                {DANGER_TEXT}
+              </p>
+            )}
+            <p className="text-[12px] text-ink-muted">
+              <span aria-hidden="true">⏱ </span>
+              Confirm within 15 min
+            </p>
+          </>
+        )}
+
+        <div aria-live="polite" role="status" className="text-[13.5px] empty:hidden">
+          {status === 'CONFIRMED' && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span className="font-bold" data-testid="assistant-action-result">
+                <span aria-hidden="true">✅ </span>
+                {action.result?.message ?? (tripNumber ? 'Booked' : 'Done')}
+                {!action.result?.message && tripNumber && (
+                  <>
+                    {' '}
+                    <Link href={resultHref ?? '#'} onClick={onNavigate} data-testid="assistant-action-result-link" className="text-brand-dark underline">
+                      {tripNumber}
+                    </Link>
+                  </>
+                )}
+              </span>
+              {resultHref && (
+                <Link
+                  href={resultHref}
+                  onClick={onNavigate}
+                  data-testid={action.result?.message ? 'assistant-action-result-link' : undefined}
+                  className={pillClass(false)}
+                >
+                  {action.kind === 'CREATE_BOOKING' ? 'View shipment' : 'View'}
+                </Link>
+              )}
+            </div>
+          )}
+          {status === 'CANCELLED' && !action.superseded && (
+            <span className="font-bold text-ink-soft">
+              <span aria-hidden="true">🚫 </span>Cancelled
             </span>
-            {resultHref && (
-              <Link
-                href={resultHref}
-                onClick={onNavigate}
-                data-testid={action.result?.message ? 'assistant-action-result-link' : undefined}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-btn border border-line-strong bg-white px-[18px] text-sm font-semibold hover:bg-[#F1F5F4]"
-              >
-                {action.kind === 'CREATE_BOOKING' ? 'View shipment' : 'View'}
-              </Link>
+          )}
+          {action.superseded && (
+            <span data-testid="assistant-action-superseded" className="text-[12.5px] text-ink-muted">
+              Replaced below
+            </span>
+          )}
+          {status === 'EXPIRED' && (
+            <span className="font-bold text-tone-danger">
+              <span aria-hidden="true">⏰ </span>
+              {EXPIRED_TEXT}
+            </span>
+          )}
+        </div>
+
+        {error && pending && (
+          <div role="alert" data-testid="assistant-action-error" className="rounded-btn bg-tone-danger-bg px-3 py-2 text-[13px] text-tone-danger">
+            <p>{error.message}</p>
+            {error.detail && error.detail.length > 0 && (
+              <ul className="mt-1 list-disc pl-4">
+                {error.detail.map((d, i) => (
+                  <li key={i}>{d}</li>
+                ))}
+              </ul>
+            )}
+            {!detailOnly && (
+              <Button variant="secondary" className="mt-2" onClick={() => void run(error.retry ?? 'confirm')}>
+                Try again
+              </Button>
             )}
           </div>
         )}
-        {status === 'CANCELLED' && !action.superseded && <span className="font-semibold text-ink-muted">Cancelled</span>}
-        {action.superseded && (
-          <span data-testid="assistant-action-superseded" className="text-[12.5px] text-ink-muted">
-            Replaced below
-          </span>
-        )}
-        {status === 'EXPIRED' && <span className="font-semibold text-tone-danger">{EXPIRED_TEXT}</span>}
-      </div>
-
-      {error && pending && (
-        <div
-          role="alert"
-          data-testid="assistant-action-error"
-          className="mt-2 rounded-btn bg-tone-danger-bg px-3 py-2 text-[13px] text-tone-danger"
-        >
-          <p>{error.message}</p>
-          {error.detail && error.detail.length > 0 && (
-            <ul className="mt-1 list-disc pl-4">
-              {error.detail.map((d, i) => (
-                <li key={i}>{d}</li>
-              ))}
-            </ul>
-          )}
-          {!detailOnly && (
-            <Button variant="secondary" className="mt-2" onClick={() => void run(error.retry ?? 'confirm')}>
-              Try again
-            </Button>
-          )}
-        </div>
-      )}
-      {time && (
-        <div className="mt-1 flex justify-end pb-1 text-[11px] leading-none text-ink-muted">
-          <time dateTime={time.toISOString()}>
-            {String(time.getHours()).padStart(2, '0')}:{String(time.getMinutes()).padStart(2, '0')}
-          </time>
-        </div>
-      )}
       </div>
 
       {pending && (
-        <div className="mt-1 flex flex-col border-t border-line">
+        <div className="flex flex-col gap-1.5">
           {belowMin && (
-            <p id={`${action.id}-min-hint`} data-testid="assistant-select-hint" className="px-3.5 pt-2 text-center text-[12.5px] text-ink-muted">
+            <p id={`${action.id}-min-hint`} data-testid="assistant-select-hint" className="text-[12px] text-ink-muted">
               Pick at least one carrier
             </p>
           )}
-          <button
-            type="button"
-            data-testid="assistant-action-confirm"
-            disabled={busy !== null || belowMin}
-            aria-describedby={belowMin ? `${action.id}-min-hint` : undefined}
-            onClick={() => void run('confirm')}
-            className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 border-b border-line text-[14px] font-semibold hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:opacity-60 ${action.danger ? 'text-tone-danger' : 'text-brand-dark'}`}
-          >
-            {busy === 'confirm' && (
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" aria-hidden="true" />
-            )}
-            {action.confirmLabel || 'Confirm'}
-          </button>
-          {action.switch && onSwitch && (
+          <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
-              data-testid="assistant-switch"
-              disabled={busy !== null}
-              onClick={() => void run('switch')}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 border-b border-line text-[14px] font-semibold text-ink hover:bg-canvas focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:opacity-60"
+              data-testid="assistant-action-confirm"
+              disabled={busy !== null || belowMin}
+              aria-describedby={belowMin ? `${action.id}-min-hint` : undefined}
+              onClick={() => void run('confirm')}
+              className={action.danger ? pillClass(true).replace('border-brand bg-brand', 'border-tone-danger bg-tone-danger').replace('hover:bg-brand-dark', 'hover:opacity-90') : pillClass(true)}
             >
-              {busy === 'switch' && (
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" aria-hidden="true" />
-              )}
-              {action.switch.label}
+              {busy === 'confirm' ? spinner : <span aria-hidden="true">✅</span>}
+              {action.confirmLabel || 'Confirm'}
             </button>
-          )}
-          <button
-            type="button"
-            data-testid="assistant-action-cancel"
-            disabled={busy !== null}
-            onClick={() => void run('cancel')}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-b-lg text-[14px] font-semibold text-ink-soft hover:bg-canvas focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:opacity-60"
-          >
-            {busy === 'cancel' && (
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" aria-hidden="true" />
+            {action.switch && onSwitch && (
+              <button type="button" data-testid="assistant-switch" disabled={busy !== null} onClick={() => void run('switch')} className={pillClass(false)}>
+                {busy === 'switch' ? spinner : <span aria-hidden="true">🔁</span>}
+                {action.switch.label}
+              </button>
             )}
-            Cancel
-          </button>
+            <button type="button" data-testid="assistant-action-cancel" disabled={busy !== null} onClick={() => void run('cancel')} className={pillClass(false)}>
+              {busy === 'cancel' ? spinner : <span aria-hidden="true">✖️</span>}
+              Cancel
+            </button>
+          </div>
         </div>
       )}
     </section>

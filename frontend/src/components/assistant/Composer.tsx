@@ -26,8 +26,6 @@ interface Props {
   secondary?: boolean;
   /** Voice input; absent or disabled hides every voice control. */
   voice?: AssistantVoice;
-  /** Show the small mic button (the empty chat has a big one instead). */
-  showMic?: boolean;
 }
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -52,7 +50,7 @@ export function MicIcon({ size = 18 }: { size?: number }) {
 }
 
 /** Language for the browser's speech service: a compact chip that opens a small menu. Browser mode only. */
-export function VoiceLangPicker({ voice, up = false }: { voice: AssistantVoice; up?: boolean }) {
+export function VoiceLangPicker({ voice, up = false, inline = false }: { voice: AssistantVoice; up?: boolean; inline?: boolean }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -84,39 +82,43 @@ export function VoiceLangPicker({ voice, up = false }: { voice: AssistantVoice; 
         aria-expanded={open}
         aria-label={`Speaking language: ${current.label}. Change`}
         data-testid="assistant-voice-lang"
-        className={`inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[12px] font-semibold hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${voice.langSaved ? 'border-line-strong bg-white text-ink-soft' : 'border-brand bg-brand-tint text-brand-dark'}`}
+        className={
+          inline
+            ? 'flex h-11 min-w-[44px] shrink-0 items-center justify-center gap-0.5 rounded-full px-1.5 text-[12px] font-semibold text-ink-muted hover:bg-canvas hover:text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand'
+            : `inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[12px] font-semibold hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${voice.langSaved ? 'border-line-strong bg-white text-ink-soft' : 'border-brand bg-brand-tint text-brand-dark'}`
+        }
       >
-        <svg {...icon} width={13} height={13}>
+        <svg {...icon} width={inline ? 16 : 13} height={inline ? 16 : 13}>
           <circle cx="12" cy="12" r="9" />
           <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
         </svg>
-        {voice.langSaved ? current.label : `Speaking in: ${current.label} — change`}
-        <svg {...icon} width={11} height={11}>
-          <path d="M6 9l6 6 6-6" />
-        </svg>
+        {inline ? current.short : current.label}
       </button>
       {open && (
-        <ul
-          role="listbox"
-          aria-label="Speaking language"
-          className={`absolute left-0 z-30 max-h-64 w-44 overflow-y-auto rounded-xl border border-line bg-white py-1 shadow-float ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'}`}
+        <div
+          className={`absolute z-30 w-52 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-line bg-white shadow-float ${inline ? 'right-0' : 'left-0'} ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'}`}
         >
-          {VOICE_LANGS.map((l) => (
-            <li key={l.code} role="option" aria-selected={l.code === voice.lang}>
-              <button
-                type="button"
-                onClick={() => {
-                  voice.setLang(l.code);
-                  setOpen(false);
-                }}
-                className={`flex min-h-[44px] w-full items-center justify-between px-3 text-left text-[14px] hover:bg-brand-tint focus-visible:bg-brand-tint focus-visible:outline-none ${l.code === voice.lang ? 'font-semibold text-brand-dark' : 'text-ink'}`}
-              >
-                {l.label}
-                {l.code === voice.lang && <span aria-hidden="true">✓</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
+          <ul role="listbox" aria-label="Speaking language" className="max-h-56 overflow-y-auto py-1">
+            {VOICE_LANGS.map((l) => (
+              <li key={l.code} role="option" aria-selected={l.code === voice.lang}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    voice.setLang(l.code);
+                    setOpen(false);
+                  }}
+                  className={`flex min-h-[44px] w-full items-center justify-between px-3 text-left text-[14px] hover:bg-brand-tint focus-visible:bg-brand-tint focus-visible:outline-none ${l.code === voice.lang ? 'font-semibold text-brand-dark' : 'text-ink'}`}
+                >
+                  {l.label}
+                  {l.code === voice.lang && <span aria-hidden="true">✓</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="border-t border-line px-3 py-2 text-[11.5px] leading-4 text-ink-muted" data-testid="assistant-voice-privacy">
+            Your browser&apos;s speech service converts your voice to text.
+          </p>
+        </div>
       )}
     </div>
   );
@@ -135,7 +137,6 @@ export function Composer({
   onRemoveAttachment,
   busy = false,
   voice,
-  showMic = true,
 }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -188,7 +189,7 @@ export function Composer({
   const attachBtn =
     'flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-canvas hover:text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:opacity-60';
   // Empty box and voice available: the round button is a mic. The (disabled) send button stays in the DOM, out of sight.
-  const micMode = voiceOn && showMic && empty && !streaming && attachments.length === 0;
+  const micMode = voiceOn && empty && !streaming && attachments.length === 0;
   const roundBtn =
     'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-white shadow-sm transition-colors hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50';
 
@@ -379,10 +380,11 @@ export function Composer({
           maxLength={ASSISTANT_MAX_MESSAGE}
           rows={1}
           aria-label="Your question"
-          placeholder="Ask anything…"
+          placeholder="Message"
           data-testid="assistant-input"
           className="max-h-40 min-h-[44px] min-w-0 flex-1 resize-none bg-transparent px-1.5 py-3 text-[15px] leading-5 outline-none placeholder:text-ink-muted disabled:opacity-60"
         />
+        {voiceOn && voice!.mode === 'browser' && <VoiceLangPicker voice={voice!} up inline />}
         </div>
         {streaming ? (
           <button
@@ -443,11 +445,6 @@ export function Composer({
       <div className="mt-1 flex min-h-[8px] items-center justify-between gap-2 px-3 text-[11px] text-ink-muted">
         {voiceOn && streaming ? (
           <span data-testid="assistant-voice-wait">Wait for the reply to use voice…</span>
-        ) : voiceOn && showMic && !recording && !transcribing && voice!.mode === 'browser' && !uploading && !failed ? (
-          <span className="flex items-center gap-2">
-            <VoiceLangPicker voice={voice!} up />
-            <span className="hidden sm:inline">Enter to send, Shift+Enter for a new line</span>
-          </span>
         ) : uploading || failed ? (
           <span>{uploading ? 'Uploading, then you can send.' : 'Remove the file that failed to send.'}</span>
         ) : (

@@ -23,6 +23,9 @@ test.describe('Chat assistant panel (desktop)', () => {
     await expect(page.getByTestId('assistant-panel')).toBeHidden();
     await openPanel(page);
     await expect(page.getByTestId('assistant-empty')).toBeVisible();
+    await expect(page.getByTestId('assistant-greeting')).toContainText(/^Good (morning|afternoon|evening), /);
+    await expect(page.getByTestId('assistant-starter')).toHaveCount(2);
+    await page.getByTestId('assistant-starter-more').click();
     await expect(page.getByTestId('assistant-starter')).toHaveCount(6);
 
     await page.getByTestId('assistant-starter').filter({ hasText: 'waiting for my approval' }).click();
@@ -47,9 +50,9 @@ test.describe('Chat assistant panel (desktop)', () => {
     await ask(page, `What is the status of ${asked.number}?`);
     const link = lastReply(page).getByTestId('assistant-trip-link').first();
     await expect(link).toHaveText(asked.number);
-    await expect(link).toHaveAttribute('href', `/trips/${asked.id}`);
+    await expect(link).toHaveAttribute('href', `/shipments/${asked.id}`);
     await link.click();
-    await expect(page).toHaveURL(new RegExp(`/trips/${asked.id}$`));
+    await expect(page).toHaveURL(new RegExp(`/shipments/${asked.id}$`));
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(panel(page)).toBeHidden();
   });
@@ -154,14 +157,14 @@ test.describe('Chat assistant: book a truck (desktop)', () => {
     await card(page).getByTestId('assistant-action-confirm').click();
     await expect(card(page)).toHaveAttribute('data-status', 'CONFIRMED');
     const link = card(page).getByTestId('assistant-action-result-link');
-    await expect(link).toHaveText('View trip');
+    await expect(link).toHaveText('View shipment');
     const result = card(page).getByTestId('assistant-action-result');
     await expect(result).toContainText(/Booked [A-Z]{2,3}-\d+/);
     await expect(card(page).getByTestId('assistant-action-confirm')).toHaveCount(0);
     const number = (await result.textContent())!.match(/[A-Z]{2,3}-\d+/)![0];
 
     await link.click();
-    await expect(page).toHaveURL(/\/trips\/[^/]+$/);
+    await expect(page).toHaveURL(/\/shipments\/[^/]+$/);
     await expect(page.getByText(number).first()).toBeVisible();
   });
 

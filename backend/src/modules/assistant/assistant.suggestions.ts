@@ -7,6 +7,8 @@ export const MAX_SUGGESTIONS = 4;
 export const MAX_SUGGESTION_LENGTH = 40;
 
 const OPEN = '<suggestions>';
+/** The same list written without its tag, as the very last thing in the reply. */
+const UNTAGGED = /\s*(\[\s*"(?:[^"\\\n]|\\.)*"(?:\s*,\s*"(?:[^"\\\n]|\\.)*")*\s*\])\s*$/;
 const BLOCK = /<suggestions>([\s\S]*?)(?:<\/suggestions>|$)/i;
 
 /** Added as a system message on every turn, for shippers and carriers alike. */
@@ -24,7 +26,7 @@ export const dropCardSuggestions = (list: string[]) => list.filter((s) => !CARD_
 
 /** Removes the suggestions block (even an unfinished one) and returns the visible text with the cleaned list. */
 export function splitSuggestions(content: string): { text: string; suggestions: string[] } {
-  const m = BLOCK.exec(content);
+  const m = BLOCK.exec(content) ?? UNTAGGED.exec(content);
   if (!m) return { text: content, suggestions: [] };
   return { text: content.slice(0, m.index).trimEnd(), suggestions: parseSuggestions(m[1]) };
 }

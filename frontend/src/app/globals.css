@@ -10,15 +10,3 @@
   :focus-visible { outline: 2px solid #0E6B7A; outline-offset: 2px; }
   .tabular { font-variant-numeric: tabular-nums; }
 }
-
-/* Chat assistant wallpaper: CSS-only, light dotted pattern on the chat tint. */
-@layer components {
-  .chat-wallpaper {
-    background-color: #E8EFEC;
-    background-image:
-      radial-gradient(rgba(14, 107, 122, 0.09) 1.2px, transparent 1.4px),
-      radial-gradient(rgba(14, 107, 122, 0.06) 1px, transparent 1.2px);
-    background-size: 22px 22px, 22px 22px;
-    background-position: 0 0, 11px 11px;
-  }
-}

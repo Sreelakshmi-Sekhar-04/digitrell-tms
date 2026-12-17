@@ -144,7 +144,7 @@ export async function confirmAction(ctx: ToolContext, id: string, selection?: un
   }
   const def = actionFor(a.kind);
   if (!def) throw notFound('That action no longer exists.');
-  const { [OFFER_KEY]: offer, [SELECT_KEY]: shown, [ARGS_KEY]: _args, [SWITCH_KEY]: _switch, ...payload } = a.payload as Record<string, unknown>;
+  const { [OFFER_KEY]: offer, [SELECT_KEY]: shown, [ARGS_KEY]: _args, [SWITCH_KEY]: _switch, _view: _legacyView, ...payload } = a.payload as Record<string, unknown>;
   const selected = checkSelection(shown as ActionSelect | undefined, selection);
 
   // The stale check runs inside the claiming transaction, reading through it, so what it compares is what

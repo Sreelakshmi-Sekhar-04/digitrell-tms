@@ -121,7 +121,7 @@ const cardShown = (messages: ChatMessage[]) => {
  */
 export class FakeChatModel implements ChatModel {
   async complete(messages: ChatMessage[], tools: ToolSpec[], options?: CompleteOptions): Promise<ChatReply> {
-    const reply = this.reply(messages, tools);
+    const reply = options?.toolChoice === "request_details" ? { content: "", toolCalls: [{ id: "fake-forced", name: "request_details", arguments: JSON.stringify(BOOKING_FORM) }] } : this.reply(messages, tools);
     // Like the real model, a final answer ends with the suggestions block (the service strips it).
     if (!reply.toolCalls.length && reply.content)
       reply.content += `\n<suggestions>${JSON.stringify(fakeSuggestions(reply.content, cardShown(messages)))}</suggestions>`;
@@ -158,9 +158,9 @@ export class FakeChatModel implements ChatModel {
     // A submitted booking form ("Pickup: ...", one line per field) goes straight to prepare_booking.
     if (/^Pickup:/m.test(text) && /^Drop:/m.test(text)) return call('prepare_booking', bookingFromForm(text));
     // Chosen form lines plus a final "Spoken: ..." line: merge them (spoken wins); all known goes to prepare_booking, else a pre-filled form.
-    const spoken = text.match(/^Spoken:\s*(.*)$/im);
+    const spoken = text.match(/(?:^|\s)Spoken:\s*(.*)$/is);
     if (spoken) {
-      const known = bookingFromForm(text.replace(/^Spoken:.*$/gim, ''));
+      const known = bookingFromForm(text.replace(/(?:^|\s)Spoken:.*$/gis, ''));
       const s = spoken[1];
       const w = s.match(/(\d+(?:\.\d+)?)\s*(?:ton|tonne|tonnes)/i);
       const q = s.match(/(\d+)\s*(bags?|cartons?|boxes)/i);

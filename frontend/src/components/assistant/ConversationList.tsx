@@ -39,7 +39,7 @@ export function ConversationList({ conversations, failed, activeId, onLoad, onOp
                 data-testid="assistant-conversation"
                 className={`flex min-h-[56px] w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand ${c.id === activeId ? 'bg-brand-tint' : 'bg-white'}`}
               >
-                <span aria-hidden="true" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-[15px] font-bold text-white">
+                <span aria-hidden="true" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-tint text-[14px] font-bold text-brand-dark">
                   {(c.title || 'C').trim().charAt(0).toUpperCase()}
                 </span>
                 <span className="flex min-w-0 flex-col">
