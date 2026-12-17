@@ -266,7 +266,9 @@ test.describe('Carrier guided assistant: workflows by clicks', () => {
     await shot(page, '41-carrier-problem-confirmed');
 
     // The problem is listed under Problems and exceptions.
-    await page.getByTestId('assistant-menu').click();
+    // The header has no Main menu button any more: typing "menu" shows the menu.
+    await page.getByTestId('assistant-input').fill('menu');
+    await page.getByTestId('assistant-input').press('Enter');
     await settled(page);
     await pick(page, 'Problems and exceptions');
     await expect(record(page, trip.number)).toContainText('On hold');
@@ -307,7 +309,9 @@ test.describe('Carrier guided assistant: workflows by clicks', () => {
     await menu(page, 'View shipments');
     await expect(option(page, 'All')).toContainText(String(res.counts.all));
     await pick(page, 'In transit');
-    await page.getByTestId('assistant-menu').click();
+    // The header has no Main menu button any more: typing "menu" shows the menu.
+    await page.getByTestId('assistant-input').fill('menu');
+    await page.getByTestId('assistant-input').press('Enter');
     await settled(page);
     await pick(page, 'Fleet availability');
     await expect(lastReply(page)).toContainText(`${trucks.ready} of ${trucks.total} trucks are ready`);
@@ -315,7 +319,9 @@ test.describe('Carrier guided assistant: workflows by clicks', () => {
     await expect(lastReply(page).getByTestId('assistant-guide-record').first()).toBeVisible();
     await shot(page, '43-carrier-fleet-drivers');
 
-    await page.getByTestId('assistant-menu').click();
+    // The header has no Main menu button any more: typing "menu" shows the menu.
+    await page.getByTestId('assistant-input').fill('menu');
+    await page.getByTestId('assistant-input').press('Enter');
     await settled(page);
     await pick(page, 'Performance');
     await expect(lastReply(page).getByTestId('assistant-guide-detail')).toContainText('On track');

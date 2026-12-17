@@ -144,7 +144,9 @@ test.describe('Guided assistant: loading and failures', () => {
 
     // Error, then Retry once the service is back.
     await page.route('**/api/carriers', (route) => route.fulfill({ status: 503, body: '{"error":{"code":"DOWN","message":"down"}}' }));
-    await page.getByTestId('assistant-menu').click();
+    // The header has no Main menu button any more: typing "menu" shows the menu.
+    await page.getByTestId('assistant-input').fill('menu');
+    await page.getByTestId('assistant-input').press('Enter');
     await pickOption(page, 'Find a carrier');
     await option(page, 'Browse carriers').click();
     await expect(lastReply(page).getByTestId('assistant-error')).toContainText('could not be loaded');
@@ -158,7 +160,9 @@ test.describe('Guided assistant: loading and failures', () => {
     await page.route('**/api/trips?*tab=waiting*', (route) =>
       route.fulfill({ json: { trips: [], page: 1, pageSize: 20, total: 0, counts: { all: 0, action: 0, transit: 0, delivered: 0, closed: 0 } } }),
     );
-    await page.getByTestId('assistant-menu').click();
+    // The header has no Main menu button any more: typing "menu" shows the menu.
+    await page.getByTestId('assistant-input').fill('menu');
+    await page.getByTestId('assistant-input').press('Enter');
     await pickOption(page, 'Manage bookings');
     await pickOption(page, 'Finding a carrier');
     await expect(lastReply(page)).toContainText('No shipments in finding a carrier right now.');
@@ -261,7 +265,9 @@ test.describe('Guided assistant: application data and navigation', () => {
 
     // By route: the lanes and their carriers.
     await page.getByTestId('assistant-open').click();
-    await page.getByTestId('assistant-menu').click();
+    // The header has no Main menu button any more: typing "menu" shows the menu.
+    await page.getByTestId('assistant-input').fill('menu');
+    await page.getByTestId('assistant-input').press('Enter');
     await pickOption(page, 'Find a carrier');
     await pickOption(page, 'By route');
     await expect(lastReply(page).getByTestId('assistant-guide-record').first()).toBeVisible();

@@ -74,11 +74,11 @@ export function GuideBlock({ block, onPick, onNavigate, onMore, expanded, disabl
       {block.detail && (
         <section data-testid="assistant-guide-detail" aria-label={block.detail.title} className={`mt-1.5 ${CARD_CLASS}`}>
           <header className={CARD_HEAD_CLASS}>
-            <h4 className={`${TEXT.subheading} text-ink`}>{block.detail.title}</h4>
+            <h4 className={`${TEXT.heading} text-ink`}>{block.detail.title}</h4>
             {block.detail.status && <TripStatusChip status={block.detail.status} />}
             {block.detail.badge && <Chip tone={block.detail.tone}>{block.detail.badge}</Chip>}
           </header>
-          <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-0.5 px-3 py-1.5 text-[13px] leading-snug">
+          <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 px-3.5 py-2 text-[13px] leading-snug">
             {block.detail.lines.map((l) => (
               <div key={l.label} className="contents" data-testid="assistant-guide-line">
                 <dt className="text-ink-muted">{l.label}</dt>

@@ -21,7 +21,9 @@ test.describe('Guided assistant on a phone', () => {
     await noOverflow(page);
     await shot(page, '21-phone-track');
 
-    await page.getByTestId('assistant-menu').click();
+    // The header has no Main menu button any more: typing "menu" shows the menu.
+    await page.getByTestId('assistant-input').fill('menu');
+    await page.getByTestId('assistant-input').press('Enter');
     await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
     await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'Book a shipment' }).click();
     const form = lastReply(page).getByTestId('assistant-form');

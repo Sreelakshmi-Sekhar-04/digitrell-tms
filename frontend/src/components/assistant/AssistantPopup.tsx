@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useToast } from '@/components/ui/Toast';
 import { useAssistantChat, localId } from '@/hooks/useAssistantChat';
 import { useAssistantAttachments } from '@/hooks/useAssistantAttachments';
@@ -25,8 +25,8 @@ const PHONE = '(max-width: 639px)';
 const NEAR_BOTTOM = 80;
 
 const icon = {
-  width: 17,
-  height: 17,
+  width: 20,
+  height: 20,
   viewBox: '0 0 24 24',
   fill: 'none',
   stroke: 'currentColor',
@@ -35,6 +35,27 @@ const icon = {
   strokeLinejoin: 'round',
   'aria-hidden': true,
 } as const;
+
+/** "Today", "Yesterday" or the date, in India time, for the small divider above each day's first message. */
+const dayKey = (at?: string) => {
+  if (!at) return '';
+  const d = new Date(at);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+};
+const dayName = (key: string) => {
+  const today = dayKey(new Date().toISOString());
+  const yesterday = dayKey(new Date(Date.now() - 864e5).toISOString());
+  if (key === today) return 'Today';
+  if (key === yesterday) return 'Yesterday';
+  return new Date(`${key}T12:00:00+05:30`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+};
+
+/** The reply to typed text the chat could not match to anything it can do (and no AI to ask). */
+const notUnderstood = (text: string, carrier: boolean) => {
+  const said = text.length > 40 ? `${text.slice(0, 40).trim()}…` : text;
+  const examples = carrier ? '"available shipments", "assign a truck" or "submit POD"' : '"book a shipment", "track SH-24150" or "show exceptions"';
+  return `Sorry, I didn't understand "${said}".\nPick one of the options below, or try something like ${examples}.`;
+};
 
 const isPhone = () => typeof window !== 'undefined' && window.matchMedia(PHONE).matches;
 
@@ -190,7 +211,13 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
       // back to the open booking, the actions the text was about, and the menu. The chat never dead-ends.
       const toAi = async (message: string) => {
         const r = await chat.send(message, [], source);
-        if (r.error && r.replyId) chat.patchMessage(r.replyId, { guide: talk.recoverBlock(t) });
+        if (!r.error || !r.replyId) return;
+        // Without the AI the chat only knows its own actions: say plainly that the text wasn't understood and suggest
+        // what to do instead (the open booking first, then the actions the text is about). Other errors keep their
+        // message and Try again.
+        if (r.error.code === 'ASSISTANT_NOT_CONFIGURED')
+          chat.patchMessage(r.replyId, { status: 'done', error: undefined, content: notUnderstood(t, carrier), guide: talk.recoverBlock(t) });
+        else chat.patchMessage(r.replyId, { guide: talk.recoverBlock(t) });
       };
       const said = await talk.say(t, source);
       if (said === 'handled') return 'done';
@@ -209,7 +236,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
       else void guide.run(f.run, f.said, source);
       return 'done';
     },
-    [talk, chat, guide],
+    [talk, chat, guide, carrier],
   );
 
   const pick = useCallback(
@@ -401,32 +428,29 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
         onKeyDown={onKeyDown}
         className={
           open
-            ? 'fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas sm:inset-auto sm:bottom-4 sm:right-4 sm:h-[min(640px,calc(100dvh-48px))] sm:w-[400px] sm:rounded-2xl sm:border sm:border-line sm:shadow-float md:bottom-6 md:right-6'
+            ? 'fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas sm:inset-auto sm:bottom-4 sm:right-4 sm:h-[min(680px,calc(100dvh-48px))] sm:w-[400px] sm:rounded-3xl sm:border sm:border-line sm:shadow-float md:bottom-6 md:right-6'
             : 'hidden'
         }
       >
         {/* Header */}
-        <div data-testid="assistant-header" className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-white px-3">
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-tint">
-            <Sparkle size={16} />
+        {/* A dark teal bar with a soft shadow, so the header reads as the window's title bar. */}
+        <div
+          data-testid="assistant-header"
+          className="relative z-10 flex min-h-[64px] shrink-0 items-center gap-3 bg-gradient-to-r from-brand-dark to-brand py-2.5 pl-4 pr-2.5 text-white shadow-[0_2px_10px_rgba(10,83,96,.28)]"
+        >
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white shadow-sm ring-2 ring-white/30">
+            <Sparkle size={21} />
           </span>
-          <div className="mr-auto min-w-0">
-            <h2 id="assistant-title" data-testid="assistant-title" className={`truncate ${TEXT.title}`}>
+          <div className="mr-auto min-w-0 flex-1">
+            <h2 id="assistant-title" data-testid="assistant-title" className={`truncate ${TEXT.title} text-white`}>
               AI assistant
             </h2>
-            <p className={`flex items-center gap-1.5 truncate ${TEXT.meta} text-ink-muted`}>
-              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${chat.streaming ? 'animate-pulse bg-attention' : 'bg-tone-success'}`} aria-hidden="true" />
-              {chat.streaming ? 'Working on it…' : 'Online'}
+            <p data-testid="assistant-presence" className={`mt-0.5 flex min-w-0 items-start gap-1.5 ${TEXT.meta} text-white/85`}>
+              <span className={`mt-[3px] h-2 w-2 shrink-0 rounded-full ring-2 ring-white/25 ${chat.streaming ? 'animate-pulse bg-[#FBBF24]' : 'bg-[#4ADE80]'}`} aria-hidden="true" />
+              <span className="line-clamp-2">{chat.streaming ? 'Working on it…' : 'Online · asks before it changes anything'}</span>
             </p>
           </div>
-          <div className="flex shrink-0 items-center">
-            {chat.messages.length > 0 && (
-              <button type="button" onClick={() => pick({ kind: 'menu' }, 'Main menu')} disabled={busy} className={HEAD_BTN_CLASS} data-testid="assistant-menu" title="Main menu" aria-label="Main menu">
-                <svg {...icon}>
-                  <path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z" />
-                </svg>
-              </button>
-            )}
+          <div className="flex shrink-0 items-center gap-0.5">
             <button type="button" onClick={startNew} className={HEAD_BTN_CLASS} data-testid="assistant-new-chat" title="New chat" aria-label="New chat">
               <svg {...icon}>
                 <path d="M12 5v14M5 12h14" />
@@ -436,7 +460,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
               type="button"
               onClick={() => setView((v) => (v === 'history' ? 'chat' : 'history'))}
               aria-pressed={view === 'history'}
-              className={`${HEAD_BTN_CLASS} ${view === 'history' ? 'bg-brand-tint text-brand-dark' : ''}`}
+              className={`${HEAD_BTN_CLASS} ${view === 'history' ? 'bg-white/20' : ''}`}
               data-testid="assistant-history-toggle"
               title="Past chats"
               aria-label="Past chats"
@@ -455,9 +479,9 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
 
         {/* Body */}
         <div className="relative min-h-0 flex-1">
-          <div ref={bodyRef} onScroll={onScroll} data-testid="assistant-body" className="h-full overflow-y-auto overflow-x-hidden px-3 py-3">
+          <div ref={bodyRef} onScroll={onScroll} data-testid="assistant-body" className="h-full overflow-y-auto overflow-x-hidden px-4 py-3.5 sm:px-5">
             {view === 'history' ? (
-              <div className="w-full rounded-xl border border-line bg-white">
+              <div className="w-full rounded-2xl border border-line bg-white">
                 <p className={`border-b border-line px-3 py-2 ${TEXT.subheading}`}>Past chats</p>
                 <ConversationList conversations={chat.history} failed={chat.historyError} activeId={chat.conversationId} onLoad={chat.loadHistory} onOpen={openConversation} />
               </div>
@@ -467,9 +491,17 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                   {chat.messages.map((m, i) => {
                     const prev = chat.messages.slice(0, i).reverse().find((x) => !x.hidden);
                     const isLast = i === lastIdx;
+                    // A small centred date above the first message of each day ("Today").
+                    const day = m.hidden ? '' : dayKey(m.at);
+                    const newDay = !!day && day !== dayKey(prev?.at);
                     return (
+                      <Fragment key={m.id}>
+                      {newDay && (
+                        <li role="separator" aria-label={dayName(day)} data-testid="assistant-day" className="my-2 flex items-center justify-center first:mt-0">
+                          <span className={`rounded-full bg-line-faint px-2.5 py-0.5 ${TEXT.meta} font-medium text-ink-muted`}>{dayName(day)}</span>
+                        </li>
+                      )}
                       <MessageBubble
-                        key={m.id}
                         message={m}
                         grouped={!!prev && prev.role === m.role}
                         statusLine={chat.statusLine}
@@ -489,6 +521,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                         onGuideRetry={guide.retry}
                         editorFor={talk.editorFor}
                       />
+                      </Fragment>
                     );
                   })}
                 </ul>
@@ -510,7 +543,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
 
         {/* Composer */}
         {view === 'chat' && (
-          <div className="shrink-0 border-t border-line bg-white px-2.5 py-2">
+          <div className="shrink-0 border-t border-line bg-white px-4 pb-3.5 pt-3 sm:px-5">
             {voiceQueue.length > 0 && (
               <p role="status" data-testid="assistant-voice-queued" className={`mb-1.5 truncate rounded-lg bg-brand-tint px-3 py-1 ${TEXT.small} text-brand-dark`}>
                 Heard “{voiceQueue.join(' ')}”. Sending when the reply is ready.

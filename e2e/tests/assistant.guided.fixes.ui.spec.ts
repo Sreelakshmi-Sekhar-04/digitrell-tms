@@ -299,7 +299,7 @@ test.describe('F6: races', () => {
     release();
     // The late reply did not join the opened chat, and the chat is not busy.
     await expect(page.getByTestId('assistant-message')).toHaveCount(2); // the booking's own answers and its card
-    await expect(page.getByTestId('assistant-menu')).toBeEnabled();
+    await expect(page.getByTestId('assistant-input')).toBeEnabled();
 
     // Two quick opens: the first is slow, the second is fast; the second must be what stays.
     await page.getByTestId('assistant-new-chat').click();

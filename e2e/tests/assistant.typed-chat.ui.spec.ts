@@ -202,9 +202,10 @@ test.describe('Assistant: typed messages', () => {
         }),
       );
       await type(page, 'which carriers run Chennai to Bengaluru for us?');
-      await expect(lastReply(page).getByTestId('assistant-error')).toContainText(
-        "the AI for this assistant isn't set up on this server",
-      );
+      // Without the AI the reply says the text wasn't understood and suggests what to do (no error box).
+      await expect(lastReply(page)).toContainText(`Sorry, I didn't understand "which carriers run Chennai`);
+      await expect(lastReply(page)).toContainText('Pick one of the options below');
+      await expect(lastReply(page).getByTestId('assistant-error')).toHaveCount(0);
       await expect(lastReply(page).getByTestId('assistant-retry')).toHaveCount(0);
       // The action the question was about comes first, then More options.
       await expect(chips(page)).toHaveCount(2);
@@ -219,7 +220,7 @@ test.describe('Assistant: typed messages', () => {
       await type(page, 'new shipment');
       await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
       await type(page, 'what does broadcast mean for the price we pay?');
-      await expect(lastReply(page).getByTestId('assistant-error')).toBeVisible();
+      await expect(lastReply(page)).toContainText("Sorry, I didn't understand");
       await expect(chips(page).first()).toContainText('Continue booking');
       await chips(page).first().click();
       await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
@@ -284,7 +285,8 @@ test.describe('Carrier assistant: typed messages', () => {
       }),
     );
     await type(page, 'are there any delays on my trips today?');
-    await expect(lastReply(page).getByTestId('assistant-error')).toBeVisible();
+    await expect(lastReply(page)).toContainText("Sorry, I didn't understand");
+    await expect(lastReply(page)).toContainText('available shipments');
     await expect(chips(page).first()).toContainText(/Problems and exceptions/);
     await lastReply(page).getByTestId('assistant-more').click();
     await expect(lastReply(page)).not.toContainText('Book a shipment');
