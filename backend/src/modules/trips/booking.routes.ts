@@ -13,5 +13,7 @@ bookingsRouter.get('/route-availability', bookingController.routeAvailability);
 bookingsRouter.post('/preview', bookingController.preview);
 /** Creates the booking and offers the load to the carrier with the lowest contract rate. */
 bookingsRouter.post('/', bookingController.create);
-/** Last distinct shipments, for "Repeat a recent shipment". */
+/** Past shipments to repeat (?q= searches, ?limit= up to 30); cancelled and rejected ones never. */
 bookingsRouter.get('/recent', bookingController.recent);
+/** The user's usual goods, routes and reporting time, for "Create a new shipment". */
+bookingsRouter.get('/suggestions', bookingController.suggestions);

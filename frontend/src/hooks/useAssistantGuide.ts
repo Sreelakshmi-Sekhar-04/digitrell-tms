@@ -216,9 +216,17 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
    * shows the card (or the server's words); the conversation decides what to ask next from the result.
    */
   const submitBooking = useCallback(
-    async (sent: Record<string, string>, change: GuideIntent, mine: number): Promise<PrepareResult> => {
-      const reply = pending('Putting your booking together…');
-      chat.appendLocal([reply]);
+    async (
+      sent: Record<string, string>,
+      change: GuideIntent,
+      mine: number,
+      opts: { replaceId?: string; lead?: string } = {},
+    ): Promise<PrepareResult> => {
+      // An edit made in the summary card: the new summary takes the old one's place.
+      const reply = opts.replaceId ? { id: opts.replaceId } : pending('Putting your booking together…');
+      if (opts.replaceId)
+        chat.patchMessage(opts.replaceId, { status: 'streaming', pendingLabel: 'Updating your booking…', content: '', action: undefined, hidden: false });
+      else chat.appendLocal([reply as ChatMessage]);
       try {
         const r = await api<GuidedBookingRes>('/assistant/guide/booking', {
           method: 'POST',
@@ -227,7 +235,7 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
         if (epochRef.current !== mine) return { kind: 'stale' }; // New chat or another chat was opened meanwhile
         chat.adoptConversation(r.conversationId);
         if (r.action) {
-          chat.patchMessage(reply.id, { status: 'done', pendingLabel: undefined, content: r.reply, action: r.action, changeIntent: change });
+          chat.patchMessage(reply.id, { status: 'done', pendingLabel: undefined, content: [opts.lead, r.reply].filter(Boolean).join(' '), action: r.action, changeIntent: change });
           return { kind: 'card' };
         }
         if (r.form) {

@@ -23,7 +23,17 @@ import { NO_CONTRACT_CARRIERS, NO_TRUCKS, noRateMessage } from '@/components/boo
 import { BulkUpload } from '@/components/bulk/BulkUpload';
 import { Button } from '@/components/ui/Button';
 import type { Address } from '@/types/master.types';
-import type { BookedTrip, BookingForm, BookingPreview, ContractSummary, LaneInfo, RecentBooking } from '@/types/booking.types';
+import { UsualPicks } from '@/components/bookings/UsualPicks';
+import { nextPickup, pickupWords } from '@/utils/booking-suggest.utils';
+import type {
+  BookedTrip,
+  BookingForm,
+  BookingHabitsData,
+  BookingPreview,
+  ContractSummary,
+  LaneInfo,
+  RecentBooking,
+} from '@/types/booking.types';
 
 /** One line for the toast after booking: who it went to and by when. */
 function bookedText(trip: BookedTrip) {
@@ -42,6 +52,8 @@ export default function NewBookingPage() {
   const { user } = useAuth();
   const addresses = useApi<{ addresses: Address[] }>('/addresses');
   const recent = useApi<{ recent: RecentBooking[] }>('/bookings/recent');
+  const habits = useApi<BookingHabitsData>('/bookings/suggestions');
+  const [filledFrom, setFilledFrom] = useState<string | null>(null);
   const { form, setForm, restoredMore } = useBookingDraft();
   const [showMore, setShowMore] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -309,28 +321,63 @@ export default function NewBookingPage() {
   };
 
   const repeat = (r: RecentBooking) => {
+    // A new draft from that shipment: route, truck and goods; the next valid day at its usual time (never a past date).
+    // The delivery order number, notes and budget belong to each shipment and are not copied.
+    const when = nextPickup(r.usualTime ?? habits.data?.usualTime);
     setForm((f) => ({
       ...f,
       pickupAddressId: r.pickupAddressId,
       dropAddressId: r.dropAddressId,
       truckType: r.truckType,
       bodyType: r.bodyType ?? '',
-      // Names carry over; quantity and unit are asked again for every booking.
-      materials: (r.materials?.length ? r.materials.map((m) => m.name) : [r.material]).map((name) => ({
-        ...emptyMaterial(),
-        name,
-      })),
+      materials: (r.materials?.length
+        ? r.materials.map((m) => ({ ...emptyMaterial(), name: m.name, packageQty: String(m.packageQty), packageUnit: m.packageUnit }))
+        : [{ ...emptyMaterial(), name: r.material }]),
       oversized: r.oversized ?? false,
       weight: r.weightTonnes != null ? String(r.weightTonnes) : '',
       weightUnit: 't',
-      deliveryOrderNo: r.deliveryOrderNo ?? '',
+      pickupDate: when.date,
+      reportingAt: when.reportingAt,
+      deliveryOrderNo: '',
       // The method and the ticked contracts are never chosen by a repeat. The truck stays only if it is suggested.
     }));
+    setFilledFrom(
+      `Filled from ${r.number ?? 'that shipment'}. Pickup suggested for ${pickupWords(when.date, when.time)}; check the date and quantities.`,
+    );
     seenFleet.current = null;
     setNotes({});
     setErrors({});
     setFormError(null);
     setPreview(null);
+  };
+
+  // "Your usual": a route fills pickup and drop (and the usual truck if none is chosen); goods fill the first material.
+  const fillRoute = (r: BookingHabitsData['routes'][number]) => {
+    setForm((f) => ({
+      ...f,
+      pickupAddressId: r.pickupAddressId,
+      dropAddressId: r.dropAddressId,
+      truckType: f.truckType || (r.truckType ?? ''),
+    }));
+    setNotes((n) => ({ ...n, truck: undefined, fleet: undefined }));
+    setFormError(null);
+  };
+  const fillGoods = (g: BookingHabitsData['goods'][number]) => {
+    setForm((f) => ({
+      ...f,
+      materials: [
+        {
+          ...emptyMaterial(),
+          name: g.material,
+          packageQty: g.packageQty ? String(g.packageQty) : '',
+          packageUnit: g.packageUnit ?? '',
+        },
+        ...f.materials.slice(1),
+      ],
+      weight: g.weightTonnes != null ? String(g.weightTonnes) : f.weight,
+      weightUnit: g.weightTonnes != null ? 't' : f.weightUnit,
+    }));
+    setFormError(null);
   };
 
   // Home's "Repeat last shipment" opens this page with ?repeat=last: fill the form from the latest shipment once.
@@ -443,6 +490,7 @@ export default function NewBookingPage() {
             onSubmit={review}
             onClear={() => {
               setForm(EMPTY_BOOKING);
+              setFilledFrom(null);
               setNotes({});
               setWaiting(false);
               seenFleet.current = null;
@@ -452,7 +500,8 @@ export default function NewBookingPage() {
           />
         )}
         <aside className="flex flex-col gap-4">
-          <RecentBookings recent={recent.data?.recent} onRepeat={repeat} />
+          <RecentBookings recent={recent.data?.recent} onRepeat={repeat} filledFrom={filledFrom} />
+          <UsualPicks habits={habits.data} onRoute={fillRoute} onGoods={fillGoods} />
         </aside>
       </div>
     </div>

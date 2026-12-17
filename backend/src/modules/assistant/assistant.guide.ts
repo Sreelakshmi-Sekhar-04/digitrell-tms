@@ -6,7 +6,13 @@
  */
 import { prisma } from '../../lib/prisma';
 import { badRequest, forbidden, notFound } from '../../errors/http-error';
-import { laneInfo, recentBookings } from '../trips/booking.service';
+import { laneInfo } from '../trips/booking.service';
+import {
+  bookingSuggestions,
+  bookingTemplates,
+  type BookingSuggestions,
+  type BookingTemplate,
+} from '../trips/booking-templates.service';
 import { activeContracts, routeAvailability } from '../trips/availability.service';
 import { getPolicy } from '../policies/policy.service';
 import { bodyTypeNames, listVehicleTypes, truckTypeNames } from '../masters/vehicle-type.service';
@@ -74,9 +80,24 @@ const optionalFields = (): FormField[] => [
 export interface RecentPrefill {
   label: string;
   values: Record<string, string | number>;
+  /** What the template card shows. */
+  card?: {
+    number: string;
+    route: string;
+    lane: string;
+    bookedAt: string;
+    carrier: string | null;
+    truck: string;
+    method: string | null;
+    goods: string;
+    times: number;
+  };
+  /** The contract carrier of that shipment: ticked again only if it still has a rate for the new date. */
+  carrierId?: string | null;
+  /** Its usual reporting time (HH:mm, India), for the suggested date and time. */
+  usualTime?: string | null;
 }
 
-const sameKey = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
 /** "kochi → bengaluru" shown as "Kochi → Bengaluru": the label only, the booking values are untouched. */
 const titleCase = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/(^|[\s(-])(\p{L})/gu, (_m, a: string, b: string) => a + b.toUpperCase());
 const prettyLane = (lane: string | null | undefined) =>
@@ -87,7 +108,9 @@ const onlyShippers = (ctx: ToolContext) => {
 };
 
 /** The grouped booking form with this company's options, and its last few different shipments to prefill it. */
-export async function guidedBookingForm(ctx: ToolContext): Promise<{ form: FormView; recent: RecentPrefill[] }> {
+export async function guidedBookingForm(
+  ctx: ToolContext,
+): Promise<{ form: FormView; recent: RecentPrefill[]; suggestions: ChatSuggestions }> {
   onlyShippers(ctx);
   const built = await buildForm(ctx, { title: GUIDED_BOOKING_TITLE, fields: REQUIRED_FIELDS }, MAX_PLACES);
   if (!built) throw notFound('The booking form could not be prepared.');
@@ -104,45 +127,94 @@ export async function guidedBookingForm(ctx: ToolContext): Promise<{ form: FormV
     if (Object.keys(hints).length) truck.optionHints = hints;
   }
 
-  const { recent } = await recentBookings(ctx.companyId);
-  const ids = [...new Set(recent.flatMap((r) => [r.pickupAddressId, r.dropAddressId]))].filter((x): x is string => !!x);
-  const addresses = await prisma.address.findMany({ where: { companyId: ctx.companyId, id: { in: ids } } });
-  const byId = new Map(addresses.map((a) => [a.id, a]));
+  const [{ recent }, habits] = await Promise.all([
+    bookingTemplates(ctx.companyId, { limit: CHAT_TEMPLATES }),
+    bookingSuggestions(ctx.companyId),
+  ]);
   // The places of the latest shipments, newest first, as one-tap choices (only ones the lists offer).
-  for (const [key, id] of [['pickup', 'pickupAddressId'], ['drop', 'dropAddressId']] as const) {
+  for (const [key, side] of [['pickup', 'pickup'], ['drop', 'drop']] as const) {
     const f = field(key);
-    const labels = recent.map((r) => byId.get(r[id] ?? '')).filter((a) => !!a).map((a) => where(a!));
+    const labels = recent.map((r) => placeLabel(r, side));
     const picks = [...new Set(labels)].filter((l) => f?.options?.includes(l)).slice(0, 3);
     if (f && picks.length) f.recentOptions = picks;
   }
-  const prefills: RecentPrefill[] = [];
-  const seen = new Set<string>();
-  for (const r of recent) {
-    const pickup = r.pickupAddressId ? byId.get(r.pickupAddressId) : undefined;
-    const drop = r.dropAddressId ? byId.get(r.dropAddressId) : undefined;
-    if (!pickup || !drop || !r.truckType) continue;
-    const material = r.materials?.[0];
-    const materialName = material?.name ?? (r.material ?? '').split(',')[0].trim();
-    // Same shipment typed with other capitals or spacing is one chip; only the shown place names are capitalised.
-    const label = [prettyLane(r.lane), r.truckType, materialName].filter(Boolean).join(' · ');
-    const key = sameKey(label);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    prefills.push({
-      label,
-      values: {
-        pickup: where(pickup),
-        drop: where(drop),
-        truckType: r.truckType,
-        material: materialName,
-        ...(material ? { packageUnit: material.packageUnit } : {}),
-        ...(r.weightTonnes ? { weight: Math.round(r.weightTonnes * 1000) / 1000, weightUnit: 'tonnes' } : {}),
-        ...(r.bodyType && bodyTypeNames().includes(r.bodyType) ? { bodyType: r.bodyType } : {}),
-      },
-    });
-  }
-  return { form, recent: prefills };
+  return { form, recent: recent.map(toPrefill), suggestions: chatSuggestions(habits) };
 }
+
+/** Templates matching typed words (reference, place, truck, goods, carrier), for the chat's "Repeat a previous shipment". */
+export async function guidedBookingTemplates(ctx: ToolContext, q: string): Promise<{ recent: RecentPrefill[] }> {
+  onlyShippers(ctx);
+  const { recent } = await bookingTemplates(ctx.companyId, { q: q.slice(0, 80), limit: CHAT_TEMPLATES });
+  return { recent: recent.map(toPrefill) };
+}
+
+/** How many templates the chat lists (two shown, the rest under More options with a filter). */
+const CHAT_TEMPLATES = 12;
+const placeLabel = (t: BookingTemplate, side: 'pickup' | 'drop') =>
+  side === 'pickup' ? `${t.pickupName}, ${t.pickupCity}` : `${t.dropName}, ${t.dropCity}`;
+const MODE_WORD: Record<string, string> = { CONTRACT: 'Contract', BROADCAST: 'Broadcast' };
+
+/** One template as the chat shows it (a compact card) and the values it fills. Date, time and notes are never copied. */
+function toPrefill(t: BookingTemplate): RecentPrefill {
+  const material = t.materials[0];
+  const materialName = material?.name ?? t.material.split(',')[0]!.trim();
+  const goods = [materialName, material ? `${material.packageQty} ${material.packageUnit.toLowerCase()}` : '', t.weightTonnes ? `${t.weightTonnes} t` : '']
+    .filter(Boolean)
+    .join(', ');
+  return {
+    label: [prettyLane(t.lane), t.truckType, materialName].filter(Boolean).join(' · '),
+    values: {
+      pickup: placeLabel(t, 'pickup'),
+      drop: placeLabel(t, 'drop'),
+      truckType: t.truckType,
+      material: materialName,
+      ...(material ? { packageUnit: material.packageUnit, packageQty: material.packageQty } : {}),
+      ...(t.weightTonnes ? { weight: t.weightTonnes, weightUnit: 'tonnes' } : {}),
+      ...(t.bodyType && bodyTypeNames().includes(t.bodyType) ? { bodyType: t.bodyType } : {}),
+      ...(t.receiverContact ? { receiverContact: t.receiverContact } : {}),
+    },
+    card: {
+      number: t.number,
+      route: `${t.pickupName} → ${t.dropName}`,
+      lane: prettyLane(t.lane) ?? t.lane,
+      bookedAt: t.lastBooked.toISOString(),
+      carrier: t.carrierName,
+      truck: [t.truckType, t.bodyType].filter(Boolean).join(', '),
+      method: t.sourcingMode ? MODE_WORD[t.sourcingMode]! : null,
+      goods,
+      times: t.times,
+    },
+    carrierId: t.sourcingMode === 'CONTRACT' ? t.carrierId : null,
+    usualTime: t.usualTime,
+  };
+}
+
+/** The user's usual goods and routes as chat choices, and the usual reporting time. */
+function chatSuggestions(h: BookingSuggestions) {
+  return {
+    goods: h.goods.map((g) => ({
+      label: [g.material, g.packageQty && g.packageUnit ? `${g.packageQty} ${g.packageUnit.toLowerCase()}` : '', g.weightTonnes ? `${g.weightTonnes} t` : '']
+        .filter(Boolean)
+        .join(' · '),
+      times: g.times,
+      values: {
+        material: g.material,
+        ...(g.packageUnit ? { packageUnit: g.packageUnit } : {}),
+        ...(g.packageQty ? { packageQty: g.packageQty } : {}),
+        ...(g.weightTonnes ? { weight: g.weightTonnes, weightUnit: 'tonnes' } : {}),
+      },
+    })),
+    routes: h.routes.map((r) => ({
+      label: `${r.pickupName} → ${r.dropName}`,
+      times: r.times,
+      truckType: r.truckType,
+      carrierId: r.carrierId,
+      values: { pickup: `${r.pickupName}, ${r.pickupCity}`, drop: `${r.dropName}, ${r.dropCity}` },
+    })),
+    usualTime: h.usualTime,
+  };
+}
+export type ChatSuggestions = ReturnType<typeof chatSuggestions>;
 
 /** "Label: value" lines, as the chat shows the user's answers. */
 function answerLines(values: Record<string, string>): string {

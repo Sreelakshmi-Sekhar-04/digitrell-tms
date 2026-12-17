@@ -40,9 +40,15 @@ import {
   nextKey,
   questionOfField,
   val,
+  unsuggest,
+  type BookingHabits,
   type RecentShipment,
   type TalkState,
 } from '@/utils/assistant-talk/flow';
+import { nextPickup, pickupWords } from '@/utils/booking-suggest.utils';
+import { istDate } from '@/utils/date.utils';
+import { MAX_DAYS_AHEAD } from '@/utils/assistant-schedule.utils';
+import { rupees } from '@/utils/format.utils';
 import { plusDays } from '@/utils/assistant-talk/parse';
 import {
   bareTarget,
@@ -81,6 +87,7 @@ import {
   answerChip,
   suggestedTrucks,
   placeChips,
+  templateChip,
   type Asked,
 } from '@/utils/assistant-talk/questions';
 import type { SessionUser } from '@/types/auth.types';
@@ -88,6 +95,8 @@ import type { RouteAvailabilityData } from '@/types/booking.types';
 import type {
   AssistantForm,
   BookingCarriers,
+  BookingEditor,
+  SummaryEdit,
   ChatMessage,
   GuideChip,
   GuideIntent,
@@ -111,7 +120,32 @@ export type FreeResult = 'ai' | 'handled' | { run: GuideIntent; said: string };
 interface BookingFormRes {
   form: AssistantForm;
   recent: RecentShipment[];
+  suggestions?: BookingHabits;
 }
+
+/** The summary's lines and the answer each one edits. */
+const LINE_KEYS: Record<string, string> = {
+  Pickup: 'pickup',
+  Drop: 'drop',
+  'Pickup date': 'pickupDate',
+  'Reporting at': 'reportingAt',
+  Truck: 'truckType',
+  'Body type': 'bodyType',
+  Material: 'material',
+  Weight: 'weight',
+  Budget: 'budget',
+  Reference: 'reference',
+  Notes: 'notes',
+  'Receiver contact': 'receiverContact',
+  'Delivery order no.': 'deliveryOrderNo',
+  'Carrier search': 'contracts',
+};
+/** The answers behind one summary line (a suggestion mark covers them all). */
+const LINE_COVERS: Record<string, string[]> = {
+  material: ['material', 'packageQty', 'packageUnit'],
+  weight: ['weight', 'weightUnit'],
+};
+const EXTRA_KEYS = ['bodyType', 'budget', 'reference', 'deliveryOrderNo', 'receiverContact', 'notes'];
 
 interface Slot {
   id: string | null;
@@ -371,6 +405,20 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
       const names = gone.map((id) => T.names[id] ?? 'A carrier');
       T.notes.push(`${names.join(', ')} ${gone.length === 1 ? 'has' : 'have'} no rate for this route, truck and date, so I left ${gone.length === 1 ? 'it' : 'them'} out.`);
     }
+    // A repeated shipment's contract carrier is ticked again only while it still has a rate for this route, truck and date.
+    if (T.wantCarrier && contractIds(T.values).length === 0) {
+      const id = T.wantCarrier;
+      T.wantCarrier = null;
+      const c = d.carriers.find((x) => x.id === id);
+      if (c) {
+        T.values = withContracts(T.values, [id]);
+        T.suggested = [...new Set([...T.suggested, 'contracts'])];
+        T.notes.push(`I'll offer it to ${c.name} again, at ${rupees(c.rate)}.`);
+      } else {
+        const name = (T.from && T.pool[T.from]?.card?.carrier) || 'Your previous carrier';
+        T.notes.push(`${name} has no active contract rate for this route, truck and date, so let's choose who to offer it to.`);
+      }
+    }
     if (contractIds(T.values).length) return 'continue';
     askKey(T, 'contracts', lead, slot);
     return 'asked';
@@ -402,11 +450,11 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
 
   async function finish(T: TalkState, mine: number, lead: string, slot: Slot): Promise<void> {
     dropSlot(slot);
-    if (isBooking(T)) return finishBooking(T, mine);
+    if (isBooking(T)) return finishBooking(T, mine, lead);
     return finishForm(T, mine);
   }
 
-  async function finishBooking(T: TalkState, mine: number): Promise<void> {
+  async function finishBooking(T: TalkState, mine: number, said = ''): Promise<void> {
     const errs = validateBooking(T.values, T.form.fields);
     const bad = Object.keys(errs)[0];
     if (bad) return askKey(T, questionOfField(bad), errs[bad]);
@@ -419,7 +467,10 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     T.current = null;
     T.sub = null;
     rerender();
-    const res = await guide.submitBooking(outValues(final, T.form.fields), { kind: 'act', talk: T.id, act: 'edit' }, mine);
+    const replaceId = T.replaceId ?? undefined;
+    T.replaceId = null;
+    const lead = [said, ...T.notes.splice(0)].filter(Boolean).join(' ');
+    const res = await guide.submitBooking(outValues(final, T.form.fields), { kind: 'act', talk: T.id, act: 'edit' }, mine, { replaceId, lead });
     if (stale(T, mine) || res.kind === 'stale') return;
     if (res.kind === 'card' || res.kind === 'missing') {
       T.editing = false;
@@ -497,6 +548,7 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     T.values = v;
     T.partial = { ...T.partial, [key]: {} };
     T.skipped = T.skipped.filter((k) => k !== key);
+    unsuggest(T, [...Object.keys(p.sets), key]);
     if (key === 'truckType') {
       T.confirmed = truckKey(T.values);
       T.help = false;
@@ -585,6 +637,174 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     rerender();
   }
 
+  // ---------- repeat and suggestions ----------
+
+  const pickAck = (T: TalkState) => ['Got it.', 'Noted.', 'Perfect.'][T.n++ % 3]!;
+
+  /** A past shipment as a new draft: its route, truck and goods; the next valid day at its usual time. The original is never changed. */
+  async function applyTemplate(T: TalkState, mine: number, r: RecentShipment) {
+    const { kept, dropped } = cleanPrefill(T.form.fields, r.values);
+    const n = nextPickup(r.usualTime ?? T.habits?.usualTime);
+    T.values = {
+      ...(val(T, 'sourcingMode') ? { sourcingMode: val(T, 'sourcingMode') } : {}),
+      ...kept,
+      pickupDate: n.date,
+      reportingAt: n.reportingAt,
+    };
+    T.start = 'repeat';
+    T.from = r.card?.number ?? r.label;
+    T.detailsDone = true;
+    T.suggested = [...Object.keys(kept).filter((k) => k !== 'pickup' && k !== 'drop'), 'pickupDate', 'reportingAt'];
+    T.wantCarrier = r.carrierId ?? null;
+    T.confirmed = '';
+    T.picked = null;
+    T.trail = [];
+    T.help = false;
+    T.lane = { key: '', data: null };
+    T.av = { key: '', data: null, asked: '' };
+    const like = r.card ? `a new booking like ${r.card.number}` : 'a new booking like that one';
+    const lost = dropped.length ? ` ${dropped.join(', ')} could not be kept, so I'll ask again.` : '';
+    await proceed(T, mine, `Great, ${like}. I suggested ${pickupWords(n.date, n.time).replace(/^(Today|Tomorrow)/, (w) => w.toLowerCase())} for the pickup.${lost}`);
+  }
+
+  /** Typed words while the repeat list is open: the user's shipments matching them. */
+  async function searchTemplates(T: TalkState, mine: number, q: string) {
+    const slot: Slot = { id: null };
+    typing(slot, 'Looking for your shipments…');
+    let found: RecentShipment[] | null = null;
+    try {
+      const r = await api<{ recent: RecentShipment[] }>(`/assistant/guide/booking-templates?${new URLSearchParams({ q })}`);
+      found = (r.recent ?? []).filter((x) => x.card);
+    } catch {
+      found = null;
+    }
+    if (stale(T, mine)) return dropSlot(slot);
+    if (found === null) return askWith(T, 'template', failedAsked(T, "I couldn't search your shipments just now. Shall I try again?"), slot);
+    if (found.length === 0) return askKey(T, 'template', `I couldn't find a shipment matching “${q}”.`, slot);
+    for (const r of found) T.pool[r.card!.number] = r;
+    T.listed = found.map((r) => r.card!.number);
+    askKey(T, 'template', `I found ${found.length === 1 ? 'one shipment' : `${found.length} shipments`} for “${q}”.`, slot);
+  }
+
+  // ---------- the summary, edited in place ----------
+
+  function editSpec(T: TalkState, key: string): SummaryEdit | null {
+    const f = fieldOf(T, key);
+    const opts = (list: { label: string; value: string; hint?: string }[]) => list;
+    switch (key) {
+      case 'pickup':
+      case 'drop':
+        return { key, label: f?.label ?? key, kind: 'choice', value: val(T, key), options: opts(choicesFor(T, key).map((c) => ({ label: c.label, value: c.value }))) };
+      case 'pickupDate':
+        return { key, label: 'Pickup date', kind: 'date', value: val(T, 'pickupDate'), min: istDate(0), max: istDate(MAX_DAYS_AHEAD) };
+      case 'reportingAt':
+        return { key, label: 'Reporting time', kind: 'time', value: val(T, 'reportingAt').slice(11, 16) };
+      case 'truckType': {
+        const list = suggestedTrucks(T).map((t) => ({ label: t.truckType, value: t.truckType, hint: t.capacity ?? undefined }));
+        return list.length ? { key, label: 'Truck', kind: 'choice', value: val(T, key), options: list } : null;
+      }
+      case 'bodyType':
+        return f?.options?.length ? { key, label: 'Body type', kind: 'choice', value: val(T, key), options: [{ label: 'Any', value: '' }, ...f.options.map((o) => ({ label: o, value: o }))] } : null;
+      case 'material':
+        return {
+          key,
+          label: 'Material',
+          kind: 'goods',
+          value: val(T, 'material'),
+          second: val(T, 'packageQty'),
+          third: val(T, 'packageUnit'),
+          options: (f?.options ?? []).map((o) => ({ label: o, value: o })),
+          unitOptions: fieldOf(T, 'packageUnit')?.options ?? [],
+        };
+      case 'weight':
+        return { key, label: 'Weight', kind: 'weight', value: val(T, 'weight'), second: val(T, 'weightUnit'), unitOptions: fieldOf(T, 'weightUnit')?.options ?? [] };
+      case 'budget':
+        return f ? { key, label: 'Budget (₹)', kind: 'number', value: val(T, key) } : null;
+      case 'contracts': {
+        if (modeOf(T) !== 'CONTRACT' || !T.lane.data?.carriers.length) return null;
+        return {
+          key,
+          label: 'Contract carriers',
+          kind: 'carriers',
+          value: contractIds(T.values).join(','),
+          options: T.lane.data.carriers.map((c) => ({ label: c.name, value: c.id, hint: rupees(c.rate) })),
+        };
+      }
+      default:
+        return f && f.kind === 'text' ? { key, label: f.label, kind: 'text', value: val(T, key) } : null;
+    }
+  }
+
+  /** Checks one change from the card; the reason when it is refused. */
+  function checkEdit(T: TalkState, key: string, next: Values): string | null {
+    if (key === 'truckType' && !suggestedTrucks(T).some((t) => t.truckType === next.truckType)) return 'Choose one of the trucks offered on this route.';
+    if (key === 'contracts') {
+      const ids = contractIds(next);
+      if (!ids.length) return 'Tick at least one carrier to offer it to.';
+      if (!ids.every((id) => T.lane.data?.carriers.some((c) => c.id === id))) return 'Choose carriers with a rate for this route, truck and date.';
+      return null;
+    }
+    const keys = key === 'pickup' || key === 'drop' ? ['pickup', 'drop'] : key === 'pickupDate' ? ['pickupDate', 'reportingAt'] : [...(LINE_COVERS[key] ?? [key])];
+    const errs = validateBooking(next, T.form.fields, keys);
+    const first = Object.values(errs)[0];
+    if (first) return first;
+    if (key === 'material' && !(next.material ?? '').trim()) return 'Enter the material.';
+    return null;
+  }
+
+  async function saveEdit(messageId: string, key: string, value: string, second?: string, third?: string): Promise<string | null> {
+    const T = tRef.current;
+    if (!T || !isBooking(T) || T.phase !== 'review') return 'This booking has moved on. Use the latest summary.';
+    let next: Values = { ...T.values };
+    const v = value.trim();
+    if (key === 'reportingAt') next.reportingAt = /^\d{2}:\d{2}$/.test(v) ? `${val(T, 'pickupDate')}T${v}` : '';
+    else if (key === 'pickupDate') next = applyChange(next, 'pickupDate', v);
+    else if (key === 'material') next = { ...next, material: v, packageQty: (second ?? '').trim(), packageUnit: (third ?? '').trim() };
+    else if (key === 'weight') next = { ...next, weight: v, weightUnit: (second ?? '').trim() };
+    else if (key === 'contracts') next = withContracts(next, v.split(',').filter(Boolean));
+    else next = { ...next, [key]: v };
+    const bad = checkEdit(T, key, key === 'pickupDate' && !next.reportingAt ? { ...next, reportingAt: val(T, 'reportingAt') } : next);
+    if (bad) return bad;
+    if (key === 'pickupDate' && !next.reportingAt && val(T, 'reportingAt')) return 'That reporting time has passed on that day. Change the reporting time too.';
+    const ran = await withBusy(async (mine) => {
+      T.values = next;
+      unsuggest(T, [key, ...(LINE_COVERS[key] ?? [])]);
+      if (key === 'pickupDate' || key === 'reportingAt') unsuggest(T, ['pickupDate', 'reportingAt']);
+      T.editing = true;
+      T.phase = 'asking';
+      T.replaceId = messageId;
+      patchMessage(messageId, { status: 'streaming', pendingLabel: 'Updating your booking…', content: '', action: undefined });
+      await proceed(T, mine);
+      // A change that needs a new answer (a truck no longer offered) asks it in the chat; the old summary goes.
+      if (T.replaceId === messageId) {
+        patchMessage(messageId, { hidden: true, status: 'done', pendingLabel: undefined });
+        T.replaceId = null;
+      }
+    });
+    return ran ? null : 'One moment, I am still working on the last step.';
+  }
+
+  /** The summary card of the open booking, editable in place; null for any other card. */
+  function editorFor(m: ChatMessage): BookingEditor | null {
+    const T = tRef.current;
+    if (!T || !isBooking(T) || T.phase !== 'review' || !m.action || m.action.kind !== 'CREATE_BOOKING' || m.action.status !== 'PENDING') return null;
+    if (m.changeIntent?.kind !== 'act' || m.changeIntent.talk !== T.id) return null;
+    const keyOf = (label: string) => LINE_KEYS[label] ?? null;
+    return {
+      rowFor: (label) => {
+        const key = keyOf(label);
+        return key ? editSpec(T, key) : null;
+      },
+      suggested: (label) => {
+        const key = keyOf(label);
+        if (!key) return false;
+        return [key, ...(LINE_COVERS[key] ?? [])].some((k) => T.suggested.includes(k));
+      },
+      extras: EXTRA_KEYS.filter((k) => !val(T, k)).map((k) => editSpec(T, k)).filter((x): x is SummaryEdit => !!x),
+      save: (key, value, second, third) => saveEdit(m.id, key, value, second, third),
+    };
+  }
+
   // ---------- acts of the open conversation ----------
 
   async function act(T: TalkState, mine: number, intent: Extract<GuideIntent, { kind: 'act' }>) {
@@ -595,22 +815,54 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
       case 'repeat': {
         const r = T.recent[Number(arg)];
         if (!r) return;
-        const given = Object.fromEntries(Object.entries(r.values).filter(([k]) => !REPEAT_SKIPS.includes(k)));
-        const { kept, dropped } = cleanPrefill(T.form.fields, given);
-        T.values = { ...(val(T, 'sourcingMode') ? { sourcingMode: val(T, 'sourcingMode') } : {}), ...kept };
-        T.confirmed = '';
-        T.picked = null;
-        T.trail = [];
-        T.help = false;
-        T.lane = { key: '', data: null };
-        T.av = { key: '', data: null, asked: '' };
-        return proceed(T, mine, `I filled in what I could from that shipment.${dropped.length ? ` ${dropped.join(', ')} could not be kept, so I'll ask again.` : ''}`);
+        return applyTemplate(T, mine, r);
       }
       case 'repeatList':
         return tell({
           text: 'Which shipment would you like to repeat?',
-          chips: [...T.recent.map((r, i) => actChip(T, `Repeat: ${r.label}`, 'repeat', String(i))), MENU_CHIP],
+          chips: [...T.recent.map((r, i) => (r.card ? templateChip(T, r) : actChip(T, `Repeat: ${r.label}`, 'repeat', String(i)))), MENU_CHIP],
         });
+      case 'start':
+        T.start = arg === 'repeat' ? 'repeat' : 'new';
+        // The optional details are in the summary: no extra question on the fast paths.
+        T.detailsDone = true;
+        return proceed(T, mine, T.start === 'new' ? 'Sure, a new one.' : '');
+      case 'useTemplate': {
+        const r = T.pool[arg];
+        if (!r) return;
+        return applyTemplate(T, mine, r);
+      }
+      case 'useGoods': {
+        const g = T.habits?.goods[Number(arg)];
+        if (!g) return;
+        const { kept } = cleanPrefill(T.form.fields, g.values);
+        T.values = { ...T.values, ...kept };
+        T.whatDone = true;
+        T.suggested = [...new Set([...T.suggested, ...['packageQty', 'weight'].filter((k) => kept[k])])];
+        return proceed(T, mine, pickAck(T));
+      }
+      case 'whatElse':
+        T.whatDone = true;
+        return proceed(T, mine, 'Okay.');
+      case 'useRoute': {
+        const r = T.habits?.routes[Number(arg)];
+        if (!r) return;
+        const { kept } = cleanPrefill(T.form.fields, { ...r.values, ...(r.truckType && !val(T, 'truckType') ? { truckType: r.truckType } : {}) });
+        T.values = { ...T.values, ...kept };
+        T.whereDone = true;
+        if (kept.truckType) T.suggested = [...new Set([...T.suggested, 'truckType'])];
+        T.wantCarrier = r.carrierId ?? null;
+        return proceed(T, mine, pickAck(T));
+      }
+      case 'whereElse':
+        T.whereDone = true;
+        return proceed(T, mine, 'Okay.');
+      case 'when': {
+        const day = arg.slice(0, 10);
+        T.values = applyChange(applyChange(T.values, 'pickupDate', day), 'reportingAt', arg);
+        unsuggest(T, ['pickupDate', 'reportingAt']);
+        return proceed(T, mine, `${pickupWords(day, arg.slice(11, 16))} works.`);
+      }
       case 'recent': {
         const key = arg as 'pickup' | 'drop';
         const recent = fieldOf(T, key)?.recentOptions ?? [];
@@ -808,6 +1060,33 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
       await aim(T, ct.key, ct.value, false);
       return 'handled';
     }
+    // The fast-booking steps read typed words their own way.
+    if (key === 'start') {
+      const want = /\b(repeat|again|same|previous|last|old)\b/i.test(t) ? 'repeat' : /\b(new|create|fresh|different)\b/i.test(t) ? 'new' : null;
+      if (want) {
+        user();
+        await withBusy((mine) => act(T, mine, { kind: 'act', talk: T.id, act: 'start', arg: want }));
+        return 'handled';
+      }
+    }
+    if (key === 'template' && !isUnsure(t) && !isSkip(t) && !isNo(t)) {
+      if (/^(new|create)\b/i.test(t)) {
+        user();
+        await withBusy((mine) => act(T, mine, { kind: 'act', talk: T.id, act: 'start', arg: 'new' }));
+        return 'handled';
+      }
+      if (looksLikeQuestion(t) && t.length > 40) return 'ai';
+      user();
+      await withBusy((mine) => searchTemplates(T, mine, t));
+      return 'handled';
+    }
+    if ((key === 'what' || key === 'where') && !isUnsure(t) && !isSkip(t) && !isNo(t) && !looksLikeQuestion(t)) {
+      user();
+      if (key === 'what') T.whatDone = true;
+      else T.whereDone = true;
+      await withBusy((mine) => answerKey(T, mine, key === 'what' ? 'material' : 'pickup', t, false));
+      return 'handled';
+    }
     // At the optional details a field name asks that field, and "that's all" moves on.
     if (key === 'details') {
       const bt = bareTarget(t);
@@ -871,7 +1150,7 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
           throw e;
         }
         if (epochRef.current !== mine) return;
-        const { form, recent } = res;
+        const { form, recent, suggestions } = res;
         if (!form.fields.find((f) => f.key === 'pickup')?.options?.length) {
           emit(slot, assistantMsg({
             text: 'I book from your saved addresses, so please save your addresses first. Then we can start.',
@@ -882,7 +1161,12 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
         // A repeat copies the route, truck, material, unit and weight: never the date, time or quantity.
         const given = Object.fromEntries(Object.entries(intent.prefill ?? {}).filter(([k]) => !(intent.label && REPEAT_SKIPS.includes(k))));
         const { kept, dropped } = cleanPrefill(form.fields, given);
-        const T = newTalk(`talk-${++talkSeq}`, 'booking', form, mine, kept, (recent ?? []).slice(0, 3));
+        const T = newTalk(`talk-${++talkSeq}`, 'booking', form, mine, kept, recent ?? [], suggestions ?? null);
+        // A repeat started elsewhere (a prefilled intent) is already a repeat: no repeat or new question.
+        if (intent.label && Object.keys(kept).length) {
+          T.start = 'repeat';
+          T.from = intent.label;
+        }
         tRef.current = T;
         const lead = intent.label
           ? `I filled in what I could from that shipment.${dropped.length ? ` ${dropped.join(', ')} could not be kept, so I'll ask again.` : ''}`
@@ -966,6 +1250,8 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
       if (I.key === 'weight') return `${stored} ${val(T, 'weightUnit')}` === I.value;
       return stored === I.value;
     },
+    /** The booking summary of the open conversation, editable in place (null for any other card). */
+    editorFor,
     /** Does the open question keep the files waiting in the composer (a POD)? */
     keepsFiles: (): boolean => !!T && T.phase === 'asking' && T.current !== null && !!T.form.guideAction?.withFiles,
     /** The answers so far as "Label: value" lines (a spoken answer sent to the AI carries them). */

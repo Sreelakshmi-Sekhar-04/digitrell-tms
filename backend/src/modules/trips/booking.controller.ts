@@ -2,6 +2,9 @@ import { asyncHandler } from '../../utils/async-handler';
 import { bodyOf, companyOf, userOf } from '../../utils/request.utils';
 import * as bookingService from './booking.service';
 import * as availability from './availability.service';
+import * as templates from './booking-templates.service';
+
+const one = (v: unknown) => (v == null ? undefined : String(Array.isArray(v) ? v[0] : v));
 
 export const laneInfo = asyncHandler(async (req, res) => {
   const q = req.query;
@@ -25,14 +28,22 @@ export const create = asyncHandler(async (req, res) => {
 });
 
 export const recent = asyncHandler(async (req, res) => {
-  res.json(await bookingService.recentBookings(companyOf(req)));
+  const limit = Number(one(req.query.limit));
+  res.json(
+    await bookingService.recentBookings(companyOf(req), {
+      q: one(req.query.q)?.slice(0, 80),
+      limit: Number.isFinite(limit) && limit > 0 ? limit : undefined,
+    }),
+  );
+});
+
+export const suggestions = asyncHandler(async (req, res) => {
+  res.json(await templates.bookingSuggestions(companyOf(req)));
 });
 
 export const contracts = asyncHandler(async (req, res) => {
   res.json(await availability.activeContracts(companyOf(req)));
 });
-
-const one = (v: unknown) => (v == null ? undefined : String(Array.isArray(v) ? v[0] : v));
 
 export const routeAvailability = asyncHandler(async (req, res) => {
   const q = req.query;

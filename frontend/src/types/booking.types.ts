@@ -58,7 +58,32 @@ export interface RecentBooking {
   oversized?: boolean;
   weightTonnes: number | null;
   lastBooked: string;
-  deliveryOrderNo?: string | null;
+  /** Template card (GET /bookings/recent): the shipment it was made from, its carrier and method, how often booked. */
+  id?: string;
+  number?: string;
+  pickupCity?: string;
+  dropCity?: string;
+  sourcingMode?: SourcingMode | null;
+  carrierId?: string | null;
+  carrierName?: string | null;
+  /** The usual reporting time of this kind of shipment (HH:mm, India). */
+  usualTime?: string | null;
+  times?: number;
+}
+
+/** The user's usual goods, routes and time (GET /bookings/suggestions); empty lists without history. */
+export interface BookingHabitsData {
+  goods: { material: string; packageUnit: string | null; packageQty: number | null; weightTonnes: number | null; times: number }[];
+  routes: {
+    pickupAddressId: string;
+    dropAddressId: string;
+    pickupName: string;
+    dropName: string;
+    lane: string;
+    truckType: string | null;
+    times: number;
+  }[];
+  usualTime: string | null;
 }
 export type SourcingMode = 'CONTRACT' | 'BROADCAST';
 

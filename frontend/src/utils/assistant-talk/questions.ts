@@ -3,7 +3,7 @@
  * (as one ordered list; the chat shows two and puts the rest behind More options). Pure: state in, message out.
  */
 import { REPORTING_TIMES, MAX_DAYS_AHEAD, quickDates, timePassed } from '@/utils/assistant-schedule.utils';
-import { istDate } from '@/utils/date.utils';
+import { istDate, istDayOf } from '@/utils/date.utils';
 import { onDay } from '@/utils/availability-text.utils';
 import { rupees } from '@/utils/format.utils';
 import { suggestTrucks, suggestedFleetText, type SuggestedTruck } from '@/utils/booking-trucks.utils';
@@ -11,7 +11,8 @@ import type { AssistantFormField, GuideBlock, GuideChip, GuideIntent } from '@/t
 import { contractIds, isBroadcast, isContract } from './booking.utils';
 import type { Choice } from './parse';
 import { friendlyDay, parseNumber, plusDays, timeLabel, dayLabel, readable } from './parse';
-import { fieldOf, isBooking, isOptional, optionalKeys, val, type TalkState } from './flow';
+import { fieldOf, isBooking, isOptional, optionalKeys, val, type RecentShipment, type TalkState } from './flow';
+import { nextPickup, pickupWords } from '@/utils/booking-suggest.utils';
 
 /** One message to say: its text and what it offers. */
 export interface Asked {
@@ -223,11 +224,37 @@ function bookingQuestion(T: TalkState, key: string): Asked | null {
         chips: [
           ...toChips(T, 'sourcingMode', choicesFor(T, 'sourcingMode')),
           actChip(T, 'Help me choose', 'helpMethod'),
-          ...(T.recent.length ? T.recent.map((r, i) => actChip(T, `Repeat: ${r.label}`, 'repeat', String(i))) : []),
           { kind: 'link', label: 'Use the booking page', value: 'Use the booking page', href: '/shipments/new' },
           MENU_CHIP,
         ],
       };
+    case 'start':
+      return {
+        text: 'Would you like to repeat a previous shipment, or create a new one?',
+        chips: [actChip(T, 'Repeat a previous shipment', 'start', 'repeat'), actChip(T, 'Create a new shipment', 'start', 'new'), MENU_CHIP],
+      };
+    case 'template':
+      return templateQuestion(T);
+    case 'what': {
+      const goods = T.habits?.goods ?? [];
+      return {
+        text: 'What are you shipping this time?',
+        chips: [
+          ...goods.map((g, i) => actChip(T, g.label, 'useGoods', String(i), { hint: g.times > 1 ? `${g.times}×` : undefined })),
+          actChip(T, 'Something else', 'whatElse'),
+        ],
+      };
+    }
+    case 'where': {
+      const routes = T.habits?.routes ?? [];
+      return {
+        text: 'Where is it going? Here are your usual routes.',
+        chips: [
+          ...routes.map((r, i) => actChip(T, r.label, 'useRoute', String(i), { hint: r.times > 1 ? `${r.times}×` : undefined, sub: r.truckType ?? undefined })),
+          actChip(T, 'Another route', 'whereElse'),
+        ],
+      };
+    }
     case 'pickup':
       return { text: 'Where should we pick up your shipment?', chips: placeChips(T, 'pickup') };
     case 'drop':
@@ -270,8 +297,20 @@ function bookingQuestion(T: TalkState, key: string): Asked | null {
         chips: toChips(T, 'weightUnit', units),
       };
     }
-    case 'pickupDate':
+    case 'pickupDate': {
+      // With history: the next valid day at the usual time, in one tap (never a past date).
+      if (T.start !== null) {
+        const n = nextPickup(T.habits?.usualTime);
+        return {
+          text: 'When should we pick it up?',
+          chips: [
+            actChip(T, pickupWords(n.date, n.time), 'when', n.reportingAt, { suggested: true }),
+            ...dateChips(T, 'pickupDate'),
+          ],
+        };
+      }
       return { text: 'When should we pick it up?', chips: dateChips(T, 'pickupDate') };
+    }
     case 'reportingAt': {
       const day = val(T, 'pickupDate');
       return {
@@ -284,6 +323,35 @@ function bookingQuestion(T: TalkState, key: string): Asked | null {
     default:
       return null;
   }
+}
+
+/** One past shipment as a compact card: reference, route, booked date, carrier, truck and body, method and goods. */
+export function templateChip(T: TalkState, r: RecentShipment): GuideChip {
+  const c = r.card!;
+  return {
+    kind: 'record',
+    label: `${c.number} · ${c.lane}`,
+    value: c.number,
+    sub: [c.truck, c.method, c.goods].filter(Boolean).join(' · '),
+    intent: { kind: 'act', talk: T.id, act: 'useTemplate', arg: c.number },
+    record: {
+      id: c.number,
+      title: c.number,
+      meta: [`Booked ${dayLabel(istDayOf(new Date(c.bookedAt)))}`, c.carrier ?? '', c.route].filter(Boolean).join(' · '),
+      ...(c.times > 1 ? { badge: `${c.times}×` } : {}),
+    },
+  };
+}
+
+/** Repeat: the listed past shipments (two shown, the rest with a filter under More options); typing searches. */
+function templateQuestion(T: TalkState): Asked {
+  const list = T.listed.map((n) => T.pool[n]).filter((r): r is RecentShipment => !!r?.card);
+  return {
+    text: list.length
+      ? 'Which shipment should I repeat? You can also type a reference or a place to search.'
+      : 'Type a reference or a place to search your shipments.',
+    chips: [...list.map((r) => templateChip(T, r)), actChip(T, 'Create a new shipment', 'start', 'new'), MENU_CHIP],
+  };
 }
 
 /** Contract only: who to offer it to, from the carriers that have a rate for this route, truck and date. */
@@ -434,6 +502,13 @@ export function recover(T: TalkState, key: string): Asked {
           text: "That's okay! You can choose based on your shipment requirements.",
           chips: [actChip(T, 'Show truck types', 'showTrucks'), actChip(T, 'Help me choose', 'helpTruck')],
         };
+      case 'start':
+        return mk('Repeat copies the route, truck and goods of a past shipment; you only check the date. New asks a few quick questions.');
+      case 'template':
+        return mk('Type a reference like SH-24101, a city or the goods, and I will look for it.');
+      case 'what':
+      case 'where':
+        return mk('Pick one of your usual ones, or choose the other option to answer yourself.');
       case 'material':
         return mk("A short description is enough, like 'Cotton bales'.");
       case 'packageQty':

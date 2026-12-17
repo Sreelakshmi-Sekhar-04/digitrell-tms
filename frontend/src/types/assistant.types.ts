@@ -330,3 +330,33 @@ export interface ChatMessage {
   /** A failed guided reply: the step to run again on Retry. */
   retryIntent?: GuideIntent;
 }
+
+/** One value of the booking summary that can be changed in the card itself. */
+export interface SummaryEdit {
+  key: string;
+  label: string;
+  /** goods: material, packages and unit; weight: number and unit; carriers: contract carriers to tick. */
+  kind: 'choice' | 'date' | 'time' | 'number' | 'text' | 'goods' | 'weight' | 'carriers';
+  /** The value as the input holds it (a time is HH:mm; carriers are comma-joined ids). */
+  value: string;
+  options?: { label: string; value: string; hint?: string }[];
+  /** goods: the package count; weight: the unit. */
+  second?: string;
+  /** goods: the package unit. */
+  third?: string;
+  unitOptions?: string[];
+  min?: string;
+  max?: string;
+}
+
+/** The booking summary of the open conversation: which lines can be edited in place, and which values were suggested. */
+export interface BookingEditor {
+  /** The editor behind a summary line (by its label); null when the line is not edited here. */
+  rowFor: (label: string) => SummaryEdit | null;
+  /** True when the line shows a value filled by a suggestion (a repeated shipment, a usual route, the next date). */
+  suggested: (label: string) => boolean;
+  /** Optional details that are not on the summary yet. */
+  extras: SummaryEdit[];
+  /** Checks the change and prepares the summary again; resolves to the reason when it is refused. */
+  save: (key: string, value: string, second?: string, third?: string) => Promise<string | null>;
+}

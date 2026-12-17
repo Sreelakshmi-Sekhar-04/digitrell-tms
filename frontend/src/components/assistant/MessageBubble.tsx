@@ -7,7 +7,7 @@ import { actionNext } from '@/utils/assistant-guide.utils';
 import { suggestionChips } from '@/utils/assistant-talk/chips';
 import { timeIST } from '@/utils/date.utils';
 import { TEXT } from '@/constants/assistant.styles';
-import type { AssistantAction, ChatMessage, GuideBlock as Block, GuideChip, GuideIntent } from '@/types/assistant.types';
+import type { AssistantAction, BookingEditor, ChatMessage, GuideBlock as Block, GuideChip, GuideIntent } from '@/types/assistant.types';
 
 interface Props {
   message: ChatMessage;
@@ -33,6 +33,8 @@ interface Props {
   isLive?: (intent: GuideIntent | undefined) => boolean;
   /** Retry for a guided step that failed to load. */
   onGuideRetry?: (messageId: string, intent: GuideIntent) => void;
+  /** The open booking's summary, editable in place. */
+  editorFor?: (m: ChatMessage) => BookingEditor | null;
 }
 
 const stamp = (at?: string) => {
@@ -62,6 +64,7 @@ export function MessageBubble({
   isSelected,
   isLive,
   onGuideRetry,
+  editorFor,
 }: Props) {
   if (m.hidden) return null;
   const gap = grouped ? 'mt-0.5' : 'mt-2 first:mt-0';
@@ -159,6 +162,7 @@ export function MessageBubble({
             // A booking from the chat: Edit details sits in the card and asks what to change.
             onEdit={m.changeIntent && !carrier ? () => onGuidePick(m.changeIntent!, 'Edit details') : undefined}
             editDisabled={guideDisabled || (isLive ? !isLive(m.changeIntent) : false)}
+            editor={!carrier && !guideDisabled ? editorFor?.(m) : null}
           />
         </div>
       )}

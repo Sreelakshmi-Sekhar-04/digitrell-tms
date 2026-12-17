@@ -17,10 +17,43 @@ import {
 
 export type TalkType = 'booking' | 'form';
 
-/** A recent shipment the booking can repeat (server: GET /assistant/guide/booking-form). */
+/** A recent shipment the booking can repeat (server: GET /assistant/guide/booking-form and /booking-templates). */
 export interface RecentShipment {
   label: string;
   values: Record<string, string | number>;
+  /** What its card shows. */
+  card?: {
+    number: string;
+    route: string;
+    lane: string;
+    bookedAt: string;
+    carrier: string | null;
+    truck: string;
+    method: string | null;
+    goods: string;
+    times: number;
+  };
+  /** Its contract carrier: ticked again only while it still has a rate for the new route, truck and date. */
+  carrierId?: string | null;
+  /** Its usual reporting time (HH:mm, India). */
+  usualTime?: string | null;
+}
+
+/** One suggestion of "Create a new shipment" (goods or a route), from the user's own history. */
+export interface Habit {
+  label: string;
+  times: number;
+  values: Record<string, string | number>;
+  truckType?: string | null;
+  /** The contract carrier usually used on this route (ticked only while it still has a rate). */
+  carrierId?: string | null;
+}
+
+/** The user's usual goods, routes and reporting time (server: GET /assistant/guide/booking-form). */
+export interface BookingHabits {
+  goods: Habit[];
+  routes: Habit[];
+  usualTime: string | null;
 }
 
 /** The truck as it was shown when chosen: kept to say so if its free state changes once the date is known. */
@@ -72,10 +105,33 @@ export interface TalkState {
   avWant: string;
   /** After a question that has no key ("Anything else?", "What would you like to change?"): what typed words mean. */
   sub: 'else' | 'edit' | null;
+  /** With booking history: repeat a previous shipment or create a new one (null until chosen, or without history). */
+  start: 'repeat' | 'new' | null;
+  /** Every template seen in this talk, by its reference (a search adds to it). */
+  pool: Record<string, RecentShipment>;
+  /** The templates the repeat question lists now (a search narrows it). */
+  listed: string[];
+  /** The reference of the shipment this draft was made from. */
+  from: string | null;
+  /** New shipment: what the user usually ships, where and when. */
+  habits: BookingHabits | null;
+  /** The What and Where suggestion steps were answered (a suggestion or "something else"). */
+  whatDone: boolean;
+  whereDone: boolean;
+  /** Keys filled by a suggestion (template, habit, next date), marked Suggested on the summary until changed. */
+  suggested: string[];
+  /** The contract carrier to tick again once the rates for the new date are known. */
+  wantCarrier: string | null;
+  /** The summary message being replaced after an edit in the card. */
+  replaceId: string | null;
 }
 
 export const BOOKING_ORDER = [
   'sourcingMode',
+  'start',
+  'template',
+  'what',
+  'where',
   'pickup',
   'drop',
   'truckType',
@@ -123,6 +179,14 @@ export function needsAnswer(T: TalkState, key: string): boolean {
   switch (key) {
     case 'sourcingMode':
       return !ok('sourcingMode');
+    case 'start':
+      return T.start === null && T.recent.length > 0;
+    case 'template':
+      return T.start === 'repeat' && !T.from;
+    case 'what':
+      return T.start === 'new' && !T.whatDone && (T.habits?.goods.length ?? 0) > 0 && !val(T, 'material');
+    case 'where':
+      return T.start === 'new' && !T.whereDone && (T.habits?.routes.length ?? 0) > 0 && !(val(T, 'pickup') && val(T, 'drop'));
     case 'pickup':
     case 'drop':
     case 'material':
@@ -185,6 +249,7 @@ export const newTalk = (
   epoch: number,
   values: Values,
   recent: RecentShipment[] = [],
+  habits: BookingHabits | null = null,
 ): TalkState => ({
   id,
   type,
@@ -210,6 +275,21 @@ export const newTalk = (
   names: {},
   avWant: '',
   sub: null,
+  start: null,
+  pool: Object.fromEntries(recent.filter((r) => r.card).map((r) => [r.card!.number, r])),
+  listed: recent.filter((r) => r.card).map((r) => r.card!.number),
+  from: null,
+  habits,
+  whatDone: false,
+  whereDone: false,
+  suggested: [],
+  wantCarrier: null,
+  replaceId: null,
 });
+
+/** The suggested keys, without the ones just answered by the user. */
+export const unsuggest = (T: TalkState, keys: string[]) => {
+  T.suggested = T.suggested.filter((k) => !keys.includes(k));
+};
 
 export const talkIntent = (T: TalkState, kind: 'resume' | 'stop'): GuideIntent => ({ kind, talk: T.id });

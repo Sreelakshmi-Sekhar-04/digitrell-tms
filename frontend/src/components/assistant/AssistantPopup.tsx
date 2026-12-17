@@ -467,6 +467,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                         isSelected={selected}
                         isLive={live}
                         onGuideRetry={guide.retry}
+                        editorFor={talk.editorFor}
                       />
                     );
                   })}

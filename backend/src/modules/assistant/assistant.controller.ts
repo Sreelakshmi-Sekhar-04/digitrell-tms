@@ -97,6 +97,10 @@ export const guidedBookingForm = asyncHandler(async (req, res) => {
   res.json(await assistantGuide.guidedBookingForm(contextOf(req)));
 });
 
+export const guidedBookingTemplates = asyncHandler(async (req, res) => {
+  res.json(await assistantGuide.guidedBookingTemplates(contextOf(req), String(req.query.q ?? '')));
+});
+
 export const guidedBookingCarriers = asyncHandler(async (req, res) => {
   res.json(await assistantGuide.guidedBookingCarriers(contextOf(req), req.query));
 });

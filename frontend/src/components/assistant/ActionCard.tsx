@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/Button';
 import { BTN_SECONDARY_CLASS, CARD_CLASS, TEXT } from '@/constants/assistant.styles';
 import { effectiveStatus } from '@/utils/assistant-guide.utils';
 import { readable } from '@/utils/assistant-talk/parse';
-import type { ActionStatus, AssistantAction } from '@/types/assistant.types';
+import { SummaryEdit } from './SummaryEdit';
+import type { ActionStatus, AssistantAction, BookingEditor } from '@/types/assistant.types';
 
 interface Props {
   action: AssistantAction;
@@ -19,13 +20,17 @@ interface Props {
   /** A booking from the guided flow: reopens its form with every answer kept (shown as Edit details in the card). */
   onEdit?: () => void;
   editDisabled?: boolean;
+  /** The open booking's summary: lines edited in place and suggested values marked. */
+  editor?: BookingEditor | null;
 }
 
 const EXPIRED_TEXT = 'This one has expired. Just ask me again and I will get it ready afresh.';
 const DANGER_TEXT = 'This cannot be undone.';
 
 /** Confirm card under an assistant message: all values are shown as plain text. */
-export function ActionCard({ action, onPatch, onRefresh, onNavigate, onEdit, editDisabled }: Props) {
+export function ActionCard({ action, onPatch, onRefresh, onNavigate, onEdit, editDisabled, editor }: Props) {
+  // The line (or added detail) being changed in the card.
+  const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState<'confirm' | 'cancel' | null>(null);
   // A second click in the same tick must not send twice (state is stale until the next render).
   const inFlight = useRef(false);
@@ -34,6 +39,8 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onEdit, edi
 
   const status: ActionStatus = effectiveStatus(action);
   const pending = status === 'PENDING';
+  const editable = !!editor && pending && busy === null;
+  const extraSpec = editing?.startsWith('+') ? (editor?.extras.find((x) => x.key === editing.slice(1)) ?? null) : null;
   const base = `/assistant/actions/${encodeURIComponent(action.id)}`;
 
   async function run(kind: 'confirm' | 'cancel') {
@@ -106,18 +113,74 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onEdit, edi
       <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 px-3 py-0.5 text-[13px] leading-snug">
         {action.lines.map((l, i) => {
           const key = /offer|amount|price|total|rate|₹/i.test(l.label + l.value);
+          const spec = editable ? editor!.rowFor(l.label) : null;
+          const hint = editable && editor!.suggested(l.label);
+          if (spec && editing === l.label)
+            return (
+              <SummaryEdit
+                key={`${l.label}-${i}-edit`}
+                spec={spec}
+                onCancel={() => setEditing(null)}
+                onSave={(v, a, b) => editor!.save(spec.key, v, a, b)}
+              />
+            );
           return (
             <div
               key={`${l.label}-${i}`}
               data-testid="assistant-action-line"
+              data-label={l.label}
               className={`col-span-2 grid grid-cols-subgrid items-baseline py-0.5 ${i > 0 ? 'border-t border-line-faint' : ''} ${key ? '-mx-3 bg-brand-tint px-3' : ''}`}
             >
-              <dt className="text-ink-muted">{l.label}</dt>
-              <dd className={`break-words text-right ${key ? 'text-[15px] font-bold text-brand-dark' : 'font-medium'}`}>{readable(l.value)}</dd>
+              <dt className="text-ink-muted">
+                {l.label}
+                {hint && (
+                  <span data-testid="summary-suggested" className="ml-1 rounded-full bg-brand-soft px-1.5 text-[10.5px] font-semibold text-brand-dark">
+                    Suggested
+                  </span>
+                )}
+              </dt>
+              <dd className={`flex items-baseline justify-end gap-1.5 break-words text-right ${key ? 'text-[15px] font-bold text-brand-dark' : 'font-medium'}`}>
+                <span className="min-w-0">{readable(l.value)}</span>
+                {spec && (
+                  <button
+                    type="button"
+                    data-testid="summary-edit"
+                    data-key={spec.key}
+                    aria-label={`Change ${l.label.toLowerCase()}`}
+                    disabled={editing !== null}
+                    onClick={() => setEditing(l.label)}
+                    className="shrink-0 self-center rounded px-1 text-[12px] font-semibold text-brand-dark underline-offset-2 hover:underline disabled:opacity-50 [@media(pointer:coarse)]:min-h-[32px]"
+                  >
+                    Change
+                  </button>
+                )}
+              </dd>
             </div>
           );
         })}
+        {editable && extraSpec && <SummaryEdit spec={extraSpec} onCancel={() => setEditing(null)} onSave={(v, a, b) => editor!.save(extraSpec.key, v, a, b)} />}
       </dl>
+      {editable && editor!.extras.length > 0 && editing === null && (
+        <div className="px-3 pb-1">
+          <label className="sr-only" htmlFor={`add-detail-${action.id}`}>
+            Add a detail
+          </label>
+          <select
+            id={`add-detail-${action.id}`}
+            data-testid="summary-add"
+            value=""
+            onChange={(e) => e.target.value && setEditing(`+${e.target.value}`)}
+            className="h-7 rounded-btn border border-dashed border-line-strong bg-white px-2 text-[12.5px] text-brand-dark"
+          >
+            <option value="">+ Add a detail (budget, notes…)</option>
+            {editor!.extras.map((x) => (
+              <option key={x.key} value={x.key}>
+                {x.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className="px-3 pb-2.5">
 
       {pending && (

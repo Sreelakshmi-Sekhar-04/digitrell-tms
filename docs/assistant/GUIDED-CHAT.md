@@ -132,3 +132,22 @@ Same order as the Book a shipment page. Design:
 - Tests: `assistant.method-first.ui`, `assistant.method-first.phone`, `assistant.booking-steps.*`, `assistant.guided.*`,
   `book-shipment.guided.ui`. Screenshots: `screenshots/method-first/` and `40-booking-*` to `49-booking-*`.
 - Not covered: several trucks per booking, payment terms, several materials or package dimensions (use the booking page).
+
+## 8. Repeat or new, with suggestions (December 2026)
+
+Design and field groups (reusable, rechecked, always fresh):
+[2026-12-17-fast-repeat-booking-design.md](../superpowers/specs/2026-12-17-fast-repeat-booking-design.md).
+
+- After Contract or Broadcast: **Repeat a previous shipment** or **Create a new shipment** (only with booking history).
+- Repeat: two template cards (reference, route, booked date, carrier, truck and body, method, goods) and the rest under More options
+  with a filter; typed words search every past shipment (`GET /assistant/guide/booking-templates?q=`). Cancelled shipments and
+  ones with a rejected approval are never templates. A pick makes a new draft with the next valid day at the usual time; the
+  truck and the contract are checked again, and the old contract carrier is ticked again only while it still has a rate.
+- New: What (usual goods with packages and weight), Where (usual routes, both places in one tap), the truck, When (the next valid
+  day at the usual time, or a date and time) and the summary. "Something else" / "Another route" fall back to the plain questions.
+- Summary: the same server-prepared card and Confirm, with **Change** on each line (a list, date, time or typed value in the card),
+  **Suggested** on values that came from a template or habit, and **+ Add a detail**. A change is checked with the booking's own
+  rules, then the card is prepared again in the same place; a change that needs a new answer asks it in the chat.
+- Without history the flow is the plain one above (no empty suggestion steps).
+- Book a shipment page: the same templates (search and Show more), the same next-date rule, and "Your usual" routes and goods.
+- Tests: `assistant.fast-booking.ui`, `booking.templates.api`. Screenshots: `screenshots/fast-booking/`.
