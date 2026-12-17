@@ -178,6 +178,7 @@ went wrong together:
   options). Retryable errors keep *Try again*.
 - A question that names a choice is not that choice: "what does broadcast mean?" at the method question goes to the
   AI and the question stays open (`asksAbout`); before, it was taken as the answer *Broadcast*.
+- While a list with a search is open, a typed question still goes to the AI instead of being searched for.
 - The text for `ASSISTANT_NOT_CONFIGURED` says what is missing (the AI on this server) instead of blaming the company.
 - One send at a time: a second Enter or click while the first send is under way does nothing.
 
