@@ -22,7 +22,7 @@ interface Props {
 }
 
 const ROW =
-  'flex min-h-[36px] w-full min-w-0 items-center gap-2 border-b border-line-faint px-3 py-1.5 text-left last:border-b-0 hover:bg-brand-tint focus-visible:bg-brand-tint focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 [@media(pointer:coarse)]:min-h-[44px]';
+  'flex min-h-[38px] w-full min-w-0 items-center gap-2 border-b border-line-faint px-3.5 py-1.5 text-left last:border-b-0 hover:bg-brand-tint focus-visible:bg-brand-tint focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 [@media(pointer:coarse)]:min-h-[44px]';
 
 /** The expanded More options: every remaining choice in one compact column, like a list message. It scrolls inside 240 px. */
 export function OptionList({ items, onPick, disabled, isSelected, isLive, onNavigate, multi }: Props) {
@@ -84,7 +84,7 @@ export function OptionList({ items, onPick, disabled, isSelected, isLive, onNavi
   };
 
   return (
-    <div className="mt-1.5 overflow-hidden rounded-xl border border-line bg-white" data-testid="assistant-list-wrap">
+    <div className="mt-1.5 overflow-hidden rounded-2xl border border-line bg-white shadow-[0_1px_2px_rgba(23,33,43,.05)]" data-testid="assistant-list-wrap">
       {rows.length > FILTER_FROM && (
         <div className="border-b border-line p-1.5">
           <input

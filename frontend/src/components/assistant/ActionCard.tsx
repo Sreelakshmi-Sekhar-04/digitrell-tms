@@ -5,7 +5,7 @@ import { useRef, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { safeHref } from '@/utils/assistant.utils';
 import { Button } from '@/components/ui/Button';
-import { BTN_SECONDARY_CLASS, CARD_CLASS, TEXT } from '@/constants/assistant.styles';
+import { BTN_SECONDARY_CLASS, CARD_CLASS, CARD_HEAD_CLASS, PILL_PRIMARY_CLASS, PILL_SECONDARY_CLASS, TEXT } from '@/constants/assistant.styles';
 import { effectiveStatus } from '@/utils/assistant-guide.utils';
 import { readable } from '@/utils/assistant-talk/parse';
 import { SummaryEdit } from './SummaryEdit';
@@ -88,7 +88,7 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onEdit, edi
       <Button
         variant="secondary"
         size="sm"
-        className="[@media(pointer:coarse)]:min-h-[40px]"
+        className={`${PILL_SECONDARY_CLASS} [@media(pointer:coarse)]:min-h-[40px]`}
         data-testid={testId}
         disabled={busy !== null || editDisabled}
         onClick={onEdit}
@@ -107,10 +107,10 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onEdit, edi
       aria-label={action.title}
       className={`mt-1.5 w-full ${CARD_CLASS} text-ink`}
     >
-      <div className="border-b border-dashed border-line-strong bg-brand-soft px-3 py-1.5">
-        <h4 className={TEXT.subheading}>{action.title}</h4>
+      <div className={CARD_HEAD_CLASS}>
+        <h4 className={TEXT.heading}>{action.title}</h4>
       </div>
-      <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 px-3 py-0.5 text-[13px] leading-snug">
+      <dl className="grid grid-cols-[minmax(0,38%)_minmax(0,1fr)] gap-x-3 px-3.5 py-1 text-[13px] leading-snug">
         {action.lines.map((l, i) => {
           const key = /offer|amount|price|total|rate|₹/i.test(l.label + l.value);
           const spec = editable ? editor!.rowFor(l.label) : null;
@@ -129,12 +129,12 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onEdit, edi
               key={`${l.label}-${i}`}
               data-testid="assistant-action-line"
               data-label={l.label}
-              className={`col-span-2 grid grid-cols-subgrid items-baseline py-0.5 ${i > 0 ? 'border-t border-line-faint' : ''} ${key ? '-mx-3 bg-brand-tint px-3' : ''}`}
+              className={`col-span-2 grid grid-cols-subgrid items-baseline py-0.5 ${i > 0 ? 'border-t border-line-faint' : ''} ${key ? '-mx-3.5 bg-brand-soft px-3.5' : ''}`}
             >
-              <dt className="text-ink-muted">
-                {l.label}
+              <dt className="flex min-w-0 flex-wrap items-baseline gap-x-1 text-ink-muted">
+                <span>{l.label}</span>
                 {hint && (
-                  <span data-testid="summary-suggested" className="ml-1 rounded-full bg-brand-soft px-1.5 text-[10.5px] font-semibold text-brand-dark">
+                  <span data-testid="summary-suggested" className="rounded-full bg-brand-soft px-1.5 text-[10.5px] font-semibold text-brand-dark">
                     Suggested
                   </span>
                 )}
@@ -161,7 +161,7 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onEdit, edi
         {editable && extraSpec && <SummaryEdit spec={extraSpec} onCancel={() => setEditing(null)} onSave={(v, a, b) => editor!.save(extraSpec.key, v, a, b)} />}
       </dl>
       {editable && editor!.extras.length > 0 && editing === null && (
-        <div className="px-3 pb-1">
+        <div className="px-3.5 pb-1">
           <label className="sr-only" htmlFor={`add-detail-${action.id}`}>
             Add a detail
           </label>
@@ -181,7 +181,7 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onEdit, edi
           </select>
         </div>
       )}
-      <div className="px-3 pb-2.5">
+      <div className="px-3.5 pb-3">
 
       {pending && (
         <>
@@ -193,7 +193,7 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onEdit, edi
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <Button
               size="sm"
-              className={`[@media(pointer:coarse)]:min-h-[40px] ${action.danger ? '!bg-tone-danger hover:opacity-90' : ''}`}
+              className={`[@media(pointer:coarse)]:min-h-[40px] ${action.danger ? '!rounded-full !bg-tone-danger hover:opacity-90' : PILL_PRIMARY_CLASS}`}
               data-testid="assistant-action-confirm"
               loading={busy === 'confirm'}
               disabled={busy !== null}
@@ -205,7 +205,7 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onEdit, edi
             <Button
               variant="secondary"
               size="sm"
-              className="[@media(pointer:coarse)]:min-h-[40px]"
+              className={`${PILL_SECONDARY_CLASS} [@media(pointer:coarse)]:min-h-[40px]`}
               data-testid="assistant-action-cancel"
               loading={busy === 'cancel'}
               disabled={busy !== null}
@@ -277,7 +277,7 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onEdit, edi
           {(!detailOnly || (onEdit && error.edit)) && (
             <div className="mt-2 flex flex-wrap gap-2">
               {!detailOnly && (
-                <Button variant="secondary" size="sm" className="[@media(pointer:coarse)]:min-h-[44px]" onClick={() => void run(error.retry ?? 'confirm')}>
+                <Button variant="secondary" size="sm" className={`${PILL_SECONDARY_CLASS} [@media(pointer:coarse)]:min-h-[44px]`} onClick={() => void run(error.retry ?? 'confirm')}>
                   Try again
                 </Button>
               )}
