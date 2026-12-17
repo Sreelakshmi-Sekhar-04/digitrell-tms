@@ -146,7 +146,9 @@ for (const [w, h] of [
       await page.getByTestId('assistant-starter').filter({ hasText: 'View shipments' }).click();
       await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
       await noOverflow(page);
-      await page.getByTestId('assistant-menu').click();
+      // The header has no Main menu button any more: typing "menu" shows the menu.
+      await page.getByTestId('assistant-input').fill('menu');
+      await page.getByTestId('assistant-input').press('Enter');
       await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'Book a shipment' }).click();
       await expect(lastReply(page).getByTestId('assistant-form')).toBeVisible();
       await noOverflow(page);
@@ -158,7 +160,9 @@ for (const [w, h] of [
       await page.getByTestId('assistant-starter').filter({ hasText: 'View shipments' }).click();
       await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
       await noOverflow(page);
-      await page.getByTestId('assistant-menu').click();
+      // The header has no Main menu button any more: typing "menu" shows the menu.
+      await page.getByTestId('assistant-input').fill('menu');
+      await page.getByTestId('assistant-input').press('Enter');
       await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'Fleet' }).click();
       await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
       await noOverflow(page);

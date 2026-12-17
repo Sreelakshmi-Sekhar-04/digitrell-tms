@@ -32,4 +32,4 @@ export function chipIcon(label: string): string | null {
 }
 
 /** The span that shows the icon; its content comes from CSS so it is not part of the chip's text. */
-export const CHIP_ICON_CLASS = 'shrink-0 text-[13px] leading-none before:content-[attr(data-icon)]';
+export const CHIP_ICON_CLASS = 'shrink-0 text-[15px] leading-none before:content-[attr(data-icon)]';

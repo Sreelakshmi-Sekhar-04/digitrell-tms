@@ -81,13 +81,13 @@ export function MessageBubble({
       return at < 0 ? null : { answers: m.content.slice(0, at), said: m.content.slice(at + 9) };
     })();
     return (
-      <li data-testid="assistant-message" data-role="user" data-status={m.status} className={`flex flex-col items-end ${gap}`}>
+      <li data-testid="assistant-message" data-role="user" data-status={m.status} className={`flex flex-col items-end pl-10 ${gap}`}>
         <div className={`flow-root min-w-0 max-w-[82%] ${USER_BUBBLE_CLASS} ${TEXT.body}`}>
           <span className="sr-only">You said: </span>
           <p className="whitespace-pre-wrap break-words">
             {m.source === 'voice' && (
               <>
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-testid="assistant-message-voice" className="mr-1.5 inline-block align-[-1px] opacity-80">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-testid="assistant-message-voice" className="mr-1.5 inline-block align-[-1px] opacity-80">
                   <rect x="9" y="3" width="6" height="11" rx="3" />
                   <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
                 </svg>
@@ -127,11 +127,11 @@ export function MessageBubble({
       data-role="assistant"
       data-status={m.status}
       data-question={m.talk?.key}
-      className={`flex items-start gap-2 ${gap}`}
+      className={`flex items-start gap-2 pr-3 ${gap}`}
     >
       {/* The sparkle avatar marks where the assistant starts talking; follow-on messages keep the same indent. */}
-      <span aria-hidden="true" data-testid="assistant-avatar" className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line bg-white ${grouped ? 'invisible' : ''}`}>
-        <Sparkle size={14} />
+      <span aria-hidden="true" data-testid="assistant-avatar" className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-white shadow-sm ${grouped ? 'invisible' : ''}`}>
+        <Sparkle size={17} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col items-start">
       <div className="min-w-0 max-w-full">

@@ -4,7 +4,7 @@ export function TypingBubble({ label = 'One moment', visibleText }: { label?: st
     <div data-testid="assistant-typing" role="status" className="flex items-center gap-2 py-0.5">
       <span className="flex items-center gap-1" aria-hidden="true">
         {[0, 150, 300].map((d) => (
-          <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand/60" style={{ animationDelay: `${d}ms` }} />
+          <span key={d} className="h-2 w-2 animate-bounce rounded-full bg-brand/60" style={{ animationDelay: `${d}ms` }} />
         ))}
       </span>
       <span className={visibleText ? 'text-[12px] text-ink-muted' : 'sr-only'} data-testid={visibleText ? 'assistant-status' : undefined}>

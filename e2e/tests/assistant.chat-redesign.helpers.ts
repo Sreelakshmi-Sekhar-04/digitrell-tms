@@ -62,7 +62,14 @@ export async function checkHeader(page: Page) {
   await expect(header.getByTestId('assistant-title')).toHaveText('AI assistant');
   await expect(header.getByTestId('assistant-presence')).toContainText('Online · asks before it changes anything');
   for (const id of ['assistant-new-chat', 'assistant-history-toggle', 'assistant-close']) await expect(header.getByTestId(id)).toBeVisible();
-  expect(await header.evaluate((h) => getComputedStyle(h).backgroundColor)).toBe('rgb(255, 255, 255)');
+  // Only those three: no Main menu button, and no language chip anywhere in the chat.
+  await expect(header.getByRole('button')).toHaveCount(3);
+  await expect(page.getByTestId('assistant-voice-lang')).toHaveCount(0);
+  // A dark teal title bar with white text and a shadow, so it reads as the header.
+  const look = await header.evaluate((h) => ({ bg: getComputedStyle(h).backgroundImage, fg: getComputedStyle(h.querySelector('h2')!).color, shadow: getComputedStyle(h).boxShadow }));
+  expect(look.bg).toContain('gradient');
+  expect(look.fg).toBe('rgb(255, 255, 255)');
+  expect(look.shadow).not.toBe('none');
   // The online line is read in full: never cut off, even beside four icons on a phone.
   const line = header.getByTestId('assistant-presence').locator('span').last();
   expect(await line.evaluate((el) => el.scrollHeight - el.clientHeight + (el.scrollWidth - el.clientWidth))).toBeLessThanOrEqual(0);
@@ -95,6 +102,13 @@ export async function checkAlignment(page: Page) {
   expect(await card.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
   await expect(first.getByTestId('assistant-time')).toBeVisible();
   await expect(page.getByTestId('assistant-day').first()).toHaveText('Today');
+  // A margin on both sides: assistant cards and choices stop short of the right edge, user bubbles of the left.
+  const lastAi = replies(page).last();
+  // The message column (card, choices, time) beside the avatar.
+  const column = (await lastAi.locator(':scope > div').last().boundingBox())!;
+  expect(body!.x + body!.width - (column.x + column.width)).toBeGreaterThanOrEqual(8);
+  const chipRow = (await lastAi.getByTestId('assistant-chips').count()) ? await lastAi.getByTestId('assistant-chips').first().boundingBox() : null;
+  if (chipRow) expect(body!.x + body!.width - (chipRow.x + chipRow.width)).toBeGreaterThanOrEqual(8);
 }
 
 /** Choices are pills: at most two plus More options; the icon is decoration, not part of the chip's name. */
@@ -105,6 +119,8 @@ export async function checkChips(page: Page) {
   await expect(reply.getByTestId('assistant-more')).toBeVisible();
   const first = shown.first();
   expect(await first.evaluate((el) => parseFloat(getComputedStyle(el).borderRadius))).toBeGreaterThan(100);
+  // Compact pills: 28 px with a mouse, 36 px on touch.
+  expect((await first.boundingBox())!.height).toBeLessThanOrEqual(37);
   const label = (await first.getAttribute('data-value'))!;
   await expect(first).toHaveAccessibleName(label);
   await expect(first).toHaveText(label);

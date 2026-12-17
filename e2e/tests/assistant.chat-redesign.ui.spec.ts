@@ -168,7 +168,7 @@ test.describe('Assistant chat redesign (1440 × 900)', () => {
 
   test.describe('errors', () => {
     test.use({ allowedConsole: SIMULATED });
-    test('12 error: the reply says what went wrong and offers next steps', async ({ page }) => {
+    test('12 not understood and errors: the reply suggests next steps; a failed request offers Try again', async ({ page }) => {
       await openChat(page);
       await page.route(STREAM, (route) =>
         route.fulfill({
@@ -178,13 +178,37 @@ test.describe('Assistant chat redesign (1440 × 900)', () => {
         }),
       );
       await type(page, 'which carriers run Chennai to Bengaluru for us?');
-      await expect(lastReply(page).getByTestId('assistant-error')).toBeVisible();
+      // No AI on this server: the text is not understood, so the reply says so and suggests what to do.
+      await expect(lastReply(page)).toContainText(`Sorry, I didn't understand "which carriers run Chennai`);
+      await expect(lastReply(page)).toContainText('"book a shipment", "track SH-24150"');
+      await expect(lastReply(page).getByTestId('assistant-error')).toHaveCount(0);
       await expect(chips(page)).toHaveCount(2);
       await expect(chips(page).first()).toContainText('Find a carrier');
       await expect(lastReply(page).getByTestId('assistant-more')).toBeVisible();
       await shot(page, '05-desktop-error');
       await chips(page).first().click();
       await expect(lastReply(page)).not.toHaveAttribute('data-status', 'error');
+
+      // A request that fails (network) keeps its message, Try again, and the next steps.
+      await page.unroute(STREAM);
+      await page.route(STREAM, (route) => route.abort('timedout'));
+      await type(page, 'where is my latest shipment right now please');
+      await expect(lastReply(page).getByTestId('assistant-error')).toBeVisible();
+      await expect(lastReply(page).getByTestId('assistant-retry')).toBeVisible();
+      await expect(chips(page).first()).toContainText('Track a shipment');
+      await shot(page, '05b-desktop-network-error');
+    });
+
+    test('12b typed "cancel" with nothing open is answered with suggestions, not a setup message', async ({ page }) => {
+      await openChat(page);
+      await page.route(STREAM, (route) =>
+        route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'ASSISTANT_NOT_CONFIGURED', message: 'x' } }) }),
+      );
+      await type(page, 'cancel');
+      await expect(lastReply(page)).not.toContainText("isn't set up");
+      await expect(lastReply(page)).toContainText(/Sorry, I didn't understand|Nothing to cancel|What can I help/);
+      await expect(chips(page).first()).toBeVisible();
+      await shot(page, '05c-desktop-cancel');
     });
   });
 

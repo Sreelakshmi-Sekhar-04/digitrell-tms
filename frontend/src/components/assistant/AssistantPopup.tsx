@@ -25,8 +25,8 @@ const PHONE = '(max-width: 639px)';
 const NEAR_BOTTOM = 80;
 
 const icon = {
-  width: 17,
-  height: 17,
+  width: 20,
+  height: 20,
   viewBox: '0 0 24 24',
   fill: 'none',
   stroke: 'currentColor',
@@ -48,6 +48,13 @@ const dayName = (key: string) => {
   if (key === today) return 'Today';
   if (key === yesterday) return 'Yesterday';
   return new Date(`${key}T12:00:00+05:30`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+};
+
+/** The reply to typed text the chat could not match to anything it can do (and no AI to ask). */
+const notUnderstood = (text: string, carrier: boolean) => {
+  const said = text.length > 40 ? `${text.slice(0, 40).trim()}…` : text;
+  const examples = carrier ? '"available shipments", "assign a truck" or "submit POD"' : '"book a shipment", "track SH-24150" or "show exceptions"';
+  return `Sorry, I didn't understand "${said}".\nPick one of the options below, or try something like ${examples}.`;
 };
 
 const isPhone = () => typeof window !== 'undefined' && window.matchMedia(PHONE).matches;
@@ -204,7 +211,13 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
       // back to the open booking, the actions the text was about, and the menu. The chat never dead-ends.
       const toAi = async (message: string) => {
         const r = await chat.send(message, [], source);
-        if (r.error && r.replyId) chat.patchMessage(r.replyId, { guide: talk.recoverBlock(t) });
+        if (!r.error || !r.replyId) return;
+        // Without the AI the chat only knows its own actions: say plainly that the text wasn't understood and suggest
+        // what to do instead (the open booking first, then the actions the text is about). Other errors keep their
+        // message and Try again.
+        if (r.error.code === 'ASSISTANT_NOT_CONFIGURED')
+          chat.patchMessage(r.replyId, { status: 'done', error: undefined, content: notUnderstood(t, carrier), guide: talk.recoverBlock(t) });
+        else chat.patchMessage(r.replyId, { guide: talk.recoverBlock(t) });
       };
       const said = await talk.say(t, source);
       if (said === 'handled') return 'done';
@@ -223,7 +236,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
       else void guide.run(f.run, f.said, source);
       return 'done';
     },
-    [talk, chat, guide],
+    [talk, chat, guide, carrier],
   );
 
   const pick = useCallback(
@@ -420,27 +433,24 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
         }
       >
         {/* Header */}
-        <div data-testid="assistant-header" className="flex min-h-[60px] shrink-0 items-center gap-2.5 border-b border-line bg-white py-2 pl-3.5 pr-2">
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-tint ring-1 ring-brand/15">
-            <Sparkle size={17} />
+        {/* A dark teal bar with a soft shadow, so the header reads as the window's title bar. */}
+        <div
+          data-testid="assistant-header"
+          className="relative z-10 flex min-h-[64px] shrink-0 items-center gap-3 bg-gradient-to-r from-brand-dark to-brand py-2.5 pl-4 pr-2.5 text-white shadow-[0_2px_10px_rgba(10,83,96,.28)]"
+        >
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white shadow-sm ring-2 ring-white/30">
+            <Sparkle size={21} />
           </span>
           <div className="mr-auto min-w-0 flex-1">
-            <h2 id="assistant-title" data-testid="assistant-title" className={`truncate ${TEXT.title}`}>
+            <h2 id="assistant-title" data-testid="assistant-title" className={`truncate ${TEXT.title} text-white`}>
               AI assistant
             </h2>
-            <p data-testid="assistant-presence" className={`mt-0.5 flex min-w-0 items-start gap-1.5 ${TEXT.meta} text-ink-muted`}>
-              <span className={`mt-[3px] h-2 w-2 shrink-0 rounded-full ${chat.streaming ? 'animate-pulse bg-attention' : 'bg-[#22A55B]'}`} aria-hidden="true" />
+            <p data-testid="assistant-presence" className={`mt-0.5 flex min-w-0 items-start gap-1.5 ${TEXT.meta} text-white/85`}>
+              <span className={`mt-[3px] h-2 w-2 shrink-0 rounded-full ring-2 ring-white/25 ${chat.streaming ? 'animate-pulse bg-[#FBBF24]' : 'bg-[#4ADE80]'}`} aria-hidden="true" />
               <span className="line-clamp-2">{chat.streaming ? 'Working on it…' : 'Online · asks before it changes anything'}</span>
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
-            {chat.messages.length > 0 && (
-              <button type="button" onClick={() => pick({ kind: 'menu' }, 'Main menu')} disabled={busy} className={HEAD_BTN_CLASS} data-testid="assistant-menu" title="Main menu" aria-label="Main menu">
-                <svg {...icon}>
-                  <path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z" />
-                </svg>
-              </button>
-            )}
             <button type="button" onClick={startNew} className={HEAD_BTN_CLASS} data-testid="assistant-new-chat" title="New chat" aria-label="New chat">
               <svg {...icon}>
                 <path d="M12 5v14M5 12h14" />
@@ -450,7 +460,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
               type="button"
               onClick={() => setView((v) => (v === 'history' ? 'chat' : 'history'))}
               aria-pressed={view === 'history'}
-              className={`${HEAD_BTN_CLASS} ${view === 'history' ? 'bg-brand-tint text-brand-dark' : ''}`}
+              className={`${HEAD_BTN_CLASS} ${view === 'history' ? 'bg-white/20' : ''}`}
               data-testid="assistant-history-toggle"
               title="Past chats"
               aria-label="Past chats"
@@ -469,7 +479,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
 
         {/* Body */}
         <div className="relative min-h-0 flex-1">
-          <div ref={bodyRef} onScroll={onScroll} data-testid="assistant-body" className="h-full overflow-y-auto overflow-x-hidden px-3 py-3 sm:px-3.5">
+          <div ref={bodyRef} onScroll={onScroll} data-testid="assistant-body" className="h-full overflow-y-auto overflow-x-hidden px-4 py-3.5 sm:px-5">
             {view === 'history' ? (
               <div className="w-full rounded-2xl border border-line bg-white">
                 <p className={`border-b border-line px-3 py-2 ${TEXT.subheading}`}>Past chats</p>
@@ -533,7 +543,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
 
         {/* Composer */}
         {view === 'chat' && (
-          <div className="shrink-0 border-t border-line bg-white px-3 pb-3 pt-2.5">
+          <div className="shrink-0 border-t border-line bg-white px-4 pb-3.5 pt-3 sm:px-5">
             {voiceQueue.length > 0 && (
               <p role="status" data-testid="assistant-voice-queued" className={`mb-1.5 truncate rounded-lg bg-brand-tint px-3 py-1 ${TEXT.small} text-brand-dark`}>
                 Heard “{voiceQueue.join(' ')}”. Sending when the reply is ready.
