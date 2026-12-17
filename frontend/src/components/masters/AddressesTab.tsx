@@ -241,6 +241,17 @@ export function AddressesTab({ addSignal }: { addSignal: number }) {
           onChange={(e) => set('hours', e.target.value)}
           error={errors.hours}
           placeholder="e.g. 08:00–20:00"
+          help="Pickup slots are offered inside these hours."
+        />
+        <TextField
+          label="Trucks per slot"
+          optional
+          inputMode="numeric"
+          value={form.slotCapacity}
+          onChange={(e) => set('slotCapacity', e.target.value.replace(/\D/g, ''))}
+          error={errors.slotCapacity}
+          placeholder="No limit"
+          help="Loading bays: how many trucks can report in one hour. A full hour cannot be booked."
         />
       </Drawer>
     </>

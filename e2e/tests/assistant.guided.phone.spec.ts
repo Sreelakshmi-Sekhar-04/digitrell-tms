@@ -65,7 +65,7 @@ test.describe('Guided assistant on a phone', () => {
     await page.getByTestId('truck-suggestion').first().click();
     await expect(page.getByTestId('booking-group')).toHaveCount(4);
     await page.getByTestId('booking-day-pick').filter({ hasText: 'Tomorrow' }).click();
-    await expect(page.getByTestId('booking-time-pick').first()).toBeVisible();
+    await expect(page.getByTestId('booking-slots').getByTestId('slot').first()).toBeVisible();
     await noOverflow(page);
     await shot(page, '23-phone-booking-page');
   });

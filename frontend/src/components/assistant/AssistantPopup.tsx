@@ -181,6 +181,8 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   }, [open, close]);
 
   const busy = chat.streaming || guide.busy;
+  // Only the latest grouped-step question shows its card (an older one of the same step is just text).
+  const lastStepId = [...chat.messages].reverse().find((m) => m.talk && ['route', 'when', 'goods'].includes(m.talk.key))?.id;
 
   /** Typed or spoken text: first as an answer to the open question, then as a menu action or search, else the AI. */
   const route = useCallback(
@@ -337,7 +339,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     (m: ChatMessage) => {
       const g = m.guide;
       if (!g) return;
-      const rest = mergeChips(g).slice(VISIBLE_CHOICES);
+      const rest = mergeChips(g).slice(g.visible ?? VISIBLE_CHOICES);
       if (!rest.length && !g.multi) return;
       chat.patchMessage(m.id, { expanded: true });
       chat.appendLocal([
@@ -488,6 +490,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                         isLive={live}
                         onGuideRetry={guide.retry}
                         editorFor={talk.editorFor}
+                        stepFor={(x) => (x.id === lastStepId ? talk.stepFor(x) : null)}
                       />
                     );
                   })}

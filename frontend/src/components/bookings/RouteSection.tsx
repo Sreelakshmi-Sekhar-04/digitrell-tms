@@ -2,6 +2,9 @@ import Link from 'next/link';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { istDate, nowIstLocal } from '@/utils/date.utils';
 import { QuickPicks } from '@/components/bookings/QuickPicks';
+import { SlotPicker } from '@/components/booking/SlotPicker';
+import { api } from '@/lib/api';
+import type { PickupSlots } from '@/types/assistant.types';
 import type { BookingForm } from '@/types/booking.types';
 import type { Address } from '@/types/master.types';
 
@@ -18,7 +21,6 @@ const DAYS = [
   { label: 'Tomorrow', offset: 1 },
   { label: 'Day after', offset: 2 },
 ];
-const TIMES = ['09:00', '12:00', '15:00'];
 
 /** Element ids the availability panel focuses when it says "change pickup or drop" or "change date". */
 export const PICKUP_ID = 'booking-pickup';
@@ -77,7 +79,7 @@ export function PlacesSection({
   );
 }
 
-/** Pickup date and reporting time, with one-tap days and times. */
+/** Pickup date and reporting time: one-tap days, and the free slots at the pickup on that day (from its working hours). */
 export function TimingSection({ form, errors, set }: SectionProps) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -111,16 +113,23 @@ export function TimingSection({ form, errors, set }: SectionProps) {
           error={errors.reportingAt}
           help="When the truck must be at the plant."
         />
-        {form.pickupDate && (
-          <QuickPicks
-            label="Reporting time on the pickup date"
-            testId="booking-time-pick"
-            value={form.reportingAt}
-            onPick={(v) => set('reportingAt', v)}
-            items={TIMES.map((t) => ({ label: t, value: `${form.pickupDate}T${t}` }))}
-          />
-        )}
       </div>
+      {form.pickupAddressId && form.pickupDate >= istDate(0) ? (
+        <div className="sm:col-span-2" data-testid="booking-slots">
+          <SlotPicker
+            date={form.pickupDate}
+            value={form.reportingAt.slice(0, 10) === form.pickupDate ? form.reportingAt.slice(11, 16) : null}
+            showDays={false}
+            load={(date) => api<PickupSlots>(`/bookings/slots?${new URLSearchParams({ pickupAddressId: form.pickupAddressId, date })}`)}
+            onPick={(date, time) => {
+              if (date !== form.pickupDate) set('pickupDate', date);
+              set('reportingAt', `${date}T${time}`);
+            }}
+          />
+        </div>
+      ) : (
+        <p className="text-xs text-ink-muted sm:col-span-2">Choose the pickup and date to see the free time slots.</p>
+      )}
     </div>
   );
 }

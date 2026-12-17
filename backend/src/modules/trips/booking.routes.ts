@@ -15,5 +15,7 @@ bookingsRouter.post('/preview', bookingController.preview);
 bookingsRouter.post('/', bookingController.create);
 /** Past shipments to repeat (?q= searches, ?limit= up to 30); cancelled and rejected ones never. */
 bookingsRouter.get('/recent', bookingController.recent);
+/** Pickup slots of a day at a pickup address: inside its working hours, full ones marked; read only. */
+bookingsRouter.get('/slots', bookingController.pickupSlots);
 /** The user's usual goods, routes and reporting time, for "Create a new shipment". */
 bookingsRouter.get('/suggestions', bookingController.suggestions);

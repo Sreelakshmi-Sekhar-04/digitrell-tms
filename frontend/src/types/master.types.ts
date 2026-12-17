@@ -66,6 +66,8 @@ export interface Address {
   contactName: string | null;
   contactPhone: string | null;
   hours: string | null;
+  /** Trucks per 1-hour pickup slot (loading bays); null = no limit. */
+  slotCapacity?: number | null;
   isActive: boolean;
 }
 export interface TeamUser {
@@ -117,6 +119,7 @@ export type AddressForm = {
   contactName: string;
   contactPhone: string;
   hours: string;
+  slotCapacity: string;
 };
 export type CarrierForm = {
   name: string;

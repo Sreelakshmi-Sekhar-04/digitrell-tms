@@ -46,6 +46,9 @@ async function settled(page: Page) {
 /** The simulated 503 and timeout are logged by the browser itself; the app handles both. */
 const SIMULATED = /status of 503|net::ERR_TIMED_OUT|Failed to load resource/;
 
+/** The first booking step: suggestions with history, the method without. */
+const BOOK_START = /Based on your previous shipments, here are some options|How would you like to book your shipment\?/;
+
 test.describe('Assistant: typed messages', () => {
   test('Send button and Enter both send; Shift+Enter is a new line; the message shows at once with a typing indicator', async ({
     page,
@@ -120,7 +123,7 @@ test.describe('Assistant: typed messages', () => {
     await expect(lastReply(page).getByTestId('assistant-more')).toBeVisible();
 
     await type(page, 'new shipemt');
-    await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
+    await expect(lastReply(page)).toContainText(BOOK_START);
     await shot(page, '01-shipper-typo-booking');
     expect(calls).toHaveLength(0);
   });
@@ -136,17 +139,13 @@ test.describe('Assistant: typed messages', () => {
     expect((await carrierAccepts(request, past.number, r.kaveri)).status()).toBe(200);
     await openChat(page);
     await type(page, 'book a contract shipment');
-    await expect(lastReply(page)).toContainText('repeat a previous shipment, or create a new one?');
-    await expect(lastReply(page)).not.toContainText('How would you like to arrange transportation?');
+    await expect(lastReply(page)).toContainText('Based on your previous shipments, here are some options.');
+    await expect(lastReply(page)).not.toContainText('How would you like to book');
 
     await page.getByTestId('assistant-new-chat').click();
     await expect(replies(page).first()).toContainText('What can I help you with today?');
     await type(page, 'can I repeat my last shipment?');
-    await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
-    await chips(page)
-      .filter({ hasText: /^Contract$/ })
-      .click();
-    // The repeat-or-new question is already answered: the shipments to repeat come next.
+    // Repeating is already asked for: the shipments to repeat come straight away.
     await expect(lastReply(page)).toContainText('Which shipment should I repeat?');
     await shot(page, '02-shipper-repeat-typed');
   });
@@ -217,12 +216,12 @@ test.describe('Assistant: typed messages', () => {
 
       // In the middle of a booking, the way back is offered first.
       await type(page, 'new shipment');
-      await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
+      await expect(lastReply(page)).toContainText(BOOK_START);
       await type(page, 'what does broadcast mean for the price we pay?');
       await expect(lastReply(page).getByTestId('assistant-error')).toBeVisible();
       await expect(chips(page).first()).toContainText('Continue booking');
       await chips(page).first().click();
-      await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
+      await expect(lastReply(page)).toContainText(BOOK_START);
     });
 
     test('AI slow or unreachable: Try again works and the menu is offered meanwhile', async ({ page }) => {
@@ -243,7 +242,7 @@ test.describe('Assistant: typed messages', () => {
   test('the menu chips still work next to typing', async ({ page }) => {
     await openChat(page);
     await replies(page).first().getByTestId('assistant-chip').filter({ hasText: 'Book a shipment' }).click();
-    await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
+    await expect(lastReply(page)).toContainText(BOOK_START);
     await type(page, 'track SH-0000001');
     await settled(page);
     await expect(input(page)).toBeEnabled();
@@ -265,7 +264,7 @@ test.describe('Carrier assistant: typed messages', () => {
     // A shipper's action is not a carrier's: "new shipment" is not a booking here.
     await type(page, 'new shipment');
     await settled(page);
-    await expect(lastReply(page)).not.toContainText('How would you like to arrange transportation?');
+    await expect(lastReply(page)).not.toContainText('How would you like to book');
 
     await type(page, 'what can you help me with as a carrier today');
     await settled(page);

@@ -1,3 +1,4 @@
+import { BookingStep } from './BookingStep';
 import { Button } from '@/components/ui/Button';
 import { MessageText } from './MessageText';
 import { ActionCard } from './ActionCard';
@@ -7,7 +8,7 @@ import { actionNext } from '@/utils/assistant-guide.utils';
 import { suggestionChips } from '@/utils/assistant-talk/chips';
 import { timeIST } from '@/utils/date.utils';
 import { TEXT } from '@/constants/assistant.styles';
-import type { AssistantAction, BookingEditor, ChatMessage, GuideBlock as Block, GuideChip, GuideIntent } from '@/types/assistant.types';
+import type { AssistantAction, BookingEditor, BookingStepView, ChatMessage, GuideBlock as Block, GuideChip, GuideIntent } from '@/types/assistant.types';
 
 interface Props {
   message: ChatMessage;
@@ -35,6 +36,8 @@ interface Props {
   onGuideRetry?: (messageId: string, intent: GuideIntent) => void;
   /** The open booking's summary, editable in place. */
   editorFor?: (m: ChatMessage) => BookingEditor | null;
+  /** The card of a grouped booking step this message asks (pickup and drop, date and slot, goods). */
+  stepFor?: (m: ChatMessage) => BookingStepView | null;
 }
 
 const stamp = (at?: string) => {
@@ -65,6 +68,7 @@ export function MessageBubble({
   isLive,
   onGuideRetry,
   editorFor,
+  stepFor,
 }: Props) {
   if (m.hidden) return null;
   const gap = grouped ? 'mt-0.5' : 'mt-2 first:mt-0';
@@ -166,6 +170,10 @@ export function MessageBubble({
           />
         </div>
       )}
+      {(() => {
+        const step = m.status === 'done' && !carrier ? stepFor?.(m) : null;
+        return step ? <BookingStep key={`${m.id}-${step.key}`} step={step} disabled={guideDisabled} /> : null;
+      })()}
       <div className="w-full min-w-0 max-w-full">
         {m.status === 'done' && nextBlock && (
           <GuideBlock block={nextBlock} onPick={onGuidePick} onNavigate={onNavigate} onMore={() => onMore({ ...m, guide: nextBlock })} expanded={m.expanded} disabled={guideDisabled} />

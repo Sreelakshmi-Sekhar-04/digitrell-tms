@@ -1,3 +1,4 @@
+import { bookedIn, slotStart } from './booking-slots.service';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { Validator } from '../../validation/validator';
@@ -46,6 +47,9 @@ export async function readBooking(body: Record<string, unknown>, companyId: stri
     v.fail('pickupAddressId', 'Choose a saved pickup address.');
   if (dropAddressId && (!drop || drop.kind === 'PICKUP')) v.fail('dropAddressId', 'Choose a saved drop address.');
   if (pickup && drop && pickup.id === drop.id) v.fail('dropAddressId', 'Drop must differ from pickup.');
+  // The pickup slot is checked again at preview and booking: it may have filled up since it was shown.
+  if (pickup?.slotCapacity != null && reportingAt && (await bookedIn(pickup.id, slotStart(reportingAt))) >= pickup.slotCapacity)
+    v.fail('reportingAt', `That pickup slot at ${pickup.name} is full. Choose another time.`);
   v.done();
 
   const mode = sourcing.sourcingMode;

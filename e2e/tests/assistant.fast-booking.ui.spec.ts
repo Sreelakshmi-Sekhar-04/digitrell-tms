@@ -19,7 +19,6 @@ const replies = (page: Page) => page.locator('[data-testid="assistant-message"][
 const lastReply = (page: Page) => replies(page).last();
 const summary = (page: Page) => page.getByTestId('assistant-action-card').last();
 const line = (page: Page, label: string) => summary(page).locator(`[data-testid="assistant-action-line"][data-label="${label}"]`);
-const shot = (page: Page, name: string) => page.getByTestId('assistant-panel').screenshot({ path: `${SHOTS}/${name}.png` });
 
 type Count = { n: number };
 /** One user action: a click on a choice in the latest reply (or its More options list). */
@@ -36,7 +35,19 @@ async function openAndBook(page: Page, c: Count, user: { email: string; password
   await page.getByTestId('assistant-open').click();
   await expect(page.getByTestId('assistant-panel')).toBeVisible();
   await choose(page, /^Book a shipment/, c);
-  await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
+  await expect(lastReply(page)).toContainText(/Based on your previous shipments, here are some options|How would you like to book your shipment\?/);
+}
+/** Finds a past shipment by typing its reference at the suggestions, then picks it and the first free slot. */
+async function repeatOf(page: Page, number: string, c: Count) {
+  await page.getByRole('textbox', { name: /message/i }).fill(number);
+  await page.keyboard.press('Enter');
+  await expect(lastReply(page)).toContainText(`for “${number}”`);
+  await choose(page, number, c);
+  const slot = page.locator('[data-testid="booking-step"][data-step="when"] [data-testid="slot"][data-available="true"]').first();
+  await expect(slot).toBeVisible();
+  await slot.click();
+  c.n += 1;
+  await expect(summary(page)).toBeVisible();
 }
 async function confirm(page: Page, c: Count) {
   await summary(page).getByTestId('assistant-action-confirm').click();
@@ -84,15 +95,13 @@ async function pastContractShipment(request: import('@playwright/test').APIReque
 }
 
 test.describe('Fast booking in the assistant', () => {
-  test('repeat a previous shipment: 5 actions from the menu to a booked shipment; the original is unchanged', async ({ page, request }) => {
+  test('repeat a previous shipment found by its reference: 4 actions and a typed reference; the original is unchanged', async ({ page, request }) => {
     const { trip: original, material } = await pastContractShipment(request);
     const before = await tripOf(request, original.number);
     const c: Count = { n: 0 };
     await openAndBook(page, c);
-    await choose(page, /^Contract$/, c);
-    await expect(lastReply(page)).toContainText('repeat a previous shipment, or create a new one?');
-    await shot(page, '01-repeat-or-new');
-    await choose(page, 'Repeat a previous shipment', c);
+    await page.getByRole('textbox', { name: /message/i }).fill(original.number);
+    await page.keyboard.press('Enter');
     // Compact cards: reference, route, booked date, carrier, truck, method and goods.
     const card = lastReply(page).locator('[data-testid="assistant-chip"]').filter({ hasText: original.number });
     await expect(card).toContainText('Chennai → Bengaluru');
@@ -101,23 +110,23 @@ test.describe('Fast booking in the assistant', () => {
     await expect(card).toContainText(material);
     await expect(card).toContainText('Kaveri Roadlines');
     await expect(card).toContainText(/Booked \d+ \w{3}/);
-    await shot(page, '02-repeat-cards');
     await choose(page, original.number, c);
-
-    // One summary: the next valid date at the usual time, the contract carrier ticked again, suggested values marked.
-    await expect(summary(page)).toBeVisible();
+    // The date and slot are chosen fresh, never the old date.
     await expect(lastReply(page)).toContainText(`a new booking like ${original.number}`);
+    await page.locator('[data-testid="booking-step"][data-step="when"] [data-testid="slot"][data-available="true"]').first().click();
+    c.n += 1;
+
+    // One summary: the contract carrier ticked again, suggested values marked.
+    await expect(summary(page)).toBeVisible();
     await expect(lastReply(page)).toContainText("I'll offer it to Kaveri Roadlines again");
     await expect(line(page, 'Pickup')).toContainText('Ambattur DC');
     await expect(line(page, 'Material')).toContainText(`${material} (20 Drums)`);
     await expect(line(page, 'Material').getByTestId('summary-suggested')).toBeVisible();
-    await expect(line(page, 'Pickup date').getByTestId('summary-suggested')).toBeVisible();
+    await expect(line(page, 'Pickup date').getByTestId('summary-suggested')).toHaveCount(0);
     await expect(line(page, 'Carrier search')).toContainText('Kaveri Roadlines');
-    await shot(page, '03-repeat-summary');
     const number = await confirm(page, c);
-    expect(c.n).toBeLessThanOrEqual(5);
+    expect(c.n).toBeLessThanOrEqual(4);
     console.log(`[actions] repeat (contract): ${c.n}`);
-    await shot(page, '04-repeat-booked');
 
     const made = await tripOf(request, number);
     expect(made.number).not.toBe(original.number);
@@ -136,29 +145,20 @@ test.describe('Fast booking in the assistant', () => {
     for (let i = 0; i < 3; i++) await book(anita, r, { materials: [{ name: `Filler ${uniq()}`, packageQty: 1, packageUnit: 'Bags' }] });
     const c: Count = { n: 0 };
     await openAndBook(page, c);
-    await choose(page, /^Broadcast$/, c);
-    await choose(page, 'Repeat a previous shipment', c);
-    await page.getByRole('textbox', { name: /message/i }).fill(trip.number);
-    await page.keyboard.press('Enter');
-    await expect(lastReply(page)).toContainText(`for “${trip.number}”`);
-    await choose(page, trip.number, c);
-    await expect(summary(page)).toBeVisible();
-    await expect(line(page, 'Carrier search')).toContainText(/quote/i);
+    await repeatOf(page, trip.number, c);
+    await expect(line(page, 'Carrier search')).toContainText('Kaveri Roadlines');
   });
 
   test('a changed date rechecks the contract: a carrier without a rate on the new date is left out and asked again', async ({ page, request }) => {
     const { trip } = await pastContractShipment(request);
     const c: Count = { n: 0 };
     await openAndBook(page, c);
-    await choose(page, /^Contract$/, c);
-    await choose(page, 'Repeat a previous shipment', c);
-    await choose(page, trip.number, c);
+    await repeatOf(page, trip.number, c);
     await expect(line(page, 'Carrier search')).toContainText('Kaveri Roadlines');
 
     // A past date is refused in the card, with the booking's own words.
     await changeLine(page, 'pickupDate', (e) => e.locator('input[type="date"]').fill(IST(-1)));
     await expect(summary(page).getByTestId('summary-error')).toHaveText('Pickup date must be today or within 60 days.');
-    await shot(page, '05-past-date-refused');
     await summary(page).getByTestId('summary-cancel').click();
 
     // Kaveri's contract ends in 21 days (seed): 25 days ahead it has no rate, so it is said and left out.
@@ -166,7 +166,6 @@ test.describe('Fast booking in the assistant', () => {
     await expect(page.getByTestId('assistant-panel')).toContainText('Kaveri Roadlines has no rate for this route, truck and date');
     await expect(lastReply(page)).toContainText('Who should I offer it to?');
     await expect(lastReply(page).locator('[data-testid="assistant-chip"]').filter({ hasText: 'Kaveri' })).toHaveCount(0);
-    await shot(page, '06-contract-rechecked');
     await choose(page, 'NorthStar Logistics', c);
     await expect(line(page, 'Carrier search')).toContainText('NorthStar Logistics');
     await expect(line(page, 'Carrier search')).not.toContainText('Kaveri');
@@ -177,9 +176,7 @@ test.describe('Fast booking in the assistant', () => {
     const { trip } = await pastContractShipment(request);
     const c: Count = { n: 0 };
     await openAndBook(page, c);
-    await choose(page, /^Broadcast$/, c);
-    await choose(page, 'Repeat a previous shipment', c);
-    await choose(page, trip.number, c);
+    await repeatOf(page, trip.number, c);
     const cards = page.getByTestId('assistant-action-card');
     await expect(cards).toHaveCount(1);
 
@@ -201,48 +198,39 @@ test.describe('Fast booking in the assistant', () => {
     await summary(page).getByTestId('summary-editor').getByRole('textbox').fill('Gate 2, call before arrival');
     await summary(page).getByTestId('summary-save').click();
     await expect(line(page, 'Notes')).toContainText('Gate 2');
-    await shot(page, '07-summary-edited');
     const number = await confirm(page, c);
     const made = await tripOf(request, number);
     expect(made.materials[0]!.packageQty).toBe(35);
-    expect(made.sourcingMode).toBe('BROADCAST');
+    expect(made.sourcingMode).toBe('CONTRACT');
     expect(made.reportingAt).toBeTruthy();
   });
 
-  test('create a new shipment: what, where and when from the user’s habits, then one summary', async ({ page, request }) => {
+  test('create a new shipment: the usual route in one tap, a free slot, the usual goods, then one summary', async ({ page, request }) => {
     const anita = await asUser(request, USERS.shipperHead);
     await book(anita, await refs(anita));
     const c: Count = { n: 0 };
     await openAndBook(page, c);
-    await choose(page, /^Broadcast$/, c);
     await choose(page, 'Create a new shipment', c);
-    await expect(lastReply(page)).toContainText('What are you shipping this time?');
-    await shot(page, '08-new-what');
-    const goods = lastReply(page).locator('[data-testid="assistant-chip"]').first();
-    const goodsName = ((await goods.getAttribute('data-value')) ?? '').split(' · ')[0]!;
-    await goods.click();
-    c.n += 1;
-    await expect(lastReply(page)).toContainText('Where is it going?');
-    await shot(page, '09-new-where');
+    await choose(page, 'Broadcast Booking', c);
+    await expect(lastReply(page)).toContainText('Where should we pick up and deliver your shipment?');
     await choose(page, 'Ambattur DC → Hosur Plant', c);
-    // The usual truck is offered first; one tap.
-    await expect(lastReply(page)).toContainText(/truck|When should we pick it up/);
-    if (/What type of truck/.test((await lastReply(page).textContent()) ?? '')) await choose(page, '32ft MXL', c);
-    await expect(lastReply(page)).toContainText('When should we pick it up?');
-    // The suggestion is the next valid day at the usual time; never a past day.
-    const when = lastReply(page).locator('[data-testid="assistant-chip"]').first();
-    await expect(when).toContainText(/(Today|Tomorrow), \d{1,2}:\d{2} (am|pm)/);
-    await expect(when).toContainText('Suggested');
-    await shot(page, '10-new-when');
-    await when.click();
+    const slot = page.locator('[data-testid="booking-step"][data-step="when"] [data-testid="slot"][data-available="true"]').first();
+    await expect(slot).toBeVisible();
+    await slot.click();
     c.n += 1;
+    if (/What type of truck/.test((await lastReply(page).textContent()) ?? '')) await choose(page, '32ft MXL', c);
+    const goods = page.locator('[data-testid="booking-step"][data-step="goods"]');
+    const preset = goods.getByTestId('step-preset').first();
+    const goodsName = ((await preset.textContent()) ?? '').split(' · ')[0]!.trim();
+    await preset.click();
+    await goods.getByTestId('step-continue').click();
+    c.n += 2;
     await expect(summary(page)).toBeVisible();
     await expect(line(page, 'Material')).toContainText(goodsName);
     await expect(line(page, 'Pickup')).toContainText('Ambattur DC');
-    await shot(page, '11-new-summary');
     const number = await confirm(page, c);
     console.log(`[actions] new with suggestions (broadcast): ${c.n}`);
-    expect(c.n).toBeLessThanOrEqual(7);
+    expect(c.n).toBeLessThanOrEqual(8);
     const made = await tripOf(request, number);
     expect(made.pickupDate.slice(0, 10) >= IST(0)).toBe(true);
   });
@@ -275,12 +263,12 @@ test.describe('Fast booking without history', () => {
 
     const c: Count = { n: 0 };
     await openAndBook(page, c, fresh);
-    await choose(page, /^Broadcast$/, c);
-    // Straight to the route: no Repeat/New question and no suggestion step.
-    await expect(lastReply(page)).toContainText('Where should we pick up your shipment?');
-    await expect(page.getByTestId('assistant-panel')).not.toContainText('Repeat a previous shipment');
-    await expect(lastReply(page).locator('[data-testid="assistant-chip"]').filter({ hasText: 'Fresh Plant' })).toBeVisible();
-    await shot(page, '12-no-history');
+    await expect(lastReply(page)).toContainText('How would you like to book your shipment?');
+    await choose(page, 'Broadcast Booking', c);
+    // Straight to the route: no suggestions step.
+    await expect(lastReply(page)).toContainText('Where should we pick up and deliver your shipment?');
+    await expect(page.getByTestId('assistant-panel')).not.toContainText('Based on your previous shipments');
+    await expect(page.locator('[data-testid="booking-step"][data-step="route"]').locator('option[value="Fresh Plant, Madurai"]')).toHaveCount(2);
 
     await page.goto('/shipments/new');
     await expect(page.getByRole('heading', { level: 1, name: 'Book a shipment' })).toBeVisible();

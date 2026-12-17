@@ -40,7 +40,7 @@ export const suggestedTrucks = (page: Page) => page.getByTestId('truck-suggestio
 
 /** Weight, reporting time and one cargo line (step 4). The pickup date is already tomorrow. */
 export async function fillDetails(page: Page, weight = '14') {
-  await field(page, 'Weight').fill(weight);
+  await field(page, 'Total shipment weight').fill(weight);
   await field(page, 'Reporting time').fill(reportAt());
   await field(page, 'Material name').fill('Biscuits (packed cartons)');
   await field(page, 'Qty').fill('10');

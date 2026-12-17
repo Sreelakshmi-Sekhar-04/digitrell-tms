@@ -57,7 +57,7 @@ test.describe('Book a shipment: method, route, suggested trucks, details', () =>
     await expect(page.getByRole('group', { name: 'Your contracts' })).toHaveCount(0);
     await expect(page.getByLabel('Search contracts')).toHaveCount(0);
     await expect(field(page, 'Pickup')).toBeVisible();
-    await expect(field(page, 'Weight')).toHaveCount(0);
+    await expect(field(page, 'Total shipment weight')).toHaveCount(0);
     await chooseMethod(page, 'Broadcast');
     await expect(headings(page)).toHaveText(['How would you like to book your shipment?', 'Route']);
   });
@@ -260,7 +260,7 @@ test.describe('Changing the method, route or truck late', () => {
     await broadcast(page).check();
     await expect(picked(page, '19ft')).toBeChecked();
     await expect(field(page, 'Material name')).toHaveValue('Biscuits (packed cartons)');
-    await expect(field(page, 'Weight')).toHaveValue('10');
+    await expect(field(page, 'Total shipment weight')).toHaveValue('10');
     await expect(page.getByTestId('truck-note')).toHaveCount(0);
     await contract(page).check();
     await expect(carrierRow(page, w.b.name).getByRole('checkbox')).toBeChecked(); // the ticks come back with the method
@@ -274,7 +274,7 @@ test.describe('Changing the method, route or truck late', () => {
     await expect(field(page, 'Material name')).toHaveCount(0); // step 4 waits for a truck
     await pickTruck(page, '32ft MXL');
     await expect(field(page, 'Material name')).toHaveValue('Biscuits (packed cartons)');
-    await expect(field(page, 'Weight')).toHaveValue('10');
+    await expect(field(page, 'Total shipment weight')).toHaveValue('10');
     // The ticks stay only for carriers still listed: Charlie has no rate there, Bravo has.
     await expect(carrierRows(page)).toHaveCount(1);
     await expect(page.getByTestId('carriers-note')).toContainText(`${w.c.name} was unticked: no contract rate for 32ft MXL on this route and date.`);
@@ -393,11 +393,11 @@ test.describe('Missing details, drafts and repeat', () => {
     await chooseMethod(page, 'Broadcast');
     await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
     await pickTruck(page, '32ft MXL');
-    await field(page, 'Weight').fill('14');
+    await field(page, 'Total shipment weight').fill('14');
     await review(page).click();
     for (const msg of ['Enter the reporting time.', 'Enter the material name.', 'Enter how many packages.', 'Choose the package unit.']) await expect(page.getByText(msg).first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toHaveCount(0);
-    await expect(field(page, 'Weight')).toHaveValue('14');
+    await expect(field(page, 'Total shipment weight')).toHaveValue('14');
     await expect(picked(page, '32ft MXL')).toBeChecked();
     // Fixing one clears only its message.
     await field(page, 'Material name').fill('Snacks');
@@ -417,7 +417,7 @@ test.describe('Missing details, drafts and repeat', () => {
     await expect(contract(page)).toBeChecked();
     await expect(field(page, 'Pickup')).toHaveValue(/.+/);
     await expect(picked(page, '32ft MXL')).toBeChecked(); // still suggested, so kept
-    await expect(field(page, 'Weight')).toHaveValue('9.5');
+    await expect(field(page, 'Total shipment weight')).toHaveValue('9.5');
     await expect(field(page, 'Material name')).toHaveValue('Biscuits (packed cartons)');
     await expect(carrierRow(page, 'Kaveri Roadlines').getByRole('checkbox')).toBeChecked();
     await expect(page.getByTestId('truck-note')).toHaveCount(0);

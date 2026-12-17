@@ -35,10 +35,13 @@ import {
   isOptional,
   keysOf,
   modeOf,
+  isStep,
   needsAnswer,
   newTalk,
   nextKey,
   questionOfField,
+  STEP_KEYS,
+  subKeyOf,
   val,
   unsuggest,
   type BookingHabits,
@@ -102,6 +105,8 @@ import type {
   AssistantForm,
   BookingCarriers,
   BookingEditor,
+  BookingStepView,
+  PickupSlots,
   SummaryEdit,
   ChatMessage,
   GuideBlock,
@@ -205,7 +210,7 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     trips: [],
     at: now(),
     ...(T && key ? { talk: { id: T.id, key } } : {}),
-    guide: { chips: a.chips, ...(a.multi ? { multi: a.multi } : {}), ...(a.picker ? { picker: a.picker } : {}) },
+    guide: { chips: a.chips, ...(a.multi ? { multi: a.multi } : {}), ...(a.picker ? { picker: a.picker } : {}), ...(a.visible ? { visible: a.visible } : {}) },
     ...extra,
   });
 
@@ -476,6 +481,9 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     rerender();
     const replaceId = T.replaceId ?? undefined;
     T.replaceId = null;
+    // A weight copied from history is never taken as still right without the user seeing it.
+    if (T.suggested.includes('weight') && !T.editing)
+      T.notes.push(`The total weight (${val(T, 'weight')} ${val(T, 'weightUnit')}) is from ${T.from ?? 'your usual goods'}; please check it before you confirm.`);
     const lead = [said, ...T.notes.splice(0)].filter(Boolean).join(' ');
     const res = await guide.submitBooking(outValues(final, T.form.fields), { kind: 'act', talk: T.id, act: 'edit' }, mine, { replaceId, lead });
     if (stale(T, mine) || res.kind === 'stale') return;
@@ -556,6 +564,7 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     T.partial = { ...T.partial, [key]: {} };
     T.skipped = T.skipped.filter((k) => k !== key);
     unsuggest(T, [...Object.keys(p.sets), key]);
+    if (key === 'reportingAt') T.whenDone = true;
     if (key === 'truckType') {
       T.confirmed = truckKey(T.values);
       T.help = false;
@@ -651,17 +660,13 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
   /** A past shipment as a new draft: its route, truck and goods; the next valid day at its usual time. The original is never changed. */
   async function applyTemplate(T: TalkState, mine: number, r: RecentShipment) {
     const { kept, dropped } = cleanPrefill(T.form.fields, r.values);
-    const n = nextPickup(r.usualTime ?? T.habits?.usualTime);
-    T.values = {
-      ...(val(T, 'sourcingMode') ? { sourcingMode: val(T, 'sourcingMode') } : {}),
-      ...kept,
-      pickupDate: n.date,
-      reportingAt: n.reportingAt,
-    };
+    // The method chosen in this talk wins over the template's own; the pickup day is never copied (the user picks it).
+    T.values = { ...kept, ...(val(T, 'sourcingMode') ? { sourcingMode: val(T, 'sourcingMode') } : {}) };
     T.start = 'repeat';
     T.from = r.card?.number ?? r.label;
     T.detailsDone = true;
-    T.suggested = [...Object.keys(kept).filter((k) => k !== 'pickup' && k !== 'drop'), 'pickupDate', 'reportingAt'];
+    T.whenDone = false;
+    T.suggested = Object.keys(kept).filter((k) => k !== 'pickup' && k !== 'drop');
     T.wantCarrier = r.carrierId ?? null;
     T.confirmed = '';
     T.picked = null;
@@ -669,9 +674,10 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     T.help = false;
     T.lane = { key: '', data: null };
     T.av = { key: '', data: null, asked: '' };
+    T.usual = r.usualTime ?? T.habits?.usualTime ?? null;
     const like = r.card ? `a new booking like ${r.card.number}` : 'a new booking like that one';
     const lost = dropped.length ? ` ${dropped.join(', ')} could not be kept, so I'll ask again.` : '';
-    await proceed(T, mine, `Great, ${like}. I suggested ${pickupWords(n.date, n.time).replace(/^(Today|Tomorrow)/, (w) => w.toLowerCase())} for the pickup.${lost}`);
+    await proceed(T, mine, `Great, ${like}.${lost}`);
   }
 
   /** Typed words while the repeat list is open: the user's shipments matching them. */
@@ -791,6 +797,58 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     return ran ? null : 'One moment, I am still working on the last step.';
   }
 
+  // ---------- grouped steps (one card each) ----------
+
+  /** What the user said with a card, as one line of the chat. */
+  function stepSaid(key: 'route' | 'when' | 'goods', v: Values): string {
+    if (key === 'route') return `${v.pickup} → ${v.drop}`;
+    if (key === 'when') return pickupWords(v.pickupDate ?? '', (v.reportingAt ?? '').slice(11, 16));
+    return `${v.material}, ${v.packageQty} ${v.packageUnit}, total weight ${v.weight} ${v.weightUnit}`;
+  }
+
+  /** The values of a grouped step's card, checked with the booking's own rules; then the booking moves on. */
+  async function submitStep(key: 'route' | 'when' | 'goods', values: Record<string, string>): Promise<string | null> {
+    const T = tRef.current;
+    if (!T || !isBooking(T) || T.phase !== 'asking' || T.current !== key) return 'This step has moved on. Use the latest question.';
+    let next: Values = { ...T.values };
+    for (const [k, x] of Object.entries(values)) if (STEP_KEYS[key].includes(k)) next = applyChange(next, k, x.trim());
+    const errs = validateBooking(next, T.form.fields, STEP_KEYS[key]);
+    const bad = STEP_KEYS[key].find((k) => errs[k]);
+    if (bad) return errs[bad]!;
+    const changed = STEP_KEYS[key].filter((k) => (T.values[k] ?? '') !== (next[k] ?? ''));
+    const ran = await withBusy(async (mine) => {
+      T.values = next;
+      unsuggest(T, changed);
+      if (key === 'when') T.whenDone = true;
+      appendLocal([userMsg(stepSaid(key, next))]);
+      await proceed(T, mine, key === 'route' && changed.length ? pickAck(T) : '');
+    });
+    return ran ? null : 'One moment, I am still working on the last step.';
+  }
+
+  /** The card of a grouped step the open booking is asking now; null for any other message. */
+  function stepFor(m: ChatMessage): BookingStepView | null {
+    const T = tRef.current;
+    const key = m.talk?.key;
+    if (!T || !isBooking(T) || !isStep(key) || m.talk!.id !== T.id || T.phase !== 'asking' || T.current !== key) return null;
+    const base = { key, suggested: T.suggested, from: T.from, submit: (v: Record<string, string>) => submitStep(key, v) };
+    if (key === 'route') return { ...base, fields: [editSpec(T, 'pickup')!, editSpec(T, 'drop')!] };
+    if (key === 'goods') {
+      const presets = (T.habits?.goods ?? []).slice(0, 4).map((g) => ({ label: g.label, values: Object.fromEntries(Object.entries(g.values).map(([k, x]) => [k, String(x)])) }));
+      return { ...base, fields: [editSpec(T, 'material')!, editSpec(T, 'weight')!], presets };
+    }
+    const n = nextPickup(T.usual);
+    return {
+      ...base,
+      fields: [],
+      pickup: val(T, 'pickup'),
+      date: val(T, 'pickupDate') && val(T, 'pickupDate') >= istDate(0) ? val(T, 'pickupDate') : n.date,
+      usualTime: T.usual,
+      loadSlots: (date: string) =>
+        api<PickupSlots>(`/assistant/guide/booking-slots?${new URLSearchParams({ pickup: val(T, 'pickup'), date })}`),
+    };
+  }
+
   /** The summary card of the open booking, editable in place; null for any other card. */
   function editorFor(m: ChatMessage): BookingEditor | null {
     const T = tRef.current;
@@ -854,6 +912,9 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
       case 'useRoute': {
         const r = T.habits?.routes[Number(arg)];
         if (!r) return;
+        // From the welcome suggestions: a new shipment on the usual route.
+        if (T.start === null) T.start = 'new';
+        T.detailsDone = true;
         const { kept } = cleanPrefill(T.form.fields, { ...r.values, ...(r.truckType && !val(T, 'truckType') ? { truckType: r.truckType } : {}) });
         T.values = { ...T.values, ...kept };
         T.whereDone = true;
@@ -868,6 +929,7 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
         const day = arg.slice(0, 10);
         T.values = applyChange(applyChange(T.values, 'pickupDate', day), 'reportingAt', arg);
         unsuggest(T, ['pickupDate', 'reportingAt']);
+        T.whenDone = true;
         return proceed(T, mine, `${pickupWords(day, arg.slice(11, 16))} works.`);
       }
       case 'recent': {
@@ -1013,7 +1075,8 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     const t = text.trim();
     if (!T || T.phase === 'ended' || T.phase === 'done' || !t) return 'free';
     const user = () => appendLocal([userMsg(t, source ? { source } : {})]);
-    const key = T.current;
+    // A typed answer at a grouped step (pickup and drop, date and slot, goods) answers its first missing field.
+    const key = isStep(T.current) ? subKeyOf(T, T.current) : T.current;
     // The review card is open: only "change ..." belongs to the conversation.
     if (key === null) {
       const ct = changeTarget(t);
@@ -1073,6 +1136,13 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
       if (want) {
         user();
         await withBusy((mine) => act(T, mine, { kind: 'act', talk: T.id, act: 'start', arg: want }));
+        return 'handled';
+      }
+      // A reference, place or goods typed at the suggestions searches the past shipments.
+      if (!isUnsure(t) && !isSkip(t) && !isNo(t) && !asksAbout(t) && !looksLikeQuestion(t) && t.split(/\s+/).length <= 4 && !/^(track|trace|cancel|show|list|help|menu|stop|where|what|how|why|when)\b/i.test(t)) {
+        user();
+        T.start = 'repeat';
+        await withBusy((mine) => searchTemplates(T, mine, t));
         return 'handled';
       }
     }
@@ -1307,6 +1377,8 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     },
     /** The booking summary of the open conversation, editable in place (null for any other card). */
     editorFor,
+    /** The card of the grouped step being asked (pickup and drop, date and slot, goods); null for other messages. */
+    stepFor,
     /** Does the open question keep the files waiting in the composer (a POD)? */
     keepsFiles: (): boolean => !!T && T.phase === 'asking' && T.current !== null && !!T.form.guideAction?.withFiles,
     /** The answers so far as "Label: value" lines (a spoken answer sent to the AI carries them). */

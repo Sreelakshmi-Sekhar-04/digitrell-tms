@@ -70,7 +70,7 @@ export function RecentBookings({
         <p className="text-sm text-ink-muted">No shipment matches “{query}”.</p>
       )}
       <div className="flex flex-col gap-2">
-        {(list ?? []).map((r) => (
+        {ordered(list ?? [], !!query).map(({ r, tag }) => (
           <button
             key={r.id ?? `${r.pickupAddressId}-${r.dropAddressId}-${r.truckType}-${r.material}`}
             type="button"
@@ -84,7 +84,14 @@ export function RecentBookings({
                 {r.number ? `${r.number} · ` : ''}
                 {r.lane}
               </span>
-              {(r.times ?? 1) > 1 && <span className="shrink-0 text-xs font-semibold text-brand-dark">{r.times}×</span>}
+              <span className="flex shrink-0 items-center gap-1.5">
+                {tag && (
+                  <span data-testid="repeat-tag" className="rounded-full bg-brand-tint px-1.5 text-[11px] font-semibold text-brand-dark">
+                    {tag}
+                  </span>
+                )}
+                {(r.times ?? 1) > 1 && <span className="text-xs font-semibold text-brand-dark">{r.times}×</span>}
+              </span>
             </span>
             <span className="mt-0.5 block truncate text-xs text-ink-soft">
               {[truckLabel(r.truckType), r.bodyType, r.sourcingMode ? METHOD[r.sourcingMode] : '', goodsOf(r)]
@@ -114,4 +121,18 @@ export function RecentBookings({
       )}
     </Card>
   );
+}
+
+/**
+ * Without a search: the kind booked most often first ("Most booked"), then the newest ("Last booked"), then the rest
+ * newest first. A search keeps the server's order.
+ */
+function ordered<T extends { times?: number }>(list: T[], searching: boolean): { r: T; tag: string | null }[] {
+  if (searching || list.length === 0) return list.map((r) => ({ r, tag: null }));
+  let top = list[0]!;
+  for (const r of list) if ((r.times ?? 1) > (top.times ?? 1)) top = r;
+  const last = list[0]!;
+  const rest = list.filter((r) => r !== top && r !== last);
+  if (top === last) return [{ r: top, tag: (top.times ?? 1) > 1 ? 'Most booked' : 'Last booked' }, ...rest.map((r) => ({ r, tag: null }))];
+  return [{ r: top, tag: 'Most booked' }, { r: last, tag: 'Last booked' }, ...rest.map((r) => ({ r, tag: null }))];
 }

@@ -9,5 +9,6 @@ export const toAddressView = (a: Address) => ({
   contactName: a.contactName,
   contactPhone: a.contactPhone,
   hours: a.hours,
+  slotCapacity: a.slotCapacity,
   isActive: a.isActive,
 });

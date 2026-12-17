@@ -134,6 +134,8 @@ model Address {
   contactName  String?
   contactPhone String?
   hours        String?
+  /// Trucks that can report in one 1-hour pickup slot (loading bays); null = no limit.
+  slotCapacity Int?
   isActive     Boolean  @default(true)
   pickups      Trip[]   @relation("TripPickup")
   drops        Trip[]   @relation("TripDrop")

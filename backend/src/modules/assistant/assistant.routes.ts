@@ -30,6 +30,8 @@ assistantRouter.get('/guide/booking-carriers', assistantController.guidedBooking
 /** The shipper's active contracts, and who runs a route with a free truck (the same services as /bookings/contracts and /bookings/route-availability). */
 assistantRouter.get('/guide/booking-contracts', assistantController.guidedBookingContracts);
 assistantRouter.get('/guide/route-availability', assistantController.guidedRouteAvailability);
+/** Pickup slots of a day at a pickup place (by its label), for the date-and-time step. */
+assistantRouter.get('/guide/booking-slots', assistantController.guidedBookingSlots);
 assistantRouter.post('/guide/booking', assistantController.guidedBooking);
 /** Guided action (carrier): a tapped option prepared by its action as a card (same roles and rules); nothing changes yet. */
 assistantRouter.post('/guide/action', assistantController.guidedAction);

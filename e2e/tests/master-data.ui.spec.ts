@@ -135,7 +135,7 @@ test('master data to booking: carrier → rate card → lane → booking asks th
   await field(page, 'Pickup').selectOption({ label: `${pickup.name}, Madurai` });
   await field(page, 'Drop').selectOption({ label: `${drop.name}, ${dropCity}` });
   await page.locator('[data-testid="truck-suggestion"][data-truck="17ft"]').click();
-  await field(page, 'Weight').fill('6');
+  await field(page, 'Total shipment weight').fill('6');
   await field(page, 'Reporting time').fill(reportAt());
   await field(page, 'Material name').fill('Cotton yarn bales');
   await field(page, 'Qty').fill('10');

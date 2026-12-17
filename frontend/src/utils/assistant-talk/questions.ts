@@ -12,6 +12,7 @@ import { contractIds, isBroadcast, isContract } from './booking.utils';
 import type { Choice } from './parse';
 import { friendlyDay, parseNumber, plusDays, timeLabel, dayLabel, readable } from './parse';
 import { fieldOf, isBooking, isOptional, optionalKeys, val, type RecentShipment, type TalkState } from './flow';
+import { mostBooked } from './history';
 import { nextPickup, pickupWords } from '@/utils/booking-suggest.utils';
 
 /** One message to say: its text and what it offers. */
@@ -20,6 +21,8 @@ export interface Asked {
   chips: GuideChip[];
   multi?: GuideBlock['multi'];
   picker?: GuideBlock['picker'];
+  /** How many choices show before More options (default two). */
+  visible?: number;
 }
 
 export const MENU_CHIP: GuideChip = { kind: 'nav', label: 'Main menu', value: 'Main menu', intent: { kind: 'menu' } };
@@ -64,8 +67,8 @@ export function choicesFor(T: TalkState, key: string): Choice[] {
     if (key === 'sourcingMode') {
       const o = f?.options ?? [];
       return [
-        { label: 'Contract', value: o.find(isContract) ?? 'Contract' },
-        { label: 'Broadcast', value: o.find(isBroadcast) ?? 'Broadcast' },
+        { label: 'Contract Booking', value: o.find(isContract) ?? 'Contract', sub: 'Your agreed rates; the first carrier to accept gets it' },
+        { label: 'Broadcast Booking', value: o.find(isBroadcast) ?? 'Broadcast', sub: 'Carriers quote; you choose one' },
       ];
     }
     if (key === 'truckType') return (T.help ? helpTrucks(T) : suggestedTrucks(T)).map((t) => ({ label: t.truckType, value: t.truckType, hint: truckHint(T, t), sub: truckSub(T, t) }));
@@ -218,9 +221,9 @@ function bookingQuestion(T: TalkState, key: string): Asked | null {
   switch (key) {
     case 'sourcingMode':
       return {
-        text: first
-          ? "Sure! Let's get your shipment booked. How would you like to arrange transportation?"
-          : 'How would you like to arrange transportation?',
+        // A repeat or usual route already said where; the method is the one thing left to choose.
+        text: first || T.recent.length === 0 ? 'How would you like to book your shipment?' : 'How would you like to book this shipment?',
+        visible: 2,
         chips: [
           ...toChips(T, 'sourcingMode', choicesFor(T, 'sourcingMode')),
           actChip(T, 'Help me choose', 'helpMethod'),
@@ -229,10 +232,7 @@ function bookingQuestion(T: TalkState, key: string): Asked | null {
         ],
       };
     case 'start':
-      return {
-        text: 'Would you like to repeat a previous shipment, or create a new one?',
-        chips: [actChip(T, 'Repeat a previous shipment', 'start', 'repeat'), actChip(T, 'Create a new shipment', 'start', 'new'), MENU_CHIP],
-      };
+      return welcomeQuestion(T);
     case 'template':
       return templateQuestion(T);
     case 'what': {
@@ -255,6 +255,23 @@ function bookingQuestion(T: TalkState, key: string): Asked | null {
         ],
       };
     }
+    case 'route': {
+      const routes = T.habits?.routes ?? [];
+      return {
+        text: val(T, 'pickup') || val(T, 'drop') ? 'Check the pickup and drop locations.' : 'Where should we pick up and deliver your shipment?',
+        // Usual routes fill both places in one tap; the card below picks or searches any saved place.
+        chips: routes.slice(0, 3).map((r, i) => actChip(T, r.label, 'useRoute', String(i), { hint: r.times > 1 ? `${r.times}×` : undefined, sub: 'Usual route' })),
+        visible: 3,
+      };
+    }
+    case 'when':
+      return { text: 'When should the truck report for pickup? Choose a date and an available slot.', chips: [] };
+    // The card offers the usual goods to fill in one tap; nothing is sent until Continue.
+    case 'goods':
+      return {
+        text: val(T, 'material') ? 'Check the goods, quantity and total shipment weight.' : 'What are you shipping, and what is the total shipment weight?',
+        chips: [],
+      };
     case 'pickup':
       return { text: 'Where should we pick up your shipment?', chips: placeChips(T, 'pickup') };
     case 'drop':
@@ -285,7 +302,7 @@ function bookingQuestion(T: TalkState, key: string): Asked | null {
       const figs = capacityFigures(T);
       const example = figs[0] ?? '12 tonnes';
       return {
-        text: figs.length ? 'Roughly how much does it weigh?' : `Roughly how much does it weigh? For example, ${example} or 8000 kg.`,
+        text: figs.length ? 'What is the total shipment weight? Enter it in kg or tonnes.' : `What is the total shipment weight? Enter it in kg or tonnes, for example ${example} or 8000 kg.`,
         chips: [...figs.map((f) => answerChip(T, 'weight', f)), ...(figs.length ? [actChip(T, 'Type another weight', 'typeWeight')] : [])],
       };
     }
@@ -503,7 +520,16 @@ export function recover(T: TalkState, key: string): Asked {
           chips: [actChip(T, 'Show truck types', 'showTrucks'), actChip(T, 'Help me choose', 'helpTruck')],
         };
       case 'start':
-        return mk('Repeat copies the route, truck and goods of a past shipment; you only check the date. New asks a few quick questions.');
+        return mk('A suggestion copies the route, truck and goods of your past shipments; you only choose the new date and slot. A new shipment asks a few quick questions.');
+      case 'route':
+        return mk('Choose one of your usual routes, or pick the pickup and drop in the card. You can add a new address in Masters.', [
+          ...q.chips,
+          { kind: 'link', label: 'Add an address', value: 'Add an address', href: '/masters?tab=addresses' },
+        ]);
+      case 'when':
+        return mk('Choose the day first; the free slots at your pickup show below it. Full slots cannot be chosen.');
+      case 'goods':
+        return mk("A short description is enough, like 'Cotton bales', with the number of packages and the total weight.");
       case 'template':
         return mk('Type a reference like SH-24101, a city or the goods, and I will look for it.');
       case 'what':
@@ -518,7 +544,7 @@ export function recover(T: TalkState, key: string): Asked {
       case 'weightUnit': {
         const cap = capacityOf(T);
         const truck = val(T, 'truckType');
-        return mk(cap && truck ? `An estimate is fine. A ${truck} carries ${cap}.` : 'An estimate is fine. A rough figure helps the carrier plan the truck.');
+        return mk(cap && truck ? `Enter the total weight of the goods; the nearest tonne is fine. A ${truck} carries ${cap}.` : 'Enter the total weight of the goods; the nearest tonne is fine. It helps the carrier plan the truck.');
       }
       case 'pickupDate':
         return mk("If you're not sure, start with tomorrow. You can change it before you confirm.");
@@ -610,3 +636,29 @@ export function ack(T: TalkState, key: string, label: string, changed: boolean):
 
 export const NUMBER_TEXT = (t: string) => parseNumber(t);
 export { plusDays };
+
+/**
+ * With booking history: what to book, from past shipments. The most booked kind first, the last one booked, the usual
+ * route, then a new shipment; other shipments and search are under More options. Only real past shipments (never
+ * cancelled or rejected ones) are listed.
+ */
+function welcomeQuestion(T: TalkState): Asked {
+  const cards = T.recent.filter((r) => r.card);
+  const top = mostBooked(cards);
+  const last = cards[0];
+  const route = T.habits?.routes[0];
+  const picks: GuideChip[] = [];
+  if (top) picks.push(labelled(templateChip(T, top), top.card!.times > 1 ? `Most booked · ${top.card!.times}×` : 'Booked before'));
+  if (last && last !== top) picks.push(labelled(templateChip(T, last), 'Last booked'));
+  if (route) picks.push(actChip(T, `Usual route: ${route.label}`, 'useRoute', '0', { sub: [route.truckType, route.times > 1 ? `${route.times} shipments` : ''].filter(Boolean).join(' · ') }));
+  const newChip = actChip(T, 'Create a new shipment', 'start', 'new');
+  const others = cards.filter((r) => r !== top && r !== last).map((r) => templateChip(T, r));
+  return {
+    text: 'Welcome back! Based on your previous shipments, here are some options.',
+    chips: [...picks, newChip, ...others, actChip(T, 'Search previous shipments', 'start', 'repeat'), MENU_CHIP],
+    visible: picks.length + 1,
+  };
+}
+
+/** A template card with what makes it a suggestion ("Most booked · 5×") as its badge. */
+const labelled = (c: GuideChip, badge: string): GuideChip => ({ ...c, record: c.record ? { ...c.record, badge } : c.record });

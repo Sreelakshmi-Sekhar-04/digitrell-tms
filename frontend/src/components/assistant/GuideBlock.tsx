@@ -115,7 +115,7 @@ export function GuideBlock({ block, onPick, onNavigate, onMore, expanded, disabl
       )}
 
       {!block.list && !(block.multi && !block.chips) && chips.length > 0 && (
-        <SuggestionChips chips={chips} onPick={pick} onMore={onMore} expanded={expanded} disabled={disabled} isSelected={isSelected} isLive={live} onNavigate={onNavigate} />
+        <SuggestionChips chips={chips} onPick={pick} onMore={onMore} expanded={expanded} disabled={disabled} isSelected={isSelected} isLive={live} onNavigate={onNavigate} visible={block.visible} />
       )}
     </div>
   );
