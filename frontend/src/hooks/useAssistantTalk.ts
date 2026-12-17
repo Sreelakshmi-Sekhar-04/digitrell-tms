@@ -1258,7 +1258,8 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     if (ct && !ct.value && book)
       return replyWith("There's no booking open right now. Start a new one, or open your bookings to change one you made.", [book, ...env.menu.filter((o) => o !== book)]);
     if (SHIPMENT_NUMBER_RE.test(t)) return { run: env.carrier ? { kind: 'cSearch', q: t.toUpperCase() } : { kind: 'search', q: t.toUpperCase() }, said: t };
-    const search = last?.role === 'assistant' && last.status === 'done' ? last.guide?.search : undefined;
+    // An open search takes typed words as the search term, but a question ("what can you help me with?") is for the AI.
+    const search = last?.role === 'assistant' && last.status === 'done' && !looksLikeQuestion(t) && !asksAbout(t) ? last.guide?.search : undefined;
     if (search)
       return {
         run: search.target === 'load' ? { kind: 'cSearch', q: t } : search.target === 'shipment' ? { kind: 'search', q: t } : { kind: 'carrierList', q: t },
