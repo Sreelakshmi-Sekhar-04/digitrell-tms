@@ -6,6 +6,7 @@ import { RouteSection, type SectionProps } from '@/components/bookings/RouteSect
 import { LoadSection } from '@/components/bookings/LoadSection';
 import { ReceiverSection } from '@/components/bookings/ReceiverSection';
 import { OfferOrder } from '@/components/bookings/OfferOrder';
+import { BookingGroup } from '@/components/bookings/BookingGroup';
 import type { LaneInfo } from '@/types/booking.types';
 import type { Address } from '@/types/master.types';
 
@@ -24,7 +25,7 @@ interface Props extends SectionProps {
   onClear: () => void;
 }
 
-/** The booking form: route, cargo, optional receiver details and the review button. */
+/** The booking form in titled groups: route and timing, truck and cargo, carrier search, optional receiver details, then review. */
 export function BookingFormCard({
   form,
   errors,
@@ -62,21 +63,38 @@ export function BookingFormCard({
             {formError.noRate && !isLogisticsHead && <> Ask your logistics head to add a rate card.</>}
           </div>
         )}
-        <RouteSection form={form} errors={errors} set={set} clearErrors={clearErrors} pickups={pickups} drops={drops} />
-        <LoadSection form={form} errors={errors} set={set} clearErrors={clearErrors} />
-        {/* Always shown: the carriers for the route fill in once pickup, drop, truck type and date are chosen. */}
-        <OfferOrder
-          info={
-            laneInfo?.ready && form.pickupAddressId && form.dropAddressId && form.truckType && form.pickupDate
-              ? laneInfo
-              : null
-          }
-          form={form}
-          errors={errors}
-          set={set}
-          canEditMasters={isLogisticsHead}
-          loading={laneLoading}
-        />
+        <BookingGroup step={1} title="Route and timing" hint="Where from, where to, and when the truck must report.">
+          <RouteSection
+            form={form}
+            errors={errors}
+            set={set}
+            clearErrors={clearErrors}
+            pickups={pickups}
+            drops={drops}
+          />
+        </BookingGroup>
+        <BookingGroup step={2} title="Truck and cargo" hint="The truck you need and what it carries.">
+          <LoadSection form={form} errors={errors} set={set} clearErrors={clearErrors} />
+        </BookingGroup>
+        <BookingGroup
+          step={3}
+          title="Find a carrier"
+          hint="Your contract carriers for this route appear once the route, truck and date are chosen."
+        >
+          {/* Always shown: the carriers for the route fill in once pickup, drop, truck type and date are chosen. */}
+          <OfferOrder
+            info={
+              laneInfo?.ready && form.pickupAddressId && form.dropAddressId && form.truckType && form.pickupDate
+                ? laneInfo
+                : null
+            }
+            form={form}
+            errors={errors}
+            set={set}
+            canEditMasters={isLogisticsHead}
+            loading={laneLoading}
+          />
+        </BookingGroup>
         <Button variant="ghost" size="sm" className="self-start" aria-expanded={showMore} onClick={onToggleMore}>
           {showMore ? '− Fewer details' : '+ Receiver contact and notes'}
         </Button>

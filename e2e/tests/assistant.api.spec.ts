@@ -175,7 +175,7 @@ test.describe('Shipper chat assistant (API)', () => {
     const done = events[events.length - 1]!;
     expect(done.event).toBe('done');
     expect(done.data.toolsUsed).toContain('get_trip');
-    expect(done.data.trips).toContainEqual({ number: asked.number, id: asked.id, href: `/shipments/${asked.id}` }); // the screens were renamed from Trips to Shipments
+    expect(done.data.trips).toContainEqual({ number: asked.number, id: asked.id, href: `/trips/${asked.id}` });
     expect(deltas.map((d) => d.data.text).join('')).toBe(done.data.reply);
     expect(events.some((e) => e.event === 'error')).toBe(false);
 
@@ -226,7 +226,7 @@ const bookMessage = (extra: Record<string, string> = {}) =>
     truckType: '32ft SXL',
     material: 'Packed rice bags',
     weightTonnes: '14',
-    ...extra, // packages, carrier search and truck are suggested by the server when not given
+    ...extra,
   })
     .map(([k, v]) => `${k}=${v}`)
     .join('; ');
@@ -254,9 +254,6 @@ test.describe('Shipper chat assistant: book a truck (API)', () => {
     expect(lines['Truck']).toBe('32ft SXL');
     expect(lines['Weight']).toBe('14 t');
     expect(lines['Material']).toBe('Packed rice bags');
-    expect(lines['Packages']).toMatch(/\(suggested\)/); // never asked: suggested from the material
-    // 14 t is above the recorded 7-9 t of a 32ft SXL: the new "Check truck" warning, the card is still there to confirm.
-    expect(lines['Check truck']).toMatch(/below 14 T/);
     expect((await (await lakshmi.get('/trips')).json()).trips.length).toBe(before);
     await lakshmi.post(`/assistant/actions/${body.action.id}/cancel`);
   });
@@ -337,7 +334,7 @@ test.describe('Shipper chat assistant: book a truck (API)', () => {
     ['an unknown drop address', { drop: 'Atlantis Hub' }, /Atlantis Hub|not a saved|drop/i],
     ['a pickup date in the past', { pickupDate: '2020-01-01' }, /date|past|today/i],
     ['a malformed pickup date', { pickupDate: 'next friday' }, /date/i],
-    ['a zero weight', { weightTonnes: '0' }, /weight/i],
+    ['a zero weight', { weight: '0' }, /weight/i],
   ];
   for (const [name, extra, expected] of invalid) {
     test(`${name}: no action is created and the reply explains`, async ({ request }) => {

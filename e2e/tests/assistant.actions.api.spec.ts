@@ -384,8 +384,8 @@ test.describe('Carrier assistant actions (API)', () => {
   test("carrier A cannot touch carrier B's load: not found, no card", async ({ request }) => {
     const { anita, trip } = await offered(request); // Kaveri holds the offer
     const arjun = await asUser(request, USERS.otherCarrier);
-    await refused(arjun, `ACCEPT_OFFER: number=${trip.number}`, /no (load|shipment) .* found/i);
-    await refused(arjun, `DECLINE_OFFER: number=${trip.number}`, /no (load|shipment) .* found/i);
+    await refused(arjun, `ACCEPT_OFFER: number=${trip.number}`, /no load .* found/i);
+    await refused(arjun, `DECLINE_OFFER: number=${trip.number}`, /no load .* found/i);
     expect((await shipperTrip(anita, trip.id)).status).not.toBe('AWARDED');
 
     // A card prepared by Kaveri cannot be confirmed or cancelled by NorthStar.

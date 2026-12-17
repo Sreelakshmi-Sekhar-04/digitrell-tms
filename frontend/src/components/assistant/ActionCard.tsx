@@ -5,6 +5,8 @@ import { useRef, useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { safeHref } from '@/utils/assistant.utils';
 import { Button } from '@/components/ui/Button';
+import { BTN_SECONDARY_CLASS, CARD_CLASS, TEXT } from '@/constants/assistant.styles';
+import { effectiveStatus } from '@/utils/assistant-guide.utils';
 import type { ActionStatus, AssistantAction } from '@/types/assistant.types';
 
 interface Props {
@@ -24,9 +26,16 @@ const EXPIRED_TEXT = 'This request expired — ask the assistant again.';
 const DANGER_TEXT = 'This cannot be undone.';
 
 /** Confirm card under an assistant message: all values are shown as plain text. */
+<<<<<<< HEAD
 export function ActionCard({ action, onPatch, onRefresh, onSwitch, onNavigate, tail = false, time }: Props) {
   const [busy, setBusy] = useState<'confirm' | 'cancel' | 'switch' | null>(null);
   const busyRef = useRef(false);
+=======
+export function ActionCard({ action, onPatch, onRefresh, onNavigate }: Props) {
+  const [busy, setBusy] = useState<'confirm' | 'cancel' | null>(null);
+  // A second click in the same tick must not send twice (state is stale until the next render).
+  const inFlight = useRef(false);
+>>>>>>> origin/main
   // `detail` set means "no retry": the person has to change something or ask again.
   const [error, setError] = useState<{ message: string; retry?: 'confirm' | 'cancel' | 'switch'; detail?: string[] } | null>(null);
 
@@ -34,14 +43,19 @@ export function ActionCard({ action, onPatch, onRefresh, onSwitch, onNavigate, t
   const [picked, setPicked] = useState<string[]>(() => (select ? select.options.filter((o) => o.selected).map((o) => o.id) : []));
   const belowMin = !!select && picked.length < select.min;
 
-  const expiredByClock = action.status === 'PENDING' && Date.parse(action.expiresAt) <= Date.now();
-  const status: ActionStatus = expiredByClock ? 'EXPIRED' : action.status;
+  const status: ActionStatus = effectiveStatus(action);
   const pending = status === 'PENDING';
   const base = `/assistant/actions/${encodeURIComponent(action.id)}`;
 
+<<<<<<< HEAD
   async function run(kind: 'confirm' | 'cancel' | 'switch') {
     if (busyRef.current) return;
     busyRef.current = true;
+=======
+  async function run(kind: 'confirm' | 'cancel') {
+    if (busy || inFlight.current) return;
+    inFlight.current = true;
+>>>>>>> origin/main
     setBusy(kind);
     setError(null);
     try {
@@ -70,8 +84,9 @@ export function ActionCard({ action, onPatch, onRefresh, onSwitch, onNavigate, t
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         if (e.body.code === 'ACTION_EXPIRED') onPatch(action.id, { status: 'EXPIRED' });
-        else if (e.body.code === 'ACTION_STALE') setError({ message: e.body.message, detail: [] });
-        else onRefresh();
+        else if (e.body.code === 'ACTION_ALREADY_DONE') onRefresh();
+        // Any other refusal (the offer closed, the shipment moved on) is a rule of the app: say it, never hide it.
+        else setError({ message: e.body.message || 'This can no longer be done.', detail: [] });
       } else if (e instanceof ApiError && e.status === 400) {
         setError({
           message: 'Ask the assistant to change these details.',
@@ -84,7 +99,11 @@ export function ActionCard({ action, onPatch, onRefresh, onSwitch, onNavigate, t
         setError({ message: "That didn't go through. Please try again.", retry: kind });
       }
     } finally {
+<<<<<<< HEAD
       busyRef.current = false;
+=======
+      inFlight.current = false;
+>>>>>>> origin/main
       setBusy(null);
     }
   }
@@ -99,6 +118,7 @@ export function ActionCard({ action, onPatch, onRefresh, onSwitch, onNavigate, t
       data-testid="assistant-action-card"
       data-status={status}
       aria-label={action.title}
+<<<<<<< HEAD
       className={`relative w-full min-w-0 max-w-[min(92%,440px)] rounded-lg bg-chat-in text-ink shadow-[0_1px_1px_rgba(23,33,43,.14)] ${tail ? 'rounded-tl-none' : ''} ${action.superseded ? 'opacity-70' : ''}`}
     >
       {tail && (
@@ -109,13 +129,23 @@ export function ActionCard({ action, onPatch, onRefresh, onSwitch, onNavigate, t
       )}
       <h4 className="rounded-t-lg border-b border-dashed border-line-strong bg-brand-soft px-3.5 py-2.5 text-[14px] font-bold">{action.title}</h4>
       <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 px-3.5 py-2 text-[13px]">
+=======
+      className={`mt-2 ${CARD_CLASS} text-ink`}
+    >
+      <h4 className={`border-b border-dashed border-line-strong bg-brand-soft px-3 py-2 ${TEXT.subheading}`}>{action.title}</h4>
+      <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 px-3 py-1 text-[13px] leading-snug">
+>>>>>>> origin/main
         {action.lines.map((l, i) => {
           const key = /offer|amount|price|total|rate|₹/i.test(l.label + l.value);
           return (
             <div
               key={`${l.label}-${i}`}
               data-testid="assistant-action-line"
+<<<<<<< HEAD
               className={`col-span-2 grid grid-cols-subgrid items-baseline py-1.5 ${i > 0 ? 'border-t border-line-faint' : ''} ${key ? '-mx-3.5 bg-brand-tint px-3.5' : ''}`}
+=======
+              className={`col-span-2 grid grid-cols-subgrid items-baseline py-1 ${i > 0 ? 'border-t border-line-faint' : ''} ${key ? '-mx-3 bg-brand-tint px-3' : ''}`}
+>>>>>>> origin/main
             >
               <dt className="text-ink-muted">{l.label}</dt>
               <dd className={`break-words text-right ${key ? 'text-[15px] font-bold text-brand-dark' : 'font-medium'}`}>{l.value}</dd>
@@ -123,6 +153,7 @@ export function ActionCard({ action, onPatch, onRefresh, onSwitch, onNavigate, t
           );
         })}
       </dl>
+<<<<<<< HEAD
       {select && (
         <fieldset className="min-w-0 border-t border-line-faint px-3.5 py-2" disabled={!pending || busy !== null}>
           <legend className="sr-only">{select.label}</legend>
@@ -196,14 +227,18 @@ export function ActionCard({ action, onPatch, onRefresh, onSwitch, onNavigate, t
         </fieldset>
       )}
       <div className="px-3.5 pb-1">
+=======
+      <div className="px-3 pb-3">
+>>>>>>> origin/main
 
       {pending && (
         <>
           {action.danger && (
-            <p data-testid="assistant-action-warning" className="mt-2 text-[13px] font-semibold text-tone-danger">
+            <p data-testid="assistant-action-warning" className="mt-1 text-[13px] font-semibold text-tone-danger">
               {DANGER_TEXT}
             </p>
           )}
+<<<<<<< HEAD
           <p className="mt-2 flex items-center gap-1.5 text-[12.5px] text-ink-muted">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
@@ -211,10 +246,42 @@ export function ActionCard({ action, onPatch, onRefresh, onSwitch, onNavigate, t
             </svg>
             Confirm within 15 min
           </p>
+=======
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <Button
+              size="sm"
+              className={`[@media(pointer:coarse)]:min-h-[44px] sm:min-w-[140px] ${action.danger ? '!bg-tone-danger hover:opacity-90' : ''}`}
+              data-testid="assistant-action-confirm"
+              loading={busy === 'confirm'}
+              disabled={busy !== null}
+              onClick={() => void run('confirm')}
+            >
+              {action.confirmLabel || 'Confirm'}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="[@media(pointer:coarse)]:min-h-[44px] sm:min-w-[96px]"
+              data-testid="assistant-action-cancel"
+              loading={busy === 'cancel'}
+              disabled={busy !== null}
+              onClick={() => void run('cancel')}
+            >
+              Cancel
+            </Button>
+            <p className={`flex items-center gap-1.5 ${TEXT.small} text-ink-muted sm:ml-auto`}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+              Confirm within 15 min
+            </p>
+          </div>
+>>>>>>> origin/main
         </>
       )}
 
-      <div aria-live="polite" role="status" className="mt-2 text-[13px] empty:hidden">
+      <div aria-live="polite" role="status" className="mt-1.5 text-[13px] empty:hidden">
         {status === 'CONFIRMED' && (
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-tone-success" data-testid="assistant-action-result">
@@ -238,7 +305,7 @@ export function ActionCard({ action, onPatch, onRefresh, onSwitch, onNavigate, t
                 href={resultHref}
                 onClick={onNavigate}
                 data-testid={action.result?.message ? 'assistant-action-result-link' : undefined}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-btn border border-line-strong bg-white px-[18px] text-sm font-semibold hover:bg-[#F1F5F4]"
+                className={BTN_SECONDARY_CLASS}
               >
                 {action.kind === 'CREATE_BOOKING' ? 'View shipment' : 'View'}
               </Link>
@@ -269,7 +336,7 @@ export function ActionCard({ action, onPatch, onRefresh, onSwitch, onNavigate, t
             </ul>
           )}
           {!detailOnly && (
-            <Button variant="secondary" className="mt-2" onClick={() => void run(error.retry ?? 'confirm')}>
+            <Button variant="secondary" size="sm" className="mt-2 [@media(pointer:coarse)]:min-h-[44px]" onClick={() => void run(error.retry ?? 'confirm')}>
               Try again
             </Button>
           )}

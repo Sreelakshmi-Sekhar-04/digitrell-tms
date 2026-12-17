@@ -26,6 +26,12 @@ function groupWhere(tab: string): Prisma.TripWhereInput {
           { status: 'QUOTES_RECEIVED' },
         ],
       };
+    // Booked and still finding a carrier (the "waiting" group of groupOf): used by the assistant's Manage bookings.
+    case 'waiting':
+      return {
+        status: { in: ['REQUEST_RECEIVED', 'BOOKED', 'QUOTES_REQUESTED'] },
+        NOT: { status: 'QUOTES_REQUESTED', quotesClosedAt: { not: null } },
+      };
     case 'transit':
     case 'delivered':
     case 'closed':

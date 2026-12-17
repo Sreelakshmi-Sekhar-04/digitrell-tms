@@ -35,7 +35,7 @@ export function MessageText({
   onNavigate: () => void;
 }) {
   return (
-    <div className="space-y-2 break-words">
+    <div className="space-y-1.5 break-words">
       {toBlocks(content, trips).map((b, i) =>
         b.kind === 'p' ? (
           <p key={i}>
