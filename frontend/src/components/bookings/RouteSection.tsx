@@ -20,8 +20,13 @@ const DAYS = [
 ];
 const TIMES = ['09:00', '12:00', '15:00'];
 
-/** Pickup, drop, pickup date and reporting time, with one-tap days and times. */
-export function RouteSection({
+/** Element ids the availability panel focuses when it says "change pickup or drop" or "change date". */
+export const PICKUP_ID = 'booking-pickup';
+export const DROP_ID = 'booking-drop';
+export const DATE_ID = 'booking-date';
+
+/** Pickup and drop only: the availability for the route shows as soon as both are chosen. */
+export function PlacesSection({
   form,
   errors,
   set,
@@ -31,6 +36,7 @@ export function RouteSection({
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <SelectField
+        id={PICKUP_ID}
         label="Pickup"
         required
         value={form.pickupAddressId}
@@ -53,6 +59,7 @@ export function RouteSection({
         ))}
       </SelectField>
       <SelectField
+        id={DROP_ID}
         label="Drop"
         required
         value={form.dropAddressId}
@@ -66,8 +73,17 @@ export function RouteSection({
           </option>
         ))}
       </SelectField>
+    </div>
+  );
+}
+
+/** Pickup date and reporting time, with one-tap days and times. */
+export function TimingSection({ form, errors, set }: SectionProps) {
+  return (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div>
         <TextField
+          id={DATE_ID}
           label="Pickup date"
           required
           type="date"

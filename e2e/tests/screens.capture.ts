@@ -1,6 +1,7 @@
 import path from 'path';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
-import { book, carrierAccepts, deliveredTrip, integration, refs, setPolicy } from './trips.helpers';
+import { field } from './booking.form.helpers';
+import { book, reportAt, carrierAccepts, deliveredTrip, integration, refs, setPolicy } from './trips.helpers';
 
 /**
  * Captures the key shipper screens for the design check against the approved UI design.
@@ -45,7 +46,13 @@ test('capture key screens', async ({ page, request }) => {
   await expect(page.getByRole('heading', { name: /^Invoice INV-0902/ })).toBeVisible();
   await shot('06-trip-invoice');
   await page.goto('/shipments/new?repeat=last');
-  await expect(page.getByRole('radio', { name: /^32 ft MXL/ })).toBeChecked();
+  await expect(page.getByTestId('filled-note')).toBeVisible(); // a repeat fills the values; the method is still to be chosen
+  await page.getByRole('radio', { name: /^Contract/ }).check();
+  await expect(page.locator('[data-testid="truck-suggestion"][data-truck="32ft MXL"]').getByRole('radio')).toBeChecked(); // the repeat's truck is still suggested
+  await page.getByTestId('finalize-carrier').filter({ hasText: 'Deccan Freight Carriers' }).getByRole('checkbox').check();
+  await field(page, 'Qty').fill('10'); // a repeat keeps names and weight; quantity, unit and reporting time are asked again
+  await page.getByLabel(/^Unit/).first().selectOption('Cartons');
+  await field(page, 'Reporting time').fill(reportAt());
   await page.getByRole('button', { name: 'Review and confirm' }).click();
   await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
   await shot('07-new-booking-confirm');

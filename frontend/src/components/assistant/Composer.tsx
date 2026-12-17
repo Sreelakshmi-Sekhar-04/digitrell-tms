@@ -53,7 +53,7 @@ export function MicIcon({ size = 18 }: { size?: number }) {
 }
 
 /** Language for the browser's speech service: a compact chip that opens a small menu. Browser mode only. */
-export function VoiceLangPicker({ voice, up = false }: { voice: AssistantVoice; up?: boolean }) {
+export function VoiceLangPicker({ voice, up = false, alignEnd = false }: { voice: AssistantVoice; up?: boolean; alignEnd?: boolean }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -86,14 +86,14 @@ export function VoiceLangPicker({ voice, up = false }: { voice: AssistantVoice; 
         aria-label={`Speaking language: ${current.label}. Change`}
         data-testid="assistant-voice-lang"
         title={voice.langSaved ? `Speaking language: ${current.label}` : `Speaking in ${current.label}. Tap to change.`}
-        className={`inline-flex h-9 items-center gap-1 rounded-full border px-2 text-[12px] font-semibold leading-none hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand [@media(pointer:coarse)]:h-11 ${voice.langSaved ? 'border-line-strong bg-white text-ink-soft' : 'border-brand bg-brand-tint text-brand-dark'}`}
+        className={`inline-flex h-8 items-center gap-1 rounded-full border px-2 text-[11.5px] font-semibold leading-none hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand [@media(pointer:coarse)]:h-11 ${voice.langSaved ? 'border-line-strong bg-white text-ink-soft' : 'border-brand bg-brand-tint text-brand-dark'}`}
       >
         <svg {...icon} width={13} height={13}>
           <circle cx="12" cy="12" r="9" />
           <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
         </svg>
-        <span className="hidden sm:inline">{current.label}</span>
-        <span className="sr-only sm:hidden">{current.label}</span>
+        {/* A short code keeps the chip small; the full name is in the label, the tooltip and the menu. */}
+        <span aria-hidden="true">{current.code.split('-')[0].toUpperCase()}</span>
         <svg {...icon} width={11} height={11}>
           <path d="M6 9l6 6 6-6" />
         </svg>
@@ -102,7 +102,7 @@ export function VoiceLangPicker({ voice, up = false }: { voice: AssistantVoice; 
         <ul
           role="listbox"
           aria-label="Speaking language"
-          className={`absolute left-0 z-30 max-h-64 w-44 overflow-y-auto rounded-xl border border-line bg-white py-1 shadow-float ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'}`}
+          className={`absolute ${alignEnd ? 'right-0' : 'left-0'} z-30 max-h-64 w-44 overflow-y-auto rounded-xl border border-line bg-white py-1 shadow-float ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'}`}
         >
           {VOICE_LANGS.map((l) => (
             <li key={l.code} role="option" aria-selected={l.code === voice.lang}>
@@ -339,7 +339,7 @@ export function Composer({
           )}
         </div>
       ) : (
-      <div className="flex items-center gap-1">
+      <div className="flex flex-col">
         <input
           ref={fileRef}
           type="file"
@@ -350,6 +350,23 @@ export function Composer({
           data-testid="assistant-file-input"
         />
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={picked} />
+        <textarea
+          ref={ref}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+          disabled={streaming}
+          maxLength={ASSISTANT_MAX_MESSAGE}
+          rows={1}
+          aria-label="Your message"
+          placeholder="Type a message…"
+          data-testid="assistant-input"
+          title="Enter to send, Shift+Enter for a new line"
+          aria-describedby="assistant-composer-hint"
+          className={`block max-h-32 min-h-[44px] w-full resize-none bg-transparent px-2.5 pb-1 pt-2.5 leading-5 outline-none placeholder:text-ink-muted disabled:opacity-60 ${TEXT.input}`}
+        />
+        <div className="flex items-center gap-1 px-0.5 pb-0.5">
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
@@ -375,23 +392,8 @@ export function Composer({
             <circle cx="12" cy="13" r="3.5" />
           </svg>
         </button>
-        <textarea
-          ref={ref}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={onKeyDown}
-          onPaste={onPaste}
-          disabled={streaming}
-          maxLength={ASSISTANT_MAX_MESSAGE}
-          rows={1}
-          aria-label="Your question"
-          placeholder="Ask anything…"
-          data-testid="assistant-input"
-          title="Enter to send, Shift+Enter for a new line"
-          aria-describedby="assistant-composer-hint"
-          className={`max-h-32 min-h-[36px] min-w-0 flex-1 resize-none bg-transparent px-1 py-[7px] leading-5 outline-none placeholder:text-ink-muted disabled:opacity-60 [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:py-[11px] ${TEXT.input}`}
-        />
-        {voiceOn && showMic && voice!.mode === 'browser' && !uploading && !failed && <VoiceLangPicker voice={voice!} up />}
+        <span className="flex-1" />
+        {voiceOn && showMic && voice!.mode === 'browser' && !uploading && !failed && <VoiceLangPicker voice={voice!} up alignEnd />}
         {voiceOn && showMic && (
           <button
             type="button"
@@ -442,6 +444,7 @@ export function Composer({
             </svg>
           </button>
         )}
+        </div>
       </div>
       )}
       {voiceOn && recording && voice!.mode === 'browser' && (

@@ -16,7 +16,7 @@ export function actionTool(def: ActionDefinition): Tool {
       if (ctx.prepared) ctx.prepared.action = action;
       return {
         prepared: true,
-        summary: out.lines,
+        summary: out.lines.filter((l) => !def.cardOnly?.includes(l.label)),
         next: 'Nothing is done yet. Tell the user to check the card and press the confirm button.',
       };
     },

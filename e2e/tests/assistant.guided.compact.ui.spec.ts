@@ -98,6 +98,13 @@ test.describe('Assistant is compact (1493 x 718)', () => {
     await page.getByTestId('assistant-starter').filter({ hasText: 'Book a shipment' }).click();
     const form = lastReply(page).getByTestId('assistant-form');
     await expect(form).toBeVisible();
+    // The method card comes first and is in view; Broadcast moves on to the route card.
+    const method = (await form.locator('[data-field="sourcingMode"]').boundingBox())!;
+    const first = (await page.getByTestId('assistant-body').boundingBox())!;
+    expect(method.y).toBeGreaterThanOrEqual(first.y - 1);
+    expect(method.y + method.height).toBeLessThanOrEqual(first.y + first.height + 1);
+    await form.locator('[data-field="sourcingMode"]').getByRole('button', { name: /^Broadcast/ }).click();
+    await expect(form.getByTestId('assistant-form-step')).toHaveAttribute('data-step', 'route');
     const body = (await page.getByTestId('assistant-body').boundingBox())!;
     for (const key of ['pickup', 'drop']) {
       const f = (await form.locator(`[data-field="${key}"]`).boundingBox())!;

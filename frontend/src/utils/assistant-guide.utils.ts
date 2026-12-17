@@ -1,5 +1,5 @@
 import { ApiError, api } from '@/lib/api';
-import { dateShort, dateTimeIST, istDate, nowIstLocal } from '@/utils/date.utils';
+import { dateShort, dateTimeIST } from '@/utils/date.utils';
 import { rupees, tonnes } from '@/utils/format.utils';
 import { TRIP_TABS } from '@/constants/trip.constants';
 import {
@@ -107,12 +107,12 @@ async function shipmentList(
       : '/shipments';
   if (!res.trips.length)
     return {
-      content: `No shipments in ${intent.label.toLowerCase()} right now.`,
-      guide: { nav: [parent, MENU_NAV], options: [{ label: 'Book a shipment', intent: { kind: 'book' } }] },
+      content: `You have no shipments in ${intent.label.toLowerCase()} right now. Would you like to book one?`,
+      guide: { options: [{ label: 'Book a shipment', intent: { kind: 'book' } }], nav: [parent, MENU_NAV] },
     };
   const shown = res.trips.slice(0, GUIDE_LIST_LIMIT);
   return {
-    content: `${intent.label === 'All' ? 'All shipments' : intent.label}: ${listText(res.total, shown.length, 'shipments').toLowerCase()} Pick one to see its status.`,
+    content: `${intent.label === 'All' ? 'All shipments' : intent.label}: ${listText(res.total, shown.length, 'shipments').toLowerCase()} Tap one to see where it is.`,
     guide: {
       records: shown.map(tripRecord),
       links: [{ label: intent.label === 'All' ? 'Open Shipments' : `Open ${intent.label} in Shipments`, href: page }],
@@ -149,7 +149,7 @@ async function shipmentDetail(id: string): Promise<GuideReply> {
   add('Amount', trip.amount != null ? rupees(trip.amount) : null);
   add('Next step', trip.nextStep);
   return {
-    content: `Here is the latest on ${trip.number}.`,
+    content: `Here's the latest on ${trip.number}.`,
     guide: {
       detail: { title: trip.number, status: trip.status, lines },
       links: [{ label: 'Open shipment details', href: `/shipments/${encodeURIComponent(trip.id)}`, primary: true }],
@@ -162,10 +162,10 @@ async function search(q: string): Promise<GuideReply> {
   const res = await api<TripListRes>(tripsPath({ tab: 'all', q }));
   if (!res.trips.length)
     return {
-      content: `No shipment matches “${q}”. Try a shipment number such as SH-1042, a reference or a city.`,
+      content: `I couldn't find a shipment for “${q}”. Try the shipment number, like SH-1042, or a reference or city.`,
       guide: {
         search: { placeholder: 'Shipment number, reference or city', target: 'shipment' },
-        options: [{ label: 'Ask the assistant instead', intent: { kind: 'ask', text: q } }],
+        options: [{ label: 'Ask the assistant instead', intent: { kind: 'ask', text: q } }, { label: 'View shipments', intent: { kind: 'shipments' } }],
         nav: [trackBack, MENU_NAV],
       },
     };
@@ -174,7 +174,7 @@ async function search(q: string): Promise<GuideReply> {
   if (exact) return shipmentDetail(exact.id);
   const shown = res.trips.slice(0, GUIDE_LIST_LIMIT);
   return {
-    content: `${listText(res.total, shown.length, `shipments matching “${q}”`)} Pick one.`,
+    content: `${listText(res.total, shown.length, `shipments matching “${q}”`)} Which one do you mean?`,
     guide: {
       records: shown.map(tripRecord),
       links: [{ label: 'See all matches in Shipments', href: `/shipments?q=${encodeURIComponent(q)}&days=all` }],
@@ -188,12 +188,12 @@ async function track(): Promise<GuideReply> {
   const shown = res.trips.slice(0, GUIDE_LIST_LIMIT);
   return {
     content: shown.length
-      ? `${listText(res.total, shown.length, 'shipments on the road')} Pick one, or type a shipment number below.`
-      : 'No shipments are on the road right now. Type a shipment number to look one up, or view all shipments.',
+      ? `${listText(res.total, shown.length, 'shipments on the road')} Tap one, or type a shipment number.`
+      : "Nothing is on the road right now. You can type a shipment number to look one up, or see all your shipments.",
     guide: {
       records: shown.map(tripRecord),
       search: { placeholder: 'Shipment number, reference or city', target: 'shipment' },
-      ...(shown.length ? {} : { options: [{ label: 'View shipments', intent: { kind: 'shipments' } }] }),
+      ...(shown.length ? {} : { options: [{ label: 'View shipments', intent: { kind: 'shipments' } }, { label: 'Book a shipment', intent: { kind: 'book' } }] }),
       nav: [MENU_NAV],
     },
   };
@@ -202,7 +202,7 @@ async function track(): Promise<GuideReply> {
 async function shipmentsMenu(): Promise<GuideReply> {
   const res = await api<TripListRes>(tripsPath({ tab: 'all' }));
   return {
-    content: 'Which shipments would you like to see?',
+    content: 'Sure! Which shipments would you like to see?',
     guide: {
       options: TRIP_TABS.map((t) => ({
         label: t.label,
@@ -224,7 +224,7 @@ const EXCEPTION_VIEWS: { view?: string; tab?: string; label: string }[] = [
 
 function exceptionsMenu(): GuideReply {
   return {
-    content: 'Which exceptions would you like to see?',
+    content: 'Which problems would you like to look at?',
     guide: {
       options: EXCEPTION_VIEWS.map((e) => ({
         label: e.label,
@@ -241,8 +241,7 @@ async function bookingsMenu(): Promise<GuideReply> {
     api<TripListRes>(tripsPath({ tab: 'action' })),
   ]);
   return {
-    content:
-      'Your bookings: pick a group to see them. Award, extend, send again and cancel are on each shipment’s page.',
+    content: 'Here is where your bookings stand. Which ones would you like to see? You can award, extend or cancel from each shipment’s page.',
     guide: {
       options: [
         {
@@ -264,7 +263,7 @@ async function bookingsMenu(): Promise<GuideReply> {
 
 function carriersMenu(): GuideReply {
   return {
-    content: 'How would you like to find a carrier?',
+    content: 'Happy to help. How would you like to look for a carrier?',
     guide: {
       options: [
         { label: 'By route (lanes)', intent: { kind: 'lanes' } },
@@ -291,16 +290,16 @@ async function carrierList(q?: string): Promise<GuideReply> {
     : carriers.filter((c) => c.isActive);
   if (!found.length)
     return {
-      content: needle ? `No carrier matches “${q}”.` : 'You have no active carriers yet.',
+      content: needle ? `I couldn't find a carrier for “${q}”. Try another name or city, or add one in Master data.` : 'You have no active carriers yet. You can add one in Master data.',
       guide: {
         search: { placeholder: 'Carrier name or city', target: 'carrier' },
-        links: [{ label: 'Open Master data › Carriers', href: '/masters?tab=carriers' }],
+        links: [{ label: 'Open carriers in Master data', href: '/masters?tab=carriers', primary: true }],
         nav: [carrierBack, MENU_NAV],
       },
     };
   const shown = found.slice(0, GUIDE_LIST_LIMIT);
   return {
-    content: `${listText(found.length, shown.length, needle ? `carriers matching “${q}”` : 'active carriers')} Pick one, or search by name.`,
+    content: `${listText(found.length, shown.length, needle ? `carriers matching “${q}”` : 'active carriers')} Tap one, or type a name.`,
     guide: {
       records: shown.map((c) => ({
         id: c.id,
@@ -333,11 +332,11 @@ async function carrierDetail(id: string): Promise<GuideReply> {
   );
   add('Priority', c.priority ? c.priority[0] + c.priority.slice(1).toLowerCase() : null);
   return {
-    content: `Here are ${c.name}’s details.`,
+    content: `Here are the details for ${c.name}.`,
     guide: {
       detail: { title: c.name, badge: STATUS_WORD[c.status] ?? c.status, lines },
       options: [{ label: 'Book a shipment', intent: { kind: 'book' } }],
-      links: [{ label: 'Open Master data › Carriers', href: '/masters?tab=carriers', primary: true }],
+      links: [{ label: 'Open in Master data', href: '/masters?tab=carriers' }],
       nav: [back('Browse carriers', { kind: 'carrierList' }), MENU_NAV],
     },
   };
@@ -350,14 +349,15 @@ async function lanes(): Promise<GuideReply> {
   const active = all.filter((l) => l.isActive);
   if (!active.length)
     return {
-      content: 'You have no active lanes yet. Lanes link a route and truck type to your carriers.',
+      content: 'You have no active routes yet. A route links a pickup, a drop and a truck type to your carriers.',
       guide: {
-        links: [{ label: 'Open Master data › Lanes', href: '/masters?tab=lanes' }],
+        options: [{ label: 'Browse carriers', intent: { kind: 'carrierList' } }],
+        links: [{ label: 'Open lanes in Master data', href: '/masters?tab=lanes' }],
         nav: [carrierBack, MENU_NAV],
       },
     };
   return {
-    content: 'Pick a route to see its carriers.',
+    content: 'Which route would you like to look at?',
     guide: {
       records: active.slice(0, 12).map((l) => ({
         id: l.id,
@@ -375,11 +375,11 @@ async function lane(id: string): Promise<GuideReply> {
   const { lanes: all } = await api<{ lanes: Lane[] }>('/lanes');
   const l = all.find((x) => x.id === id);
   if (!l)
-    return { content: 'That lane is no longer there.', guide: { nav: [back('Routes', { kind: 'lanes' }), MENU_NAV] } };
+    return { content: 'That route is not there any more. Would you like to see the others?', guide: { options: [{ label: 'See routes', intent: { kind: 'lanes' } }], nav: [MENU_NAV] } };
   return {
     content: l.carriers.length
-      ? `${laneTitle(l)} (${l.truckType}) has ${l.carriers.length} carrier${l.carriers.length === 1 ? '' : 's'}. Pick one for details.`
-      : `${laneTitle(l)} (${l.truckType}) has no carriers yet.`,
+      ? `${laneTitle(l)} (${l.truckType}) has ${l.carriers.length} carrier${l.carriers.length === 1 ? '' : 's'}. Tap one for details.`
+      : `${laneTitle(l)} (${l.truckType}) has no carriers yet. You could book it and ask carriers to quote.`,
     guide: {
       records: l.carriers.map((c) => ({
         id: c.id,
@@ -394,109 +394,19 @@ async function lane(id: string): Promise<GuideReply> {
   };
 }
 
-interface BookingFormRes {
-  form: AssistantForm;
-  recent: { label: string; values: Record<string, string | number> }[];
-}
-
 /** The API's answer for a route it does not have (an API that is older than this screen). */
 export const missingRoute = (e: unknown) =>
   e instanceof ApiError && ((e.status === 404 && e.body.message === 'No such API route.') || e.status === 405);
 
-/** When the quick booking form cannot be used: book with the AI (its own booking form) or on the page. */
+/** When the quick booking cannot be used: book with the AI (its own request for details) or on the page. */
 export const BOOK_FALLBACK: GuideReply = {
-  content:
-    'The quick booking form is not available on this server yet. You can still book with the assistant, which asks for the same details, or on the Book a shipment page.',
+  content: "Quick booking isn't available on this server yet. I can still book with you in a chat, or you can use the Book a shipment page.",
   guide: {
     options: [{ label: 'Book with the assistant', intent: { kind: 'ask', text: 'Book a shipment' } }],
-    links: [{ label: 'Open the Book a shipment page', href: '/shipments/new', primary: true }],
+    links: [{ label: 'Use the booking page', href: '/shipments/new', primary: true }],
     nav: [MENU_NAV],
   },
 };
-
-const norm = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
-
-/**
- * A prefilled value counts only if the server would accept it: a choice must match one of today's options (ignoring
- * case, and the option's own spelling is used), a date must not be past. A material may be new text. Anything else
- * is left blank so the form asks. Returns the values to keep and the labels that were dropped.
- */
-export function cleanPrefill(
-  fields: AssistantForm['fields'],
-  prefill: Record<string, string | number>,
-): { kept: Record<string, string | number>; dropped: string[] } {
-  const kept: Record<string, string | number> = {};
-  const dropped: string[] = [];
-  for (const f of fields) {
-    const raw = prefill[f.key];
-    if (raw === undefined || raw === '') continue;
-    if (f.kind === 'choice' && f.options?.length) {
-      const hit = f.options.find((o) => norm(o) === norm(raw));
-      if (hit) kept[f.key] = hit;
-      else if (f.key === 'material') kept[f.key] = String(raw);
-      else dropped.push(f.label);
-    } else if (f.kind === 'date' && !(String(raw) >= istDate(0) && String(raw) <= istDate(60))) {
-      dropped.push(f.label);
-    } else if (f.kind === 'datetime' && String(raw) < nowIstLocal()) {
-      dropped.push(f.label);
-    } else kept[f.key] = raw;
-  }
-  return { kept, dropped };
-}
-
-async function book(intent: Extract<GuideIntent, { kind: 'book' }>): Promise<GuideReply> {
-  let res: BookingFormRes;
-  try {
-    res = await api<BookingFormRes>('/assistant/guide/booking-form');
-  } catch (e) {
-    if (missingRoute(e)) {
-      console.warn('assistant: /assistant/guide/booking-form is missing on the API; restart or redeploy the backend.');
-      return BOOK_FALLBACK;
-    }
-    throw e;
-  }
-  const { form, recent } = res;
-  const pickup = form.fields.find((f) => f.key === 'pickup');
-  if (!pickup?.options?.length)
-    return {
-      content: 'Shipments pick the pickup and drop from your saved addresses, so save your addresses first.',
-      guide: { links: [{ label: 'Add addresses', href: '/masters?tab=addresses', primary: true }], nav: [MENU_NAV] },
-    };
-  const { kept, dropped } = cleanPrefill(form.fields, intent.prefill ?? {});
-  // Fields with a server default are selected in their own step, but are not "already answered" until touched.
-  const fields = form.fields.map((f) =>
-    kept[f.key] !== undefined
-      ? { ...f, value: kept[f.key] }
-      : f.value !== undefined && f.value !== ''
-        ? { ...f, isDefault: true }
-        : f,
-  );
-  const askAgain = dropped.length ? ` ${dropped.join(', ')} could not be kept (no longer available), so choose it again.` : '';
-  const content = intent.prefill
-    ? intent.label
-      ? `${dropped.length ? 'I filled in what I could from that shipment.' : 'I filled in the route, truck and material from that shipment.'}${askAgain} Choose the rest: related details are grouped together.`
-      : `Your answers are kept.${askAgain} Change what you need, then show the summary again.`
-    : 'Let’s book a shipment. Pick the details below; related ones are grouped together, and nothing is booked until you confirm.';
-  return {
-    content,
-    form: { ...form, fields, guided: 'booking' },
-    guide: {
-      ...(recent.length && !intent.prefill
-        ? {
-            recent: {
-              label: 'Repeat a recent shipment',
-              options: recent.slice(0, 3).map((r) => ({
-                label: `Repeat: ${r.label}`,
-                intent: { kind: 'book', prefill: r.values, label: r.label },
-              })),
-            },
-          }
-        : {}),
-      links: [{ label: 'Open the Book a shipment page', href: '/shipments/new' }],
-      nav: [MENU_NAV],
-    },
-  };
-}
 
 /** Runs one guided step. Throws on API failure (the caller shows Retry). */
 export async function runGuideIntent(intent: GuideIntent, env?: GuideEnv): Promise<GuideReply> {
@@ -506,7 +416,7 @@ export async function runGuideIntent(intent: GuideIntent, env?: GuideEnv): Promi
     case 'menu':
       return { content: 'What would you like to do next?', guide: { options: GUIDE_MENU } };
     case 'book':
-      return book(intent);
+      throw new Error('book is started by the conversation, not run as a guided step');
     case 'track':
       return track();
     case 'search':
@@ -540,8 +450,7 @@ export async function runGuideIntent(intent: GuideIntent, env?: GuideEnv): Promi
       return lane(intent.id);
     case 'other':
       return {
-        content:
-          'Sure. Type your question below, or pick one of these. I can look things up and prepare changes for you to confirm.',
+        content: 'Of course. Type your question below, or pick one of these. I can look things up and get changes ready for you to confirm.',
         guide: {
           options: (env?.carrier ? CARRIER_ASSISTANT_STARTERS : ASSISTANT_STARTERS.filter((s) => !/^book/i.test(s))).map((s) => ({
             label: s,
@@ -553,7 +462,7 @@ export async function runGuideIntent(intent: GuideIntent, env?: GuideEnv): Promi
     case 'ask':
       throw new Error('ask is sent to the AI, not run as a guided step');
     default:
-      throw new Error(`${intent.kind} is a carrier step`);
+      throw new Error(`${intent.kind} is not a guided step`);
   }
 }
 
@@ -563,7 +472,7 @@ export const effectiveStatus = (a: AssistantAction): ActionStatus =>
 
 /**
  * What to offer under a confirm card, by its state. Waiting: change the details (guided bookings). Confirmed: the
- * next job, never "Change details" (the booking exists). Cancelled or expired: change the details, or start again.
+ * next job, never "Edit details" (the booking exists). Cancelled or expired: edit the details, or start again.
  */
 export function actionNext(
   action: AssistantAction,
@@ -571,8 +480,9 @@ export function actionNext(
 ): GuideBlock | null {
   const status = effectiveStatus(action);
   const booking = action.kind === 'CREATE_BOOKING';
-  const change: GuideOption | null = opts.change ? { label: 'Change details', intent: opts.change } : null;
-  if (status === 'PENDING') return change ? { nav: [change, MENU_NAV] } : null;
+  const change: GuideOption | null = opts.change ? { label: 'Edit details', intent: opts.change } : null;
+  // Waiting: Edit details is inside the card itself (between Confirm and Cancel), so nothing is repeated here.
+  if (status === 'PENDING') return change ? { nav: [MENU_NAV] } : null;
   if (status === 'CONFIRMED')
     return {
       options: opts.carrier

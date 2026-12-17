@@ -109,3 +109,45 @@ Screenshots: `docs/assistant/screenshots/` (desktop 01-18, phone 20-23, tablet 2
 - Past chats do not link shipments named in old AI replies, except the ones on a booking card.
 - Tests: `assistant.guided.compact`, `assistant.guided.fixes`, `assistant.guided.carrier.phone`. Before and after:
   `screenshots/00-before-after-desktop.png` and `screenshots/00-before-after-phone.png`.
+
+## 7. Five-step booking, method first (December 2026)
+
+Same order as the Book a shipment page. Design:
+[2026-12-16-booking-method-first-availability-design.md](../superpowers/specs/2026-12-16-booking-method-first-availability-design.md)
+(the earlier [five-step design](../superpowers/specs/2026-12-16-assistant-booking-5-steps-design.md) is superseded in its step order).
+
+| Step | Asked | Notes |
+|---|---|---|
+| 1 Method | Contract or Broadcast; for Contract, tick at least one contract | Broadcast moves on by itself; nothing is ticked for the user. `GET /assistant/guide/booking-contracts` |
+| 2 Route | Pickup, drop | Who can carry the route shows as soon as both are chosen (`GET /assistant/guide/route-availability`); no auto-advance. Tapping a truck type picks it; uncovered contracts are warned, other contracts have Add; no availability gives the message and its actions at once. Continue stays possible unless nobody can be asked |
+| 3 Shipment | Material, packages, unit, weight, pickup date, reporting time; optional details | As before |
+| 4 Transport ("Finalize transportation") | Truck type, body type; Contract: the ticked contracts at their rate for this lane, truck and date; Broadcast: carrier count and quote window; optional budget; free-truck state for the chosen truck and date | A ticked contract with no rate for the truck is a problem that blocks Review; never dropped or swapped. `GET /assistant/guide/booking-carriers` gives rates |
+| 5 Review | Confirm booking, Edit details, Cancel | The existing card, with a "Truck availability" line |
+
+- The method can be changed from its answer row until Confirm; every other answer is kept. Ticked contracts are kept by carrier id
+  in `values.contracts`; the `carriers` answer sent to the server is derived from them (`contracts` itself is never sent).
+- Repeat a recent shipment never picks the method: it opens at step 1, then jumps to the first card still unanswered.
+- Code: `frontend/src/components/assistant/booking/` (`StepMethod`, `StepRoute`, `StepShipment`, `StepCarrier`), reusing
+  `useRouteAvailability`, `RouteAvailability` and `ContractPicker` (`compact` for the chat's type scale).
+- Tests: `assistant.method-first.ui`, `assistant.method-first.phone`, `assistant.booking-steps.*`, `assistant.guided.*`,
+  `book-shipment.guided.ui`. Screenshots: `screenshots/method-first/` and `40-booking-*` to `49-booking-*`.
+- Not covered: several trucks per booking, payment terms, several materials or package dimensions (use the booking page).
+
+## 8. Repeat or new, with suggestions (December 2026)
+
+Design and field groups (reusable, rechecked, always fresh):
+[2026-12-17-fast-repeat-booking-design.md](../superpowers/specs/2026-12-17-fast-repeat-booking-design.md).
+
+- After Contract or Broadcast: **Repeat a previous shipment** or **Create a new shipment** (only with booking history).
+- Repeat: two template cards (reference, route, booked date, carrier, truck and body, method, goods) and the rest under More options
+  with a filter; typed words search every past shipment (`GET /assistant/guide/booking-templates?q=`). Cancelled shipments and
+  ones with a rejected approval are never templates. A pick makes a new draft with the next valid day at the usual time; the
+  truck and the contract are checked again, and the old contract carrier is ticked again only while it still has a rate.
+- New: What (usual goods with packages and weight), Where (usual routes, both places in one tap), the truck, When (the next valid
+  day at the usual time, or a date and time) and the summary. "Something else" / "Another route" fall back to the plain questions.
+- Summary: the same server-prepared card and Confirm, with **Change** on each line (a list, date, time or typed value in the card),
+  **Suggested** on values that came from a template or habit, and **+ Add a detail**. A change is checked with the booking's own
+  rules, then the card is prepared again in the same place; a change that needs a new answer asks it in the chat.
+- Without history the flow is the plain one above (no empty suggestion steps).
+- Book a shipment page: the same templates (search and Show more), the same next-date rule, and "Your usual" routes and goods.
+- Tests: `assistant.fast-booking.ui`, `booking.templates.api`. Screenshots: `screenshots/fast-booking/`.
