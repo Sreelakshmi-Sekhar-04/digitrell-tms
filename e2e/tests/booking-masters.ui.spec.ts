@@ -1,24 +1,21 @@
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
-import { reportAt } from './trips.helpers';
+import { chooseMethod, chooseRoute, fillDetails, openBooking, pickTruck, suggestedTrucks, tickContract, truckSuggestion } from './booking.form.helpers';
+import { ownRoute } from './assistant.booking-steps.helpers';
 
 const field = (page: Page, label: string) =>
   page.getByLabel(new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\*| \\(optional\\))?$`));
 
 const BODY_TYPES = ['Open', 'Closed Body', 'Container', 'Box Body', 'Reefer', 'Flatbed', 'Platform', 'Trailer', 'Tipper', 'Tanker'];
 
-/** Fills Chennai → Bengaluru (Ambattur DC → Hosur Plant) with the given truck type chip. */
-async function fillBooking(page: Page, truckChip: string) {
-  await loginUi(page, USERS.shipperHead, '/shipments/new');
-  await page.getByRole('button', { name: 'Clear' }).click();
-  await field(page, 'Pickup').selectOption({ label: 'Ambattur DC, Chennai' });
-  await field(page, 'Drop').selectOption({ label: 'Hosur Plant, Bengaluru' });
-  await field(page, 'Weight').fill('14');
-  await field(page, 'Reporting time').fill(reportAt());
-  await page.getByText(truckChip, { exact: true }).click();
-  await field(page, 'Material name').fill('Frozen peas');
-  await field(page, 'Qty').fill('10');
-  await page.getByLabel(/^Unit/).first().selectOption('Cartons');
+/** Chennai → Bengaluru (Ambattur DC → Hosur Plant): method, route, the suggested truck, then the details and the ticked carriers. */
+async function fillBooking(page: Page, truck: string, mode: 'Contract' | 'Broadcast' = 'Broadcast', contracts: string[] = []) {
+  await openBooking(page);
+  await chooseMethod(page, mode);
+  await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
+  await pickTruck(page, truck);
+  await fillDetails(page, '14');
+  for (const c of contracts) await tickContract(page, c);
 }
 
 const contract = (page: Page) => page.getByRole('radio', { name: /^Contract/ });
@@ -27,7 +24,7 @@ const broadcast = (page: Page) => page.getByRole('radio', { name: /^Broadcast/ }
 test.describe('Booking buttons', () => {
   test('Home and the Shipments header say "Book a shipment"', async ({ page }) => {
     await loginUi(page, USERS.shipperHead);
-    await expect(page.getByRole('link', { name: 'Book a shipment', exact: true })).toBeVisible(); // Home's action button
+    await expect(page.getByRole('link', { name: 'Book a shipment', exact: true }).first()).toBeVisible(); // Home's action button
     await page.goto('/shipments');
     await expect(page.getByRole('link', { name: '+ Book a shipment' })).toHaveCount(1);
     await expect(page.getByText(/book your first truck|book now/i)).toHaveCount(0);
@@ -50,12 +47,11 @@ test.describe('Booking buttons', () => {
 
 test.describe('Body type and truck types on the booking form', () => {
   test('body type is a separate dropdown with every master value; the choice is saved on the shipment', async ({ page, request }) => {
-    await fillBooking(page, '32 ft MXL');
+    await fillBooking(page, '32ft MXL');
     const select = field(page, 'Body type');
     await expect(select).toBeVisible();
     await expect(select.locator('option')).toHaveText(['Any body type', ...BODY_TYPES]);
     await select.selectOption('Reefer');
-    await broadcast(page).check();
     await expect(page.getByText(/This request will be sent to \d+ carriers?/)).toBeVisible();
     await page.getByRole('button', { name: 'Review and confirm' }).click();
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
@@ -69,78 +65,71 @@ test.describe('Body type and truck types on the booking form', () => {
     expect(trip.bodyType).toBe('Reefer');
   });
 
-  test('truck type chips come from the master data with friendly names and capacity', async ({ page }) => {
-    await loginUi(page, USERS.shipperHead, '/shipments/new');
-    const group = page.getByRole('group', { name: /^Truck type/ });
-    for (const [label, cap] of [
-      ['19 ft (Eicher)', '7 T'],
-      ['22 ft Container', '10 T'],
-      ['32 ft SXL', '7–9 T'],
-      ['32 ft MXL', '15–18 T'],
-      ['12-Wheel Open', '25 T'],
-      ['40 ft Trailer', '25–32 T'],
-    ])
-      // The name reads "32 ft MXL, 15–18 T" (the comma is for screen readers only).
-      await expect(group.getByRole('radio', { name: new RegExp(`^${label.replace(/[()]/g, '\\$&')}\\s*, ${cap}$`) })).toHaveCount(1);
-    // No fixed capacity: just the name, no capacity text.
-    for (const name of ['20 ft ISO Container (EXIM)', '40 ft ISO Container (EXIM)'])
-      await expect(group.getByRole('radio', { name, exact: true })).toHaveCount(1);
-    // Older types (14 ft, 17 ft, 20 ft SXL, 22 ft, 24 ft) are not offered for a new booking.
-    await expect(group.getByRole('radio', { name: /^(14|17|22|24) ft$|^20 ft SXL$/ })).toHaveCount(0);
+  test('suggested trucks show the master data name and capacity; types that are retired or not on the route are not offered', async ({ page }) => {
+    await openBooking(page);
+    await chooseMethod(page, 'Broadcast');
+    await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
+    const mxl = truckSuggestion(page, '32ft MXL');
+    await expect(mxl).toBeVisible();
+    await expect(mxl).toContainText('32 ft MXL'); // the friendly name, as on the review and the shipment
+    await expect(mxl).toContainText('15–18 T');
+    await expect(mxl).not.toContainText('32ft MXL');
+    const shown = await suggestedTrucks(page);
+    for (const old of ['14ft', '17ft', '20ft SXL', '22ft', '24ft']) expect(shown).not.toContain(old);
+    await expect(truckSuggestion(page, '12-wheel open')).toHaveCount(0); // nobody runs it on this route
     await expect(page.getByText('Based on configuration')).toHaveCount(0);
   });
 });
 
-test.describe('How to find a carrier', () => {
-  test('shown before the route is complete, with both methods selectable', async ({ page }) => {
-    await loginUi(page, USERS.shipperHead, '/shipments/new');
-    await page.getByRole('button', { name: 'Clear' }).click();
-    await expect(page.getByRole('radiogroup', { name: /How to find a carrier/ }).or(page.getByRole('group', { name: /How to find a carrier/ })).first()).toBeVisible();
+test.describe('Booking method and carriers', () => {
+  test('the method is asked first; Contract shows no carrier or contract, only the route comes next', async ({ page }) => {
+    await openBooking(page);
+    await expect(page.getByRole('group', { name: /Booking method/ })).toBeVisible();
     await expect(contract(page)).toBeEnabled();
     await expect(broadcast(page)).toBeEnabled();
+    await expect(page.getByRole('heading', { name: 'Route' })).toHaveCount(0);
     await contract(page).check();
-    await expect(page.getByText('Choose the pickup, drop, truck type and pickup date to see the carriers for this route.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Route' })).toBeVisible();
+    await expect(page.getByTestId('finalize-carrier')).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Your contracts' })).toHaveCount(0);
+    await expect(page.getByText('Tick at least one contract')).toHaveCount(0);
+    await expect(page.getByTestId('truck-suggestion')).toHaveCount(0); // no route yet
   });
 
   test('a route with trucks lists the carriers for both methods', async ({ page }) => {
-    await fillBooking(page, '32 ft MXL');
+    await fillBooking(page, '32ft MXL', 'Broadcast');
+    await expect(page.getByText(/This request will be sent to \d+ carriers?/)).toBeVisible();
     await contract(page).check();
+    await expect(truckSuggestion(page, '32ft MXL').getByRole('radio')).toBeChecked(); // still suggested, so kept
+    await tickContract(page, 'Kaveri Roadlines');
     const group = page.getByRole('group', { name: 'Carriers on contract for this route' });
     await expect(group.getByRole('checkbox').first()).toBeVisible();
-    await broadcast(page).check();
-    await expect(page.getByText(/This request will be sent to \d+ carriers?/)).toBeVisible();
-    await expect(page.getByText('No trucks available for this route yet.')).toHaveCount(0);
   });
 
-  test('a route without trucks keeps both methods, shows the empty state and the next step', async ({ page }) => {
-    await fillBooking(page, '40 ft Trailer');
+  test('a route without trucks keeps both methods, says so with Change route, and cannot be reviewed', async ({ page, request }) => {
+    const r = await ownRoute(request);
+    await openBooking(page);
+    await chooseMethod(page, 'Broadcast');
+    await chooseRoute(page, r.label(r.pickup), r.label(r.drop));
+    const none = page.getByTestId('no-truck-suggestion');
+    await expect(none).toBeVisible();
+    await expect(none.getByRole('button', { name: 'Change route' })).toBeVisible();
+    await expect(none.getByRole('button', { name: /^Switch to/ })).toHaveCount(0); // the other method reaches nobody either
     await expect(contract(page)).toBeEnabled();
-    await expect(broadcast(page)).toBeEnabled();
-    await broadcast(page).check();
     await expect(broadcast(page)).toBeChecked();
-    await expect(page.getByText('No trucks available for this route yet.')).toBeVisible();
-    await expect(page.getByRole('status').filter({ hasText: 'No trucks available' })).toContainText('Change the pickup, drop or truck type.');
-    await expect(page.getByRole('link', { name: 'Master data › Lanes' })).toBeVisible(); // the logistics head can approve carriers
-    await contract(page).check();
-    await expect(page.getByText('No contract carriers for this route yet.')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Master data › Rate cards' })).toBeVisible();
-
-    // It cannot be sent as is: the review says what to do instead of failing silently.
-    await page.getByRole('button', { name: 'Review and confirm' }).click();
-    await expect(page.getByText('No contract carriers for this route yet. Use Broadcast or change the route.')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Check and confirm' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Review and confirm' })).toHaveCount(0);
+    await expect(page.getByTestId('truck-suggestion')).toHaveCount(0);
   });
 
-  test('changing the route after choosing a method refreshes the carriers and keeps the method', async ({ page }) => {
-    await fillBooking(page, '40 ft Trailer');
-    await broadcast(page).check();
-    await expect(page.getByText('No trucks available for this route yet.')).toBeVisible();
-    await page.getByText('32 ft MXL', { exact: true }).click();
+  test('changing the truck after choosing a method refreshes the carriers and keeps the method', async ({ page }) => {
+    await fillBooking(page, '32ft MXL', 'Broadcast');
     await expect(page.getByText(/This request will be sent to \d+ carriers?/)).toBeVisible();
-    await expect(page.getByText('No trucks available for this route yet.')).toHaveCount(0);
+    const trucks = await suggestedTrucks(page);
+    const other = trucks.find((t) => t !== '32ft MXL');
+    test.skip(!other, 'only one truck type runs this route');
+    await pickTruck(page, other!);
     await expect(broadcast(page)).toBeChecked();
-    await page.getByText('12-Wheel Open', { exact: true }).click();
-    await expect(page.getByText('No trucks available for this route yet.')).toBeVisible();
-    await expect(page.getByText(/This request will be sent to/)).toHaveCount(0);
+    await expect(truckSuggestion(page, other!).getByRole('radio')).toBeChecked();
+    await expect(page.getByText(/This request will be sent to \d+ carriers?/)).toBeVisible();
   });
 });

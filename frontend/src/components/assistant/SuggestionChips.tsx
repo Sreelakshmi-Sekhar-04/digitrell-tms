@@ -1,87 +1,109 @@
-import { OPTION_CLASS, TEXT } from '@/constants/assistant.styles';
+'use client';
 
-/** The one option look (see assistant.styles): form options, quick replies and guided options all use it. */
-export const CHIP_CLASS = OPTION_CLASS;
+import Link from 'next/link';
+import { Chip, TripStatusChip } from '@/components/ui/Chip';
+import { OPTION_HINT_CLASS, OPTION_HINT_SELECTED_CLASS, TEXT, optionClass } from '@/constants/assistant.styles';
+import { VISIBLE_CHOICES } from '@/utils/assistant-talk/chips';
+import { safeHref } from '@/utils/assistant.utils';
+import type { GuideChip } from '@/types/assistant.types';
 
 interface Props {
-  items: string[];
-  onPick: (text: string) => void;
-  testId: string;
-  label?: string;
+  chips: GuideChip[];
+  onPick: (chip: GuideChip) => void;
+  /** Opens More options: the rest of the choices as one list. */
+  onMore: () => void;
+  /** More options was already opened for this message. */
+  expanded?: boolean;
   disabled?: boolean;
+  isSelected?: (chip: GuideChip) => boolean;
+  /** A choice of an older conversation cannot be used any more. */
+  isLive?: (chip: GuideChip) => boolean;
+  onNavigate: () => void;
+  label?: string;
 }
 
-export function SuggestionChips({ items, onPick, testId, label = 'Suggested replies', disabled }: Props) {
-  if (items.length === 0) return null;
+/**
+ * The only chips of the chat: everything a reply offers is one ordered list; the first two show, and anything left is
+ * behind one "More options" chip. Records show as compact rows.
+ */
+export function SuggestionChips({ chips, onPick, onMore, expanded, disabled, isSelected, isLive, onNavigate, label = 'Choices' }: Props) {
+  if (chips.length === 0) return null;
+  const shown = chips.slice(0, VISIBLE_CHOICES);
+  const hasMore = chips.length > VISIBLE_CHOICES;
+  const rows = shown.filter((c) => c.kind === 'record');
+  const pills = shown.filter((c) => c.kind !== 'record');
+
   return (
-    <div role="group" aria-label={label} className="mt-2 flex flex-wrap gap-1.5">
-      {items.map((q) => (
-        <button key={q} type="button" onClick={() => onPick(q)} disabled={disabled} data-testid={testId} className={OPTION_CLASS}>
-          {q}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-const ICONS: Record<string, string> = {
-  truck: 'M3 6h11v9H3zM14 9h4l3 3v3h-7M7 18.5a1.5 1.5 0 1 0 0-.01M17 18.5a1.5 1.5 0 1 0 0-.01',
-  check: 'M5 12l5 5 9-10',
-  award: 'M12 3l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z',
-  road: 'M8 3L5 21M16 3l3 18M12 4v3M12 11v3M12 18v3',
-  pin: 'M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11zM12 12a2.5 2.5 0 1 0 0-.01',
-  invoice: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
-  box: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8',
-  doc: 'M7 3h7l4 4v14H7zM14 3v4h4M10 13h5M10 17h5',
-  alert: 'M12 3l9 16H3zM12 10v4M12 17v.01',
-  people: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M16 5.5a3 3 0 0 1 0 5.5M18 20a6 6 0 0 0-3-5.2',
-  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
-  chart: 'M4 20h16M7 16v-5M12 16V7M17 16v-8',
-  ask: 'M12 17v.01M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
-};
-
-const iconFor = (q: string) => {
-  const t = q.toLowerCase();
-  if (/exception|needs action/.test(t)) return ICONS.alert!;
-  if (/fleet/.test(t)) return ICONS.truck!;
-  if (/^my shipments/.test(t)) return ICONS.list!;
-  if (/carrier/.test(t)) return ICONS.people!;
-  if (/manage/.test(t)) return ICONS.doc!;
-  if (/^view shipments/.test(t)) return ICONS.list!;
-  if (/book|assign/.test(t)) return ICONS.truck!;
-  if (/approval|waiting/.test(t)) return ICONS.check!;
-  if (/award|quote/.test(t)) return ICONS.award!;
-  if (/road|transit/.test(t)) return ICONS.road!;
-  if (/where|latest|track/.test(t)) return ICONS.pin!;
-  if (/invoice|due|billing|payment/.test(t)) return ICONS.invoice!;
-  if (/status/.test(t)) return ICONS.road!;
-  if (/fleet/.test(t)) return ICONS.truck!;
-  if (/performance/.test(t)) return ICONS.chart!;
-  if (/deliver|pod|upload/.test(t)) return ICONS.doc!;
-  return ICONS.ask!;
-};
-
-/** Empty-chat starter actions as a grid of icon cards. */
-export function StarterCards({ items, onPick, testId, label, disabled }: Props) {
-  return (
-    <div role="group" aria-label={label} className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
-      {items.map((q) => (
+    <div role="group" aria-label={label} className="mt-1.5 flex flex-col items-start gap-1.5" data-testid="assistant-chips">
+      {rows.map((c) => (
         <button
-          key={q}
+          key={c.label}
           type="button"
-          onClick={() => onPick(q)}
-          disabled={disabled}
-          data-testid={testId}
-          className={`flex min-h-[44px] items-center gap-2 rounded-xl border border-line bg-white px-2.5 py-1.5 text-left ${TEXT.option} font-medium text-ink shadow-sm transition hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50`}
+          disabled={disabled || !c.intent || (isLive && !isLive(c))}
+          onClick={() => onPick(c)}
+          data-testid="assistant-chip"
+          data-value={c.label}
+          className="flex w-full min-w-0 flex-col gap-0.5 rounded-lg border border-line bg-white px-3 py-1.5 text-left shadow-sm transition enabled:hover:border-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-default disabled:opacity-70 [@media(pointer:coarse)]:min-h-[40px]"
         >
-          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-tint text-brand-dark">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d={iconFor(q)} />
-            </svg>
+          <span className="flex w-full min-w-0 items-center justify-between gap-1.5">
+            <span className={`truncate ${TEXT.subheading} text-ink`}>{c.label}</span>
+            {c.record?.status && <TripStatusChip status={c.record.status} />}
+            {c.record?.badge && <Chip tone={c.record.tone}>{c.record.badge}</Chip>}
           </span>
-          <span className="min-w-0">{q}</span>
+          {c.sub && <span className={`truncate ${TEXT.small} text-ink-soft`}>{c.sub}</span>}
+          {c.record?.meta && <span className={`line-clamp-1 ${TEXT.meta} text-ink-muted`}>{c.record.meta}</span>}
         </button>
       ))}
+      {(pills.length > 0 || hasMore) && (
+        <div className="flex flex-wrap gap-1.5">
+          {pills.map((c) => {
+            const on = !!isSelected?.(c);
+            const off = disabled || (isLive ? !isLive(c) : false);
+            const href = c.kind === 'link' ? safeHref(c.href) : null;
+            const hint = [c.hint, c.suggested ? 'Suggested' : ''].filter(Boolean).join(' · ');
+            const inner = (
+              <>
+                <span className="min-w-0 truncate">{c.label}</span>
+                {hint && <span className={on ? OPTION_HINT_SELECTED_CLASS : OPTION_HINT_CLASS}>{hint}</span>}
+              </>
+            );
+            if (c.kind === 'link')
+              return href ? (
+                <Link key={c.label} href={href} onClick={onNavigate} data-testid="assistant-chip" data-value={c.label} className={optionClass(false)}>
+                  {inner}
+                  <span aria-hidden="true">→</span>
+                </Link>
+              ) : null;
+            return (
+              <button
+                key={c.label}
+                type="button"
+                aria-pressed={on}
+                disabled={off || !c.intent}
+                onClick={() => onPick(c)}
+                data-testid="assistant-chip"
+                data-value={c.label}
+                title={c.sub}
+                className={optionClass(on)}
+              >
+                {inner}
+              </button>
+            );
+          })}
+          {hasMore && !expanded && (
+            <button
+              type="button"
+              onClick={onMore}
+              disabled={disabled}
+              data-testid="assistant-more"
+              aria-expanded={false}
+              className={`${optionClass(false)} border-dashed text-brand-dark`}
+            >
+              More options
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

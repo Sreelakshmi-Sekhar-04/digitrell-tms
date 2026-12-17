@@ -1,0 +1,431 @@
+import { prisma } from '../../lib/prisma';
+import { badRequest } from '../../errors/http-error';
+import { normCity } from '../../constants/city.constants';
+import { toNumber } from '../../utils/number.utils';
+import { isoDate } from '../../utils/format.utils';
+import { istToday } from '../../utils/date.utils';
+import { DAY_MS } from '../../constants/time.constants';
+import { MAX_DAYS_AHEAD } from './booking.constants';
+import { MAX_WEIGHT_TONNES } from './booking.validation';
+import { BUSY } from '../carrier/fleet/fleet.constants';
+import { TRUCK_DOCUMENTS } from '../../constants/carrier.constants';
+import { matchContractLines, type ContractLine } from '../tender/sourcing.service';
+import { expiringSoon, validity } from '../masters/rate-card.utils';
+import { listVehicleTypes, truckTypeNames } from '../masters/vehicle-type.service';
+
+/*
+ * Who can carry a load on a route, and whether they have a free truck, for the booking form and the chat.
+ * Read only. A shipper sees a state and a free count per truck type for carriers in its own active list; never
+ * plates, drivers, fleet size or any trip. Free trucks are not reserved: the carrier assigns after accepting.
+ * The state and count show only for a carrier that has accepted a load from this shipper. For any other carrier it is
+ * UNKNOWN, the same as a fleet not recorded, so listing a carrier without its agreement tells nothing about its trucks.
+ */
+
+export type FleetState = 'FREE' | 'NONE_FREE' | 'NO_TRUCK' | 'UNKNOWN';
+export const MODES = ['CONTRACT', 'BROADCAST'] as const;
+export type SourcingMode = (typeof MODES)[number];
+
+const ELIGIBLE_CARRIER = (shipperId: string) => ({
+  status: { in: ['ACTIVE', 'INVITED'] },
+  listedBy: { some: { shipperId, isActive: true } },
+});
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const isRealDay = (d: string) => DAY.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+/** A day a booking could have. Others are treated as not chosen, so stepping through dates does not read out paper expiries. */
+const bookableDay = (d: string) => isRealDay(d) && d >= istToday() && Date.parse(d) - Date.parse(istToday()) <= MAX_DAYS_AHEAD * DAY_MS;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const niceDay = (d: string) => `${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
+
+// ---------- contracts ----------
+
+/** The shipper's current and upcoming contracts (rate cards) with carriers still in its active list; expired ones are left out. */
+export async function activeContracts(companyId: string) {
+  const cards = await prisma.rateCard.findMany({
+    where: { shipperId: companyId, carrier: ELIGIBLE_CARRIER(companyId) },
+    include: { carrier: { select: { name: true } }, lines: true },
+    orderBy: { carrier: { name: 'asc' } },
+  });
+  const contracts = cards
+    .filter((c) => validity(c) !== 'EXPIRED')
+    .map((c) => {
+      const routes = new Map<string, { origin: string; destination: string; types: Set<string>; rateFrom: number }>();
+      const lines = c.lines.filter((l) => truckTypeNames().includes(l.truckType));
+      for (const l of lines) {
+        const key = `${normCity(l.origin)}|${normCity(l.destination)}`;
+        const r = routes.get(key) ?? { origin: l.origin, destination: l.destination, types: new Set<string>(), rateFrom: Infinity };
+        r.types.add(l.truckType);
+        r.rateFrom = Math.min(r.rateFrom, toNumber(l.rate)!);
+        routes.set(key, r);
+      }
+      const list = [...routes.values()].map((r) => ({
+        origin: r.origin,
+        destination: r.destination,
+        truckTypes: [...r.types].sort(),
+        rateFrom: r.rateFrom,
+      }));
+      return {
+        id: c.id,
+        carrierId: c.carrierId,
+        carrierName: c.carrier.name,
+        validFrom: isoDate(c.validFrom),
+        validTo: isoDate(c.validTo),
+        startsLater: validity(c) === 'NOT_STARTED',
+        expiringSoon: expiringSoon(c),
+        routeCount: list.length,
+        truckTypes: [...new Set(lines.map((l) => l.truckType))].sort(),
+        routes: list,
+      };
+    });
+  return { contracts };
+}
+
+// ---------- fleet ----------
+
+interface FleetTruck {
+  type: string;
+  capacityKg: number | null;
+  /** Earliest expiry date among the five papers, or null when one is missing. */
+  papersTo: string | null;
+  busy: boolean;
+}
+type Fleets = Map<string, FleetTruck[]>;
+
+/**
+ * Carriers that have accepted a load from this shipper. A trip gets its carrier only when the carrier accepted the offer
+ * or its own quote was awarded; a trip cancelled later still counts.
+ */
+async function workedWith(shipperId: string, carrierIds: string[]): Promise<string[]> {
+  const rows = await prisma.trip.findMany({
+    where: { shipperId, carrierId: { in: carrierIds } },
+    distinct: ['carrierId'],
+    select: { carrierId: true },
+  });
+  return rows.map((r) => r.carrierId!);
+}
+
+/**
+ * Active trucks per carrier, in three queries for all carriers: who this shipper has worked with, their trucks, then which
+ * of them are on an unfinished trip (any shipper's). A carrier not worked with yet has an empty fleet here (UNKNOWN).
+ */
+export async function loadFleets(shipperId: string, carrierIds: string[]): Promise<Fleets> {
+  const out: Fleets = new Map(carrierIds.map((id) => [id, []]));
+  if (!carrierIds.length) return out;
+  const known = await workedWith(shipperId, carrierIds);
+  if (!known.length) return out;
+  const trucks = await prisma.truck.findMany({ where: { carrierId: { in: known }, isActive: true } });
+  const busy = trucks.length
+    ? await prisma.trip.findMany({
+        where: { truckId: { in: trucks.map((t) => t.id) }, status: { in: [...BUSY] } },
+        select: { truckId: true },
+      })
+    : [];
+  const busyIds = new Set(busy.map((b) => b.truckId));
+  for (const t of trucks) {
+    const dates = TRUCK_DOCUMENTS.map((d) => isoDate(t[d.key]));
+    out.get(t.carrierId)!.push({
+      type: t.truckType,
+      capacityKg: toNumber(t.capacityKg),
+      papersTo: dates.some((d) => d == null) ? null : dates.sort()[0],
+      busy: busyIds.has(t.id),
+    });
+  }
+  return out;
+}
+
+/** State and free count of one truck type at one carrier, for the pickup day and the weight (kg, null when unknown). */
+export function fleetOf(
+  fleet: FleetTruck[],
+  type: string,
+  day: string,
+  weightKg: number | null,
+  typeMaxKg: Map<string, number>,
+): { fleet: FleetState; freeCount: number | null } {
+  if (!fleet.length) return { fleet: 'UNKNOWN', freeCount: null };
+  const fits = fleet.filter((t) => {
+    if (t.type !== type) return false;
+    const cap = t.capacityKg ?? typeMaxKg.get(type) ?? null;
+    return weightKg == null || cap == null || cap >= weightKg;
+  });
+  if (!fits.length) return { fleet: 'NO_TRUCK', freeCount: 0 };
+  // A missing paper date counts as not valid; papers are judged on the pickup day.
+  const free = fits.filter((t) => !t.busy && t.papersTo != null && t.papersTo >= day).length;
+  return free ? { fleet: 'FREE', freeCount: free } : { fleet: 'NONE_FREE', freeCount: 0 };
+}
+
+const RANK: Record<FleetState, number> = { FREE: 0, UNKNOWN: 1, NONE_FREE: 2, NO_TRUCK: 3 };
+
+async function typeMaxMap() {
+  const { truckTypes } = await listVehicleTypes();
+  const max = new Map<string, number>();
+  const text = new Map<string, string | null>();
+  for (const t of truckTypes) {
+    if (t.capacityMaxKg != null) max.set(t.name, t.capacityMaxKg);
+    text.set(t.name, t.capacity);
+  }
+  return { max, text };
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** Fleet of the carriers a booking asks, for its truck type, day and weight (tonnes): the preview's `availability`. */
+export async function bookingAvailability(
+  shipperId: string,
+  carriers: { id: string; name: string }[],
+  truckType: string,
+  day: string,
+  weightTonnes: number,
+) {
+  const [fleets, types] = await Promise.all([loadFleets(shipperId, carriers.map((c) => c.id)), typeMaxMap()]);
+  const rows = carriers.map((c) => {
+    const f = fleetOf(fleets.get(c.id) ?? [], truckType, day, weightTonnes * 1000, types.max);
+    return { id: c.id, name: c.name, fleet: f.fleet, freeCount: f.freeCount };
+  });
+  const free = rows.reduce((n, r) => n + (r.freeCount ?? 0), 0);
+  const withFree = rows.filter((r) => r.fleet === 'FREE').length;
+  const unknown = rows.filter((r) => r.fleet === 'UNKNOWN').length;
+  const head = unknown === rows.length
+    ? 'Free trucks are not known for the carriers asked'
+    : free
+    ? `${free} free ${truckType} ${free === 1 ? 'truck' : 'trucks'} at ${withFree} of ${plural(rows.length, 'carrier')}`
+    : `No free ${truckType} trucks at ${plural(rows.length, 'carrier')}`;
+  const text = `${head}${unknown && unknown < rows.length ? ` (not known for ${unknown})` : ''}; the carrier assigns the truck after accepting`;
+  return { carriers: rows, text };
+}
+
+// ---------- route availability ----------
+
+export interface AvailabilityQuery {
+  mode?: string;
+  pickupAddressId?: string;
+  dropAddressId?: string;
+  carrierIds?: string;
+  pickupDate?: string;
+  truckType?: string;
+  bodyType?: string;
+  weightTonnes?: string;
+}
+
+interface TruckRow {
+  truckType: string;
+  capacity: string | null;
+  rate: number | null;
+  transitDays: number | null;
+  fleet: FleetState;
+  freeCount: number | null;
+  matches: boolean;
+}
+interface CarrierRow {
+  id: string;
+  name: string;
+  selected: boolean;
+  onContract: boolean;
+  onLane: boolean;
+  trucks: TruckRow[];
+  fleet: FleetState;
+  /** Free trucks across the matching truck types (null when not known). */
+  freeCount: number | null;
+}
+
+const emptySummary = { carriers: 0, withMatchingTruck: 0, withFreeTruck: 0, freeTrucks: 0, unknownFleet: 0 };
+
+/**
+ * GET /bookings/route-availability. Truck type, date and weight only narrow the fleet part: they never remove a carrier
+ * from the route list, they mark `matches`. Everything is read in a handful of batched queries.
+ */
+export async function routeAvailability(companyId: string, q: AvailabilityQuery) {
+  if (!MODES.includes(q.mode as SourcingMode)) throw badRequest('Choose Contract or Broadcast.', { mode: 'Choose Contract or Broadcast.' });
+  const mode = q.mode as SourcingMode;
+  const dateChosen = !!q.pickupDate && bookableDay(q.pickupDate);
+  const day = dateChosen ? q.pickupDate! : istToday();
+  const truckType = (q.truckType ?? '').trim() || null;
+  const w = Number(q.weightTonnes);
+  const weightKg = Number.isFinite(w) && w > 0 && w <= MAX_WEIGHT_TONNES ? w * 1000 : null;
+  const notReady = (message: string | null) => ({
+    ready: false,
+    mode,
+    route: null,
+    date: day,
+    dateChosen,
+    carriers: [] as CarrierRow[],
+    otherContracts: [] as CarrierRow[],
+    uncovered: [] as { id: string; name: string; reason: string }[],
+    summary: emptySummary,
+    message,
+    otherMode: null,
+    alternatives: [] as unknown[],
+    notes: [] as string[],
+  });
+
+  const [pickup, drop] = await Promise.all([
+    q.pickupAddressId ? prisma.address.findFirst({ where: { id: q.pickupAddressId, companyId, isActive: true } }) : null,
+    q.dropAddressId ? prisma.address.findFirst({ where: { id: q.dropAddressId, companyId, isActive: true } }) : null,
+  ]);
+  if (!pickup || !drop) return notReady(q.pickupAddressId && q.dropAddressId ? 'Choose saved pickup and drop addresses.' : null);
+  if (pickup.id === drop.id) return notReady('Pickup and drop are the same address. Choose two different places.');
+  if (pickup.kind === 'DROP' || drop.kind === 'PICKUP') return notReady('Choose saved pickup and drop addresses.');
+
+  const o = normCity(pickup.city);
+  const d = normCity(drop.city);
+  const route = { origin: pickup.city, destination: drop.city };
+  const routeText = `${pickup.city} → ${drop.city}`;
+
+  // Everything the route has, for every truck type at once, with the same rules as booking.
+  const [lines, lanes, allCards, types] = await Promise.all([
+    matchContractLines(companyId, pickup.city, drop.city, undefined, day),
+    prisma.lane.findMany({
+      where: { shipperId: companyId, isActive: true },
+      include: { carriers: { where: { carrier: ELIGIBLE_CARRIER(companyId) }, include: { carrier: { select: { id: true, name: true } } } } },
+    }),
+    prisma.rateCard.findMany({
+      where: { shipperId: companyId, carrier: ELIGIBLE_CARRIER(companyId) },
+      include: { carrier: { select: { name: true } }, lines: true },
+    }),
+    typeMaxMap(),
+  ]);
+
+  // Contract lines per carrier and truck type: the lowest rate.
+  const contract = new Map<string, { name: string; byType: Map<string, ContractLine> }>();
+  // A retired truck type on an old contract or lane cannot be booked, so it does not count as cover.
+  const bookable = new Set(truckTypeNames());
+  for (const l of lines) {
+    if (!bookable.has(l.truckType)) continue;
+    const c = contract.get(l.carrierId) ?? { name: l.carrierName, byType: new Map() };
+    const cur = c.byType.get(l.truckType);
+    if (!cur || l.rate < cur.rate) c.byType.set(l.truckType, l);
+    contract.set(l.carrierId, c);
+  }
+  // Lane carriers per truck type.
+  const lane = new Map<string, { name: string; types: Set<string> }>();
+  const routeLanes = lanes.filter((l) => bookable.has(l.truckType) && normCity(l.origin) === o && normCity(l.destination) === d);
+  for (const l of routeLanes)
+    for (const lc of l.carriers) {
+      const c = lane.get(lc.carrierId) ?? { name: lc.carrier.name, types: new Set<string>() };
+      c.types.add(l.truckType);
+      lane.set(lc.carrierId, c);
+    }
+
+  const tickedIds = mode === 'CONTRACT' ? [...new Set((q.carrierIds ?? '').split(',').map((s) => s.trim()).filter(Boolean))] : [];
+  const contractCards = new Map(allCards.map((c) => [c.carrierId, c]));
+  const ticked = tickedIds.filter((id) => contractCards.has(id));
+
+  // Carriers shown, per mode.
+  const shownIds = mode === 'CONTRACT' ? ticked.filter((id) => contract.has(id)) : [...new Set([...contract.keys(), ...lane.keys()])];
+  const otherIds = mode === 'CONTRACT' ? [...contract.keys()].filter((id) => !ticked.includes(id)) : [];
+  const allIds = [...shownIds, ...otherIds];
+  const fleets = await loadFleets(companyId, allIds);
+
+  const nameOf = (id: string) => contract.get(id)?.name ?? lane.get(id)?.name ?? contractCards.get(id)?.carrier.name ?? '';
+  const build = (id: string, selected: boolean): CarrierRow => {
+    const c = contract.get(id);
+    const typeNames = new Set<string>([...(c?.byType.keys() ?? []), ...(mode === 'BROADCAST' ? (lane.get(id)?.types ?? []) : [])]);
+    const fleet = fleets.get(id) ?? [];
+    const trucks: TruckRow[] = [...typeNames].sort().map((t) => {
+      const line = c?.byType.get(t);
+      const f = fleetOf(fleet, t, day, weightKg, types.max);
+      return {
+        truckType: t,
+        capacity: types.text.get(t) ?? null,
+        rate: line ? line.rate : null,
+        transitDays: line?.transitDays ?? null,
+        fleet: f.fleet,
+        freeCount: f.freeCount,
+        matches: truckType == null || t === truckType,
+      };
+    });
+    const pool = trucks.some((t) => t.matches) ? trucks.filter((t) => t.matches) : trucks;
+    const best = pool.reduce<FleetState>((a, t) => (RANK[t.fleet] < RANK[a] ? t.fleet : a), pool[0]?.fleet ?? 'UNKNOWN');
+    const free = best === 'UNKNOWN' ? null : pool.reduce((n, t) => n + (t.freeCount ?? 0), 0);
+    return { id, name: nameOf(id), selected, onContract: !!c, onLane: lane.has(id), trucks, fleet: best, freeCount: free };
+  };
+  const sortByName = (a: CarrierRow, b: CarrierRow) => a.name.localeCompare(b.name);
+  const carriers = shownIds.map((id) => build(id, true)).sort(sortByName);
+  const otherContracts = otherIds.map((id) => build(id, false)).sort(sortByName);
+
+  // CONTRACT: ticked contracts that do not cover the route on the day, with a plain reason.
+  const uncovered = ticked
+    .filter((id) => !contract.has(id))
+    .map((id) => {
+      const card = contractCards.get(id)!;
+      const name = card.carrier.name;
+      const from = isoDate(card.validFrom);
+      const to = isoDate(card.validTo);
+      const covers = card.lines.some((l) => bookable.has(l.truckType) && normCity(l.origin) === o && normCity(l.destination) === d);
+      const reason = !covers
+        ? `${name}'s contract does not cover ${routeText}.`
+        : from && from > day
+          ? `${name}'s contract starts on ${niceDay(from)}.`
+          : to && to < day
+            ? `${name}'s contract ended on ${niceDay(to)}.`
+            : `${name}'s contract does not cover ${routeText}.`;
+      return { id, name, reason };
+    });
+
+  const summary = {
+    carriers: carriers.length,
+    // Really has such a truck on record; covering the type on the route is not enough.
+    withMatchingTruck: carriers.filter((c) => c.trucks.some((t) => t.matches && (t.fleet === 'FREE' || t.fleet === 'NONE_FREE'))).length,
+    withFreeTruck: carriers.filter((c) => c.fleet === 'FREE').length,
+    freeTrucks: carriers.reduce((n, c) => n + (c.freeCount ?? 0), 0),
+    unknownFleet: carriers.filter((c) => c.fleet === 'UNKNOWN').length,
+  };
+
+  // Nobody to ask (or nobody covers the truck type asked for): say so. With no contract ticked yet, the others count as askable.
+  const askable = mode === 'CONTRACT' && !tickedIds.length ? [...carriers, ...otherContracts] : carriers;
+  const message = askable.some((c) => c.trucks.some((t) => t.matches))
+    ? null
+    : truckType && askable.length
+      ? `No carrier on ${routeText} runs a ${truckType}. No matching truck availability found for this route.`
+      : 'No matching truck availability found for this route.';
+
+  // How many the other method would reach.
+  const otherMode: { mode: SourcingMode; carriers: number } =
+    mode === 'CONTRACT'
+      ? { mode: 'BROADCAST', carriers: new Set([...contract.keys(), ...lane.keys()]).size }
+      : { mode: 'CONTRACT', carriers: contract.size };
+
+  // Own contracts and lanes that share one end with this route, at most 4, the busiest first.
+  const alt = new Map<string, { origin: string; destination: string; carriers: Set<string>; truckTypes: Set<string> }>();
+  const add = (origin: string, destination: string, carrierId: string, type: string) => {
+    const oo = normCity(origin);
+    const dd = normCity(destination);
+    if (!bookable.has(type) || (oo === o) === (dd === d)) return; // the same route, or sharing no end
+    const key = `${oo}|${dd}`;
+    const a = alt.get(key) ?? { origin, destination, carriers: new Set<string>(), truckTypes: new Set<string>() };
+    a.carriers.add(carrierId);
+    a.truckTypes.add(type);
+    alt.set(key, a);
+  };
+  for (const card of allCards) {
+    if (validity(card) !== 'CURRENT') continue;
+    for (const l of card.lines) add(l.origin, l.destination, card.carrierId, l.truckType);
+  }
+  if (mode === 'BROADCAST')
+    for (const l of lanes) for (const lc of l.carriers) add(l.origin, l.destination, lc.carrierId, l.truckType);
+  const alternatives = [...alt.values()]
+    .sort((a, b) => b.carriers.size - a.carriers.size || a.origin.localeCompare(b.origin) || a.destination.localeCompare(b.destination))
+    .slice(0, 4)
+    .map((a) => ({ origin: a.origin, destination: a.destination, carriers: a.carriers.size, truckTypes: [...a.truckTypes].sort() }));
+
+  const notes: string[] = [];
+  if (q.bodyType) notes.push('Body type is not recorded on trucks, so it is not checked.');
+  if ([...carriers, ...otherContracts].some((c) => c.fleet === 'UNKNOWN'))
+    notes.push('Free trucks show only for carriers that have accepted a load from you and have added their trucks.');
+  if (carriers.length || otherContracts.length) notes.push('Free trucks are not reserved: the carrier assigns the truck after accepting.');
+
+  return {
+    ready: true,
+    mode,
+    route,
+    date: day,
+    dateChosen,
+    carriers,
+    otherContracts,
+    uncovered,
+    summary,
+    message,
+    otherMode,
+    alternatives,
+    notes,
+  };
+}

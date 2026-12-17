@@ -52,6 +52,8 @@ test.describe('Home dashboard', () => {
     await loginUi(page, USERS.shipperHead);
     await page.getByRole('link', { name: 'Repeat last shipment' }).click();
     await expect(page).toHaveURL(/\/shipments\/new\?repeat=last$/);
+    // A repeat never picks the method: the route and truck show once one is chosen.
+    await page.getByRole('radio', { name: /^Broadcast/ }).check();
     await expect(page.getByLabel(/^Pickup( \*)?$/)).not.toHaveValue('');
     await expect(page.getByRole('radio', { name: /^32 ft MXL/ })).toBeChecked();
   });

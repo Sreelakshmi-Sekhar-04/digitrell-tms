@@ -42,12 +42,27 @@ interface GuidedActionRes {
   options?: string[];
 }
 
-const userMsg = (content: string): ChatMessage => ({
+/** How a prepared request ended, so the conversation can carry on (the message itself is already updated). */
+export type PrepareResult =
+  | { kind: 'card' }
+  /** The server wants the carriers again. */
+  | { kind: 'form' }
+  /** The server refused some answers: its words by field key. */
+  | { kind: 'refused'; fields: Record<string, string>; error: string }
+  | { kind: 'failed'; message: string }
+  /** The API has no guided booking route (an older server). */
+  | { kind: 'missing' }
+  /** New chat or another chat was opened meanwhile: nothing was applied. */
+  | { kind: 'stale' };
+
+export const userMsg = (content: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({
   id: localId('u'),
   role: 'user',
   content,
   status: 'done',
   trips: [],
+  at: new Date().toISOString(),
+  ...extra,
 });
 const pending = (label: string): ChatMessage => ({
   id: localId('g'),
@@ -56,11 +71,13 @@ const pending = (label: string): ChatMessage => ({
   status: 'streaming',
   trips: [],
   pendingLabel: label,
+  at: new Date().toISOString(),
 });
 
 /**
  * The click-first side of the chat: each option the user taps runs one guided step (see assistant-guide.utils)
  * and adds the user's choice and the reply to the same conversation. "Ask" options go to the AI as text.
+ * The conversation engine (useAssistantTalk) prepares bookings and carrier actions through submitBooking and submitAction.
  */
 export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
   // Busy belongs to one conversation: New chat or opening another chat ends it at once, whatever is still loading.
@@ -81,11 +98,11 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
   }, []);
 
   /**
-   * Carrier: a tapped action (or a small form's answers) prepared by the server's own action as a card. A role
+   * Carrier: a tapped action (or an action form's answers) prepared by the server's own action as a card. A role
    * the action does not allow is refused by the server (403) and shown as its message; nothing is stored.
    */
   const prepareAction = useCallback(
-    async (replyId: string, action: GuideAction, said: string, mine: number, attachmentIds: string[] = []) => {
+    async (replyId: string, action: GuideAction, said: string, mine: number, attachmentIds: string[] = []): Promise<PrepareResult> => {
       const again: GuideOption = { label: 'Main menu', intent: { kind: 'menu' } };
       // Back to the shipment, to see its new state and the next step once this card is confirmed.
       const number = typeof action.args.number === 'string' ? action.args.number : '';
@@ -103,7 +120,7 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
             ...(chat.conversationId ? { conversationId: chat.conversationId } : {}),
           },
         });
-        if (epochRef.current !== mine) return; // New chat or another chat was opened meanwhile
+        if (epochRef.current !== mine) return { kind: 'stale' }; // New chat or another chat was opened meanwhile
         chat.adoptConversation(r.conversationId);
         const detail = r.fields ? Object.values(r.fields).filter((m) => !r.error?.includes(m)) : [];
         chat.patchMessage(replyId, {
@@ -113,16 +130,18 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
           action: r.action,
           guide: { nav },
         });
+        return r.action ? { kind: 'card' } : { kind: 'refused', fields: r.fields ?? {}, error: r.error ?? r.reply };
       } catch (e) {
-        if (epochRef.current !== mine) return;
+        if (epochRef.current !== mine) return { kind: 'stale' };
         const message =
           e instanceof ApiError && e.status < 500 && e.body.message ? e.body.message : toChatError(e).message;
         chat.patchMessage(replyId, {
           status: 'done',
           pendingLabel: undefined,
-          content: `That could not be prepared. ${message}`,
+          content: `I couldn't prepare that. ${message}`,
           guide: { nav },
         });
+        return { kind: 'failed', message };
       }
     },
     [chat, epochRef],
@@ -153,7 +172,7 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
           retryIntent: intent,
           error: {
             ...err,
-            message: err.code === 'NETWORK' ? err.message : 'That could not be loaded just now.',
+            message: err.code === 'NETWORK' ? err.message : "I couldn't load that just now.",
             retryable: true,
           },
         });
@@ -166,7 +185,7 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
 
   /** Runs a step; `said` is what the user's bubble shows (the option's label, or what they typed). */
   const run = useCallback(
-    async (intent: GuideIntent, said: string) => {
+    async (intent: GuideIntent, said: string, source?: 'voice') => {
       if (chat.streaming) return;
       if (intent.kind === 'ask') {
         await chat.send(intent.text);
@@ -175,7 +194,7 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
       const mine = begin();
       if (mine === null) return;
       const reply = pending(pendingLabel(intent));
-      chat.appendLocal([userMsg(said), reply]);
+      chat.appendLocal([userMsg(said, source ? { source } : {}), reply]);
       await fill(reply.id, intent, mine);
     },
     [chat, begin, fill],
@@ -192,86 +211,64 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
     [chat, begin, fill],
   );
 
-  /** The chat's Book a shipment form: prepared by the server with the booking's own rules; nothing is booked yet. */
+  /**
+   * The booking's answers prepared by the server with the booking's own rules; nothing is booked yet. The reply message
+   * shows the card (or the server's words); the conversation decides what to ask next from the result.
+   */
   const submitBooking = useCallback(
-    async (lines: string, values: Record<string, string>) => {
-      if (chat.streaming) return;
-      const mine = begin();
-      if (mine === null) return;
-      const reply = pending('Preparing the booking summary…');
-      chat.appendLocal([userMsg(lines), reply]);
-      const change: GuideIntent = { kind: 'book', prefill: values };
-      const changeOpt = { label: 'Change details', intent: change } as const;
+    async (sent: Record<string, string>, change: GuideIntent, mine: number): Promise<PrepareResult> => {
+      const reply = pending('Putting your booking together…');
+      chat.appendLocal([reply]);
       try {
         const r = await api<GuidedBookingRes>('/assistant/guide/booking', {
           method: 'POST',
-          json: { values, ...(chat.conversationId ? { conversationId: chat.conversationId } : {}) },
+          json: { values: sent, ...(chat.conversationId ? { conversationId: chat.conversationId } : {}) },
         });
-        if (epochRef.current !== mine) return; // New chat or another chat was opened meanwhile: not this conversation
+        if (epochRef.current !== mine) return { kind: 'stale' }; // New chat or another chat was opened meanwhile
         chat.adoptConversation(r.conversationId);
         if (r.action) {
-          // What to offer under the card follows its state (see actionNext), so it is not stored here.
-          chat.patchMessage(reply.id, {
-            status: 'done',
-            pendingLabel: undefined,
-            content: r.reply,
-            action: r.action,
-            changeIntent: change,
-          });
-        } else if (r.form) {
-          chat.patchMessage(reply.id, {
-            status: 'done',
-            pendingLabel: undefined,
-            content: r.reply,
-            form: { ...r.form, guided: 'booking' },
-          });
-        } else {
-          const detail = r.fields ? Object.values(r.fields).filter((m) => !r.error?.includes(m)) : [];
-          chat.patchMessage(reply.id, {
-            status: 'done',
-            pendingLabel: undefined,
-            content: [r.reply, ...detail].join('\n'),
-            guide: { options: [changeOpt], nav: [MENU_NAV] },
-          });
+          chat.patchMessage(reply.id, { status: 'done', pendingLabel: undefined, content: r.reply, action: r.action, changeIntent: change });
+          return { kind: 'card' };
         }
+        if (r.form) {
+          chat.patchMessage(reply.id, { status: 'done', pendingLabel: undefined, content: 'One more thing before I can put it together.' });
+          return { kind: 'form' };
+        }
+        chat.patchMessage(reply.id, { status: 'done', pendingLabel: undefined, content: r.reply });
+        return { kind: 'refused', fields: r.fields ?? {}, error: r.error ?? r.reply };
       } catch (e) {
-        if (epochRef.current !== mine) return;
+        if (epochRef.current !== mine) return { kind: 'stale' };
         if (missingRoute(e)) {
           // The API has no guided booking route (older server): the assistant or the page can still book.
-          chat.patchMessage(reply.id, { status: 'done', pendingLabel: undefined, ...BOOK_FALLBACK });
-          return;
+          chat.patchMessage(reply.id, { status: 'done', pendingLabel: undefined, content: BOOK_FALLBACK.content, guide: BOOK_FALLBACK.guide });
+          return { kind: 'missing' };
         }
         const message =
           e instanceof ApiError && e.status < 500 && e.body.message ? e.body.message : toChatError(e).message;
+        const fields = e instanceof ApiError && e.status < 500 ? e.body.fields : undefined;
         chat.patchMessage(reply.id, {
           status: 'done',
           pendingLabel: undefined,
-          content: `The booking summary could not be prepared. ${message}`,
-          guide: { options: [changeOpt], nav: [MENU_NAV] },
+          content: `I couldn't put the booking together. ${message}`,
         });
-      } finally {
-        end(mine);
+        return fields && Object.keys(fields).length ? { kind: 'refused', fields, error: message } : { kind: 'failed', message };
       }
     },
-    [chat, begin, end, epochRef],
+    [chat, epochRef],
   );
 
-  /** A carrier action's small form (reason, ETA, units, LR number...): its answers prepared as a card. */
+  /** A carrier action's answers (reason, ETA, units, LR number...) prepared as a card. */
   const submitAction = useCallback(
-    async (action: GuideAction, lines: string, values: Record<string, string>, attachmentIds: string[] = []) => {
-      if (chat.streaming) return;
-      const mine = begin();
-      if (mine === null) return;
+    async (action: GuideAction, values: Record<string, string>, mine: number, attachmentIds: string[] = []): Promise<PrepareResult> => {
       const reply = pending('Checking it with the app’s rules…');
-      chat.appendLocal([userMsg(lines || 'Continue'), reply]);
-      try {
-        await prepareAction(reply.id, { ...action, args: actionArgs(action, values) }, lines, mine, attachmentIds);
-      } finally {
-        end(mine);
-      }
+      chat.appendLocal([reply]);
+      const said = Object.values(values).filter(Boolean).join(', ');
+      return prepareAction(reply.id, { ...action, args: actionArgs(action, values) }, said || action.kind, mine, attachmentIds);
     },
-    [chat, begin, end, prepareAction],
+    [chat, prepareAction],
   );
 
-  return { busy, run, retry, submitBooking, submitAction };
+  return { busy, run, retry, submitBooking, submitAction, claim: begin, release: end };
 }
+
+export { MENU_NAV };

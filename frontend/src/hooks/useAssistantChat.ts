@@ -48,7 +48,7 @@ export function useAssistantChat(carrier = false) {
   useEffect(() => abort, [abort]);
 
   const send = useCallback(
-    async (raw: string, files: AttachmentRef[] = [], source?: 'voice'): Promise<boolean> => {
+    async (raw: string, files: AttachmentRef[] = [], source?: 'voice', opts?: { hidden?: boolean }): Promise<boolean> => {
       const text = raw.trim();
       if ((!text && files.length === 0) || abortRef.current) return false;
       const ac = new AbortController();
@@ -56,8 +56,8 @@ export function useAssistantChat(carrier = false) {
       const replyId = localId('a');
       setMessages((all) => [
         ...all,
-        { id: localId('u'), role: 'user', content: text, status: 'done', trips: [], attachments: files, ...(source ? { source } : {}) },
-        { id: replyId, role: 'assistant', content: '', status: 'streaming', trips: [] },
+        { id: localId('u'), role: 'user', content: text, status: 'done', trips: [], attachments: files, at: new Date().toISOString(), ...(source ? { source } : {}), ...(opts?.hidden ? { hidden: true } : {}) },
+        { id: replyId, role: 'assistant', content: '', status: 'streaming', trips: [], at: new Date().toISOString() },
       ]);
       setStreaming(true);
       setStatusLine(null);
@@ -126,14 +126,14 @@ export function useAssistantChat(carrier = false) {
     const lastUser = [...messages].reverse().find((m) => m.role === 'user');
     if (!lastUser) return;
     setMessages((all) => all.slice(0, all.length - 2));
-    void send(lastUser.content, lastUser.attachments ?? [], lastUser.source);
+    void send(lastUser.content, lastUser.attachments ?? [], lastUser.source, lastUser.hidden ? { hidden: true } : undefined);
   }, [messages, send]);
 
   /** Text of the last user message when the exchange after it failed (to put back in the composer). */
   const failedText = (() => {
     const last = messages[messages.length - 1];
     const prev = messages[messages.length - 2];
-    return last?.status === 'error' && prev?.role === 'user' ? prev.content : null;
+    return last?.status === 'error' && prev?.role === 'user' && !prev.hidden ? prev.content : null;
   })();
 
   const newChat = useCallback(() => {
@@ -180,7 +180,7 @@ export function useAssistantChat(carrier = false) {
           if (tripId && tripNumber)
             booked = { id: tripId, number: tripNumber, href: `${carrier ? '/carrier' : ''}/shipments/${encodeURIComponent(tripId)}` };
           const named: TripRef | null = booked && m.content.includes((booked as TripRef).number) ? booked : null;
-          return { id: m.id, role: m.role, content: m.content, status: 'done', trips: named ? [named] : [], action: m.action ?? null, suggestions: m.suggestions };
+          return { id: m.id, role: m.role, content: m.content, status: 'done', trips: named ? [named] : [], action: m.action ?? null, suggestions: m.suggestions, at: m.createdAt };
         });
         setMessages(decorate ? decorate(loaded) : loaded);
         return true;
@@ -226,16 +226,26 @@ export function useAssistantChat(carrier = false) {
   }, [messages]);
 
   /** Reloads the stored state of cards after a 409 "already done". */
-  const refreshActions = useCallback(async () => {
-    const id = convRef.current;
-    if (!id) return;
-    try {
-      const r = await api<ConversationDetailResponse>(`/assistant/conversations/${encodeURIComponent(id)}`);
-      for (const m of r.messages) if (m.action) patchAction(m.action.id, m.action);
-    } catch {
-      /* the card keeps its error and retry */
-    }
-  }, [patchAction]);
+  /** True when the card `actionId` was reloaded and is no longer waiting (its result is shown). */
+  const refreshActions = useCallback(
+    async (actionId?: string) => {
+      const id = convRef.current;
+      if (!id) return false;
+      try {
+        const r = await api<ConversationDetailResponse>(`/assistant/conversations/${encodeURIComponent(id)}`);
+        let done = false;
+        for (const m of r.messages)
+          if (m.action) {
+            patchAction(m.action.id, m.action);
+            if (m.action.id === actionId && m.action.status !== 'PENDING') done = true;
+          }
+        return actionId ? done : true;
+      } catch {
+        return false; // the card keeps its error and retry
+      }
+    },
+    [patchAction],
+  );
 
   return {
     appendLocal,

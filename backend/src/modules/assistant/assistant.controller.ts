@@ -97,6 +97,18 @@ export const guidedBookingForm = asyncHandler(async (req, res) => {
   res.json(await assistantGuide.guidedBookingForm(contextOf(req)));
 });
 
+export const guidedBookingCarriers = asyncHandler(async (req, res) => {
+  res.json(await assistantGuide.guidedBookingCarriers(contextOf(req), req.query));
+});
+
+export const guidedBookingContracts = asyncHandler(async (req, res) => {
+  res.json(await assistantGuide.guidedBookingContracts(contextOf(req)));
+});
+
+export const guidedRouteAvailability = asyncHandler(async (req, res) => {
+  res.json(await assistantGuide.guidedRouteAvailability(contextOf(req), req.query));
+});
+
 export const guidedBooking = asyncHandler(async (req, res) => {
   const body = bodyOf(req) as { conversationId?: unknown };
   const conversationId = typeof body?.conversationId === 'string' && body.conversationId ? body.conversationId : null;

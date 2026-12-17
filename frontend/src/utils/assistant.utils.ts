@@ -85,27 +85,3 @@ export function formatBytes(n: number): string {
 export function safeHref(href: string | undefined | null): string | null {
   return href && href.startsWith('/') && !href.startsWith('//') ? href : null;
 }
-
-/**
- * A submitted booking form is sent as "Label: value" lines (about twelve). The user's bubble shows them as one
- * short line; the full lines stay in the page. Null when the text is not a set of answers.
- */
-export function compactAnswers(content: string): string | null {
-  const rows = content.split('\n').map((l) => /^([A-Za-z][A-Za-z .'/()-]{1,40}): (.+)$/.exec(l));
-  if (rows.length < 4 || rows.some((r) => !r)) return null;
-  const get = (label: string) => rows.find((r) => r![1] === label)?.[2];
-  const pickup = get('Pickup');
-  const drop = get('Drop');
-  if (!pickup || !drop) return null;
-  const city = (v: string) => v.split(',').pop()!.trim();
-  const weight = get('Weight');
-  return [
-    `${city(pickup)} → ${city(drop)}`,
-    get('Truck type'),
-    get('Material'),
-    weight ? `${weight} ${get('Weight unit') ?? ''}`.trim() : null,
-    get('Pickup date'),
-  ]
-    .filter(Boolean)
-    .join(' · ');
-}

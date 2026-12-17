@@ -16,6 +16,11 @@ test.describe('Trips on a phone (390 × 844)', () => {
 
   test('new booking form fits the screen', async ({ page }) => {
     await loginUi(page, USERS.shipperHead, '/shipments/new');
+    await page.getByRole('button', { name: 'Clear' }).click();
+    await page.getByRole('radio', { name: /^Broadcast/ }).check();
+    await page.getByLabel(/^Pickup/).selectOption({ label: 'Ambattur DC, Chennai' });
+    await page.getByLabel(/^Drop/).selectOption({ label: 'Hosur Plant, Bengaluru' });
+    await page.locator('[data-testid="truck-suggestion"][data-truck="32ft MXL"]').click();
     await expect(page.getByRole('button', { name: 'Review and confirm' })).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);

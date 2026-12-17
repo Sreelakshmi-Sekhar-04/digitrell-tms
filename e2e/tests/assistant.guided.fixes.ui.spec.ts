@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
 import { book, bookPune, refs, tomorrow } from './trips.helpers';
+import { LANE_A, chooseMethod, chooseTruck, fillDetails, fillRoute } from './assistant.booking-steps.helpers';
 
 /**
  * Fixes to the click-first assistant: repeat chips (F1), prefill that the server would refuse (F2), "Already have"
@@ -30,24 +31,14 @@ async function startBooking(page: Page) {
   await expect(form(page)).toBeVisible();
 }
 
-/** Route, schedule, cargo and carrier answers for Ambattur DC → Hosur Plant (Anita's seeded lane), then the summary card. */
+/** The five steps for Ambattur DC → Hosur Plant (Anita's seeded lane, 32ft MXL, Broadcast), then the summary card. */
 async function fillAndSubmit(page: Page) {
-  await expect(step(page)).toHaveAttribute('data-step', 'route');
-  await tap(page, 'pickup', 'Ambattur DC');
-  await tap(page, 'drop', 'Hosur Plant');
-  await expect(step(page)).toHaveAttribute('data-step', 'schedule');
-  await tap(page, 'pickupDate', 'Tomorrow');
-  await tap(page, 'reportingAt', '09:00');
-  await expect(step(page)).toHaveAttribute('data-step', 'cargo');
-  await field(page, 'truckType').getByRole('combobox').selectOption('32ft MXL');
-  await field(page, 'material').getByTestId('assistant-form-option').first().click();
-  await field(page, 'packageQty').getByRole('spinbutton').fill('10');
-  await field(page, 'packageUnit').getByRole('combobox').selectOption({ index: 1 });
-  await field(page, 'weight').getByRole('spinbutton').fill('14');
-  await form(page).getByTestId('assistant-form-next').click();
-  await expect(step(page)).toHaveAttribute('data-step', 'carrier');
-  await tap(page, 'sourcingMode', 'Broadcast');
-  await expect(step(page)).toHaveAttribute('data-step', 'review');
+  await expect(step(page)).toHaveAttribute('data-step', 'method');
+  await chooseMethod(page, 'Broadcast');
+  await fillRoute(page, LANE_A.pickup, LANE_A.drop);
+  await chooseTruck(page, LANE_A.truck);
+  await fillDetails(page, { material: 'Wheat atta', qty: '10', unit: 'Cartons', weight: '14' });
+  await expect(form(page).getByTestId('assistant-form-broadcast-count')).toBeVisible();
   await form(page).getByTestId('assistant-form-submit').click();
   await expect(lastReply(page).getByTestId('assistant-action-card')).toBeVisible();
 }
@@ -86,7 +77,7 @@ test.describe('F2 and F3: prefill and "Already have"', () => {
       json.recent = [
         {
           label: 'Old → Route · 20ft SXL · wheat atta',
-          values: { pickup: opts('pickup')[0].toLowerCase(), drop: opts('drop')[1].toUpperCase(), truckType: '20ft SXL', material: 'wheat atta' },
+          values: { pickup: 'sriperumbudur plant, chennai', drop: 'WHITEFIELD DC, BENGALURU', truckType: '20ft SXL', material: 'wheat atta' },
         },
       ];
       await route.fulfill({ response: res, json });
@@ -94,21 +85,28 @@ test.describe('F2 and F3: prefill and "Already have"', () => {
     await startBooking(page);
     await lastReply(page).getByTestId('assistant-guide-recent').getByTestId('assistant-guide-option').first().click();
     await expect(lastReply(page)).toContainText('Truck type could not be kept');
-    // Route matched ignoring case, so the first card is the schedule; truck type is not counted as answered.
-    await expect(step(page)).toHaveAttribute('data-step', 'schedule');
+    // A repeat opens at the method; the route matched ignoring case, so the next card is the truck; the retired type is not counted as answered.
+    await expect(step(page)).toHaveAttribute('data-step', 'method');
+    await field(page, 'sourcingMode').getByRole('button', { name: /^Broadcast/ }).click();
+    await expect(step(page)).toHaveAttribute('data-step', 'vehicle');
     const have = form(page).getByTestId('assistant-form-answer');
-    await expect(have.filter({ hasText: 'Pickup' })).toBeVisible();
-    await expect(have.filter({ hasText: 'Drop' })).toBeVisible();
-    await expect(have.filter({ hasText: 'Truck type' })).toHaveCount(0);
-    // F3: the server's default (tonnes) is selected in its own step, not listed as if the user chose it.
-    await expect(have.filter({ hasText: 'Weight unit' })).toHaveCount(0);
+    await expect(have.filter({ hasText: 'Route' })).toContainText('Sriperumbudur Plant, Chennai');
+    await expect(have.filter({ hasText: 'Truck' })).toHaveCount(0);
+    // No truck is chosen: none of the cards is pressed and Continue says so instead of moving on.
+    await expect(field(page, 'truckType').locator('[aria-pressed="true"]')).toHaveCount(0);
+    await form(page).getByTestId('assistant-form-next').click();
+    await expect(field(page, 'truckType').getByTestId('assistant-form-error')).toHaveText('Choose a truck.');
+    await chooseTruck(page, '32ft MXL');
+    // F3: the server's default (tonnes) is selected in its own field, not listed as if the user chose it.
+    await expect(field(page, 'weightUnit').getByRole('combobox')).toHaveValue('tonnes');
+    await expect(field(page, 'material').locator('input')).toHaveValue('Wheat atta');
+    await field(page, 'packageQty').getByRole('spinbutton').fill('10');
+    await field(page, 'packageUnit').getByRole('combobox').selectOption({ index: 1 });
+    await field(page, 'weight').getByRole('spinbutton').fill('6');
     await tap(page, 'pickupDate', 'Tomorrow');
     await tap(page, 'reportingAt', '09:00');
-    await expect(step(page)).toHaveAttribute('data-step', 'cargo');
-    await expect(field(page, 'truckType').getByRole('combobox')).toHaveValue('');
-    await expect(form(page).getByTestId('assistant-form-next')).toBeDisabled();
-    await expect(field(page, 'weightUnit').getByRole('button', { name: 'tonnes' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(field(page, 'material').getByRole('button', { name: 'Wheat atta' })).toHaveAttribute('aria-pressed', 'true');
+    await form(page).getByTestId('assistant-form-submit').click();
+    await expect(lastReply(page).getByTestId('assistant-action-card')).toBeVisible();
   });
 });
 
@@ -130,17 +128,19 @@ test.describe('F7: no past dates or times', () => {
   test('pickers start today (India), reach 60 days, and a time that has passed cannot be picked', async ({ page }) => {
     await openAssistant(page);
     await startBooking(page);
-    await tap(page, 'pickup', 'Ambattur DC');
-    await tap(page, 'drop', 'Hosur Plant');
-    await expect(step(page)).toHaveAttribute('data-step', 'schedule');
+    await chooseMethod(page, 'Broadcast');
+    await fillRoute(page, LANE_A.pickup, LANE_A.drop);
+    await chooseTruck(page, LANE_A.truck);
     const today = IST().toISOString().slice(0, 10);
     const date = field(page, 'pickupDate').locator('input[type="date"]');
     await expect(date).toHaveAttribute('min', today);
     await expect(date).toHaveAttribute('max', new Date(IST().getTime() + 60 * 86400_000).toISOString().slice(0, 10));
-    // A past day typed in is not accepted.
+    // A past day typed in is not accepted: Review says so and stays on the card.
     const yesterday = new Date(IST().getTime() - 86400_000).toISOString().slice(0, 10);
     await date.fill(yesterday);
-    await expect(form(page).getByTestId('assistant-form-next')).toBeDisabled();
+    await form(page).getByTestId('assistant-form-submit').click();
+    await expect(field(page, 'pickupDate').getByTestId('assistant-form-error')).toHaveText('Pickup date must be today or within 60 days.');
+    await expect(step(page)).toHaveAttribute('data-step', 'details');
     for (const t of ['09:00', '12:00', '15:00'])
       await expect(field(page, 'reportingAt').getByTestId('assistant-form-option').filter({ hasText: t })).toBeDisabled();
     // Today: each time pill is disabled exactly when that time has passed in India.
@@ -165,38 +165,40 @@ test.describe('F5 and F8: the card, what comes next, and reopened chats', () => 
     await fillAndSubmit(page);
     const first = card(page, 1);
     await expect(first).toHaveAttribute('data-status', 'PENDING');
-    // While waiting: Change details and Main menu, no wrong wording.
-    await expect(lastReply(page).getByTestId('assistant-guide-nav').filter({ hasText: 'Change details' })).toBeVisible();
+    // While waiting: Edit details is in the card; the only way on under it is the Main menu, with no wrong wording.
+    await expect(first.getByTestId('assistant-action-edit')).toBeVisible();
+    await expect(lastReply(page).getByTestId('assistant-guide-nav').filter({ hasText: 'Main menu' })).toBeVisible();
+    await expect(lastReply(page).getByText('Change details')).toHaveCount(0);
 
-    // Change details keeps the answers; submitting again makes a newer card and the old one stops offering Confirm.
-    await lastReply(page).getByTestId('assistant-guide-nav').filter({ hasText: 'Change details' }).click();
+    // Edit details keeps the answers; submitting again makes a newer card and the old one stops offering Confirm.
+    await first.getByTestId('assistant-action-edit').click();
     await expect(lastReply(page)).toContainText('Your answers are kept');
     await expect(lastReply(page)).not.toContainText('from that shipment');
-    await expect(step(page)).toHaveAttribute('data-step', 'review');
+    await expect(form(page).getByTestId('assistant-form-heading')).toHaveText('What would you like to change?');
     await form(page).getByTestId('assistant-form-submit').click();
     const second = lastReply(page).getByTestId('assistant-action-card');
     await expect(second).toHaveAttribute('data-status', 'PENDING');
-    await expect(replies(page).nth(1).getByTestId('assistant-action-card')).toHaveAttribute('data-status', 'CANCELLED');
-    await expect(replies(page).nth(1).getByTestId('assistant-action-confirm')).toHaveCount(0);
+    await expect(first).toHaveAttribute('data-status', 'CANCELLED');
+    await expect(first.getByTestId('assistant-action-confirm')).toHaveCount(0);
 
-    // Cancelled: a sensible next step (change the details), not a dead end.
+    // Cancelled: a sensible next step (edit the details), not a dead end.
     await second.getByTestId('assistant-action-cancel').click();
     await expect(second).toHaveAttribute('data-status', 'CANCELLED');
-    await expect(lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'Change details' })).toBeVisible();
-    await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'Change details' }).click();
-    await expect(step(page)).toHaveAttribute('data-step', 'review');
+    await expect(lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'Edit details' })).toBeVisible();
+    await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'Edit details' }).click();
+    await expect(form(page).getByTestId('assistant-form-heading')).toHaveText('What would you like to change?');
     await form(page).getByTestId('assistant-form-submit').click();
     const third = lastReply(page).getByTestId('assistant-action-card');
     await expect(third).toHaveAttribute('data-status', 'PENDING');
 
-    // Confirmed: no Change details; offer Book another shipment, Track a shipment and Main menu.
+    // Confirmed: no Edit details; offer Book another shipment, Track a shipment and Main menu.
     await third.getByTestId('assistant-action-confirm').click();
     await expect(third).toHaveAttribute('data-status', 'CONFIRMED');
     const next = lastReply(page);
     await expect(next.getByTestId('assistant-guide-option').filter({ hasText: 'Book another shipment' })).toBeVisible();
     await expect(next.getByTestId('assistant-guide-option').filter({ hasText: 'Track a shipment' })).toBeVisible();
     await expect(next.getByTestId('assistant-guide-nav').filter({ hasText: 'Main menu' })).toBeVisible();
-    await expect(next.getByText('Change details')).toHaveCount(0);
+    await expect(next.getByText('Edit details')).toHaveCount(0);
 
     // F8: leave the chat, come back through Past chats: card, link and ways on are all there.
     await page.getByTestId('assistant-new-chat').click();

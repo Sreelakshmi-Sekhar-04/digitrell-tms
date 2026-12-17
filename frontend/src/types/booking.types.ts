@@ -93,6 +93,8 @@ export interface BookingPreview {
   respondBy: string;
   budget: number | null;
   warnings: { code: 'OVER_BUDGET'; budget?: number; carriers: string[] }[];
+  /** Free trucks at the carriers being asked, for the chosen truck type and day. */
+  availability?: { carriers: { id: string; name: string; fleet: FleetState; freeCount: number | null }[]; text: string };
   /** CONTRACT */
   offeredTo?: { id: string; name: string; rate: number; transitDays: number | null }[];
   /** BROADCAST */
@@ -127,3 +129,60 @@ export interface BookedTrip {
 
 /** Units the booking form accepts for weight. */
 export type WeightUnit = 't' | 'kg' | 'lb';
+
+// ---------- method first and route availability ----------
+
+/** State of one truck type at one carrier. */
+export type FleetState = 'FREE' | 'NONE_FREE' | 'NO_TRUCK' | 'UNKNOWN';
+
+/** One contract (the shipper's rate card with a carrier), GET /bookings/contracts. */
+export interface ContractSummary {
+  id: string;
+  carrierId: string;
+  carrierName: string;
+  validFrom: string | null;
+  validTo: string | null;
+  startsLater: boolean;
+  expiringSoon: boolean;
+  routeCount: number;
+  truckTypes: string[];
+  routes: { origin: string; destination: string; truckTypes: string[]; rateFrom: number }[];
+}
+
+export interface AvailabilityTruck {
+  truckType: string;
+  capacity: string | null;
+  rate: number | null;
+  transitDays: number | null;
+  fleet: FleetState;
+  freeCount: number | null;
+  matches: boolean;
+}
+
+export interface AvailabilityCarrier {
+  id: string;
+  name: string;
+  selected: boolean;
+  onContract: boolean;
+  onLane: boolean;
+  trucks: AvailabilityTruck[];
+  fleet: FleetState;
+  freeCount: number | null;
+}
+
+/** GET /bookings/route-availability (and the chat's /assistant/guide/route-availability). */
+export interface RouteAvailabilityData {
+  ready: boolean;
+  mode: SourcingMode;
+  route: { origin: string; destination: string } | null;
+  date: string;
+  dateChosen: boolean;
+  carriers: AvailabilityCarrier[];
+  otherContracts: AvailabilityCarrier[];
+  uncovered: { id: string; name: string; reason: string }[];
+  summary: { carriers: number; withMatchingTruck: number; withFreeTruck: number; freeTrucks: number; unknownFleet: number };
+  message: string | null;
+  otherMode: { mode: SourcingMode; carriers: number } | null;
+  alternatives: { origin: string; destination: string; carriers: number; truckTypes: string[] }[];
+  notes: string[];
+}
