@@ -129,12 +129,12 @@ export function BookingFormCard({
             options={[
               {
                 value: 'CONTRACT',
-                label: 'Contract',
+                label: 'Contract Booking',
                 help: 'Offer the shipment at your contract rate to the carriers you tick. The first to accept gets it.',
               },
               {
                 value: 'BROADCAST',
-                label: 'Broadcast',
+                label: 'Broadcast Booking',
                 help: 'The request is shared with eligible carriers when you confirm. They quote, you compare and award one.',
               },
             ]}

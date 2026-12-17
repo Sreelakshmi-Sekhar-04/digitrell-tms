@@ -55,6 +55,7 @@ export const EMPTY_ADDRESS_FORM: AddressForm = {
   contactName: '',
   contactPhone: '',
   hours: '',
+  slotCapacity: '',
 };
 export const EMPTY_CARRIER_FORM: CarrierForm = {
   name: '',

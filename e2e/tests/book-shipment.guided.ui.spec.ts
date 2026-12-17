@@ -191,11 +191,12 @@ test.describe('Book a shipment page', () => {
     await page.locator('[data-testid="truck-suggestion"][data-truck="32ft SXL"]').click();
     await page.getByTestId('booking-day-pick').filter({ hasText: 'Tomorrow' }).click();
     await expect(page.getByTestId('booking-day-pick').filter({ hasText: 'Tomorrow' })).toHaveAttribute('aria-pressed', 'true');
-    await page.getByTestId('booking-time-pick').filter({ hasText: '09:00' }).click();
+    // The free slots at the pickup on that day (its working hours), not fixed times.
+    await page.getByTestId('booking-slots').locator('[data-testid="slot"][data-time="09:00"]').click();
     const reporting = await pageField(page, 'Reporting time').inputValue();
     expect(reporting).toMatch(/T09:00$/);
     expect(reporting.slice(0, 10)).toBe(await pageField(page, 'Pickup date').inputValue());
-    await pageField(page, 'Weight').fill('12');
+    await pageField(page, 'Total shipment weight').fill('12');
     await pageField(page, 'Material name').fill('Wheat atta');
     await pageField(page, 'Qty').fill('150');
     await page.getByLabel(/^Unit/).first().selectOption('Bags');

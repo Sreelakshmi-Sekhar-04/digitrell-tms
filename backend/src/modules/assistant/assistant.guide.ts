@@ -14,6 +14,7 @@ import {
   type BookingTemplate,
 } from '../trips/booking-templates.service';
 import { activeContracts, routeAvailability } from '../trips/availability.service';
+import { pickupSlots } from '../trips/booking-slots.service';
 import { getPolicy } from '../policies/policy.service';
 import { bodyTypeNames, listVehicleTypes, truckTypeNames } from '../masters/vehicle-type.service';
 import { createBookingAction } from './actions/create-booking.action';
@@ -172,6 +173,8 @@ function toPrefill(t: BookingTemplate): RecentPrefill {
       ...(t.weightTonnes ? { weight: t.weightTonnes, weightUnit: 'tonnes' } : {}),
       ...(t.bodyType && bodyTypeNames().includes(t.bodyType) ? { bodyType: t.bodyType } : {}),
       ...(t.receiverContact ? { receiverContact: t.receiverContact } : {}),
+      // The way it was booked; the booking checks the contract or carriers again for the new date.
+      ...(t.sourcingMode === 'CONTRACT' || t.sourcingMode === 'BROADCAST' ? { sourcingMode: MODE_LABEL[t.sourcingMode] } : {}),
     },
     card: {
       number: t.number,
@@ -448,4 +451,17 @@ export async function guidedRouteAvailability(ctx: ToolContext, query: Record<st
     bodyType: text('bodyType'),
     weightTonnes: Number.isFinite(weight) && weight > 0 ? String(toTonnes(weight, unit)) : undefined,
   });
+}
+
+/**
+ * Pickup slots for the chat's date-and-time step. The pickup is the place's label, resolved in this company's own
+ * pickup addresses; the answer is the booking page's own service (pickupSlots).
+ */
+export async function guidedBookingSlots(ctx: ToolContext, query: Record<string, unknown>) {
+  onlyShippers(ctx);
+  const text = (k: string) => str(Array.isArray(query[k]) ? (query[k] as unknown[])[0] : query[k]).slice(0, MAX_VALUE);
+  const rows = await prisma.address.findMany({ where: { companyId: ctx.companyId, isActive: true, kind: { not: 'DROP' } } });
+  const pickup = text('pickup') ? matchAddress(rows, text('pickup')).address : undefined;
+  if (!pickup) throw notFound('Choose one of your saved pickup addresses.');
+  return pickupSlots(ctx.companyId, pickup.id, text('date'));
 }

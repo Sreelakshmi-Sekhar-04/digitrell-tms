@@ -95,7 +95,7 @@ export function validateBooking(v: Values, fields: AssistantFormField[], only?: 
   }
   if (want('packageUnit') && !get('packageUnit')) e.packageUnit = 'Choose the package unit.';
   if (want('weight')) {
-    if (!get('weight')) e.weight = 'Enter the weight.';
+    if (!get('weight')) e.weight = 'Enter the total shipment weight.';
     else if (!positive(get('weight'))) e.weight = 'Weight must be more than zero.';
     else {
       const over = weightOverLimit(Number(get('weight')), get('weightUnit'));

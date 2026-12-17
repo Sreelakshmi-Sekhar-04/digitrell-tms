@@ -13,6 +13,9 @@ export function parseAddress(body: Record<string, unknown>, partial: boolean) {
   if (req || v.has('contactName')) out.contactName = v.text('contactName', 'the contact name', { max: 60 });
   if (req || v.has('contactPhone')) out.contactPhone = v.phone('contactPhone', 'the contact mobile');
   if (req || v.has('hours')) out.hours = v.text('hours', 'the working hours', { max: 40 });
+  // Trucks per 1-hour pickup slot (loading bays). Empty means no limit.
+  if (v.has('slotCapacity'))
+    out.slotCapacity = body.slotCapacity === '' || body.slotCapacity == null ? null : v.int('slotCapacity', 'the trucks per slot', 1, 50);
   if (v.has('isActive')) out.isActive = Boolean(body.isActive);
   v.done();
   return out;

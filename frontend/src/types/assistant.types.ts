@@ -252,6 +252,8 @@ export interface GuideBlock {
   multi?: { key: string; talk: string; options: GuideChip[]; extras?: GuideChip[] };
   /** A date, time or date-time input answering the open question. */
   picker?: { key: string; talk: string; kind: 'date' | 'time' | 'datetime'; min?: string; max?: string; day?: string; label: string };
+  /** How many choices show before More options (default two). */
+  visible?: number;
 }
 
 export interface AssistantMessageRecord {
@@ -359,4 +361,49 @@ export interface BookingEditor {
   extras: SummaryEdit[];
   /** Checks the change and prepares the summary again; resolves to the reason when it is refused. */
   save: (key: string, value: string, second?: string, third?: string) => Promise<string | null>;
+}
+
+/** A pickup slot (server: GET /bookings/slots and /assistant/guide/booking-slots). */
+export interface PickupSlot {
+  /** "09:00", India time. */
+  time: string;
+  booked: number;
+  available: boolean;
+  reason?: 'FULL';
+}
+export interface PickupSlots {
+  date: string;
+  address: string;
+  hours: string | null;
+  /** False when the address has no working hours saved: the whole day is offered. */
+  hoursKnown: boolean;
+  /** Trucks per slot at this pickup; null = no limit. */
+  capacity: number | null;
+  slots: PickupSlot[];
+  /** When the day has no free slot: the next days that have one, with their first free time. */
+  alternatives: { date: string; time: string }[];
+}
+
+/**
+ * A grouped step of the chat booking, answered in one card: pickup and drop together, date and slot together, or the
+ * goods with quantity and total weight. Values the card starts with may come from history (marked suggested).
+ */
+export interface BookingStepView {
+  key: 'route' | 'when' | 'goods';
+  /** The fields of the card (route: pickup, drop; goods: goods, weight), with the values they start with. */
+  fields: SummaryEdit[];
+  /** Keys whose value came from history or a suggestion. */
+  suggested: string[];
+  /** when: the pickup place (its label) whose slots are shown, the date to start on and the usual time. */
+  pickup?: string;
+  date?: string;
+  usualTime?: string | null;
+  /** when: reads the slots of a day. */
+  loadSlots?: (date: string) => Promise<PickupSlots>;
+  /** Where a value came from ("SH-1042"), said beside suggested values. */
+  from?: string | null;
+  /** goods: the user's usual goods, each filling the card in one tap. */
+  presets?: { label: string; values: Record<string, string> }[];
+  /** Checks the values with the booking's own rules and moves on; resolves to the reason when refused. */
+  submit: (values: Record<string, string>) => Promise<string | null>;
 }

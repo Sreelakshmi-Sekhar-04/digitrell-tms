@@ -122,29 +122,47 @@ export interface TalkState {
   suggested: string[];
   /** The contract carrier to tick again once the rates for the new date are known. */
   wantCarrier: string | null;
+  /** The pickup day and slot were chosen in this talk (a repeat never reuses the old date). */
+  whenDone: boolean;
+  /** The usual reporting time (HH:mm) of the shipment repeated, or of the user's shipments: marked on its slot. */
+  usual: string | null;
   /** The summary message being replaced after an edit in the card. */
   replaceId: string | null;
 }
 
 export const BOOKING_ORDER = [
-  'sourcingMode',
+  // With history: suggestions from past shipments first; without: the method straight away.
   'start',
   'template',
-  'what',
-  'where',
+  'sourcingMode',
+  // Grouped steps, each one card; the single questions after each are only asked when typed answers left a gap.
+  'route',
   'pickup',
   'drop',
+  'when',
+  'pickupDate',
+  'reportingAt',
   'truckType',
+  'goods',
   'material',
   'packageQty',
   'packageUnit',
   'weight',
   'weightUnit',
-  'pickupDate',
-  'reportingAt',
   'contracts',
   'details',
 ] as const;
+
+/** The fields each grouped step answers together. */
+export const STEP_KEYS: Record<'route' | 'when' | 'goods', string[]> = {
+  route: ['pickup', 'drop'],
+  when: ['pickupDate', 'reportingAt'],
+  goods: ['material', 'packageQty', 'packageUnit', 'weight', 'weightUnit'],
+};
+export const isStep = (key: string | null | undefined): key is 'route' | 'when' | 'goods' => !!key && key in STEP_KEYS;
+/** The field a typed answer at a grouped step goes to: the first one still needed (else the first). */
+export const subKeyOf = (T: TalkState, key: string): string =>
+  isStep(key) ? (STEP_KEYS[key].find((k) => needsAnswer(T, k)) ?? STEP_KEYS[key][0]!) : key;
 
 /** The optional booking details, in the order they are listed under Enter details. */
 export const BOOKING_OPTIONAL = ['budget', 'bodyType', 'quoteWindow', 'reference', 'deliveryOrderNo', 'receiverContact', 'notes'];
@@ -183,10 +201,13 @@ export function needsAnswer(T: TalkState, key: string): boolean {
       return T.start === null && T.recent.length > 0;
     case 'template':
       return T.start === 'repeat' && !T.from;
-    case 'what':
-      return T.start === 'new' && !T.whatDone && (T.habits?.goods.length ?? 0) > 0 && !val(T, 'material');
-    case 'where':
-      return T.start === 'new' && !T.whereDone && (T.habits?.routes.length ?? 0) > 0 && !(val(T, 'pickup') && val(T, 'drop'));
+    case 'route':
+      return STEP_KEYS.route.some((k) => !ok(k));
+    // A new pickup day is always chosen by the user (never copied from history): the card shows the free slots.
+    case 'when':
+      return !T.whenDone || STEP_KEYS.when.some((k) => !ok(k));
+    case 'goods':
+      return STEP_KEYS.goods.some((k) => !ok(k));
     case 'pickup':
     case 'drop':
     case 'material':
@@ -284,6 +305,8 @@ export const newTalk = (
   whereDone: false,
   suggested: [],
   wantCarrier: null,
+  whenDone: false,
+  usual: habits?.usualTime ?? null,
   replaceId: null,
 });
 

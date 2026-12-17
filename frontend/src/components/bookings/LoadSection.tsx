@@ -11,8 +11,9 @@ export function CargoSection({ form, errors, set, clearErrors }: SectionProps) {
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <TextField
-          label="Weight"
+          label="Total shipment weight"
           required
+          help="The total weight of all the goods, in kg or tonnes."
           inputMode="decimal"
           placeholder={WEIGHT_PLACEHOLDER[form.weightUnit]}
           value={form.weight}

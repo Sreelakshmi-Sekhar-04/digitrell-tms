@@ -3,6 +3,7 @@ import { bodyOf, companyOf, userOf } from '../../utils/request.utils';
 import * as bookingService from './booking.service';
 import * as availability from './availability.service';
 import * as templates from './booking-templates.service';
+import * as slots from './booking-slots.service';
 
 const one = (v: unknown) => (v == null ? undefined : String(Array.isArray(v) ? v[0] : v));
 
@@ -59,4 +60,9 @@ export const routeAvailability = asyncHandler(async (req, res) => {
       weightTonnes: one(q.weightTonnes),
     }),
   );
+});
+
+/** GET /bookings/slots?pickupAddressId=&date=YYYY-MM-DD: the pickup slots of that day, and later days with a free one. */
+export const pickupSlots = asyncHandler(async (req, res) => {
+  res.json(await slots.pickupSlots(companyOf(req), String(req.query.pickupAddressId ?? ''), String(req.query.date ?? '')));
 });

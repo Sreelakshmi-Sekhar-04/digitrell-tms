@@ -69,6 +69,7 @@ export const addressToForm = (a: Address): AddressForm => ({
   contactName: a.contactName ?? '',
   contactPhone: a.contactPhone ? prettyPhone(a.contactPhone) : '',
   hours: a.hours ?? '',
+  slotCapacity: a.slotCapacity != null ? String(a.slotCapacity) : '',
 });
 
 export const carrierToForm = (c: Carrier): CarrierForm => ({

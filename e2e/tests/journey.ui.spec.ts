@@ -31,7 +31,7 @@ test('end-to-end shipper journey: booking to paid and closed', async ({ page, re
   await chooseMethod(page, 'Contract');
   await chooseRoute(page, `${pickup.name}, ${pickup.city}`, `${drop.name}, ${drop.city}`);
   await pickTruck(page, '19ft');
-  await field(page, 'Weight').fill('7');
+  await field(page, 'Total shipment weight').fill('7');
   await field(page, 'Reporting time').fill(reportAt());
   await field(page, 'Material name').fill('Rice bags');
   await field(page, 'Qty').fill('10');

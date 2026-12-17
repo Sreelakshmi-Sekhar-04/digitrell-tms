@@ -20,16 +20,18 @@ interface Props {
   isLive?: (chip: GuideChip) => boolean;
   onNavigate: () => void;
   label?: string;
+  /** How many show before More options (default two). */
+  visible?: number;
 }
 
 /**
  * The only chips of the chat: everything a reply offers is one ordered list; the first two show, and anything left is
  * behind one "More options" chip. Records show as compact rows.
  */
-export function SuggestionChips({ chips, onPick, onMore, expanded, disabled, isSelected, isLive, onNavigate, label = 'Choices' }: Props) {
+export function SuggestionChips({ chips, onPick, onMore, expanded, disabled, isSelected, isLive, onNavigate, label = 'Choices', visible = VISIBLE_CHOICES }: Props) {
   if (chips.length === 0) return null;
-  const shown = chips.slice(0, VISIBLE_CHOICES);
-  const hasMore = chips.length > VISIBLE_CHOICES;
+  const shown = chips.slice(0, visible);
+  const hasMore = chips.length > visible;
   const rows = shown.filter((c) => c.kind === 'record');
   const pills = shown.filter((c) => c.kind !== 'record');
 

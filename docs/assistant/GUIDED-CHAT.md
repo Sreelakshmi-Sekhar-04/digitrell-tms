@@ -185,3 +185,30 @@ went wrong together:
 API. Nothing in the frontend changes.
 
 Tests: `e2e/tests/assistant.typed-chat.ui.spec.ts`. Screenshots: `docs/assistant/screenshots/typed-chat/`.
+
+## 10. Booking from history, few clicks (December 2026)
+
+**Flow before → after (chat)**
+
+| Path | Before | After |
+|---|---|---|
+| Repeat a past shipment | Book → method → Repeat → card → Confirm (5) | Book → suggestion card → slot → Confirm (**4**) |
+| Familiar new shipment | Book → method → New → goods → route → (truck) → time → Confirm (7–8) | Book → Usual route → method → slot → (truck) → goods preset + Continue → Confirm (**7**) |
+| New shipper (no history) | Book → method → pickup → drop → … one question each | Book → Contract Booking / Broadcast Booking → pickup **and** drop in one card → date **and** slot in one card → goods **and** total weight in one card → Confirm |
+
+**Suggestions** (only for shippers with history; only real, non-cancelled, non-rejected shipments of the user's company):
+- *Most booked*: the shipment kind (pickup, drop, truck, goods, oversize) booked most often; the newest wins a tie.
+- *Last booked*: the newest kind, when it differs.
+- *Usual route*: the most frequent pickup → drop.
+- *Create a new shipment*; under More options: other past shipments, "Search previous shipments", the menu. Typing a reference, place or goods at the suggestions searches every past shipment.
+
+**Auto-filled (editable, marked Suggested):** method, pickup, drop, truck, body type, goods, packages, total weight (with a "please check" note), receiver, contract carriers.
+**Always fresh / rechecked:** the pickup date and slot are never copied; slot capacity is rechecked at preview and at booking; contract rates, carrier eligibility and truck availability are re-read for the new date, route and truck.
+
+**Time slots** are 1-hour windows inside the pickup address's working hours (Masters → Addresses → Working hours, e.g. `08:00–20:00`, `9am-6pm`, `24x7`), at least 2 hours from now and at most 60 days ahead. **Trucks per slot** (new, optional, per address) marks a slot Full once that many live shipments report in it; a full slot cannot be chosen or booked, and when a day is full the next free slots (up to 7 days ahead) are offered. Without working hours every hour is offered and the card says the hours are not saved.
+
+**APIs:** `GET /bookings/slots?pickupAddressId=&date=` (page) and `GET /assistant/guide/booking-slots?pickup=&date=` (chat, by address label; shippers only); `Address.slotCapacity` (migration `20261217100000_address_slot_capacity`). Booking preview and create refuse a full slot (`reportingAt`: "That pickup slot at … is full").
+
+**Limitations:** slots are whole hours; capacity counts shipments, not bays per truck size; working hours are one range per day (no lunch breaks or weekly holidays); rates still show in the carriers step and summary rather than on the suggestion card.
+
+Screenshots: `screenshots/history-booking/`. Tests: `booking.history.ui.spec.ts`, `booking.slots.api.spec.ts`.
