@@ -36,6 +36,7 @@ export async function book(client: Client, r: Awaited<ReturnType<typeof refs>>, 
 }
 
 /** Pune → Hyderabad, 32ft SXL (20ft SXL is no longer offered for new bookings): Kaveri is offered first at ₹38,500, then NorthStar at ₹39,000 (both have portal users). */
+/** Pune → Hyderabad, 32ft SXL: Kaveri is offered first at ₹38,500, then NorthStar at ₹39,000 (both have portal users). */
 export const PUNE = (r: Awaited<ReturnType<typeof refs>>) => ({ pickupAddressId: r.chakan, dropAddressId: r.medchal, truckType: '32ft SXL', materials: [{ name: 'Spices (packed)', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 9 });
 export const bookPune = (client: Client, r: Awaited<ReturnType<typeof refs>>, over: Record<string, unknown> = {}) => book(client, r, { ...PUNE(r), ...over });
 

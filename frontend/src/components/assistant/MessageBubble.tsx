@@ -3,11 +3,17 @@ import { Button } from '@/components/ui/Button';
 import { MessageText } from './MessageText';
 import { ActionCard } from './ActionCard';
 import { AssistantForm } from './AssistantForm';
-import type { AssistantAction, ChatMessage } from '@/types/assistant.types';
+import { GuideBlock } from './GuideBlock';
+import { actionNext } from '@/utils/assistant-guide.utils';
+import { compactAnswers } from '@/utils/assistant.utils';
+import { TEXT } from '@/constants/assistant.styles';
+import type { AssistantAction, ChatMessage, GuideIntent } from '@/types/assistant.types';
 
 interface Props {
   message: ChatMessage;
   statusLine: string | null;
+  /** The carrier desk: next steps under a card use carrier wording. */
+  carrier?: boolean;
   canRetry: boolean;
   onRetry: () => void;
   onNavigate: () => void;
@@ -16,6 +22,17 @@ interface Props {
   onActionSwitch?: (id: string, mode: 'BROADCAST' | 'CONTRACT') => Promise<void>;
   /** Only passed for the latest message while no reply is loading; sends the filled form as a message. */
   onSubmitForm?: (text: string) => void;
+  /** Quick replies; only passed for the latest message while no reply is loading. */
+  suggestions?: string[];
+  onSuggest?: (text: string) => void;
+  /** Only passed for the latest message while no reply is loading; sends the filled form (lines, and values by key). */
+  onSubmitForm?: (text: string, values: Record<string, string>) => void;
+  /** A tapped guided option or record. Earlier messages keep theirs, so an earlier choice can be changed. */
+  onGuidePick?: (intent: GuideIntent, said: string) => void;
+  /** True while any reply loads: guided options wait. */
+  guideDisabled?: boolean;
+  /** Retry for a guided step that failed to load. */
+  onGuideRetry?: (messageId: string, intent: GuideIntent) => void;
   /** Registers the open form's answers reader (latest message only). */
   formAnswersRef?: MutableRefObject<(() => string) | null>;
   /** When the message was sent or received on this device (shown as HH:mm). */
@@ -98,6 +115,7 @@ function Meta({ time, ticks }: { time?: Date; ticks?: boolean | null }) {
 export function MessageBubble({
   message: m,
   statusLine,
+  carrier = false,
   canRetry,
   onRetry,
   onNavigate,
@@ -109,6 +127,9 @@ export function MessageBubble({
   time,
   first = true,
   delivered = false,
+  onGuidePick,
+  guideDisabled,
+  onGuideRetry,
 }: Props) {
   const waiting = m.status === 'streaming' && m.content === '';
   // A voice answer to an open card: the chosen answers, then "Spoken: …".
@@ -119,6 +140,7 @@ export function MessageBubble({
   })();
   const gap = first ? 'mt-2.5 first:mt-0' : '';
 
+  const compact = m.role === 'user' && !m.source && !m.attachments?.length ? compactAnswers(m.content) : null;
   if (m.role === 'user')
     return (
       <li data-testid="assistant-message" data-role="user" data-status={m.status} className={`flex justify-end ${gap}`}>
@@ -126,6 +148,8 @@ export function MessageBubble({
           className={`relative min-w-0 max-w-[80%] rounded-lg bg-chat-out px-2.5 pb-1.5 pt-1.5 text-sm text-ink ${BUBBLE_SHADOW} ${first ? 'rounded-tr-none' : ''}`}
         >
           {first && <Tail side="right" />}
+      <li data-testid="assistant-message" data-role="user" data-status={m.status} className="flex justify-end">
+        <div className={`min-w-0 max-w-[85%] rounded-xl rounded-br-sm bg-brand px-3 py-1.5 text-white shadow-sm ${TEXT.body}`}>
           <span className="sr-only">You said: </span>
           <p className="whitespace-pre-wrap break-words">
             {m.source === 'voice' && (
@@ -149,10 +173,17 @@ export function MessageBubble({
                 <span className="sr-only">(spoken) </span>
               </>
             )}
-            {spoken ? spoken.said : m.content}
+            {spoken ? spoken.said : compact ? compact : m.content}
           </p>
+          {compact && (
+            <details data-testid="assistant-message-details" className="mt-0.5">
+              <summary className={`cursor-pointer ${TEXT.small} opacity-90 hover:underline`}>All details</summary>
+              <p className={`mt-1 whitespace-pre-wrap break-words border-t border-white/25 pt-1 ${TEXT.small}`}>{m.content}</p>
+            </details>
+          )}
           {spoken && spoken.answers && (
             <p data-testid="assistant-message-answers" className="mt-1.5 whitespace-pre-wrap break-words border-t border-ink/15 pt-1.5 text-[12px] text-ink-soft">
+            <p data-testid="assistant-message-answers" className={`mt-1 whitespace-pre-wrap break-words border-t border-white/25 pt-1 ${TEXT.small} opacity-90`}>
               {spoken.answers}
             </p>
           )}
@@ -163,6 +194,7 @@ export function MessageBubble({
                   key={a.id}
                   data-testid="assistant-message-attachment"
                   className="max-w-full truncate rounded-full bg-white/70 px-2.5 py-0.5 text-xs text-ink"
+                  className={`max-w-full truncate rounded-full bg-white/20 px-2 py-0.5 ${TEXT.small}`}
                 >
                   {a.name}
                 </li>
@@ -174,6 +206,9 @@ export function MessageBubble({
       </li>
     );
 
+  // What to offer under a card follows the card's state: waiting, confirmed, cancelled or expired. A carrier card
+  // prepared by clicks already has its own way back to the shipment.
+  const nextBlock = m.action && onGuidePick && !(carrier && m.guide) && (m.changeIntent || !suggestions?.length) ? actionNext(m.action, { carrier, change: m.changeIntent }) : null;
   const showForm = m.status === 'done' && m.form && onSubmitForm;
   const showBubble = !!m.content || waiting || (m.status === 'streaming' && !!statusLine) || m.status === 'stopped' || (m.status === 'error' && !!m.error);
   // The tail sits on the first bubble of the run, whichever piece (text, card or form) comes first.
@@ -218,6 +253,63 @@ export function MessageBubble({
       )}
       {m.action && <ActionCard action={m.action} onPatch={onActionPatch} onRefresh={onActionRefresh} onSwitch={onActionSwitch} onNavigate={onNavigate} tail={tailOnCard} time={time} />}
       {showForm && <AssistantForm key={m.form!.id} form={m.form} onSubmit={onSubmitForm!} answersRef={formAnswersRef} tail={tailOnCard && !m.action} />}
+    <li data-testid="assistant-message" data-role={m.role} data-status={m.status} className="flex items-start gap-2">
+      <span className="mt-0.5 hidden h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-tint sm:inline-flex" aria-hidden="true">
+        <Sparkle size={14} />
+      </span>
+      <div className={`min-w-0 flex-1 ${TEXT.body}`}>
+        <span className="sr-only">Assistant said: </span>
+        {showBubble && (
+          <div className="rounded-xl rounded-tl-sm border border-line bg-white px-3 py-2 shadow-sm">
+            {m.content && <MessageText content={m.content} trips={m.trips} onNavigate={onNavigate} />}
+            {waiting && (
+              <div data-testid="assistant-status" className="flex items-center gap-2 text-[13px] text-ink-muted">
+                <TypingDots />
+                <span>{m.pendingLabel || statusLine || 'Thinking…'}</span>
+              </div>
+            )}
+            {m.status === 'streaming' && !waiting && statusLine && (
+              <p data-testid="assistant-status" className="mt-1.5 text-[13px] text-ink-muted">
+                {statusLine}
+              </p>
+            )}
+            {m.status === 'stopped' && <p className="mt-1.5 text-[13px] text-ink-muted">Stopped.</p>}
+            {m.status === 'error' && m.error && (
+              <div
+                role="alert"
+                data-testid="assistant-error"
+                className="mt-1 rounded-btn bg-tone-danger-bg px-3 py-2 text-[13px] text-tone-danger"
+              >
+                <p>{m.error.message}</p>
+                {m.error.retryable && m.retryIntent && onGuideRetry && (
+                  <Button size="sm" variant="secondary" className="mt-2" onClick={() => onGuideRetry(m.id, m.retryIntent!)} data-testid="assistant-retry">
+                    Retry
+                  </Button>
+                )}
+                {m.error.retryable && !m.retryIntent && canRetry && (
+                  <Button size="sm" variant="secondary" className="mt-2" onClick={onRetry} data-testid="assistant-retry">
+                    Retry
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        {m.action && <ActionCard action={m.action} onPatch={onActionPatch} onRefresh={onActionRefresh} onNavigate={onNavigate} />}
+        {m.status === 'done' && nextBlock && onGuidePick && (
+          <GuideBlock block={nextBlock} onPick={onGuidePick} onNavigate={onNavigate} disabled={guideDisabled} />
+        )}
+        {m.status === 'done' && m.guide && onGuidePick && (
+          <GuideBlock block={m.guide} onPick={onGuidePick} onNavigate={onNavigate} disabled={guideDisabled} part={showForm ? 'before' : 'all'} />
+        )}
+        {showForm && <AssistantForm key={m.form!.id} form={m.form} onSubmit={onSubmitForm!} answersRef={formAnswersRef} />}
+        {showForm && m.guide && onGuidePick && (
+          <GuideBlock block={m.guide} onPick={onGuidePick} onNavigate={onNavigate} disabled={guideDisabled} part="after" />
+        )}
+        {m.status === 'done' && !showForm && suggestions && onSuggest && (
+          <SuggestionChips items={suggestions.slice(0, 4)} onPick={onSuggest} testId="assistant-suggestion" />
+        )}
+      </div>
     </li>
   );
 }

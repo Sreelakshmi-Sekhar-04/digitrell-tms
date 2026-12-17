@@ -386,6 +386,8 @@ test.describe('Carrier assistant actions (API)', () => {
     const arjun = await asUser(request, USERS.otherCarrier);
     await refused(arjun, `ACCEPT_OFFER: number=${trip.number}`, /no (load|shipment) .* found/i);
     await refused(arjun, `DECLINE_OFFER: number=${trip.number}`, /no (load|shipment) .* found/i);
+    await refused(arjun, `ACCEPT_OFFER: number=${trip.number}`, /no shipment .* found/i);
+    await refused(arjun, `DECLINE_OFFER: number=${trip.number}`, /no shipment .* found/i);
     expect((await shipperTrip(anita, trip.id)).status).not.toBe('AWARDED');
 
     // A card prepared by Kaveri cannot be confirmed or cancelled by NorthStar.

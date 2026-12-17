@@ -16,18 +16,18 @@ export function ConversationList({ conversations, failed, activeId, onLoad, onOp
     onLoad();
   }, [onLoad]);
   return (
-    <div className="flex-1 overflow-y-auto px-4 py-4" data-testid="assistant-history">
+    <div className="flex-1 overflow-y-auto px-3 py-3" data-testid="assistant-history">
       {failed ? (
-        <div role="alert" className="text-sm">
+        <div role="alert" className="text-[14px]">
           <p>Your past chats could not be loaded.</p>
           <Button size="sm" variant="secondary" className="mt-2" onClick={onLoad}>
             Try again
           </Button>
         </div>
       ) : conversations === null ? (
-        <p className="text-sm text-ink-muted">Loading…</p>
+        <p className="text-[14px] text-ink-muted">Loading…</p>
       ) : conversations.length === 0 ? (
-        <p className="text-sm text-ink-muted">No past chats yet.</p>
+        <p className="text-[14px] text-ink-muted">No past chats yet.</p>
       ) : (
         <ul className="flex flex-col divide-y divide-line-faint">
           {conversations.map((c) => (
@@ -46,6 +46,10 @@ export function ConversationList({ conversations, failed, activeId, onLoad, onOp
                   <span className="line-clamp-2 text-sm font-semibold">{c.title || 'Untitled chat'}</span>
                   <span className="text-xs text-ink-muted">{dateTimeIST(c.updatedAt)}</span>
                 </span>
+                className={`flex min-h-[44px] w-full flex-col items-start rounded-lg border px-3 py-1.5 text-left hover:bg-brand-tint ${c.id === activeId ? 'border-brand bg-brand-tint' : 'border-line-strong bg-white'}`}
+              >
+                <span className="line-clamp-2 text-[14px] font-semibold">{c.title || 'Untitled chat'}</span>
+                <span className="text-[12px] text-ink-muted">{dateTimeIST(c.updatedAt)}</span>
               </button>
             </li>
           ))}

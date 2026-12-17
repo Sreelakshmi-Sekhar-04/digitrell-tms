@@ -7,6 +7,7 @@ import {
 import type { AssistantVoice } from '@/hooks/useAssistantVoice';
 import { VOICE_LANGS, VOICE_MAX_SECONDS } from '@/hooks/useAssistantVoice';
 import { formatBytes } from '@/utils/assistant.utils';
+import { TEXT } from '@/constants/assistant.styles';
 import type { PendingAttachment } from '@/types/assistant.types';
 
 interface Props {
@@ -84,13 +85,15 @@ export function VoiceLangPicker({ voice, up = false }: { voice: AssistantVoice; 
         aria-expanded={open}
         aria-label={`Speaking language: ${current.label}. Change`}
         data-testid="assistant-voice-lang"
-        className={`inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[12px] font-semibold hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${voice.langSaved ? 'border-line-strong bg-white text-ink-soft' : 'border-brand bg-brand-tint text-brand-dark'}`}
+        title={voice.langSaved ? `Speaking language: ${current.label}` : `Speaking in ${current.label}. Tap to change.`}
+        className={`inline-flex h-9 items-center gap-1 rounded-full border px-2 text-[12px] font-semibold leading-none hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand [@media(pointer:coarse)]:h-11 ${voice.langSaved ? 'border-line-strong bg-white text-ink-soft' : 'border-brand bg-brand-tint text-brand-dark'}`}
       >
         <svg {...icon} width={13} height={13}>
           <circle cx="12" cy="12" r="9" />
           <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
         </svg>
-        {voice.langSaved ? current.label : `Speaking in: ${current.label} — change`}
+        <span className="hidden sm:inline">{current.label}</span>
+        <span className="sr-only sm:hidden">{current.label}</span>
         <svg {...icon} width={11} height={11}>
           <path d="M6 9l6 6 6-6" />
         </svg>
@@ -109,7 +112,7 @@ export function VoiceLangPicker({ voice, up = false }: { voice: AssistantVoice; 
                   voice.setLang(l.code);
                   setOpen(false);
                 }}
-                className={`flex min-h-[44px] w-full items-center justify-between px-3 text-left text-[14px] hover:bg-brand-tint focus-visible:bg-brand-tint focus-visible:outline-none ${l.code === voice.lang ? 'font-semibold text-brand-dark' : 'text-ink'}`}
+                className={`flex min-h-[36px] w-full items-center justify-between px-3 text-left text-[13px] hover:bg-brand-tint [@media(pointer:coarse)]:min-h-[44px] focus-visible:bg-brand-tint focus-visible:outline-none ${l.code === voice.lang ? 'font-semibold text-brand-dark' : 'text-ink'}`}
               >
                 {l.label}
                 {l.code === voice.lang && <span aria-hidden="true">✓</span>}
@@ -144,6 +147,13 @@ export function Composer({
   useEffect(() => {
     ref.current?.focus();
   }, [focusKey]);
+  // One row until the text needs more.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    if (el.scrollHeight > el.clientHeight + 1) el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+  }, [value]);
 
   const uploading = attachments.some((a) => a.status === 'uploading');
   const failed = attachments.some((a) => a.status === 'error');
@@ -195,6 +205,11 @@ export function Composer({
   return (
     <div
       className={`rounded-3xl ${dragging ? 'bg-brand-tint ring-2 ring-brand' : ''}`}
+    'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-brand-tint hover:text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11';
+
+  return (
+    <div
+      className={`rounded-xl border p-1 focus-within:border-brand ${secondary ? 'bg-canvas' : 'bg-white shadow-[0_6px_20px_rgba(23,33,43,.08)]'} ${dragging ? 'border-brand bg-brand-tint' : 'border-line'}`}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
@@ -217,7 +232,7 @@ export function Composer({
               className={`flex min-h-[36px] max-w-full items-center gap-2 rounded-full border px-3 text-[13px] ${a.status === 'error' ? 'border-[#E9B8B8] bg-tone-danger-bg text-tone-danger' : 'border-line-strong bg-white text-ink'}`}
             >
               <span className="min-w-0 max-w-[180px] truncate">{a.name}</span>
-              <span className="shrink-0 text-xs text-ink-muted">
+              <span className="shrink-0 text-[12px] text-ink-muted">
                 {a.status === 'uploading'
                   ? `Uploading ${a.progress}%`
                   : a.status === 'error'
@@ -240,7 +255,7 @@ export function Composer({
         </ul>
       )}
       {attachProblems.length > 0 && (
-        <div role="alert" data-testid="assistant-attach-error" className="mb-2 px-1 text-[13px] text-tone-danger">
+        <div role="alert" data-testid="assistant-attach-error" className="mb-2 px-1 text-[12px] text-tone-danger">
           {attachProblems.map((p) => (
             <p key={p}>{p}</p>
           ))}
@@ -252,7 +267,7 @@ export function Composer({
         </p>
       )}
       {voiceOn && voice!.error && (
-        <div role="alert" data-testid="assistant-voice-error" className="mb-2 flex items-start gap-2 px-1 text-[13px] text-tone-danger">
+        <div role="alert" data-testid="assistant-voice-error" className="mb-2 flex items-start gap-2 px-1 text-[12px] text-tone-danger">
           <p className="min-w-0 flex-1 py-0.5">{voice!.error}</p>
           <button
             type="button"
@@ -274,12 +289,13 @@ export function Composer({
       )}
       {voiceOn && (recording || transcribing) ? (
         <div className="flex min-h-[48px] items-center gap-3 rounded-3xl border border-line bg-white px-3" data-testid="assistant-voice-bar">
+        <div className="flex min-h-[40px] items-center gap-3 rounded-lg bg-tone-danger-bg/60 px-2" data-testid="assistant-voice-bar">
           {recording ? (
             <>
               <span className="h-3 w-3 shrink-0 animate-pulse rounded-full bg-tone-danger" aria-hidden="true" />
-              <span className="w-12 shrink-0 text-[15px] font-semibold tabular-nums text-ink">{mmss(voice!.seconds)}</span>
+              <span className="w-12 shrink-0 text-[14px] font-semibold tabular-nums text-ink">{mmss(voice!.seconds)}</span>
               {voice!.mode === 'browser' ? (
-                <span className="min-w-0 flex-1 truncate text-[14px] text-ink-soft" data-testid="assistant-voice-interim" lang={voice!.lang}>
+                <span className="min-w-0 flex-1 truncate text-[13px] text-ink-soft" data-testid="assistant-voice-interim" lang={voice!.lang}>
                   {voice!.interim || 'Listening…'}
                 </span>
               ) : (
@@ -298,7 +314,7 @@ export function Composer({
                 type="button"
                 onClick={voice!.cancel}
                 data-testid="assistant-mic-cancel"
-                className="inline-flex h-11 min-w-[44px] items-center justify-center rounded-xl px-3 text-[13px] font-semibold text-ink-soft hover:bg-canvas focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+                className="inline-flex h-9 min-w-[36px] items-center justify-center rounded-lg px-3 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-[44px] text-[13px] font-semibold text-ink-soft hover:bg-canvas focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
               >
                 Cancel
               </button>
@@ -308,7 +324,7 @@ export function Composer({
                 aria-label="Stop recording"
                 aria-pressed={true}
                 data-testid="assistant-mic-stop"
-                className="inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-xl bg-tone-danger px-4 text-[13px] font-semibold text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                className="inline-flex h-9 min-w-[36px] items-center justify-center gap-1.5 rounded-lg bg-tone-danger px-4 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-[44px] text-[13px] font-semibold text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <rect x="6" y="6" width="12" height="12" rx="2" />
@@ -319,12 +335,12 @@ export function Composer({
           ) : (
             <>
               <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-brand border-t-transparent" aria-hidden="true" />
-              <span className="flex-1 text-[14px] text-ink-soft">Understanding…</span>
+              <span className="flex-1 text-[13px] text-ink-soft">Understanding…</span>
               <button
                 type="button"
                 onClick={voice!.cancel}
                 data-testid="assistant-mic-cancel"
-                className="inline-flex h-11 min-w-[44px] items-center justify-center rounded-xl px-3 text-[13px] font-semibold text-ink-soft hover:bg-canvas focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+                className="inline-flex h-9 min-w-[36px] items-center justify-center rounded-lg px-3 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-[44px] text-[13px] font-semibold text-ink-soft hover:bg-canvas focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
               >
                 Cancel
               </button>
@@ -334,6 +350,7 @@ export function Composer({
       ) : (
       <div className="flex items-end gap-2">
         <div className="flex min-w-0 flex-1 items-end gap-0.5 rounded-3xl border border-line-strong bg-white px-1 shadow-sm focus-within:border-brand focus-within:ring-1 focus-within:ring-brand">
+      <div className="flex items-center gap-1">
         <input
           ref={fileRef}
           type="file"
@@ -384,6 +401,25 @@ export function Composer({
           className="max-h-40 min-h-[44px] min-w-0 flex-1 resize-none bg-transparent px-1.5 py-3 text-[15px] leading-5 outline-none placeholder:text-ink-muted disabled:opacity-60"
         />
         </div>
+          title="Enter to send, Shift+Enter for a new line"
+          aria-describedby="assistant-composer-hint"
+          className={`max-h-32 min-h-[36px] min-w-0 flex-1 resize-none bg-transparent px-1 py-[7px] leading-5 outline-none placeholder:text-ink-muted disabled:opacity-60 [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:py-[11px] ${TEXT.input}`}
+        />
+        {voiceOn && showMic && voice!.mode === 'browser' && !uploading && !failed && <VoiceLangPicker voice={voice!} up />}
+        {voiceOn && showMic && (
+          <button
+            type="button"
+            onClick={() => void voice!.start()}
+            disabled={streaming}
+            title={streaming ? 'Wait for the reply…' : undefined}
+            aria-pressed={false}
+            aria-label={streaming ? 'Voice input, wait for the reply' : 'Start voice input'}
+            data-testid="assistant-mic"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-brand-dark hover:bg-brand-tint disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+          >
+            <MicIcon size={18} />
+          </button>
+        )}
         {streaming ? (
           <button
             type="button"
@@ -391,6 +427,7 @@ export function Composer({
             aria-label="Stop"
             data-testid="assistant-stop"
             className={`${roundBtn} bg-ink hover:bg-ink-soft`}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ink text-white hover:bg-ink-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <rect x="6" y="6" width="12" height="12" rx="2" />
@@ -419,6 +456,24 @@ export function Composer({
               className={micMode ? 'pointer-events-none absolute h-px w-px overflow-hidden opacity-0' : roundBtn}
               tabIndex={micMode ? -1 : 0}
               aria-hidden={micMode ? true : undefined}
+          <button
+            type="button"
+            onClick={onSend}
+            disabled={blocked || busy}
+            aria-label="Send"
+            data-testid="assistant-send"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ink text-white transition-colors hover:bg-ink-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-40 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+          >
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
             >
               <svg
                 width="18"
@@ -459,6 +514,24 @@ export function Composer({
           </span>
         )}
       </div>
+      <span id="assistant-composer-hint" className="sr-only">
+        Enter to send, Shift+Enter for a new line.
+      </span>
+      {voiceOn && streaming && (
+        <span data-testid="assistant-voice-wait" className="sr-only">
+          Wait for the reply to use voice…
+        </span>
+      )}
+      {(uploading || failed || value.length >= ASSISTANT_COUNTER_FROM) && (
+        <div className="mt-1 flex items-center justify-between gap-2 px-1 text-[11px] text-ink-muted">
+          <span>{uploading ? 'Uploading, then you can send.' : failed ? 'Remove the file that failed to send.' : ''}</span>
+          {value.length >= ASSISTANT_COUNTER_FROM && (
+            <span data-testid="assistant-counter" aria-live="polite">
+              {value.length} / {ASSISTANT_MAX_MESSAGE}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

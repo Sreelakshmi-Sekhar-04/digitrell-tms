@@ -1,0 +1,226 @@
+/**
+ * Guided (click-first) booking in the chat. The chat's "Book a shipment" option shows a grouped form built from
+ * the company's master data, and its answers are prepared by the same CREATE_BOOKING action the AI uses: same
+ * validation, lane lookup, preview, stored card, Confirm, stale check and audit. Nothing is created here; the
+ * user still presses Confirm booking on the card.
+ */
+import { prisma } from '../../lib/prisma';
+import { badRequest, forbidden, notFound } from '../../errors/http-error';
+import { recentBookings } from '../trips/booking.service';
+import { createBookingAction } from './actions/create-booking.action';
+import { savePendingAction } from './assistant.actions';
+import { buildForm, type FormField, type FormView } from './assistant.forms';
+import { QUOTE_WINDOWS, windowLabel } from './assistant.booking';
+import { TITLE_LENGTH } from './assistant.constants';
+import { checkUsage } from './assistant.limits';
+import { where } from './tools/booking.tools';
+import type { ActionView, ToolContext } from './assistant.types';
+
+export const GUIDED_BOOKING_TITLE = 'Book a shipment';
+const MAX_VALUE = 200;
+
+/** The booking fields in the order the chat groups them (route, schedule, truck and cargo, carrier search). */
+const REQUIRED_FIELDS = [
+  { key: 'pickup', label: 'Pickup', kind: 'choice', source: 'pickupAddress' },
+  { key: 'drop', label: 'Drop', kind: 'choice', source: 'dropAddress' },
+  { key: 'pickupDate', label: 'Pickup date', kind: 'date' },
+  { key: 'reportingAt', label: 'Reporting time', kind: 'datetime' },
+  { key: 'truckType', label: 'Truck type', kind: 'choice', source: 'truckType' },
+  { key: 'material', label: 'Material', kind: 'choice', source: 'material' },
+  { key: 'packageQty', label: 'Packages', kind: 'number' },
+  { key: 'packageUnit', label: 'Package unit', kind: 'choice', source: 'packageUnit' },
+  { key: 'weight', label: 'Weight', kind: 'number' },
+  // The booking page starts in tonnes too; the user can switch.
+  { key: 'weightUnit', label: 'Weight unit', kind: 'choice', source: 'weightUnit', value: 'tonnes' },
+  { key: 'sourcingMode', label: 'How to find a carrier', kind: 'choice', source: 'sourcingMode' },
+];
+
+/** Optional details, as on the booking page. Added after buildForm (which caps a model's form at 12 fields). */
+const OPTIONAL_FIELDS: FormField[] = [
+  {
+    key: 'quoteWindow',
+    label: 'Quote window',
+    kind: 'choice',
+    options: QUOTE_WINDOWS.map(windowLabel),
+    required: false,
+  },
+  { key: 'budget', label: 'Budget', kind: 'number', unit: '₹', required: false },
+  { key: 'reference', label: 'Reference', kind: 'text', required: false },
+  { key: 'deliveryOrderNo', label: 'Delivery order no.', kind: 'text', required: false },
+  { key: 'receiverContact', label: 'Receiver contact', kind: 'text', required: false },
+  { key: 'notes', label: 'Notes', kind: 'text', required: false },
+];
+
+export interface RecentPrefill {
+  label: string;
+  values: Record<string, string | number>;
+}
+
+const sameKey = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+/** "kochi → bengaluru" shown as "Kochi → Bengaluru": the label only, the booking values are untouched. */
+const titleCase = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/(^|[\s(-])(\p{L})/gu, (_m, a: string, b: string) => a + b.toUpperCase());
+const prettyLane = (lane: string | null | undefined) =>
+  lane ? lane.split('→').map((part) => titleCase(part)).join(' → ') : lane;
+
+const onlyShippers = (ctx: ToolContext) => {
+  if (ctx.user.companyType !== 'SHIPPER') throw forbidden('Booking is for shipper users.');
+};
+
+/** The grouped booking form with this company's options, and its last few different shipments to prefill it. */
+export async function guidedBookingForm(ctx: ToolContext): Promise<{ form: FormView; recent: RecentPrefill[] }> {
+  onlyShippers(ctx);
+  const built = await buildForm(ctx, { title: GUIDED_BOOKING_TITLE, fields: REQUIRED_FIELDS });
+  if (!built) throw notFound('The booking form could not be prepared.');
+  const form: FormView = { ...built, fields: [...built.fields, ...OPTIONAL_FIELDS] };
+
+  const { recent } = await recentBookings(ctx.companyId);
+  const ids = [...new Set(recent.flatMap((r) => [r.pickupAddressId, r.dropAddressId]))].filter((x): x is string => !!x);
+  const addresses = await prisma.address.findMany({ where: { companyId: ctx.companyId, id: { in: ids } } });
+  const byId = new Map(addresses.map((a) => [a.id, a]));
+  const prefills: RecentPrefill[] = [];
+  const seen = new Set<string>();
+  for (const r of recent) {
+    const pickup = r.pickupAddressId ? byId.get(r.pickupAddressId) : undefined;
+    const drop = r.dropAddressId ? byId.get(r.dropAddressId) : undefined;
+    if (!pickup || !drop || !r.truckType) continue;
+    const material = r.materials?.[0];
+    const materialName = material?.name ?? (r.material ?? '').split(',')[0].trim();
+    // Same shipment typed with other capitals or spacing is one chip; only the shown place names are capitalised.
+    const label = [prettyLane(r.lane), r.truckType, materialName].filter(Boolean).join(' · ');
+    const key = sameKey(label);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    prefills.push({
+      label,
+      values: {
+        pickup: where(pickup),
+        drop: where(drop),
+        truckType: r.truckType,
+        material: materialName,
+        ...(material ? { packageUnit: material.packageUnit } : {}),
+      },
+    });
+  }
+  return { form, recent: prefills };
+}
+
+/** "Label: value" lines, as the chat shows the user's answers. */
+function answerLines(values: Record<string, string>): string {
+  const labels = new Map([...REQUIRED_FIELDS, ...OPTIONAL_FIELDS].map((f) => [f.key, f.label]));
+  labels.set('carriers', 'Contract carriers');
+  return Object.entries(values)
+    .filter(([, v]) => v !== '')
+    .map(([k, v]) => `${labels.get(k) ?? k}: ${v}${k === 'budget' ? ' ₹' : ''}`)
+    .join('\n');
+}
+
+/** Only known keys, as trimmed strings (the action parses and validates each one). */
+export function parseGuidedValues(body: unknown): Record<string, string> {
+  const raw = (body as { values?: unknown } | null)?.values;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw badRequest('Send the booking details as values.');
+  const keys = new Set([...REQUIRED_FIELDS, ...OPTIONAL_FIELDS].map((f) => f.key).concat('carriers'));
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!keys.has(k) || (typeof v !== 'string' && typeof v !== 'number')) continue;
+    // eslint-disable-next-line no-control-regex
+    const s = String(v)
+      .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+      .trim()
+      .slice(0, MAX_VALUE);
+    if (s) out[k] = s;
+  }
+  return out;
+}
+
+export interface GuidedBookingResult {
+  conversationId: string;
+  reply: string;
+  action?: ActionView;
+  form?: FormView;
+  error?: string;
+  fields?: Record<string, string>;
+}
+
+/**
+ * Prepares the card for a guided booking. The answers and the reply are stored in the chat's conversation (a new
+ * one when none is open), so the AI and Past chats see them like any other turn.
+ */
+export async function prepareGuidedBooking(
+  ctx: ToolContext,
+  input: { conversationId: string | null; values: Record<string, string> },
+): Promise<GuidedBookingResult> {
+  onlyShippers(ctx);
+  // Same per-user limits as a chat message.
+  checkUsage(ctx.user.id);
+  const lines = answerLines(input.values);
+  if (!lines) throw badRequest('Choose the booking details first.');
+  const conversation = input.conversationId
+    ? await prisma.assistantConversation.findFirst({
+        where: { id: input.conversationId, companyId: ctx.companyId, userId: ctx.user.id },
+      })
+    : await prisma.assistantConversation.create({
+        data: { companyId: ctx.companyId, userId: ctx.user.id, title: GUIDED_BOOKING_TITLE.slice(0, TITLE_LENGTH) },
+      });
+  if (!conversation) throw notFound('That conversation no longer exists.');
+  const conversationId = conversation.id;
+  const save = (role: 'user' | 'assistant', content: string) =>
+    prisma.assistantMessage.create({ data: { conversationId, role, content } });
+  await save('user', lines);
+
+  const v = input.values;
+  // userText is what the user chose: a unit or carrier search picked in the form counts as said. Free text
+  // (notes, reference...) is left out so words in it are never read as a choice.
+  const FREE = ['reference', 'deliveryOrderNo', 'receiverContact', 'notes'];
+  const chosen = answerLines(Object.fromEntries(Object.entries(input.values).filter(([k]) => !FREE.includes(k))));
+  const run: ToolContext = { ...ctx, conversationId, userText: chosen, shown: { form: null } };
+  const prepared = await createBookingAction.prepare(run, {
+    pickup: v.pickup,
+    drop: v.drop,
+    pickupDate: v.pickupDate,
+    reportingAt: v.reportingAt,
+    truckType: v.truckType,
+    material: v.material,
+    packageQty: v.packageQty !== undefined ? Number(v.packageQty) : undefined,
+    packageUnit: v.packageUnit,
+    weight: v.weight,
+    weightUnit: v.weightUnit,
+    sourcingMode: v.sourcingMode,
+    carriers: v.carriers,
+    quoteWindowHours: v.quoteWindow,
+    budget: v.budget,
+    reference: v.reference,
+    deliveryOrderNo: v.deliveryOrderNo,
+    receiverContact: v.receiverContact,
+    notes: v.notes,
+  });
+
+  if ('payload' in prepared) {
+    const action = await savePendingAction(run, createBookingAction, prepared);
+    const reply = 'Here is the booking summary. Check it and press Confirm booking; nothing is booked until you do.';
+    const msg = await save('assistant', reply);
+    await prisma.assistantAction.update({ where: { id: action.id }, data: { messageId: msg.id } });
+    await touch(conversationId);
+    return { conversationId, reply, action };
+  }
+  // The action asks for what is still missing (the carriers to offer to, or a carrier search this lane has).
+  if (run.shown?.form) {
+    const form = run.shown.form;
+    const reply = `${form.title}:`;
+    await save('assistant', reply);
+    await touch(conversationId);
+    return { conversationId, reply, form };
+  }
+  const fields = prepared.fields;
+  const problems = (prepared.problems ?? [])
+    .map((p) =>
+      typeof p.problem === 'string' ? p.problem.replace(/^Ask the user for /, 'Choose ').replace(/; ask .*$/, '.') : '',
+    )
+    .filter(Boolean);
+  const error = prepared.error ?? (problems.join(' ') || 'Some details need a change.');
+  const reply = `I couldn't prepare that booking yet. ${error}`;
+  await save('assistant', reply);
+  await touch(conversationId);
+  return { conversationId, reply, error, ...(fields ? { fields } : {}) };
+}
+
+const touch = (id: string) => prisma.assistantConversation.update({ where: { id }, data: { updatedAt: new Date() } });

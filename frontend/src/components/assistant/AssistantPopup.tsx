@@ -1,11 +1,18 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useToast } from '@/components/ui/Toast';
 import { useAssistantChat } from '@/hooks/useAssistantChat';
 import { useAssistantAttachments } from '@/hooks/useAssistantAttachments';
 import { Sparkle } from '@/components/dashboard/AiInsightParts';
-import { ASSISTANT_STARTERS, CARRIER_ASSISTANT_STARTERS } from '@/constants/assistant.constants';
+import { GUIDE_GREETING, GUIDE_MENU } from '@/constants/assistant.constants';
+import { carrierMenu } from '@/utils/assistant-guide.carrier';
+import { HEAD_BTN_CLASS, TEXT } from '@/constants/assistant.styles';
+import { MENU_NAV } from '@/utils/assistant-guide.utils';
+import { useAssistantGuide } from '@/hooks/useAssistantGuide';
+import { useAuth } from '@/lib/auth';
+import type { ChatMessage, GuideIntent } from '@/types/assistant.types';
 import { useAssistantVoice } from '@/hooks/useAssistantVoice';
 import { Composer, MicIcon, VoiceLangPicker } from './Composer';
 import { ConversationList } from './ConversationList';
@@ -43,7 +50,12 @@ const icon = {
  * viewport with an inset gap. Stays mounted while closed, so the open chat and a reply in progress are kept.
  */
 export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
-  const chat = useAssistantChat();
+  const chat = useAssistantChat(carrier);
+  const { user } = useAuth();
+  // One guided chat for both workspaces: the workspace picks the steps, the user's roles pick the options.
+  const env = useMemo(() => ({ carrier, user }), [carrier, user]);
+  const guide = useAssistantGuide(chat, env);
+  const menu = useMemo(() => (carrier ? carrierMenu(user) : GUIDE_MENU), [carrier, user]);
   const attach = useAssistantAttachments();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -53,6 +65,10 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const fabRef = useRef<HTMLButtonElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const arrived = useRef<{ id?: string; status?: string }>({});
+  const streamed = useRef<Set<string>>(new Set());
   const wasOpen = useRef(false);
   const last = chat.messages[chat.messages.length - 1];
 
@@ -66,8 +82,22 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     wasOpen.current = open;
   }, [open]);
 
+  // Scrolling: streaming text is followed to its end. A reply that arrives whole and is taller than the view is shown
+  // from its start (its top is what answers the click); anything else shows the newest message's end.
   useEffect(() => {
-    if (open) endRef.current?.scrollIntoView?.({ block: 'end' });
+    if (!open) return;
+    const body = bodyRef.current;
+    const el = listRef.current?.lastElementChild as HTMLElement | null | undefined;
+    if (last?.status === 'streaming' && last.content) streamed.current.add(last.id);
+    const justArrived =
+      last?.role === 'assistant' && last.status === 'done' && (arrived.current.id !== last.id || arrived.current.status !== 'done');
+    arrived.current = { id: last?.id, status: last?.status };
+    if (justArrived && body && el && !streamed.current.has(last!.id) && el.offsetHeight > body.clientHeight - 24) {
+      const top = el.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 8;
+      body.scrollTop = Math.max(0, top);
+      return;
+    }
+    endRef.current?.scrollIntoView?.({ block: 'end' });
   }, [open, chat.messages.length, last?.content, last?.status, last?.form?.id, chat.statusLine]);
 
   // Keep the typed text when a send fails, so it can be edited and resent.
@@ -85,17 +115,47 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     return () => document.removeEventListener('keydown', onDocKey);
   }, [open, close]);
 
+  // Guided options in both workspaces; typed and spoken text still go to the AI.
+  const guided = true;
+  const pick = useCallback(
+    (intent: GuideIntent, said: string) => {
+      setView('chat');
+      if (intent.kind === 'other') setFocusKey((k) => k + 1);
+      void guide.run(intent, said);
+    },
+    [guide],
+  );
+
   const submit = useCallback(
     async (text: string) => {
       const t = text.trim();
-      if (!t || chat.streaming || attach.uploading || attach.hasFailed) return;
+      if (!t || chat.streaming || guide.busy || attach.uploading || attach.hasFailed) return;
       const files = attach.readyRefs.map(({ id, name, size, mimeType }) => ({ id, name, size, mimeType }));
       setView('chat');
       setDraft('');
       attach.clear();
+      if (guided && files.length === 0) {
+        // Typed text answers an open search (a shipment number, a carrier name)...
+        const l = chat.messages[chat.messages.length - 1];
+        const search = l?.role === 'assistant' && l.status === 'done' ? l.guide?.search : undefined;
+        if (search)
+          return guide.run(
+            search.target === 'load'
+              ? { kind: 'cSearch', q: t }
+              : search.target === 'shipment'
+                ? { kind: 'search', q: t }
+                : { kind: 'carrierList', q: t },
+            t,
+          );
+        // ...a carrier typing a shipment number gets that shipment's card and next steps...
+        if (carrier && /^SH-?\d+$/i.test(t)) return guide.run({ kind: 'cSearch', q: t.toUpperCase() }, t);
+        // ...and a menu option typed out runs that option; anything else goes to the AI.
+        const option = menu.find((o) => o.label.toLowerCase() === t.toLowerCase().replace(/[.!?]+$/, ''));
+        if (option && option.intent.kind !== 'other') return guide.run(option.intent, t);
+      }
       await chat.send(t, files);
     },
-    [chat, attach],
+    [chat, guide, guided, attach, menu, carrier],
   );
 
   // Spoken text goes through the same path as typed text, marked as voice.
@@ -141,7 +201,13 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   };
 
   const openConversation = async (id: string) => {
-    if (await chat.openConversation(id)) {
+    // The last open wins; a chat that was replaced while it loaded reports null and changes nothing.
+    // Cards and links come back with the messages; the last message also gets Main menu so there is a way on.
+    const done = await chat.openConversation(id, (loaded: ChatMessage[]) =>
+      loaded.map((m, i) => (i === loaded.length - 1 && m.role === 'assistant' && !m.guide ? { ...m, guide: { nav: [MENU_NAV] } } : m)),
+    );
+    if (done === null) return;
+    if (done) {
       setView('chat');
       setDraft('');
       setFocusKey((k) => k + 1);
@@ -178,6 +244,9 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     return t;
   };
   const showChips = !!last && !chat.streaming && last.status === 'done' && !last.form && !!last.suggestions?.length;
+  const firstName = (user?.name ?? '').trim().split(/\s+/)[0];
+  const busy = chat.streaming || guide.busy;
+  const headBtn = HEAD_BTN_CLASS;
 
   return (
     <>
@@ -228,6 +297,49 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
+        className={open ? 'fixed inset-0 z-50 bg-slate-900/30 p-0 backdrop-blur-md sm:p-3 lg:p-4' : 'hidden'}
+      >
+        <div className="mx-auto flex h-full w-full max-w-[920px] flex-col overflow-hidden bg-canvas shadow-float sm:rounded-2xl sm:border sm:border-line">
+        {/* Header */}
+        <div
+          data-testid="assistant-header"
+          className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-white px-3"
+          title="Answers use only your company's data. In the box below, Enter sends and Shift+Enter adds a line."
+        >
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-tint">
+            <Sparkle size={15} />
+          </span>
+          <div className="mr-auto min-w-0">
+            <h2 id="assistant-title" className={`truncate ${TEXT.title}`}>
+              AI assistant
+            </h2>
+            <p className={`flex items-center gap-1.5 truncate ${TEXT.meta} text-ink-muted`}>
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${chat.streaming ? 'animate-pulse bg-attention' : 'bg-tone-success'}`} aria-hidden="true" />
+              {chat.streaming ? (
+                'Working on it…'
+              ) : (
+                <>
+                  Online<span className="hidden sm:inline"> · asks before it changes anything · uses only your company&apos;s data</span>
+                </>
+              )}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-0.5">
+            {guided && chat.messages.length > 0 && (
+              <button
+                type="button"
+                onClick={() => pick({ kind: 'menu' }, 'Main menu')}
+                disabled={busy}
+                className={headBtn}
+                data-testid="assistant-menu"
+                title="Main menu"
+              >
+                <svg {...icon}>
+                  <path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z" />
+                </svg>
+                <span className="hidden sm:inline">Menu</span>
+              </button>
+            )}
             <button type="button" onClick={startNew} className={headBtn} data-testid="assistant-new-chat" title="New chat">
               <svg {...icon}>
                 <path d="M12 5v14M5 12h14" />
@@ -256,7 +368,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
             data-testid="assistant-close"
             className={headBtn}
           >
-            <svg {...icon} width={18} height={18}>
+            <svg {...icon} width={16} height={16}>
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>
           </button>
@@ -264,9 +376,10 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
 
         {/* Body */}
         <div className={`flex-1 overflow-y-auto px-3 py-4 ${view === 'chat' ? 'chat-wallpaper' : ''}`}>
+        <div ref={bodyRef} data-testid="assistant-body" className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
           {view === 'history' ? (
-            <div className="mx-auto w-full max-w-[720px] rounded-2xl border border-line bg-white">
-              <p className="border-b border-line px-4 py-2.5 text-sm font-semibold">Past chats</p>
+            <div className="w-full rounded-xl border border-line bg-white">
+              <p className={`border-b border-line px-3 py-2 ${TEXT.subheading}`}>Past chats</p>
               <ConversationList
                 conversations={chat.history}
                 failed={chat.historyError}
@@ -276,21 +389,35 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
               />
             </div>
           ) : (
-            <div className="mx-auto flex w-full max-w-[720px] flex-col gap-4">
+            <div className="flex w-full flex-col gap-3">
               {chat.messages.length === 0 && (
                 <section className="flex flex-col gap-4 pt-2 sm:pt-6" aria-label="Welcome" data-testid="assistant-empty">
+                <section className="flex flex-col gap-3 pt-1" aria-label="Welcome" data-testid="assistant-empty">
                   <div>
-                    <h3 className="text-[22px] font-bold leading-tight text-ink sm:text-[26px]">How can I help?</h3>
-                    <p className="mt-1 text-[14px] text-ink-muted">
-                      I can look up{' '}
+                    <h3 className={`${TEXT.welcome} text-ink`}>
+                      Hi{firstName ? ` ${firstName}` : ''}! {GUIDE_GREETING}
+                    </h3>
+                    <p className={`mt-0.5 ${TEXT.support} text-ink-muted`}>
                       {carrier
-                        ? 'shipments and quotes, assign a truck, mark a shipment delivered or attach a POD.'
-                        : 'shipments, approvals and quotes, book a truck or award a quote.'}{' '}
+                        ? 'Pick an option to start: I will show your shipments, trucks and drivers to choose from. You can also type or speak.'
+                        : 'Pick an option to start; I will show you the choices for each step. You can also type or speak.'}{' '}
                       Nothing changes until you press Confirm.
                     </p>
                   </div>
+                  {guided && (
+                    <StarterCards
+                      items={menu.map((o) => o.label)}
+                      onPick={(label) => {
+                        const o = menu.find((x) => x.label === label);
+                        if (o) pick(o.intent, o.label);
+                      }}
+                      testId="assistant-starter"
+                      label="What would you like to do?"
+                      disabled={busy}
+                    />
+                  )}
                   {voice.enabled && voice.phase === 'idle' && (
-                    <div className="rounded-2xl border border-brand/20 bg-brand-soft p-4">
+                    <div className="rounded-xl border border-brand/20 bg-brand-soft p-3">
                       <div className="flex flex-wrap items-center gap-3">
                         <button
                           type="button"
@@ -298,15 +425,17 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                           aria-pressed={false}
                           aria-label="Start voice input"
                           data-testid="assistant-mic"
-                          className="inline-flex min-h-[52px] items-center gap-2.5 rounded-xl bg-brand px-5 text-[15px] font-semibold text-white shadow-sm hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                          className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-brand px-4 text-[14px] font-semibold text-white shadow-sm hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand [@media(pointer:coarse)]:min-h-[44px]"
                         >
-                          <MicIcon size={22} />
-                          Speak your booking
+                          <MicIcon size={18} />
+                          {carrier ? 'Speak your request' : 'Speak your booking'}
                         </button>
                         <VoiceLangPicker voice={voice} />
                       </div>
-                      <p className="mt-2.5 text-[12.5px] text-ink-soft" data-testid="assistant-voice-hint">
-                        Speak in any language — e.g. &apos;Kal Bhiwandi se Pune, 32 feet, 200 bags atta, 10 ton&apos;
+                      <p className="mt-2 text-[12px] text-ink-soft" data-testid="assistant-voice-hint">
+                        {carrier
+                          ? 'Speak in any language — e.g. ‘SH-1042 reached the drop’ or ‘Which shipments need a truck?’'
+                          : "Speak in any language — e.g. 'Kal Bhiwandi se Pune, 32 feet, 200 bags atta, 10 ton'"}
                       </p>
                       {voice.mode === 'browser' && (
                         <p className="mt-1 text-[12px] text-ink-muted" data-testid="assistant-voice-privacy">
@@ -315,10 +444,6 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                       )}
                     </div>
                   )}
-                  <div>
-                    <p className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-ink-muted">Or start with</p>
-                    <StarterCards items={starters} onPick={(q) => void submit(q)} testId="assistant-starter" label="Suggested questions" disabled={chat.streaming} />
-                  </div>
                 </section>
               )}
               <ul aria-live="polite" aria-label="Conversation" data-testid="assistant-messages" className="flex flex-col gap-0.5">
@@ -355,6 +480,40 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                     </Fragment>
                   );
                 })}
+              <ul ref={listRef} aria-live="polite" aria-label="Conversation" data-testid="assistant-messages" className="flex flex-col gap-3">
+                {chat.messages.map((m, i) => (
+                  <MessageBubble
+                    key={m.id}
+                    message={m}
+                    statusLine={chat.statusLine}
+                    carrier={carrier}
+                    canRetry={!chat.streaming && i === chat.messages.length - 1}
+                    onRetry={retry}
+                    onNavigate={close}
+                    onActionPatch={chat.patchAction}
+                    onActionRefresh={() => void chat.refreshActions()}
+                    suggestions={i === chat.messages.length - 1 && !busy ? m.suggestions : undefined}
+                    onSuggest={(t) => void submit(t)}
+                    onSubmitForm={
+                      i === chat.messages.length - 1 && !busy
+                        ? (t, values) => {
+                            if (m.form?.guided === 'booking') return void guide.submitBooking(t, values);
+                            if (m.form?.guided === 'action' && m.form.guideAction) {
+                              // The signed POD photo waiting in the composer goes with the form's answers.
+                              const ids = m.form.guideAction.withFiles ? attach.readyRefs.map((f) => f.id) : [];
+                              if (ids.length) attach.clear();
+                              return void guide.submitAction(m.form.guideAction, t, values, ids);
+                            }
+                            void submit(t);
+                          }
+                        : undefined
+                    }
+                    formAnswersRef={formAnswersRef}
+                    onGuidePick={pick}
+                    guideDisabled={busy}
+                    onGuideRetry={guide.retry}
+                  />
+                ))}
               </ul>
               <div ref={endRef} />
             </div>
@@ -370,8 +529,10 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                 <SuggestionChips items={last!.suggestions!.slice(0, 4)} onPick={(t) => void submit(t)} testId="assistant-suggestion" />
               </div>
             )}
+          <div className="shrink-0 border-t border-line bg-white px-3 py-2">
+            <div className="w-full">
             {voiceQueue.length > 0 && (
-              <p role="status" data-testid="assistant-voice-queued" className="mb-1.5 truncate rounded-lg bg-brand-tint px-3 py-1.5 text-[12.5px] text-brand-dark">
+              <p role="status" data-testid="assistant-voice-queued" className={`mb-1.5 truncate rounded-lg bg-brand-tint px-3 py-1 ${TEXT.small} text-brand-dark`}>
                 Heard “{voiceQueue.join(' ')}” — sending when the reply is ready.
               </p>
             )}
@@ -390,7 +551,6 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
               voice={voice}
               showMic={chat.messages.length > 0}
             />
-            <p className="mt-1 text-center text-[11px] text-ink-muted">Answers use only your company&apos;s data.</p>
             </div>
           </div>
         )}

@@ -126,7 +126,7 @@ const snapshotOf = (b: ReadBooking) =>
     ? `contract:${b.chosen.map((c) => `${c.id}@${c.rate}`).sort().join(',')}`
     : `broadcast:${(b.broadcast?.carriers ?? []).map((c) => c.carrierId).sort().join(",")}`;
 
-/** Shipper: book a truck. Same validation, sourcing and audit as the booking screen. */
+/** Shipper: book a shipment. Same validation, sourcing and audit as the booking screen. */
 export const createBookingAction: ActionDefinition = {
   kind: 'CREATE_BOOKING',
   title: 'New booking',

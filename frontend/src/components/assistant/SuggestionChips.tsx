@@ -1,10 +1,10 @@
-/** Pill used by form options. Selected options use their own class list in AssistantForm, never both. */
-export const CHIP_CLASS =
-  'min-h-[44px] rounded-full border border-line-strong bg-white px-4 py-2 text-left text-[14px] font-medium text-ink hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60';
+import { OPTION_CLASS, TEXT } from '@/constants/assistant.styles';
 
 /** Quick-reply pills shown above the composer for the latest reply. */
 const QUICK_CLASS =
   'min-h-[44px] rounded-full border border-brand/40 bg-white px-4 py-2 text-left text-[13.5px] font-medium text-brand-dark shadow-[0_1px_1px_rgba(23,33,43,.12)] hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60';
+/** The one option look (see assistant.styles): form options, quick replies and guided options all use it. */
+export const CHIP_CLASS = OPTION_CLASS;
 
 interface Props {
   items: string[];
@@ -19,7 +19,7 @@ export function SuggestionChips({ items, onPick, testId, label = 'Suggested repl
   return (
     <div role="group" aria-label={label} className="flex flex-wrap gap-2">
       {items.map((q) => (
-        <button key={q} type="button" onClick={() => onPick(q)} disabled={disabled} data-testid={testId} className={QUICK_CLASS}>
+        <button key={q} type="button" onClick={() => onPick(q)} disabled={disabled} data-testid={testId} className={OPTION_CLASS}>
           {q}
         </button>
       ))}
@@ -36,17 +36,30 @@ const ICONS: Record<string, string> = {
   invoice: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
   box: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8',
   doc: 'M7 3h7l4 4v14H7zM14 3v4h4M10 13h5M10 17h5',
+  alert: 'M12 3l9 16H3zM12 10v4M12 17v.01',
+  people: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M16 5.5a3 3 0 0 1 0 5.5M18 20a6 6 0 0 0-3-5.2',
+  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  chart: 'M4 20h16M7 16v-5M12 16V7M17 16v-8',
   ask: 'M12 17v.01M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
 };
 
 const iconFor = (q: string) => {
   const t = q.toLowerCase();
+  if (/exception|needs action/.test(t)) return ICONS.alert!;
+  if (/fleet/.test(t)) return ICONS.truck!;
+  if (/^my shipments/.test(t)) return ICONS.list!;
+  if (/carrier/.test(t)) return ICONS.people!;
+  if (/manage/.test(t)) return ICONS.doc!;
+  if (/^view shipments/.test(t)) return ICONS.list!;
   if (/book|assign/.test(t)) return ICONS.truck!;
   if (/approval|waiting/.test(t)) return ICONS.check!;
   if (/award|quote/.test(t)) return ICONS.award!;
   if (/road|transit/.test(t)) return ICONS.road!;
   if (/where|latest|track/.test(t)) return ICONS.pin!;
-  if (/invoice|due/.test(t)) return ICONS.invoice!;
+  if (/invoice|due|billing|payment/.test(t)) return ICONS.invoice!;
+  if (/status/.test(t)) return ICONS.road!;
+  if (/fleet/.test(t)) return ICONS.truck!;
+  if (/performance/.test(t)) return ICONS.chart!;
   if (/deliver|pod|upload/.test(t)) return ICONS.doc!;
   return ICONS.ask!;
 };
@@ -54,7 +67,7 @@ const iconFor = (q: string) => {
 /** Empty-chat starter actions as a grid of icon cards. */
 export function StarterCards({ items, onPick, testId, label, disabled }: Props) {
   return (
-    <div role="group" aria-label={label} className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:grid-cols-3">
+    <div role="group" aria-label={label} className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
       {items.map((q) => (
         <button
           key={q}
@@ -62,10 +75,10 @@ export function StarterCards({ items, onPick, testId, label, disabled }: Props) 
           onClick={() => onPick(q)}
           disabled={disabled}
           data-testid={testId}
-          className="flex min-h-[56px] items-center gap-3 rounded-xl border border-line bg-white px-3.5 py-2.5 text-left text-[14px] font-medium text-ink shadow-sm transition hover:-translate-y-px hover:border-brand hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60"
+          className={`flex min-h-[44px] items-center gap-2 rounded-xl border border-line bg-white px-2.5 py-1.5 text-left ${TEXT.option} font-medium text-ink shadow-sm transition hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50`}
         >
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-tint text-brand-dark">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-tint text-brand-dark">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d={iconFor(q)} />
             </svg>
           </span>
