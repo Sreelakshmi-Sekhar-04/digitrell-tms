@@ -8,11 +8,19 @@ import type {
   AssistantAction,
   AssistantConversation,
   AttachmentRef,
+  ChatError,
   ChatMessage,
   ConversationDetailResponse,
   ConversationListResponse,
   TripRef,
 } from '@/types/assistant.types';
+
+/** What a send did: skipped (empty text or a reply still streaming), or sent, with the error its reply ended in. */
+export interface SendResult {
+  sent: boolean;
+  replyId?: string;
+  error?: ChatError;
+}
 
 let seq = 0;
 export const localId = (p: string) => `${p}-${Date.now()}-${++seq}`;
@@ -48,9 +56,9 @@ export function useAssistantChat(carrier = false) {
   useEffect(() => abort, [abort]);
 
   const send = useCallback(
-    async (raw: string, files: AttachmentRef[] = [], source?: 'voice', opts?: { hidden?: boolean }): Promise<boolean> => {
+    async (raw: string, files: AttachmentRef[] = [], source?: 'voice', opts?: { hidden?: boolean }): Promise<SendResult> => {
       const text = raw.trim();
-      if ((!text && files.length === 0) || abortRef.current) return false;
+      if ((!text && files.length === 0) || abortRef.current) return { sent: false };
       const ac = new AbortController();
       abortRef.current = ac;
       const replyId = localId('a');
@@ -62,6 +70,11 @@ export function useAssistantChat(carrier = false) {
       setStreaming(true);
       setStatusLine(null);
       let finished = false;
+      let failed: ChatError | undefined;
+      const fail = (error: ChatError) => {
+        failed = error;
+        patchLast(replyId, () => ({ status: 'error', error }));
+      };
       try {
         const res = await apiStream(
           '/assistant/messages/stream',
@@ -99,14 +112,14 @@ export function useAssistantChat(carrier = false) {
               patchLast(replyId, () => ({ content: ev.data.reply, trips: ev.data.trips ?? [], ...(ev.data.action ? { action: ev.data.action } : {}), suggestions: ev.data.suggestions, form: ev.data.form, status: 'done' }));
             } else if (ev.event === 'error') {
               finished = true;
-              patchLast(replyId, () => ({ status: 'error', error: streamChatError(ev.data.code) }));
+              fail(streamChatError(ev.data.code));
             }
           }
         }
-        if (!finished) patchLast(replyId, () => ({ status: 'error', error: toChatError(null) }));
+        if (!finished) fail(toChatError(null));
       } catch (e) {
         if (ac.signal.aborted) patchLast(replyId, (m) => ({ status: 'stopped', content: m.content }));
-        else patchLast(replyId, () => ({ status: 'error', error: toChatError(e) }));
+        else fail(toChatError(e));
       } finally {
         // A newer send owns the state; only reset when nothing newer is running.
         if (abortRef.current === ac || abortRef.current === null) {
@@ -115,7 +128,7 @@ export function useAssistantChat(carrier = false) {
           setStatusLine(null);
         }
       }
-      return true;
+      return { sent: true, replyId, error: failed };
     },
     [patchLast],
   );

@@ -151,3 +151,37 @@ Design and field groups (reusable, rechecked, always fresh):
 - Without history the flow is the plain one above (no empty suggestion steps).
 - Book a shipment page: the same templates (search and Show more), the same next-date rule, and "Your usual" routes and goods.
 - Tests: `assistant.fast-booking.ui`, `booking.templates.api`. Screenshots: `screenshots/fast-booking/`.
+
+## 9. Typed messages and the AI (December 2026)
+
+**Why "new shipemt" showed "The assistant is not switched on for your company yet".** Typed text goes through three
+steps (`AssistantPopup.route`): an answer to the open question (`talk.say`), then a local phrase (`talk.free`: greetings,
+help, a menu action in other words, a shipment number), else the AI (`POST /assistant/messages/stream`). Two things
+went wrong together:
+
+1. The local phrase rules had no typo tolerance, so "new shipemt" did not match *Book a shipment* and went to the AI.
+2. The API picks the model in `assistant.service.chatModel()`: Azure OpenAI when `AZURE_OPENAI_ENDPOINT`,
+   `AZURE_OPENAI_API_KEY` and `AZURE_OPENAI_DEPLOYMENT` are set, otherwise a 503 `ASSISTANT_NOT_CONFIGURED`. The local
+   `backend/.env` has none of them, so every message that reached the AI failed, and the error bubble offered nothing
+   to do next.
+
+**What changed.**
+
+- Phrases (`utils/assistant-talk/phrases.ts`): small typos are put right against the menu's own words and a short
+  list of known words (`fixTypos`, edit distance 1 for 4–6 letters, 2 for 7+). New phrases: "repeat my last shipment"
+  (starts the booking in repeat mode), "show my previous shipments" (the shipments list), "book a contract / broadcast
+  shipment" (the method is filled in), "change the pickup" with nothing open (says so and offers to book), and more
+  greetings ("helo", "hi how are you"). Anything else still goes to the AI: not every message is a booking.
+- AI errors never dead-end: `useAssistantChat.send` now returns the error its reply ended in, and the popup adds the
+  next steps under the error: *Continue booking* when a booking is open, then the menu actions the text was about
+  ("which carriers…" offers *Find a carrier* first), then the rest of the menu (two show, the others under More
+  options). Retryable errors keep *Try again*.
+- A question that names a choice is not that choice: "what does broadcast mean?" at the method question goes to the
+  AI and the question stays open (`asksAbout`); before, it was taken as the answer *Broadcast*.
+- The text for `ASSISTANT_NOT_CONFIGURED` says what is missing (the AI on this server) instead of blaming the company.
+- One send at a time: a second Enter or click while the first send is under way does nothing.
+
+**To switch the AI on** set the three `AZURE_OPENAI_*` values in `backend/.env` (see `.env.example`) and restart the
+API. Nothing in the frontend changes.
+
+Tests: `e2e/tests/assistant.typed-chat.ui.spec.ts`. Screenshots: `docs/assistant/screenshots/typed-chat/`.

@@ -136,7 +136,7 @@ export type CarrierFormKind = 'decline' | 'loaded' | 'location' | 'delivered' | 
 /** What a click in the guided (click-first) chat asks for. Each one maps to an existing page or API. */
 export type GuideIntent =
   | { kind: 'menu' }
-  | { kind: 'book'; prefill?: Record<string, string | number>; label?: string }
+  | { kind: 'book'; prefill?: Record<string, string | number>; label?: string; start?: 'repeat' | 'new' }
   | { kind: 'track' }
   | { kind: 'search'; q: string }
   | { kind: 'shipment'; id: string }
