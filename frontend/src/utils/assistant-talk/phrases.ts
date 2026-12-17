@@ -13,7 +13,7 @@ const clean = (t: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-export const GREETING_RE = /^(hi+|hello+|hey+|hiya|hola|namaste|namaskar|good (morning|afternoon|evening)|gm|greetings)( there| assistant| team| everyone)?$/;
+export const GREETING_RE = /^(hi+|hii+|hello+|helo+|hey+|hiya|hola|namaste|namaskar|good (morning|afternoon|evening)|gm|greetings)( there| assistant| team| everyone)?( how are you( doing)?| how r u)?$/;
 export const isGreeting = (t: string) => GREETING_RE.test(clean(t));
 
 /** "Good morning" back to a good morning; "Hello" to a hello; otherwise "Hi". */
@@ -122,9 +122,9 @@ const sig = (t: string) =>
 
 /** Words people use for a menu action, by the label's own words. Extra only; the label itself always matches. */
 const ALIASES: [RegExp, string[]][] = [
-  [/^book a shipment$/, ['book', 'book shipment', 'book a truck', 'book truck', 'new shipment', 'create shipment', 'new booking', 'book a load']],
-  [/^track a shipment$/, ['track', 'track shipment', 'tracking', 'where is my shipment', 'track my shipment']],
-  [/^view shipments$/, ['shipments', 'my shipments', 'all shipments', 'view shipment', 'show shipments']],
+  [/^book a shipment$/, ['book', 'book shipment', 'book a truck', 'book truck', 'new shipment', 'create shipment', 'new booking', 'book a load', 'create a shipment', 'create new shipment', 'new shipment please', 'i want to book', 'make a booking', 'book a new shipment']],
+  [/^track a shipment$/, ['track', 'track shipment', 'tracking', 'where is my shipment', 'track my shipment', 'track a load', 'shipment status', 'where is my load']],
+  [/^view shipments$/, ['shipments', 'my shipments', 'all shipments', 'view shipment', 'show shipments', 'list shipments', 'shipment list']],
   [/^find a carrier$/, ['find carrier', 'carriers', 'carrier', 'find carriers', 'search carrier']],
   [/^manage bookings$/, ['manage booking', 'bookings', 'my bookings']],
   [/^view exceptions$/, ['exceptions', 'delays', 'problems', 'delayed shipments']],
@@ -140,8 +140,106 @@ const ALIASES: [RegExp, string[]][] = [
   [/^ask something else$/, ['other', 'something else', 'ask something', 'ask a question']],
 ];
 
+/**
+ * Edit distance with swapped neighbours counted as one change ("shipemt" is two from "shipment"). Stops early past
+ * `max`, so long words cost little.
+ */
+export function editDistance(a: string, b: string, max = 2): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0]![j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    let best = max + 1;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let v = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, d[i - 2]![j - 2]! + 1);
+      d[i]![j] = v;
+      best = Math.min(best, v);
+    }
+    if (best > max) return max + 1;
+  }
+  return d[a.length]![b.length]!;
+}
+
+/** Words the chat knows: a typed word one or two letters off one of these is read as it. */
+const KNOWN_WORDS = [
+  'shipment', 'shipments', 'booking', 'bookings', 'book', 'track', 'tracking', 'carrier', 'carriers', 'previous', 'repeat',
+  'contract', 'broadcast', 'truck', 'trucks', 'exceptions', 'delays', 'available', 'payments', 'invoices', 'approvals',
+  'assign', 'driver', 'drivers', 'performance', 'create', 'manage', 'pickup', 'delivery', 'history', 'again', 'last',
+];
+/** How far a word may be from a known one: short words must be exact, longer ones may have one or two slips. */
+const slack = (w: string) => (w.length >= 7 ? 2 : w.length >= 4 ? 1 : 0);
+/** The words of the text with small typos put right ("new shipemt" reads "new shipment"). */
+export function fixTypos(text: string, extra: string[] = []): string {
+  const vocab = [...new Set([...KNOWN_WORDS, ...extra])];
+  return clean(text)
+    .split(' ')
+    .map((w) => {
+      if (!w || vocab.includes(w) || STOP_WORDS.has(w) || slack(w) === 0) return w;
+      let best: [string, number] | null = null;
+      for (const v of vocab) {
+        const n = editDistance(w, v, slack(w));
+        if (n <= slack(w) && (!best || n < best[1])) best = [v, n];
+      }
+      return best ? best[0] : w;
+    })
+    .join(' ');
+}
+
+/** "Repeat my last shipment", "book the same again", "rebook": a repeat booking. */
+export function wantsRepeat(text: string): boolean {
+  const c = fixTypos(text);
+  return (
+    /\b(repeat|rebook|reorder|duplicate)\b.*\b(shipment|booking|load|order|trip|last|previous)\b/.test(c) ||
+    /^(repeat|rebook)( it| again| last| previous)?$/.test(c) ||
+    /\b(book|ship|send)\b.*\b(same|again)\b/.test(c)
+  );
+}
+
+/** "Show my previous shipments", "past bookings", "shipment history": the shipments list. */
+export function wantsPastShipments(text: string): boolean {
+  const c = fixTypos(text);
+  if (c.split(' ').length > 8) return false;
+  return /\b(previous|past|old|older|earlier|recent|completed|delivered)\b.*\b(shipments?|bookings?|trips?|loads?)\b/.test(c) || /\b(shipments?|bookings?|trip) history\b/.test(c);
+}
+
+/** The way to find a carrier said with a booking request ("book a contract shipment"). */
+export function modeWord(text: string): 'Contract' | 'Broadcast' | null {
+  const c = fixTypos(text);
+  return /\bcontract\b/.test(c) ? 'Contract' : /\bbroadcast\b/.test(c) ? 'Broadcast' : null;
+}
+
+/** Menu labels a question is about, best first ("which carriers run Pune to Delhi?" is about finding a carrier). */
+const TOPICS: [RegExp, RegExp][] = [
+  [/\b(carriers?|transporters?|vendors?)\b/, /carrier/],
+  [/\b(track|tracking|where|status|eta|reached|arrive|arriving|location)\b/, /^track/],
+  [/\b(delay|delayed|delays|late|exceptions?|problems?|issues?|stuck)\b/, /exception|problem/],
+  [/\b(book|booking|contract|broadcast|truck|trucks|vehicle|pickup|reporting|ship|shipment|send|load)\b/, /^book|available|assign/],
+  [/\b(invoices?|bills?|billing|payments?|paid|due)\b/, /billing|payment/],
+  [/\b(trips?|drivers?|fleet)\b/, /trip|fleet|assign/],
+];
+export function topicsOf(text: string, menu: GuideOption[]): GuideOption[] {
+  const c = fixTypos(text);
+  const out: GuideOption[] = [];
+  for (const [words, label] of TOPICS) {
+    if (!words.test(c)) continue;
+    for (const o of menu) if (label.test(clean(o.label)) && !out.includes(o)) out.push(o);
+  }
+  return out;
+}
+
 /** A menu action said in other words ("book shipment", "track", "available shipments"). Null when not clearly one. */
 export function matchMenu(text: string, menu: GuideOption[]): GuideOption | null {
+  const exact = matchMenuExact(text, menu);
+  if (exact) return exact;
+  // Small typos: "new shipemt", "trak shipment", "availble shipments".
+  const words = menu.flatMap((o) => [o.label, ...(ALIASES.find(([re]) => re.test(clean(o.label)))?.[1] ?? [])]).flatMap((l) => clean(l).split(' '));
+  const fixed = fixTypos(text, words);
+  return fixed !== clean(text) ? matchMenuExact(fixed, menu) : null;
+}
+
+function matchMenuExact(text: string, menu: GuideOption[]): GuideOption | null {
   const typed = clean(text);
   if (!typed || typed.split(' ').length > 6) return null;
   const typedSig = sig(typed).join(' ');
@@ -167,6 +265,18 @@ export function looksLikeQuestion(text: string): boolean {
   const c = clean(t);
   if (/^(what|why|how|when|where|who|which|can|could|do|does|is|are|will|would|should|tell|show|explain|give|list|find|any)\b/.test(c) && c.split(' ').length > 2) return true;
   return c.split(' ').length >= 7;
+}
+
+/**
+ * A question about something rather than an answer: "what does broadcast mean?", "why is contract cheaper",
+ * "explain broadcast". It may name a choice, but it is not choosing it.
+ */
+export function asksAbout(text: string): boolean {
+  const c = clean(text);
+  return (
+    /^(what|whats|what's|why|explain|tell me (about|more)|how (does|do|is|are|much|long|many))\b/.test(c) ||
+    /\b(difference between|what does .+ mean|meaning of)\b/.test(c)
+  );
 }
 
 export const SHIPMENT_NUMBER_RE = /^SH-?\d+$/i;

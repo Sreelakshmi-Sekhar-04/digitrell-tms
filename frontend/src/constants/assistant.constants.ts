@@ -29,7 +29,7 @@ export const ASSISTANT_STARTERS = [
 
 export const ASSISTANT_ERROR_TEXT: Record<string, { message: string; retryable: boolean }> = {
   ASSISTANT_NOT_CONFIGURED: {
-    message: 'The assistant is not switched on for your company yet. Please ask your administrator.',
+    message: "I can't answer typed questions yet: the AI for this assistant isn't set up on this server. An administrator can switch it on. You can still pick what you want to do below.",
     retryable: false,
   },
   ASSISTANT_RATE_LIMITED: {
