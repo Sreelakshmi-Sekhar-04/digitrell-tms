@@ -22,6 +22,7 @@ export interface ContractLine {
   rate: number;
   rateCardLineId: string;
   transitDays: number | null;
+  truckType: string;
   performance: CarrierPerf;
 }
 
@@ -35,20 +36,20 @@ export async function findLane(shipperId: string, origin: string, destination: s
 
 /**
  * Valid contract lines for a route, truck type and pickup day (YYYY-MM-DD), for carriers in the
- * shipper's active list. `activeOnly` drops INVITED carriers. One line per carrier is NOT enforced
+ * shipper's active list. `truckType` omitted = every truck type. `activeOnly` drops INVITED carriers. One line per carrier is NOT enforced
  * here (the waterfall keeps its behaviour); see contractList for the deduplicated list.
  */
 export async function matchContractLines(
   shipperId: string,
   origin: string,
   destination: string,
-  truckType: string,
+  truckType: string | undefined,
   pickupDay: string,
   opts: { activeOnly?: boolean } = {},
 ): Promise<ContractLine[]> {
   const lines = await prisma.rateCardLine.findMany({
     where: {
-      truckType,
+      ...(truckType ? { truckType } : {}),
       rateCard: {
         shipperId,
         carrier: {
@@ -74,6 +75,7 @@ export async function matchContractLines(
       rate: toNumber(l.rate)!,
       rateCardLineId: l.id,
       transitDays: l.transitDays,
+      truckType: l.truckType,
       performance: l.rateCard.carrier.performance,
     });
   }

@@ -1,18 +1,41 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useToast } from '@/components/ui/Toast';
-import { useAssistantChat } from '@/hooks/useAssistantChat';
+import { useAssistantChat, localId } from '@/hooks/useAssistantChat';
 import { useAssistantAttachments } from '@/hooks/useAssistantAttachments';
 import { Sparkle } from '@/components/dashboard/AiInsightParts';
-import { ASSISTANT_STARTERS, CARRIER_ASSISTANT_STARTERS } from '@/constants/assistant.constants';
+import { GUIDE_MENU } from '@/constants/assistant.constants';
+import { carrierMenu } from '@/utils/assistant-guide.carrier';
+import { HEAD_BTN_CLASS, TEXT } from '@/constants/assistant.styles';
+import { MENU_NAV } from '@/utils/assistant-guide.utils';
+import { mergeChips, VISIBLE_CHOICES } from '@/utils/assistant-talk/chips';
+import { useAssistantGuide } from '@/hooks/useAssistantGuide';
+import { useAssistantTalk } from '@/hooks/useAssistantTalk';
 import { useAuth } from '@/lib/auth';
 import { greeting } from '@/utils/carrier.utils';
+import type { ChatMessage, GuideIntent } from '@/types/assistant.types';
 import { useAssistantVoice } from '@/hooks/useAssistantVoice';
 import { Composer } from './Composer';
 import { ConversationList } from './ConversationList';
 import { MessageBubble } from './MessageBubble';
-import { StarterChips } from './SuggestionChips';
+
+const FOCUSABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
+/** Under this width the window fills the screen (Tailwind sm). */
+const PHONE = '(max-width: 639px)';
+const NEAR_BOTTOM = 80;
+
+const icon = {
+  width: 17,
+  height: 17,
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 2,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+  'aria-hidden': true,
+} as const;
 
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -26,41 +49,55 @@ const dayLabel = (d: Date) => {
   return `${String(d.getDate()).padStart(2, '0')} ${MONTHS[d.getMonth()]}`;
 };
 
-const FOCUSABLE = 'button:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
-
-const icon = {
-  width: 16,
-  height: 16,
-  viewBox: '0 0 24 24',
-  fill: 'none',
-  stroke: 'currentColor',
-  strokeWidth: 2,
-  strokeLinecap: 'round',
-  strokeLinejoin: 'round',
-  'aria-hidden': true,
-} as const;
+const isPhone = () => typeof window !== 'undefined' && window.matchMedia(PHONE).matches;
 
 /**
- * AI assistant for both desks: a floating button bottom right that opens a compact chat window in the same
- * corner (full screen on phones). The page behind stays usable; page dialogs and drawers open above it. Stays mounted while closed, so the open chat and a reply in progress are kept.
+ * AI assistant for both desks: a round button bottom right that opens a floating chat window (400 px, full screen on a
+ * phone). The page behind stays usable. Stays mounted while closed, so the open chat and a reply in progress are kept.
  */
 export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
-  const chat = useAssistantChat();
+  const chat = useAssistantChat(carrier);
+  const { user } = useAuth();
+  // One chat for both workspaces: the workspace picks the steps, the user's roles pick the options.
+  const env = useMemo(() => ({ carrier, user }), [carrier, user]);
+  const guide = useAssistantGuide(chat, env);
+  const menu = useMemo(() => (carrier ? carrierMenu(user) : GUIDE_MENU), [carrier, user]);
   const attach = useAssistantAttachments();
   const toast = useToast();
-  const { user } = useAuth();
-  const firstName = user?.name.trim().split(/\s+/)[0];
+  const attachRef = useRef(attach);
+  attachRef.current = attach;
+  const files = useMemo(
+    () => ({
+      ids: () => attachRef.current.readyRefs.map((f) => f.id),
+      clear: () => attachRef.current.clear(),
+    }),
+    [],
+  );
+  const talk = useAssistantTalk(chat, guide, { carrier, user, menu, files });
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<'chat' | 'history'>('chat');
   const [draft, setDraft] = useState('');
   const [focusKey, setFocusKey] = useState(0);
+  const [newBelow, setNewBelow] = useState(false);
+  const [voiceUsed, setVoiceUsed] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const fabRef = useRef<HTMLButtonElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const arrived = useRef<{ id?: string; status?: string; count: number }>({ count: 0 });
+  const streamed = useRef<Set<string>>(new Set());
+  const nearBottom = useRef(true);
   const wasOpen = useRef(false);
+  const greeted = useRef<number>(-1);
+  const seenForms = useRef<Set<string>>(new Set());
   const last = chat.messages[chat.messages.length - 1];
 
   const close = useCallback(() => setOpen(false), []);
+  /** A link was followed: on a phone the window covers the page, so it closes; on a desktop it floats and stays. */
+  const navigated = useCallback(() => {
+    if (isPhone()) setOpen(false);
+  }, []);
 
   useEffect(() => {
     if (open) {
@@ -70,9 +107,76 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     wasOpen.current = open;
   }, [open]);
 
+  const firstName = (user?.name ?? '').trim().split(/\s+/)[0];
+
+  // A fresh chat starts with a greeting and the two things most people do.
   useEffect(() => {
-    if (open) endRef.current?.scrollIntoView?.({ block: 'end' });
-  }, [open, chat.messages.length, last?.content, last?.status, last?.form?.id, last?.action?.id, last?.action?.status, chat.statusLine]);
+    if (!open || chat.messages.length > 0 || greeted.current === chat.epoch) return;
+    greeted.current = chat.epoch;
+    chat.appendLocal([
+      {
+        id: localId('g'),
+        role: 'assistant',
+        content: `${greeting()}${firstName ? `, ${firstName}` : ''}! 👋 Welcome back. What can I help you with today?`,
+        status: 'done',
+        trips: [],
+        at: new Date().toISOString(),
+        greeting: true,
+        guide: { options: menu },
+      },
+    ]);
+  }, [open, chat, chat.messages.length, chat.epoch, firstName, menu]);
+
+  // A form a reply brought (a carrier action, or the AI asking for details) is asked one question at a time.
+  useEffect(() => {
+    if (last?.role !== 'assistant' || last.status !== 'done' || !last.form) return;
+    if (seenForms.current.has(last.form.id)) return;
+    seenForms.current.add(last.form.id);
+    talk.startForm(last.form, last.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [last?.id, last?.status, last?.form?.id]);
+
+  // A confirmed card ends its conversation: older choices stop being live.
+  useEffect(() => {
+    talk.settle(chat.messages);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat.messages]);
+
+  // Scrolling: follow new messages only while the reader is near the bottom or has just answered; otherwise a small
+  // "New messages" button. A reply that arrives whole and is taller than the view is shown from its start.
+  const toBottom = useCallback(() => {
+    const body = bodyRef.current;
+    if (body) body.scrollTop = body.scrollHeight;
+    setNewBelow(false);
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    const body = bodyRef.current;
+    const el = listRef.current?.lastElementChild as HTMLElement | null | undefined;
+    if (last?.status === 'streaming' && last.content) streamed.current.add(last.id);
+    const grew = chat.messages.length > arrived.current.count;
+    const justArrived = last?.role === 'assistant' && last.status === 'done' && (arrived.current.id !== last.id || arrived.current.status !== 'done');
+    arrived.current = { id: last?.id, status: last?.status, count: chat.messages.length };
+    if (!body) return;
+    const own = last?.role === 'user';
+    if (!own && !nearBottom.current) {
+      if (grew || justArrived) setNewBelow(true);
+      return;
+    }
+    if (justArrived && el && !streamed.current.has(last!.id) && el.offsetHeight > body.clientHeight - 24) {
+      const top = el.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 8;
+      body.scrollTop = Math.max(0, top);
+      return;
+    }
+    toBottom();
+  }, [open, chat.messages.length, last?.content, last?.status, last?.guide, last?.action?.status, chat.statusLine, toBottom]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const onScroll = () => {
+    const b = bodyRef.current;
+    if (!b) return;
+    nearBottom.current = b.scrollHeight - b.scrollTop - b.clientHeight < NEAR_BOTTOM;
+    if (nearBottom.current) setNewBelow(false);
+  };
 
   // Keep the typed text when a send fails, so it can be edited and resent.
   useEffect(() => {
@@ -89,47 +193,128 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     return () => document.removeEventListener('keydown', onDocKey);
   }, [open, close]);
 
+  const busy = chat.streaming || guide.busy;
+
+  /** Typed or spoken text: first as an answer to the open question, then as a menu action or search, else the AI. */
+  const route = useCallback(
+    async (text: string, source?: 'voice'): Promise<'sent' | 'done'> => {
+      const t = text.trim();
+      // When the AI cannot answer (switched off, down, timed out), the reply says why and offers the next steps:
+      // back to the open booking, the actions the text was about, and the menu. The chat never dead-ends.
+      const toAi = async (message: string) => {
+        const r = await chat.send(message, [], source);
+        if (r.error && r.replyId) chat.patchMessage(r.replyId, { guide: talk.recoverBlock(t) });
+      };
+      const said = await talk.say(t, source);
+      if (said === 'handled') return 'done';
+      if (said === 'ai') {
+        const taps = source === 'voice' ? talk.answersText() : '';
+        await toAi(taps ? `${taps}\nSpoken: ${t}` : t);
+        return 'sent';
+      }
+      const f = talk.free(t, chat.messages[chat.messages.length - 1], source);
+      if (f === 'handled') return 'done';
+      if (f === 'ai') {
+        await toAi(t);
+        return 'sent';
+      }
+      if (f.run.kind === 'book') void talk.startBooking(f.run, f.said);
+      else void guide.run(f.run, f.said, source);
+      return 'done';
+    },
+    [talk, chat, guide],
+  );
+
+  const pick = useCallback(
+    (intent: GuideIntent, said: string) => {
+      setView('chat');
+      switch (intent.kind) {
+        case 'book':
+          return void talk.startBooking(intent, said);
+        case 'say':
+          return void route(intent.text);
+        case 'other':
+          setFocusKey((k) => k + 1);
+          return void guide.run(intent, said);
+        case 'answer':
+        case 'skip':
+        case 'again':
+        case 'recover':
+        case 'stop':
+        case 'resume':
+        case 'act':
+          return void talk.run(intent, said);
+        default:
+          return void guide.run(intent, said);
+      }
+    },
+    [guide, talk, route],
+  );
+
+  const sending = useRef(false);
+  const submitNow = useCallback(
+    async (t: string) => {
+      const refs = attach.readyRefs.map(({ id, name, size, mimeType }) => ({ id, name, size, mimeType }));
+      setView('chat');
+      setDraft('');
+      // A POD question keeps the files waiting in the composer and takes the text as its answer.
+      if (refs.length > 0 && talk.keepsFiles()) {
+        await talk.say(t);
+        return;
+      }
+      attach.clear();
+      if (refs.length > 0) {
+        await chat.send(t, refs);
+        return;
+      }
+      await route(t);
+    },
+    [chat, attach, talk, route],
+  );
+
   const submit = useCallback(
     async (text: string) => {
       const t = text.trim();
-      if (!t || chat.streaming || attach.uploading || attach.hasFailed) return;
-      const files = attach.readyRefs.map(({ id, name, size, mimeType }) => ({ id, name, size, mimeType }));
-      setView('chat');
-      setDraft('');
-      attach.clear();
-      await chat.send(t, files);
+      // One send at a time: a second Enter or click before the first is under way does nothing.
+      if (!t || sending.current || chat.streaming || guide.busy || attach.uploading || attach.hasFailed) return;
+      sending.current = true;
+      try {
+        await submitNow(t);
+      } finally {
+        sending.current = false;
+      }
     },
-    [chat, attach],
+    [chat, guide, attach, submitNow],
   );
 
   // Spoken text goes through the same path as typed text, marked as voice.
-  const formAnswersRef = useRef<(() => string) | null>(null);
   const [voiceQueue, setVoiceQueue] = useState<string[]>([]);
   const sendVoiceNow = useCallback(
     async (text: string) => {
-      const l = chat.messages[chat.messages.length - 1];
-      // A spoken answer continues the open question card: send the taps so far plus what was said, as one message.
-      const taps = l?.role === 'assistant' && l.status === 'done' && l.form ? formAnswersRef.current?.() : '';
       setView('chat');
-      await chat.send(taps ? `${taps}\nSpoken: ${text}` : text, [], 'voice');
+      await route(text, 'voice');
     },
-    [chat],
+    [route],
   );
   // Never drop spoken text: while a reply is streaming it waits, then goes out.
   const voice = useAssistantVoice((t) => {
-    if (chat.streaming) setVoiceQueue((q) => [...q, t]);
+    setVoiceUsed(true);
+    if (chat.streaming || guide.busy) setVoiceQueue((q) => [...q, t]);
     else void sendVoiceNow(t);
   });
   useEffect(() => {
-    if (chat.streaming || voiceQueue.length === 0) return;
+    if (chat.streaming || guide.busy || voiceQueue.length === 0) return;
     const t = voiceQueue.join(' ');
     setVoiceQueue([]);
     void sendVoiceNow(t);
-  }, [chat.streaming, voiceQueue, sendVoiceNow]);
+  }, [chat.streaming, guide.busy, voiceQueue, sendVoiceNow]);
   const { cancel: cancelVoice } = voice;
   useEffect(() => {
     if (!open) cancelVoice();
   }, [open, cancelVoice]);
+  useEffect(() => {
+    if (voice.phase !== 'idle') setVoiceUsed(true);
+  }, [voice.phase]);
 
   const retry = () => {
     setDraft('');
@@ -138,22 +323,54 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
 
   const startNew = () => {
     chat.newChat();
+    talk.reset();
     attach.clear();
     setDraft('');
     setView('chat');
     setFocusKey((k) => k + 1);
+    nearBottom.current = true;
   };
 
   const openConversation = async (id: string) => {
-    if (await chat.openConversation(id)) {
+    // The last open wins; a chat that was replaced while it loaded reports null and changes nothing.
+    // Cards and links come back with the messages; the last message also gets Main menu so there is a way on.
+    const done = await chat.openConversation(id, (loaded: ChatMessage[]) =>
+      loaded.map((m, i) => (i === loaded.length - 1 && m.role === 'assistant' && !m.guide ? { ...m, guide: { nav: [MENU_NAV] } } : m)),
+    );
+    if (done === null) return;
+    if (done) {
       setView('chat');
       setDraft('');
       setFocusKey((k) => k + 1);
-    } else toast({ tone: 'error', title: 'That chat could not be opened. Please try again.' });
+    } else toast({ tone: 'error', title: 'I could not open that chat. Please try again.' });
   };
 
+  /** More options: the rest of a message's choices, as one list in a new message. No user bubble; the question stays open. */
+  const more = useCallback(
+    (m: ChatMessage) => {
+      const g = m.guide;
+      if (!g) return;
+      const rest = mergeChips(g).slice(VISIBLE_CHOICES);
+      if (!rest.length && !g.multi) return;
+      chat.patchMessage(m.id, { expanded: true });
+      chat.appendLocal([
+        {
+          id: localId('l'),
+          role: 'assistant',
+          content: g.multi ? 'Tick the ones you want, then press Done.' : m.talk ? 'Here are the other options.' : 'Here are some more things I can help with.',
+          status: 'done',
+          trips: [],
+          at: new Date().toISOString(),
+          guide: g.multi ? { multi: g.multi } : { list: rest },
+        },
+      ]);
+    },
+    [chat],
+  );
+
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== 'Tab') return;
+    // On a phone the window is the whole screen, so Tab stays inside it. On a desktop the page behind stays usable.
+    if (e.key !== 'Tab' || !isPhone()) return;
     const items = Array.from(panelRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
     if (items.length === 0) return;
     const first = items[0]!;
@@ -167,20 +384,9 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     }
   };
 
-  const starters = carrier ? CARRIER_ASSISTANT_STARTERS : ASSISTANT_STARTERS;
-  const headBtn =
-    'inline-flex h-11 w-9 items-center justify-center rounded-full text-[12.5px] font-semibold text-ink hover:bg-canvas focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
-
-  // Time each message was sent or received on this device (messages carry no timestamp of their own).
-  const seen = useRef(new Map<string, Date>());
-  const timeOf = (id: string) => {
-    let t = seen.current.get(id);
-    if (!t) {
-      t = new Date();
-      seen.current.set(id, t);
-    }
-    return t;
-  };
+  const lastIdx = chat.messages.length - 1;
+  const live = talk.live;
+  const selected = talk.selected;
 
   return (
     <>
@@ -192,12 +398,10 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
         aria-controls="assistant-popup"
         aria-label="Open AI assistant"
         data-testid="assistant-open"
-        className={`fixed bottom-[calc(80px+env(safe-area-inset-bottom))] right-4 z-40 h-14 w-14 items-center justify-center rounded-full bg-brand text-white shadow-float transition hover:scale-105 hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand md:bottom-6 md:right-6 ${open ? 'hidden' : 'flex'}`}
+        className={`fixed bottom-[76px] right-4 z-40 h-14 w-14 items-center justify-center rounded-full bg-brand text-white shadow-float transition hover:scale-105 hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand md:bottom-6 md:right-6 ${open ? 'hidden' : 'flex'}`}
       >
         <Sparkle size={24} className="text-white" />
-        {chat.streaming && (
-          <span className="absolute right-0.5 top-0.5 h-3 w-3 animate-pulse rounded-full border-2 border-white bg-attention" />
-        )}
+        {chat.streaming && <span className="absolute right-0.5 top-0.5 h-3 w-3 animate-pulse rounded-full border-2 border-white bg-attention" />}
       </button>
 
       <div
@@ -208,146 +412,131 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
         aria-labelledby="assistant-title"
         data-testid="assistant-panel"
         onKeyDown={onKeyDown}
-        className={open ? 'fixed inset-0 z-50 sm:inset-auto sm:bottom-4 sm:right-4 sm:z-[45] sm:h-[min(680px,calc(100dvh-2rem))] sm:w-[420px]' : 'hidden'}
+        className={
+          open
+            ? 'fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas sm:inset-auto sm:bottom-4 sm:right-4 sm:h-[min(680px,calc(100dvh-2rem))] sm:w-[420px] sm:rounded-2xl sm:border sm:border-line sm:shadow-float'
+            : 'hidden'
+        }
       >
-        <div className="flex h-full w-full flex-col overflow-hidden border-line bg-canvas shadow-float sm:rounded-2xl sm:border">
         {/* Header */}
-        <div className="flex items-center gap-2 border-b border-line bg-white px-3 py-2 text-ink sm:pr-2">
-          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-tint">
-            <Sparkle size={20} className="text-brand" />
+        <div data-testid="assistant-header" className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-white px-3">
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-tint">
+            <Sparkle size={16} className="text-brand" />
           </span>
           <div className="mr-auto min-w-0">
-            <h2 id="assistant-title" className="truncate text-[16px] font-bold leading-tight">
+            <h2 id="assistant-title" data-testid="assistant-title" className={`truncate ${TEXT.title}`}>
               AI assistant
             </h2>
-            <p className="flex items-center gap-1.5 text-[11px] text-ink-muted" data-testid="assistant-presence">
-              <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[#22A06B]" />
-              <span className="truncate">{chat.streaming ? 'typing…' : 'Online · asks before it changes anything'}</span>
+            <p className={`flex min-w-0 items-center gap-1.5 ${TEXT.meta} text-ink-muted`}>
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${chat.streaming ? 'animate-pulse bg-attention' : 'bg-tone-success'}`} aria-hidden="true" />
+              <span data-testid="assistant-presence" className="truncate">{chat.streaming ? 'typing…' : 'Online · asks before it changes anything'}</span>
             </p>
           </div>
           <div className="flex shrink-0 items-center">
-            <button type="button" onClick={startNew} className={headBtn} data-testid="assistant-new-chat" title="New chat">
+            {chat.messages.length > 0 && (
+              <button type="button" onClick={() => pick({ kind: 'menu' }, 'Main menu')} disabled={busy} className={HEAD_BTN_CLASS} data-testid="assistant-menu" title="Main menu" aria-label="Main menu">
+                <svg {...icon}>
+                  <path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z" />
+                </svg>
+              </button>
+            )}
+            <button type="button" onClick={startNew} className={HEAD_BTN_CLASS} data-testid="assistant-new-chat" title="New chat" aria-label="New chat">
               <svg {...icon}>
                 <path d="M12 5v14M5 12h14" />
               </svg>
-              <span className="sr-only">New chat</span>
             </button>
             <button
               type="button"
               onClick={() => setView((v) => (v === 'history' ? 'chat' : 'history'))}
               aria-pressed={view === 'history'}
-              className={`${headBtn} ${view === 'history' ? 'bg-brand-tint' : ''}`}
+              className={`${HEAD_BTN_CLASS} ${view === 'history' ? 'bg-brand-tint text-brand-dark' : ''}`}
               data-testid="assistant-history-toggle"
               title="Past chats"
+              aria-label="Past chats"
             >
               <svg {...icon}>
                 <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2" />
               </svg>
-              <span className="sr-only">Past chats</span>
+            </button>
+            <button type="button" onClick={close} aria-label="Close assistant" title="Close" data-testid="assistant-close" className={HEAD_BTN_CLASS}>
+              <svg {...icon}>
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
             </button>
           </div>
-          <button
-            type="button"
-            onClick={close}
-            aria-label="Close assistant"
-            title="Close"
-            data-testid="assistant-close"
-            className={headBtn}
-          >
-            <svg {...icon} width={18} height={18}>
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto bg-canvas px-3 py-4">
-          {view === 'history' ? (
-            <div className="mx-auto w-full max-w-[720px] rounded-2xl border border-line bg-white">
-              <p className="border-b border-line px-4 py-2.5 text-sm font-semibold">Past chats</p>
-              <ConversationList
-                conversations={chat.history}
-                failed={chat.historyError}
-                activeId={chat.conversationId}
-                onLoad={chat.loadHistory}
-                onOpen={openConversation}
-              />
-            </div>
-          ) : (
-            <div className="mx-auto flex w-full max-w-[720px] flex-col gap-4">
-              {chat.messages.length === 0 && (
-                <section className="flex flex-col gap-4 pt-2" aria-label="Welcome" data-testid="assistant-empty">
-                  <div className="flex items-start gap-2">
-                    <span aria-hidden="true" className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-brand-tint">
-                      <Sparkle size={14} className="text-brand" />
-                    </span>
-                    <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
-                  <div className="min-w-0 max-w-full rounded-card border border-line bg-white px-3.5 py-3">
-                    <h3 className="text-[14px] font-bold leading-snug text-ink" data-testid="assistant-greeting">
-                      {greeting()}
-                      {firstName ? `, ${firstName}` : ''}! 👋
-                    </h3>
-                    <p className="mt-1 text-[13.5px] leading-snug text-ink-soft">
-                      How can I help you today? I can look up{' '}
-                      {carrier
-                        ? 'shipments and quotes, assign a truck, mark a shipment delivered or attach a POD.'
-                        : 'shipments, approvals and quotes, book a truck or award a quote.'}{' '}
-                      Nothing changes until you press Confirm.
-                    </p>
-                  </div>
-                  <StarterChips items={starters} onPick={(q) => void submit(q)} testId="assistant-starter" label="Suggested questions" disabled={chat.streaming} />
-                    </div>
-                  </div>
-                </section>
-              )}
-              <ul aria-live="polite" aria-label="Conversation" data-testid="assistant-messages" className="flex flex-col gap-0.5">
-                {chat.messages.map((m, i) => {
-                  const prev = chat.messages[i - 1];
-                  const next = chat.messages[i + 1];
-                  const time = timeOf(m.id);
-                  const newDay = !prev || !sameDay(timeOf(prev.id), time);
-                  const delivered = !!next && next.role === 'assistant' && (next.content !== '' || next.status !== 'streaming');
-                  return (
-                    <Fragment key={m.id}>
+        <div className="relative min-h-0 flex-1">
+          <div ref={bodyRef} onScroll={onScroll} data-testid="assistant-body" className="h-full overflow-y-auto overflow-x-hidden px-3 py-3">
+            {view === 'history' ? (
+              <div className="w-full rounded-xl border border-line bg-white">
+                <p className={`border-b border-line px-3 py-2 ${TEXT.subheading}`}>Past chats</p>
+                <ConversationList conversations={chat.history} failed={chat.historyError} activeId={chat.conversationId} onLoad={chat.loadHistory} onOpen={openConversation} />
+              </div>
+            ) : (
+              <>
+                <ul ref={listRef} aria-live="polite" aria-label="Conversation" data-testid="assistant-messages" className="flex flex-col">
+                  {chat.messages.map((m, i) => {
+                    const prev = chat.messages.slice(0, i).reverse().find((x) => !x.hidden);
+                    const isLast = i === lastIdx;
+                    const day = m.at ? new Date(m.at) : null;
+                    const prevDay = prev?.at ? new Date(prev.at) : null;
+                    const newDay = !!day && !m.hidden && (!prevDay || !sameDay(day, prevDay));
+                    return (
+                      <Fragment key={m.id}>
                       {newDay && (
-                        <li role="separator" aria-label={dayLabel(time)} className="my-2 flex justify-center">
-                          <span className="text-[12px] font-medium text-ink-muted">{dayLabel(time)}</span>
+                        <li role="separator" aria-label={dayLabel(day!)} className="my-2 flex justify-center">
+                          <span className={`${TEXT.small} font-medium text-ink-muted`}>{dayLabel(day!)}</span>
                         </li>
                       )}
                       <MessageBubble
                         message={m}
+                        grouped={!!prev && prev.role === m.role}
                         statusLine={chat.statusLine}
-                        canRetry={!chat.streaming && i === chat.messages.length - 1}
+                        carrier={carrier}
+                        canRetry={!chat.streaming && isLast}
                         onRetry={retry}
-                        onNavigate={close}
+                        onNavigate={navigated}
                         onActionPatch={chat.patchAction}
-                        onActionRefresh={() => void chat.refreshActions()}
+                        onActionRefresh={(id) => chat.refreshActions(id)}
                         onActionSwitch={chat.switchAction}
-                        onSubmitForm={i === chat.messages.length - 1 && !chat.streaming ? (t) => void submit(t) : undefined}
-                        formAnswersRef={formAnswersRef}
-                        time={time}
-                        first={newDay || !prev || prev.role !== m.role}
-                        delivered={delivered}
-                        latest={i === chat.messages.length - 1}
-                        streaming={chat.streaming}
-                        onSuggest={(t) => void submit(t)}
+                        suggestions={isLast && !busy ? m.suggestions : undefined}
+                        continueChip={isLast && !busy && m.role === 'assistant' && !m.talk && !m.guide && !m.action ? talk.continueChip() : null}
+                        onGuidePick={pick}
+                        onMore={more}
+                        guideDisabled={busy}
+                        isSelected={selected}
+                        isLive={live}
+                        onGuideRetry={guide.retry}
+                        editorFor={talk.editorFor}
                       />
-                    </Fragment>
-                  );
-                })}
-              </ul>
-              <div ref={endRef} />
-            </div>
+                      </Fragment>
+                    );
+                  })}
+                </ul>
+                <div ref={endRef} />
+              </>
+            )}
+          </div>
+          {newBelow && view === 'chat' && (
+            <button
+              type="button"
+              onClick={toBottom}
+              data-testid="assistant-new-messages"
+              className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-ink px-3 py-1 text-[12px] font-semibold text-white shadow-float focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand [@media(pointer:coarse)]:min-h-[40px]"
+            >
+              New messages ↓
+            </button>
           )}
         </div>
 
         {/* Composer */}
         {view === 'chat' && (
-          <div className="border-t border-line bg-white px-3 pb-2 pt-2.5">
-            <div className="mx-auto w-full max-w-[720px]">
+          <div className="shrink-0 border-t border-line bg-white px-2.5 py-2">
             {voiceQueue.length > 0 && (
-              <p role="status" data-testid="assistant-voice-queued" className="mb-1.5 truncate rounded-lg bg-brand-tint px-3 py-1.5 text-[12.5px] text-brand-dark">
-                Heard “{voiceQueue.join(' ')}” — sending when the reply is ready.
+              <p role="status" data-testid="assistant-voice-queued" className={`mb-1.5 truncate rounded-lg bg-brand-tint px-3 py-1 ${TEXT.small} text-brand-dark`}>
+                Heard “{voiceQueue.join(' ')}”. Sending when the reply is ready.
               </p>
             )}
             <Composer
@@ -355,6 +544,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
               value={draft}
               onChange={setDraft}
               streaming={chat.streaming}
+              busy={guide.busy}
               onSend={() => void submit(draft)}
               onStop={chat.stop}
               focusKey={focusKey}
@@ -363,12 +553,15 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
               onAttach={attach.add}
               onRemoveAttachment={attach.remove}
               voice={voice}
+              showMic
             />
-            <p className="mt-1 text-center text-[11px] text-ink-muted">Answers use only your company&apos;s data.</p>
-            </div>
+            {voice.enabled && voice.mode === 'browser' && voiceUsed && (
+              <p className={`mt-1 ${TEXT.meta} text-ink-muted`} data-testid="assistant-voice-privacy">
+                Your browser&apos;s speech service converts your voice to text.
+              </p>
+            )}
           </div>
         )}
-        </div>
       </div>
     </>
   );

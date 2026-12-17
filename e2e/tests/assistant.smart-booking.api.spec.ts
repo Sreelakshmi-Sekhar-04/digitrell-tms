@@ -528,7 +528,7 @@ test.describe('Smart booking: five fields, suggestions and edits (API)', () => {
     const anita = await asUser(request, USERS.shipperHead);
     const lane = await sourcingLane(anita, { laneCarriers: [], contract: [] });
     try {
-      await refused(anita, bookMsg({ pickup: lane.from.name, drop: lane.to.name, weight: '5' }), /No carrier can be asked/i);
+      await refused(anita, bookMsg({ pickup: lane.from.name, drop: lane.to.name, weight: '5' }), /couldn't find a carrier/i);
     } finally {
       await lane.restore();
     }

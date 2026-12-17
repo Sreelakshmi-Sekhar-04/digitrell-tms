@@ -9,18 +9,31 @@ import { useApi } from '@/hooks/useApi';
 import { clearBookingDraft, useBookingDraft } from '@/hooks/useBookingDraft';
 import { rupees } from '@/utils/format.utils';
 import { timeIST } from '@/utils/date.utils';
-import { bookingBody, budgetNumber, receiverPhoneError, weightError } from '@/utils/booking.utils';
+import { bookingBody, budgetNumber, receiverPhoneError, toTonnes, weightError } from '@/utils/booking.utils';
+import { useRouteAvailability } from '@/hooks/useRouteAvailability';
+import { suggestedFleetText, suggestTrucks } from '@/utils/booking-trucks.utils';
+import { onDay } from '@/utils/availability-text.utils';
 import { EMPTY_BOOKING, emptyMaterial } from '@/constants/booking.constants';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
 import { useToast } from '@/components/ui/Toast';
-import { BookingFormCard } from '@/components/bookings/BookingFormCard';
+import { BookingFormCard, type BookingNotes } from '@/components/bookings/BookingFormCard';
 import { BookingConfirmCard } from '@/components/bookings/BookingConfirmCard';
 import { RecentBookings } from '@/components/bookings/RecentBookings';
-import { NO_CONTRACT_CARRIERS, NO_TRUCKS } from '@/components/bookings/OfferOrder';
+import { NO_CONTRACT_CARRIERS, NO_TRUCKS, noRateMessage } from '@/components/bookings/OfferOrder';
 import { BulkUpload } from '@/components/bulk/BulkUpload';
 import { Button } from '@/components/ui/Button';
 import type { Address } from '@/types/master.types';
-import type { BookedTrip, BookingForm, BookingPreview, LaneInfo, RecentBooking } from '@/types/booking.types';
+import { UsualPicks } from '@/components/bookings/UsualPicks';
+import { nextPickup, pickupWords } from '@/utils/booking-suggest.utils';
+import type {
+  BookedTrip,
+  BookingForm,
+  BookingHabitsData,
+  BookingPreview,
+  ContractSummary,
+  LaneInfo,
+  RecentBooking,
+} from '@/types/booking.types';
 
 /** One line for the toast after booking: who it went to and by when. */
 function bookedText(trip: BookedTrip) {
@@ -39,6 +52,8 @@ export default function NewBookingPage() {
   const { user } = useAuth();
   const addresses = useApi<{ addresses: Address[] }>('/addresses');
   const recent = useApi<{ recent: RecentBooking[] }>('/bookings/recent');
+  const habits = useApi<BookingHabitsData>('/bookings/suggestions');
+  const [filledFrom, setFilledFrom] = useState<string | null>(null);
   const { form, setForm, restoredMore } = useBookingDraft();
   const [showMore, setShowMore] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -46,33 +61,36 @@ export default function NewBookingPage() {
   const [busy, setBusy] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [preview, setPreview] = useState<BookingPreview | null>(null);
-  const [laneInfo, setLaneInfo] = useState<LaneInfo | null>(null);
-  const [laneLoading, setLaneLoading] = useState(false);
+  const [rawLaneInfo, setLaneInfo] = useState<LaneInfo | null>(null);
+  // The lane key the carrier list on screen answers (or failed for). Anything else is old or still loading.
+  const [laneFor, setLaneFor] = useState('');
+  const [notes, setNotes] = useState<BookingNotes>({});
+  const [waiting, setWaiting] = useState(false);
+  // Contracts are read once a shipper chooses Contract: only to name a ticked carrier.
+  const wantContracts = useRef(false);
+  if (form.sourcingMode === 'CONTRACT') wantContracts.current = true;
+  const contracts = useApi<{ contracts: ContractSummary[] }>(wantContracts.current ? '/bookings/contracts' : null);
 
   useEffect(() => {
     if (restoredMore) setShowMore(true);
   }, [restoredMore]);
 
-  // Once pickup, drop, truck type and date are chosen: the carriers on contract, and how many a broadcast reaches.
+  // Once a method, pickup, drop, truck type and date are chosen: the contract carriers with a rate, and how many a broadcast reaches.
   // The budget is sent too so over-budget carriers are flagged; typing it waits a moment before asking again.
   const laneKey = [form.pickupAddressId, form.dropAddressId, form.truckType, form.pickupDate].join('|');
-  const lastLane = useRef('');
-  const shownLane = useRef('');
+  const laneWanted = !!form.sourcingMode && !!form.pickupAddressId && !!form.dropAddressId && !!form.truckType && !!form.pickupDate;
+  const laneCurrent = laneFor === laneKey;
+  const laneInfo = laneWanted && laneCurrent ? rawLaneInfo : null;
+  const laneLoading = laneWanted && !laneCurrent;
   useEffect(() => {
     const { pickupAddressId: p, dropAddressId: d, truckType: t, pickupDate: when } = form;
-    if (!p || !d || !t || !when) {
+    if (!laneWanted) {
       setLaneInfo(null);
-      setLaneLoading(false);
-      shownLane.current = '';
+      setLaneFor('');
       return;
     }
-    // A new route: drop the old route's carriers at once, so nothing stale is shown while the new list loads.
-    if (shownLane.current !== laneKey) {
-      shownLane.current = laneKey;
-      setLaneInfo(null);
-      setLaneLoading(true);
-    }
     let live = true;
+    const key = laneKey;
     const query = new URLSearchParams({ pickupAddressId: p, dropAddressId: d, truckType: t, pickupDate: when });
     const budget = budgetNumber(form.budget);
     if (budget) query.set('budget', String(budget));
@@ -81,38 +99,110 @@ export default function NewBookingPage() {
         .then((info) => {
           if (!live) return;
           setLaneInfo(info);
-          setLaneLoading(false);
-          // Keep the ticks valid for this list. A new lane starts from the suggested carrier; a budget change
-          // keeps what the shipper ticked. The chosen method stays: an empty one shows what to do next.
-          const fresh = lastLane.current !== laneKey;
-          lastLane.current = laneKey;
-          const ids = info.contract.carriers.map((c) => c.id);
-          setForm((f) => {
-            let carrierIds = f.carrierIds.filter((id) => ids.includes(id));
-            if (fresh && !carrierIds.length) {
-              const top = info.contract.carriers.find((c) => c.recommended);
-              carrierIds = top ? [top.id] : [];
-            }
-            const same =
-              carrierIds.length === f.carrierIds.length && carrierIds.every((id, i) => id === f.carrierIds[i]);
-            return same ? f : { ...f, carrierIds };
-          });
+          setLaneFor(key);
         })
         .catch(() => {
           if (!live) return; // a reference only; the review step reports real problems
           setLaneInfo(null);
-          setLaneLoading(false);
+          setLaneFor(key);
         });
     }, 300);
     return () => {
       live = false;
       window.clearTimeout(timer);
     };
-  }, [laneKey, form.budget]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [laneKey, form.budget, laneWanted]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pickups = useMemo(() => (addresses.data?.addresses ?? []).filter((a) => a.kind !== 'DROP'), [addresses.data]);
   const drops = useMemo(() => (addresses.data?.addresses ?? []).filter((a) => a.kind !== 'PICKUP'), [addresses.data]);
   const byId = (id: string) => addresses.data?.addresses.find((a) => a.id === id);
+
+  // Which trucks can be booked: asked once a method and both places are chosen. No truck type and no carriers are sent,
+  // so the answer lists every type for the method and route.
+  const weightT = form.weight.trim() && !weightError(form) ? toTonnes(form.weight, form.weightUnit) : '';
+  const mode = form.sourcingMode;
+  const routeKey = [mode, form.pickupAddressId, form.dropAddressId].join('|');
+  const askRoute = !!mode && !!form.pickupAddressId && !!form.dropAddressId;
+  const availability = useRouteAvailability(
+    askRoute
+      ? {
+          mode,
+          pickupAddressId: form.pickupAddressId,
+          dropAddressId: form.dropAddressId,
+          pickupDate: form.pickupDate,
+          weightTonnes: weightT === '' ? undefined : String(weightT),
+        }
+      : null,
+  );
+
+  // The route the availability on screen answers. After a change of method or place the old answer stays in the hook
+  // for one render; nothing is cleared from it (a truck, a tick) until the answer for the new route has arrived.
+  const [availFor, setAvailFor] = useState('');
+  useEffect(() => {
+    setAvailFor(availability.data ? routeKey : '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [availability.data]);
+  const seenFleet = useRef<{ truck: string; fleet: string; free: number } | null>(null);
+  const settled =
+    !!availability.data &&
+    availFor === routeKey &&
+    !availability.loading &&
+    !availability.refreshing &&
+    !availability.error &&
+    availability.data.mode === mode;
+
+  // The chosen truck is kept only while it is still suggested; the shipper is told when it is cleared, or when its
+  // free-truck state changed after the date or weight was entered. Never from a loading or old-route answer.
+  useEffect(() => {
+    if (!settled || !availability.data || !form.truckType) return;
+    const s = suggestTrucks(availability.data).find((t) => t.truckType === form.truckType);
+    const gone = form.truckType;
+    if (!s) {
+      seenFleet.current = null;
+      setForm((f) => (f.truckType === gone ? { ...f, truckType: '' } : f));
+      setNotes((n) => ({
+        ...n,
+        truck: `${gone} is not available for ${mode === 'CONTRACT' ? 'contract' : 'broadcast'} on this route, so it was cleared. Choose a truck type.`,
+        fleet: undefined,
+      }));
+      return;
+    }
+    const seen = seenFleet.current;
+    if (!seen || seen.truck !== gone) seenFleet.current = { truck: gone, fleet: s.fleet, free: s.freeTrucks };
+    else if (seen.fleet !== s.fleet || seen.free !== s.freeTrucks) {
+      seenFleet.current = { truck: gone, fleet: s.fleet, free: s.freeTrucks };
+      setNotes((n) => ({
+        ...n,
+        fleet: `${gone} availability changed after you entered the date or weight: ${suggestedFleetText(s, onDay(availability.data!))}. You can still book it.`,
+      }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settled, availability.data, form.truckType]);
+
+  // Ticked carriers are kept only while they are still listed for this route, truck and date. Only a current answer counts,
+  // and only once the truck is known to stay: ticks are never checked against a truck the new route is about to clear.
+  const truckStays = settled
+    ? suggestTrucks(availability.data).some((t) => t.truckType === form.truckType)
+    : !!availability.error;
+  const listed = new Set(laneInfo?.contract.carriers.map((c) => c.id));
+  const dropped =
+    form.sourcingMode === 'CONTRACT' && laneInfo?.ready && truckStays ? form.carrierIds.filter((id) => !listed.has(id)) : [];
+  useEffect(() => {
+    if (!dropped.length) return;
+    const name = (id: string) => contracts.data?.contracts.find((c) => c.carrierId === id)?.carrierName ?? 'A carrier';
+    setForm((f) => ({ ...f, carrierIds: f.carrierIds.filter((id) => listed.has(id)) }));
+    setNotes((n) => ({
+      ...n,
+      carriers: `${dropped.map(name).join(', ')} ${dropped.length > 1 ? 'were' : 'was'} unticked: no contract rate for ${form.truckType} on this route and date.`,
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [laneInfo, form.carrierIds, form.sourcingMode, truckStays]);
+
+  const pickTruck = (t: string) => {
+    seenFleet.current = null;
+    setNotes((n) => ({ ...n, truck: undefined, fleet: undefined }));
+    set('truckType', t);
+  };
 
   const clearErrors = (match: (key: string) => boolean) =>
     setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !match(k))));
@@ -132,6 +222,7 @@ export default function NewBookingPage() {
       ...(k === 'pickupDate' ? { reportingAt: '' } : {}),
       ...(k === 'weightUnit' ? { weight: '' } : {}),
     }));
+    if (k === 'carrierIds') setNotes((n) => ({ ...n, carriers: undefined }));
     setFormError(null);
   };
 
@@ -145,8 +236,22 @@ export default function NewBookingPage() {
     } else setFormError({ message: 'Something went wrong. Please try again.' });
   };
 
-  const review = async (e: FormEvent) => {
-    e.preventDefault();
+  // Pressing Review while the trucks or carriers for this route are still loading waits for them: they decide what is valid.
+  const lanePending = laneLoading || (!settled && !availability.error) || dropped.length > 0;
+  const reviewRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (waiting && !lanePending) {
+      setWaiting(false);
+      reviewRef.current();
+    }
+  }, [waiting, lanePending]);
+
+  const review = async (e?: FormEvent) => {
+    e?.preventDefault();
+    if (lanePending) {
+      setWaiting(true);
+      return;
+    }
     const pe = receiverPhoneError(form);
     if (pe) {
       setShowMore(true);
@@ -177,6 +282,16 @@ export default function NewBookingPage() {
       setErrors((x) => ({ ...x, carrierIds: 'Tick at least one carrier to offer the load to.' }));
       return;
     }
+    // A ticked contract with no rate for this truck type, route and day is a problem to fix, never dropped for the shipper.
+    if (laneInfo?.ready && form.sourcingMode === 'CONTRACT') {
+      const rated = new Set(laneInfo.contract.carriers.map((c) => c.id));
+      const missing = form.carrierIds.find((id) => !rated.has(id));
+      if (missing) {
+        const name = contracts.data?.contracts.find((c) => c.carrierId === missing)?.carrierName ?? 'A ticked carrier';
+        setErrors((x) => ({ ...x, carrierIds: noRateMessage(name, form.truckType) }));
+        return;
+      }
+    }
     setBusy(true);
     try {
       const p = await api<BookingPreview>('/bookings/preview', { method: 'POST', json: bookingBody(form) });
@@ -188,6 +303,8 @@ export default function NewBookingPage() {
       setBusy(false);
     }
   };
+
+  reviewRef.current = () => void review();
 
   const confirm = async () => {
     setBusy(true);
@@ -204,25 +321,63 @@ export default function NewBookingPage() {
   };
 
   const repeat = (r: RecentBooking) => {
+    // A new draft from that shipment: route, truck and goods; the next valid day at its usual time (never a past date).
+    // The delivery order number, notes and budget belong to each shipment and are not copied.
+    const when = nextPickup(r.usualTime ?? habits.data?.usualTime);
     setForm((f) => ({
       ...f,
       pickupAddressId: r.pickupAddressId,
       dropAddressId: r.dropAddressId,
       truckType: r.truckType,
       bodyType: r.bodyType ?? '',
-      // Names carry over; quantity and unit are asked again for every booking.
-      materials: (r.materials?.length ? r.materials.map((m) => m.name) : [r.material]).map((name) => ({
-        ...emptyMaterial(),
-        name,
-      })),
+      materials: (r.materials?.length
+        ? r.materials.map((m) => ({ ...emptyMaterial(), name: m.name, packageQty: String(m.packageQty), packageUnit: m.packageUnit }))
+        : [{ ...emptyMaterial(), name: r.material }]),
       oversized: r.oversized ?? false,
       weight: r.weightTonnes != null ? String(r.weightTonnes) : '',
       weightUnit: 't',
-      deliveryOrderNo: r.deliveryOrderNo ?? '',
+      pickupDate: when.date,
+      reportingAt: when.reportingAt,
+      deliveryOrderNo: '',
+      // The method and the ticked contracts are never chosen by a repeat. The truck stays only if it is suggested.
     }));
+    setFilledFrom(
+      `Filled from ${r.number ?? 'that shipment'}. Pickup suggested for ${pickupWords(when.date, when.time)}; check the date and quantities.`,
+    );
+    seenFleet.current = null;
+    setNotes({});
     setErrors({});
     setFormError(null);
     setPreview(null);
+  };
+
+  // "Your usual": a route fills pickup and drop (and the usual truck if none is chosen); goods fill the first material.
+  const fillRoute = (r: BookingHabitsData['routes'][number]) => {
+    setForm((f) => ({
+      ...f,
+      pickupAddressId: r.pickupAddressId,
+      dropAddressId: r.dropAddressId,
+      truckType: f.truckType || (r.truckType ?? ''),
+    }));
+    setNotes((n) => ({ ...n, truck: undefined, fleet: undefined }));
+    setFormError(null);
+  };
+  const fillGoods = (g: BookingHabitsData['goods'][number]) => {
+    setForm((f) => ({
+      ...f,
+      materials: [
+        {
+          ...emptyMaterial(),
+          name: g.material,
+          packageQty: g.packageQty ? String(g.packageQty) : '',
+          packageUnit: g.packageUnit ?? '',
+        },
+        ...f.materials.slice(1),
+      ],
+      weight: g.weightTonnes != null ? String(g.weightTonnes) : f.weight,
+      weightUnit: g.weightTonnes != null ? 't' : f.weightUnit,
+    }));
+    setFormError(null);
   };
 
   // Home's "Repeat last shipment" opens this page with ?repeat=last: fill the form from the latest shipment once.
@@ -273,7 +428,7 @@ export default function NewBookingPage() {
         subtitle={
           preview
             ? 'Check the details. Nothing is sent until you confirm.'
-            : 'No price to type: offer it to contract carriers or broadcast for quotes. Pick a recent shipment to fill the form in one click.'
+            : 'Choose how to book, then the route. No price to type. Pick a recent shipment to fill the form in one click.'
         }
         actions={
           preview ? undefined : (
@@ -321,6 +476,12 @@ export default function NewBookingPage() {
             drops={drops}
             laneInfo={laneInfo}
             laneLoading={laneLoading}
+            contracts={contracts.data?.contracts ?? null}
+            availability={availability}
+            notes={notes}
+            onPickTruck={pickTruck}
+            waiting={waiting}
+            filledNote={!form.sourcingMode && !!(form.pickupAddressId || form.dropAddressId || form.truckType)}
             formError={formError}
             isLogisticsHead={user?.role === 'LOGISTICS_HEAD'}
             showMore={showMore}
@@ -329,13 +490,18 @@ export default function NewBookingPage() {
             onSubmit={review}
             onClear={() => {
               setForm(EMPTY_BOOKING);
+              setFilledFrom(null);
+              setNotes({});
+              setWaiting(false);
+              seenFleet.current = null;
               setErrors({});
               setFormError(null);
             }}
           />
         )}
         <aside className="flex flex-col gap-4">
-          <RecentBookings recent={recent.data?.recent} onRepeat={repeat} />
+          <RecentBookings recent={recent.data?.recent} onRepeat={repeat} filledFrom={filledFrom} />
+          <UsualPicks habits={habits.data} onRoute={fillRoute} onGoods={fillGoods} />
         </aside>
       </div>
     </div>

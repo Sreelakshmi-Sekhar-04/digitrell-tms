@@ -14,16 +14,16 @@ import { insertTrip, laneInfo, previewBooking, readBooking, recordNewTrip, type 
 import { broadcastEligible } from '../../tender/sourcing.service';
 import { inr } from '../../../utils/format.utils';
 import { istToday } from '../../../utils/date.utils';
-import { buildForm, presetsLead } from '../assistant.forms';
+import { buildForm } from '../assistant.forms';
 import type { ActionDefinition, ActionSelect, ActionSwitch, SummaryLine } from '../assistant.types';
 import { carrierNotes } from '../assistant.carrier-review';
 import { matchAddress, option, OPTION_LIMIT, str, where } from '../tools/booking.tools';
 import {
-  attachPresets,
   availableModes,
   matchCarriers,
   nextPickupSlots,
   suggestPackages,
+  noCarrierMessage,
   parseMode,
   parsePickupSlot,
   parseUnit,
@@ -37,6 +37,9 @@ import {
   windowLabel,
   type Mode,
 } from '../assistant.booking';
+
+/** On the card only: the carriers' free-truck counts are not sent to the AI model (see action.tool.ts). */
+const AVAILABILITY_LABEL = 'Truck availability';
 
 /** The booking form's field names, so field errors read the way the model asks the user. */
 const FIELD_NAME: Record<string, string> = {
@@ -60,8 +63,10 @@ const FIELDS = {
       description: 'Only when the user named a truck type. Omit it otherwise: the server recommends the smallest suitable one from the weight',
     };
   },
+  // Read when the tool list is sent, so it follows the BodyType master data.
   get bodyType() {
-    return { type: 'string', enum: bodyTypeNames(), description: 'Only when the user asked for a body type; the server picks one for refrigerated or oversized cargo' };
+    const names = bodyTypeNames();
+    return { type: 'string', ...(names.length ? { enum: names } : {}), description: 'Only when the user asked for a body type; the server picks one for refrigerated or oversized cargo' };
   },
   refrigerated: { type: 'boolean', description: 'True if the cargo needs temperature control; false if the user says it does not. Omit if unsure: the server infers it from the material' },
   hazardous: { type: 'boolean', description: 'True if the cargo is hazardous; false if the user says it is not' },
@@ -126,11 +131,12 @@ const snapshotOf = (b: ReadBooking) =>
     ? `contract:${b.chosen.map((c) => `${c.id}@${c.rate}`).sort().join(',')}`
     : `broadcast:${(b.broadcast?.carriers ?? []).map((c) => c.carrierId).sort().join(",")}`;
 
-/** Shipper: book a truck. Same validation, sourcing and audit as the booking screen. */
+/** Shipper: book a shipment. Same validation, sourcing and audit as the booking screen. */
 export const createBookingAction: ActionDefinition = {
   kind: 'CREATE_BOOKING',
   title: 'New booking',
   confirmLabel: 'Confirm booking',
+  cardOnly: [AVAILABILITY_LABEL],
   tool: {
     name: 'prepare_booking',
     label: 'Preparing the booking',
@@ -227,8 +233,7 @@ export const createBookingAction: ActionDefinition = {
           { key: 'weightUnit', label: 'Weight unit', kind: 'choice', options: WEIGHT_UNITS.map((u) => u.label), value: unitOf(unit).label },
         ],
       });
-      if (form) await attachPresets(ctx, form);
-      if (form && ctx.shown) (ctx.shown.form = form), (ctx.shown.lead = form.presets?.length ? why + ' ' + presetsLead(form.presets) : why);
+      if (form && ctx.shown) (ctx.shown.form = form), (ctx.shown.lead = why);
       return {
         prepared: false as const,
         problems: [{ field: title, problem: `${why} A form is already on screen. Say nothing more and do not call request_details.` }],
@@ -237,7 +242,8 @@ export const createBookingAction: ActionDefinition = {
 
     // A pickup time that has already passed (India time): say why and show the form again with a valid time.
     const nowIst = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 16);
-    if (pickupAt < nowIst) {
+    // With an explicit reporting time (the guided booking) that is the time that must not be past; the pickup default is only a placeholder.
+    if ((str(args.reportingAt) ? reportingAt : pickupAt) < nowIst) {
       const today = istToday();
       const when = pickupAt.slice(0, 10) === today ? 'today' : `on ${pickupAt.slice(0, 10)}`;
       const say = (iso: string) => {
@@ -303,7 +309,9 @@ export const createBookingAction: ActionDefinition = {
       }
       return {
         prepared: false,
-        error: `No carrier can be asked for ${pickup!.city} → ${drop!.city} with ${truckType ? (recommended ? 'any truck that fits' : truckType) : 'this truck'} on ${pickupDate}. ${served.length ? `This route has carriers for: ${served.join(', ')}. Tell the user and offer these truck types (check the weight fits).` : 'This route has no carriers for any truck type. They can change the route or date.'}`,
+        error: served.length
+          ? `No carrier can be asked for ${pickup!.city} → ${drop!.city} with ${truckType ? (recommended ? 'any truck that fits' : truckType) : 'this truck'} on ${pickupDate}. This route has carriers for: ${served.join(', ')}. Tell the user and offer these truck types (check the weight fits).`
+          : noCarrierMessage(`${pickup!.city} → ${drop!.city}`),
       };
     }
 
@@ -376,7 +384,10 @@ export const createBookingAction: ActionDefinition = {
       { label: 'Pickup', value: where(pickup!) },
       { label: 'Drop', value: where(drop!) },
       { label: 'Material', value: material },
-      { label: 'Pickup date', value: `${pickupAt.replace('T', ' ')}${timeDefault ? ` (default ${DEFAULT_REPORTING_TIME}; say if you want another time)` : ''}` },
+      // A reporting time given on its own (the guided steps) keeps its own line, so date and time can each be changed there.
+      ...(str(args.reportingAt)
+        ? [{ label: 'Pickup date', value: pickupDate }, { label: 'Reporting at', value: reportingAt.replace('T', ' ') }]
+        : [{ label: 'Pickup date', value: `${pickupAt.replace('T', ' ')}${timeDefault ? ` (default ${DEFAULT_REPORTING_TIME}; say if you want another time)` : ''}` }]),
       { label: 'Weight', value: weightLine(weight, unit) },
       recommended
         ? {
@@ -397,7 +408,8 @@ export const createBookingAction: ActionDefinition = {
       ['Budget', body.budget ? `₹${body.budget.toLocaleString('en-IN')}` : ''],
     ];
     for (const [label, value] of optional) if (value) lines.push({ label, value });
-
+    // What is known about free trucks right now; informs the card, is not part of what Confirm re-checks.
+    lines.push({ label: AVAILABILITY_LABEL, value: preview.availability.text });
     let offerSnapshot: string;
     // The carriers the booking would go to, each with a one-line review from this shipper's own history; the user can untick any.
     let options: { id: string; name: string; detail: string }[];

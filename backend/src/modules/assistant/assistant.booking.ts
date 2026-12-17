@@ -11,7 +11,6 @@ import { MAX_WEIGHT_TONNES } from '../trips/booking.validation';
 import type { ContractOption } from '../tender/sourcing.service';
 import type { Address } from '@prisma/client';
 import { matchAddress, norm, str, where } from './tools/booking.tools';
-import { presetsByRoute, routePresets } from './tools/smart-booking.tools';
 import { routeFromUserText } from './assistant.route';
 import { resolveSource, type FormField, type FormView } from './assistant.forms';
 import type { ToolContext } from './assistant.types';
@@ -81,6 +80,10 @@ export const parseWindow = (raw: unknown): number | undefined => {
   return QUOTE_WINDOWS.includes(n) ? n : undefined;
 };
 
+/** Why a route, truck and date cannot be offered to anyone. */
+export const noCarrierMessage = (route: string) =>
+  `I couldn't find a carrier for ${route}: none on contract and no trucks to broadcast to. Try a different route, truck type or date.`;
+
 export type Lane = Awaited<ReturnType<typeof laneInfo>>;
 
 /** Only what exists for this lane, truck and date: Contract needs a contract carrier, Broadcast needs trucks to ask. */
@@ -92,14 +95,37 @@ export function availableModes(lane: Lane): Mode[] {
 export function matchCarriers(raw: unknown, list: ContractOption[]): ContractOption[] | undefined {
   const t = (Array.isArray(raw) ? raw.join(', ') : str(raw)).toLowerCase();
   if (!t) return undefined;
+  // The form's own option labels ("ABC Logistics — ₹X"): by name, whatever the rate, so a ticked carrier is kept when its
+  // rate changed meanwhile (the card shows the new one) and "All India Movers — ₹X" is never read as "all".
+  if (t.includes(' — ₹')) {
+    const ticked = namedIn(t, list, (c) => `${c.name} — `);
+    return ticked.length ? ticked : undefined;
+  }
   if (/\ball\b/.test(t)) return list;
   if (/cheapest|lowest/.test(t)) return list.slice(0, 1);
-  const hit = list.filter((c) => t.includes(c.name.toLowerCase()));
+  const hit = namedIn(t, list, (c) => c.name);
   return hit.length ? hit : undefined;
 }
 
+/** The carriers whose key appears in the text, longest key first and each stretch of text used once ("ABC" never matches inside "ABC Logistics"). */
+function namedIn(text: string, list: ContractOption[], keyOf: (c: ContractOption) => string): ContractOption[] {
+  const keyed = list.map((c) => ({ c, key: keyOf(c).toLowerCase() })).filter((x) => x.key);
+  keyed.sort((a, b) => b.key.length - a.key.length);
+  const found = new Set<ContractOption>();
+  let rest = text;
+  for (const { c, key } of keyed)
+    if (rest.includes(key)) {
+      found.add(c);
+      rest = rest.split(key).join('\u0000');
+    }
+  return list.filter((c) => found.has(c));
+}
+
+/** One carrier as the multi-select submits it: name and contract rate. */
+export const carrierOption = (c: { name: string; rate: number }) => `${c.name} — ${inr(c.rate)}`;
+
 /** Carrier options as the multi-select shows them: "All carriers" (select all), then name and contract rate, cheapest first. */
-export const carrierOptions = (list: ContractOption[]) => ['All carriers', ...list.map((c) => `${c.name} — ${inr(c.rate)}`)];
+export const carrierOptions = (list: ContractOption[]) => ['All carriers', ...list.map(carrierOption)];
 
 export const contractText = (offered: { name: string; rate: number }[]) =>
   `Contract — ${offered.map((c) => `${c.name} ${inr(c.rate)}`).join(', ')}`;
@@ -146,9 +172,9 @@ export async function narrowSourcing(ctx: ToolContext, form: FormView): Promise<
 /** The unit and carrier-search words the user wrote (Latin text), as the form's option labels; undefined when none. */
 function said(userText: string | undefined) {
   const own = (userText ?? '').split(MODE_LABEL.CONTRACT).join('').split(MODE_LABEL.BROADCAST).join('');
-  const u = own.match(/(tonnes?|tons?|kgs?|kilos?|kilograms?|lbs?|pounds?)|ds*(t)/i);
+  const u = own.match(/\b(tonnes?|tons?|kgs?|kilos?|kilograms?|lbs?|pounds?)\b|\d\s*(t)\b/i);
   const unit = parseUnit(u?.[1] ?? u?.[2]);
-  return { unit: unit ? unitOf(unit).label : undefined, mode: parseMode(own.match(/(contract|broadcast)/i)?.[1]) };
+  return { unit: unit ? unitOf(unit).label : undefined, mode: parseMode(own.match(/\b(contract|broadcast)\b/i)?.[1]) };
 }
 
 /**
@@ -173,12 +199,6 @@ export async function completeBookingForm(ctx: ToolContext, form: FormView): Pro
   if (at('weight') < 0 && at('material') < 0 && at('pickupAt') < 0) return;
   await ensureRouteFields(ctx, form);
   const heard = said(ctx.userText);
-  await attachPresets(ctx, form);
-  // The route is still to be picked in the form: send the presets of every recent route for the client to show after both steps.
-  if (['pickup', 'drop'].some((k) => form.fields.some((f) => f.key === k && (f.value === undefined || f.value === '')))) {
-    const byRoute = await presetsByRoute(ctx);
-    if (byRoute.length) form.presetsByRoute = byRoute;
-  }
   // The weight unit sits beside the weight, tonnes unless the user said otherwise. The truck, packages, Contract or
   // Broadcast and the carriers are never asked: the server fills them in and shows them on the card.
   const unit: FormField = { key: 'weightUnit', label: 'Weight unit', kind: 'choice', options: WEIGHT_UNITS.map((u) => u.label), required: true };
@@ -245,28 +265,6 @@ export function parsePickupSlot(text: string, now: number = Date.now()): string 
   if (month < ist.getUTCMonth() - 6) year += 1;
   const h = (Number(m[3]) % 12) + (m[5].toLowerCase() === 'pm' ? 12 : 0);
   return `${year}-${two(month + 1)}-${two(Number(m[1]))}T${two(h)}:${m[4]}`;
-}
-/**
- * Once pickup and drop are known and something else is still to be asked, offer full sets from earlier bookings on
- * this route (form.presets). The form's own fields stay as they are; a preset only fills them in on the client.
- */
-export async function attachPresets(ctx: ToolContext, form: FormView): Promise<void> {
-  const val = (k: string) => {
-    const v = form.fields.find((f) => f.key === k)?.value;
-    return typeof v === 'string' ? v : '';
-  };
-  if (!val('pickup') || !val('drop')) return;
-  const open = ['material', 'weight', 'pickupAt'].some((k) => {
-    const f = form.fields.find((x) => x.key === k);
-    return f && (f.value === undefined || f.value === '');
-  });
-  if (!open) return;
-  const rows = await prisma.address.findMany({ where: { companyId: ctx.companyId, isActive: true } });
-  const pickup = matchAddress(rows.filter((a) => a.kind !== 'DROP'), val('pickup')).address;
-  const drop = matchAddress(rows.filter((a) => a.kind !== 'PICKUP'), val('drop')).address;
-  if (!pickup || !drop) return;
-  const presets = await routePresets(ctx, pickup, drop);
-  if (presets.length) form.presets = presets;
 }
 /**
  * A booking form the model built without the pickup and drop (the user already said them): resolve both from what the user

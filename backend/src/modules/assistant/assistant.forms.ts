@@ -6,7 +6,7 @@
 import { randomUUID } from 'crypto';
 import { prisma } from '../../lib/prisma';
 import { PACKAGE_UNITS } from '../../constants/master.constants';
-import { truckTypeNames } from '../masters/vehicle-type.service';
+import { bodyTypeNames, truckTypeNames } from '../masters/vehicle-type.service';
 import { CANCEL_REASON_LABEL, EXCEPTION_KINDS, FIX_KINDS } from '../trips/exception.service';
 import { where } from './tools/booking.tools';
 import { canonCities } from './assistant.places';
@@ -24,26 +24,21 @@ export interface FormField {
   required?: boolean;
   value?: string | number;
   unit?: string;
-}
-/** A full set of answers from an earlier booking on this route, one tap to fill: values use the form's own field keys. Never holds a price. */
-export interface FormPreset {
-  id: string;
-  label: string;
-  detail: string;
-  values: Record<string, string | number>;
+  /** Guided booking only: the places the user booked from or to lately (subset of options), newest first. */
+  recentOptions?: string[];
+  /** Guided booking only: option to a short hint, such as a truck type's capacity. */
+  optionHints?: Record<string, string>;
 }
 export interface FormView {
   id: string;
   title: string;
   fields: FormField[];
-  /** Up to 3 earlier bookings on the same route (booking forms only). */
-  presets?: FormPreset[];
-  /** Presets for every recent route, keyed by the exact pickup and drop option strings, for forms where the route is still to be picked. */
-  presetsByRoute?: { pickup: string; drop: string; presets: FormPreset[] }[];
 }
 
 export const MAX_FORM_FIELDS = 12;
 export const MAX_FORM_OPTIONS = 20;
+/** Saved places offered by the guided booking, whose list is searched by typing. */
+export const MAX_PLACES = 500;
 const MAX_TITLE = 80;
 const MAX_LABEL = 40;
 const MAX_OPTION = 80;
@@ -56,6 +51,7 @@ const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const title = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 const SIMPLE_SOURCES: Record<string, () => string[]> = {
   truckType: () => truckTypeNames(),
+  bodyType: () => bodyTypeNames(),
   packageUnit: () => [...PACKAGE_UNITS],
   weightUnit: () => WEIGHT_UNITS.map((u) => u.label),
   sourcingMode: () => Object.values(MODE_LABEL),
@@ -71,11 +67,11 @@ const SIMPLE_SOURCES: Record<string, () => string[]> = {
 };
 export const FORM_SOURCES = [...Object.keys(SIMPLE_SOURCES), 'pickupAddress', 'dropAddress', 'material'] as const;
 
-async function addressOptions(companyId: string, skipKind: 'DROP' | 'PICKUP'): Promise<string[]> {
+async function addressOptions(companyId: string, skipKind: 'DROP' | 'PICKUP', limit: number): Promise<string[]> {
   const rows = await prisma.address.findMany({
     where: { companyId, isActive: true, kind: { not: skipKind } },
     orderBy: { name: 'asc' },
-    take: MAX_FORM_OPTIONS,
+    take: limit,
   });
   return rows.map(where);
 }
@@ -98,9 +94,9 @@ async function materialOptions(companyId: string): Promise<string[]> {
 }
 
 /** Real choices for a source, for this company. Unknown sources give null. */
-export async function resolveSource(ctx: ToolContext, source: string): Promise<string[] | null> {
-  if (source === 'pickupAddress') return addressOptions(ctx.companyId, 'DROP');
-  if (source === 'dropAddress') return addressOptions(ctx.companyId, 'PICKUP');
+export async function resolveSource(ctx: ToolContext, source: string, places = MAX_FORM_OPTIONS): Promise<string[] | null> {
+  if (source === 'pickupAddress') return addressOptions(ctx.companyId, 'DROP', places);
+  if (source === 'dropAddress') return addressOptions(ctx.companyId, 'PICKUP', places);
   if (source === 'material') return materialOptions(ctx.companyId);
   const simple = SIMPLE_SOURCES[source];
   return simple ? simple().slice(0, MAX_FORM_OPTIONS) : null;
@@ -163,7 +159,7 @@ function matchOption(options: string[], value: string): string | undefined {
 }
 
 /** Checks and completes what the model sent. Returns null when nothing usable is left (the model then asks in text). */
-export async function buildForm(ctx: ToolContext, args: Record<string, unknown>): Promise<FormView | null> {
+export async function buildForm(ctx: ToolContext, args: Record<string, unknown>, places = MAX_FORM_OPTIONS): Promise<FormView | null> {
   const formTitle = clean(args.title, MAX_TITLE);
   if (!Array.isArray(args.fields)) return null;
   const fields: FormField[] = [];
@@ -178,13 +174,13 @@ export async function buildForm(ctx: ToolContext, args: Record<string, unknown>)
 
     let options: string[] | undefined;
     if (typeof f.source === 'string' && f.source) {
-      options = (await resolveSource(ctx, f.source)) ?? undefined;
+      options = (await resolveSource(ctx, f.source, places)) ?? undefined;
     } else if (Array.isArray(f.options)) {
       options = [...new Set(f.options.map((o) => clean(o, MAX_OPTION)).filter(Boolean))].slice(0, MAX_FORM_OPTIONS);
     }
     if (kind === 'choice' || kind === 'multi') {
       // A choice with no real options (empty master data, bad source) can only be typed.
-      if (options?.length) options = options.slice(0, MAX_FORM_OPTIONS);
+      if (options?.length) options = options.slice(0, Math.max(MAX_FORM_OPTIONS, places));
       else (kind = 'text'), (options = undefined);
     } else options = undefined;
 
@@ -247,13 +243,6 @@ function dropGuessedDateTimes(fields: FormField[]) {
   }
 }
 
-/** The line that points at the presets: names what was sent on this route before. */
-export function presetsLead(presets: FormPreset[]): string {
-  const names = [...new Set(presets.map((p) => String(p.values.material ?? '').toLowerCase()).filter(Boolean))].slice(0, 2);
-  const what = names.length ? names.join(' and ') : 'loads';
-  return `You've sent ${what} on this route before. Tap one below to reuse it, or fill in something new.`;
-}
-
 export const REQUEST_DETAILS_TOOL_NAME = 'request_details';
 
 /** Shared by the shipper and carrier toolsets. The form it builds is put on the turn, which then ends. */
@@ -304,7 +293,6 @@ export const REQUEST_DETAILS_TOOL: Tool = {
       };
     }
     if (ctx.shown) ctx.shown.form = form;
-    if (ctx.shown && form.presets?.length) ctx.shown.lead = presetsLead(form.presets);
     return { shown: true, next: 'The form is on screen. Say one short line and stop; the answers will come as a message.' };
   },
 };

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { Chip } from '@/components/ui/Chip';
 import { statusTone, toBlocks, type TextPart } from '@/utils/assistant.utils';
 import type { TripRef } from '@/types/assistant.types';
@@ -32,14 +33,20 @@ export function MessageText({
   content,
   trips,
   onNavigate,
+  stamp,
 }: {
   content: string;
   trips: TripRef[];
   onNavigate: () => void;
+  /** Sits at the end of the last paragraph, so a short message stays one line high. */
+  stamp?: ReactNode;
 }) {
+  const blocks = toBlocks(content, trips);
+  const lastP = blocks.length - 1;
+  const tail = blocks[lastP]?.kind === 'p';
   return (
     <div className="space-y-1.5 break-words">
-      {toBlocks(content, trips).map((b, i) =>
+      {blocks.map((b, i) =>
         b.kind === 'cards' ? (
           <ul key={i} className="divide-y divide-dashed divide-line-strong">
             {b.rows.map((r, j) => (
@@ -75,6 +82,7 @@ export function MessageText({
         ) : b.kind === 'p' ? (
           <p key={i} className={i === 0 && b.parts.every((p) => p.bold) ? 'text-[14px] font-bold' : undefined}>
             <Parts parts={b.parts} onNavigate={onNavigate} />
+            {tail && i === lastP && stamp}
           </p>
         ) : (
           (() => {
@@ -91,6 +99,7 @@ export function MessageText({
           })()
         ),
       )}
+      {!tail && stamp && <div className="flow-root">{stamp}</div>}
     </div>
   );
 }

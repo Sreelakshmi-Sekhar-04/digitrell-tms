@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { USERS, expect, loginUi, test } from './helpers';
 import { reportAt } from './trips.helpers';
+import { chooseMethod, chooseRoute, pickTruck, tickContract } from './booking.form.helpers';
 
 const field = (page: Page, label: string) =>
   page.getByLabel(new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\*| \\(optional\\))?$`));
@@ -9,11 +10,12 @@ test.describe('Booking form: materials', () => {
   test('two rows, oversized needs dimensions, review lists each line, then confirm', async ({ page }) => {
     await loginUi(page, USERS.shipperHead, '/shipments/new');
     await page.getByRole('button', { name: 'Clear' }).click();
-    await field(page, 'Pickup').selectOption({ label: 'Ambattur DC, Chennai' });
-    await field(page, 'Drop').selectOption({ label: 'Hosur Plant, Bengaluru' });
+    await chooseMethod(page, 'Contract');
+    await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
+    await pickTruck(page, '32ft MXL');
     await field(page, 'Weight').fill('12');
     await field(page, 'Reporting time').fill(reportAt());
-    await page.getByText('32 ft MXL', { exact: true }).click();
+    await tickContract(page, 'Kaveri Roadlines');
 
     await field(page, 'Material name').fill('Machine frames');
     await field(page, 'Qty').fill('4');
@@ -23,7 +25,6 @@ test.describe('Booking form: materials', () => {
     await field(page, 'Qty').nth(1).fill('25');
     await page.getByLabel(/^Unit/).nth(2).selectOption('Pieces'); // row 2 package unit (row 1 has two unit selects)
     await page.getByRole('checkbox', { name: /Oversized/ }).check();
-    await page.getByRole('radio', { name: /^Contract/ }).check(); // how to find a carrier is required; the suggested carrier is pre-ticked
 
     await page.getByRole('button', { name: 'Review and confirm' }).click();
     await expect(page.getByText('Enter the length.').first()).toBeVisible();

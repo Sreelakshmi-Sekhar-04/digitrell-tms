@@ -23,6 +23,17 @@ assistantRouter.get('/conversations/:id', assistantController.conversation);
 assistantRouter.post('/actions/:id/confirm', assistantController.confirmAction);
 assistantRouter.post('/actions/:id/switch', assistantController.switchAction);
 assistantRouter.post('/actions/:id/cancel', assistantController.cancelAction);
+/** Guided booking (click-first chat): the grouped form, and its answers prepared as a card (nothing is booked). */
+assistantRouter.get('/guide/booking-form', assistantController.guidedBookingForm);
+/** Past shipments to repeat matching ?q= (reference, place, truck, goods, carrier); never cancelled or rejected ones. */
+assistantRouter.get('/guide/booking-templates', assistantController.guidedBookingTemplates);
+assistantRouter.get('/guide/booking-carriers', assistantController.guidedBookingCarriers);
+/** The shipper's active contracts, and who runs a route with a free truck (the same services as /bookings/contracts and /bookings/route-availability). */
+assistantRouter.get('/guide/booking-contracts', assistantController.guidedBookingContracts);
+assistantRouter.get('/guide/route-availability', assistantController.guidedRouteAvailability);
+assistantRouter.post('/guide/booking', assistantController.guidedBooking);
+/** Guided action (carrier): a tapped option prepared by its action as a card (same roles and rules); nothing changes yet. */
+assistantRouter.post('/guide/action', assistantController.guidedAction);
 
 /** Serves the assistant to one company type and lets every other request fall through to the next module. */
 const assistantFor = (type: 'SHIPPER' | 'CARRIER') => (req: Request, res: Response, next: NextFunction) =>

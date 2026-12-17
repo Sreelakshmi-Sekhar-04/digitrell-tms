@@ -16,6 +16,7 @@ export const SUGGESTIONS_PROMPT = `End every final answer (not a tool-calling me
 - 2 to 4 short strings, each at most ${MAX_SUGGESTION_LENGTH} characters, written as the USER's next message in the user's language.
 - If you asked a question or need a choice, give the concrete answers from tool results or the user's words (real carriers, shipments, trucks, addresses, Yes/No); never invent options. Otherwise the most useful next steps.
 - After a prepare_ action card, never suggest confirming, approving, cancelling, yes or no (the card's buttons do that); suggest changes such as "Change pickup date".
+- Order them most useful first: the chat shows only the first two and puts the rest behind "More options".
 - Use [] when nothing fits (for example after an error). Never mention this line.`;
 
 /** Words that mean confirm, approve, cancel, yes or no, in English and common Indian languages (romanised and native). */

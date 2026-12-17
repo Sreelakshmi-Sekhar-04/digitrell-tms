@@ -1,79 +1,134 @@
-import { useState } from 'react';
+'use client';
 
-/** Pill used by form options. Selected options use their own class list in AssistantForm, never both. */
-export const CHIP_CLASS =
-  'min-h-[44px] rounded-btn border border-line-strong bg-white px-3 py-1.5 text-left text-[13px] font-semibold leading-snug text-brand-dark hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60 lg:min-h-[36px]';
+import Link from 'next/link';
+import { Chip, TripStatusChip } from '@/components/ui/Chip';
+import { OPTION_HINT_CLASS, OPTION_HINT_SELECTED_CLASS, TEXT, optionClass } from '@/constants/assistant.styles';
+import { VISIBLE_CHOICES } from '@/utils/assistant-talk/chips';
+import { safeHref } from '@/utils/assistant.utils';
+import type { GuideChip } from '@/types/assistant.types';
 
-/** Buttons under a message: white, thin border, teal bold text, as wide as the text (wrapping when long). */
-const PILL =
-  'inline-flex min-h-[44px] max-w-full items-center gap-1.5 rounded-btn border border-line-strong bg-white px-3 py-1.5 text-left text-[13px] font-semibold leading-snug text-brand-dark hover:border-brand hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60 lg:min-h-[36px]';
-/** The one main button of a group: solid teal. */
-const PILL_PRIMARY =
-  'inline-flex min-h-[44px] max-w-full items-center gap-1.5 rounded-btn border border-brand bg-brand px-3 py-1.5 text-left text-[13px] font-semibold leading-snug text-white hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-60 lg:min-h-[36px]';
-
-export const pillClass = (primary?: boolean) => (primary ? PILL_PRIMARY : PILL);
-
-interface Props {
-  items: string[];
-  onPick: (text: string) => void;
-  testId: string;
-  label?: string;
-  disabled?: boolean;
-}
-
-/** Reply suggestions under the latest assistant message. */
-export function SuggestionChips({ items, onPick, testId, label = 'Suggested replies', disabled }: Props) {
-  if (items.length === 0) return null;
-  return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
-      {items.map((q) => (
-        <button key={q} type="button" onClick={() => onPick(q)} disabled={disabled} data-testid={testId} className={PILL}>
-          <span aria-hidden="true">{emojiFor(q)}</span>
-          <span className="min-w-0 break-words">{q}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-const emojiFor = (q: string) => {
+/** A decorative emoji that fits a choice; the button's name stays the label (the emoji is aria-hidden). */
+export const emojiFor = (q: string): string => {
   const t = q.toLowerCase();
-  if (/\b(yes|confirm|go ahead|proceed|accept|approve)/.test(t)) return '✅';
-  if (/\b(no|cancel|discard)\b/.test(t)) return '❌';
-  if (/^(change|edit|use)\b/.test(t)) return '✏️';
-  if (/book|assign/.test(t)) return '🚚';
-  if (/approval|waiting/.test(t)) return '⏳';
-  if (/award|quote/.test(t)) return '🏆';
-  if (/road|transit/.test(t)) return '🛣️';
-  if (/where|latest|track|status/.test(t)) return '📍';
-  if (/invoice|due|bill|pay/.test(t)) return '🧾';
-  if (/deliver|pod|upload|document/.test(t)) return '📄';
-  if (/claim|problem|delay|late/.test(t)) return '⚠️';
-  if (/carrier|truck|driver|fleet/.test(t)) return '🚛';
-  if (/show|list|more|detail|summar/.test(t)) return '📋';
-  return '💬';
+  const has = (words: string) => new RegExp('\\b(' + words + ')', 'i').test(t);
+  if (/^(change|edit)\b/.test(t)) return '✏️';
+  if (has('yes\\b|confirm|go ahead|proceed|accept|approve\\b|done\\b')) return '✅';
+  if (has('no\\b|cancel|discard|stop\\b')) return '❌';
+  if (has('repeat')) return '🔁';
+  if (has('contract')) return '📑';
+  if (has('broadcast')) return '📣';
+  if (has('book|assign|new shipment|create')) return '🚚';
+  if (has('approval|waiting|pending')) return '⏳';
+  if (has('award|quote')) return '🏆';
+  if (has('on the road|in transit')) return '🛣️';
+  if (has('where|latest|track|status')) return '📍';
+  if (has('invoice|due\\b|bill|pay')) return '🧾';
+  if (has('deliver|pod\\b|upload|document')) return '📄';
+  if (has('claim|problem|delay|late\\b|exception')) return '⚠️';
+  if (has('menu|back\\b|home')) return '🏠';
+  if (has('carriers?\\b|trucks?\\b|drivers?\\b|fleet|vehicle')) return '🚛';
+  if (has('show|view|list|more|detail|summar|report')) return '📋';
+  return ''; // names, places and values stay plain
 };
 
-/** Starters shown before "More options" is pressed. */
-const STARTERS_SHOWN = 2;
+interface Props {
+  chips: GuideChip[];
+  onPick: (chip: GuideChip) => void;
+  /** Opens More options: the rest of the choices as one list. */
+  onMore: () => void;
+  /** More options was already opened for this message. */
+  expanded?: boolean;
+  disabled?: boolean;
+  isSelected?: (chip: GuideChip) => boolean;
+  /** A choice of an older conversation cannot be used any more. */
+  isLive?: (chip: GuideChip) => boolean;
+  onNavigate: () => void;
+  label?: string;
+}
 
-/** Empty-chat starter actions, each as wide as its text: the first two, the rest behind "More options". */
-export function StarterChips({ items, onPick, testId, label, disabled }: Props) {
-  const [expanded, setExpanded] = useState(false);
-  const shown = expanded ? items : items.slice(0, STARTERS_SHOWN);
+/**
+ * The only chips of the chat: everything a reply offers is one ordered list; the first two show, and anything left is
+ * behind one "More options" chip. Records show as compact rows.
+ */
+export function SuggestionChips({ chips, onPick, onMore, expanded, disabled, isSelected, isLive, onNavigate, label = 'Choices' }: Props) {
+  if (chips.length === 0) return null;
+  const shown = chips.slice(0, VISIBLE_CHOICES);
+  const hasMore = chips.length > VISIBLE_CHOICES;
+  const rows = shown.filter((c) => c.kind === 'record');
+  const pills = shown.filter((c) => c.kind !== 'record');
+
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1.5">
-      {shown.map((q) => (
-        <button key={q} type="button" onClick={() => onPick(q)} disabled={disabled} data-testid={testId} className={PILL}>
-          <span aria-hidden="true">{emojiFor(q)}</span>
-          <span className="min-w-0 break-words">{q}</span>
+    <div role="group" aria-label={label} className="mt-1.5 flex flex-col items-start gap-1.5" data-testid="assistant-chips">
+      {rows.map((c) => (
+        <button
+          key={c.label}
+          type="button"
+          disabled={disabled || !c.intent || (isLive && !isLive(c))}
+          onClick={() => onPick(c)}
+          data-testid="assistant-chip"
+          data-value={c.label}
+          className="flex w-full min-w-0 flex-col gap-0.5 rounded-btn border border-line bg-white px-3 py-1.5 text-left transition enabled:hover:border-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-default disabled:opacity-70 [@media(pointer:coarse)]:min-h-[40px]"
+        >
+          <span className="flex w-full min-w-0 items-center justify-between gap-1.5">
+            <span className={`truncate ${TEXT.subheading} text-ink`}>{c.label}</span>
+            {c.record?.status && <TripStatusChip status={c.record.status} />}
+            {c.record?.badge && <Chip tone={c.record.tone}>{c.record.badge}</Chip>}
+          </span>
+          {c.sub && <span className={`truncate ${TEXT.small} text-ink-soft`}>{c.sub}</span>}
+          {c.record?.meta && <span className={`line-clamp-1 ${TEXT.meta} text-ink-muted`}>{c.record.meta}</span>}
         </button>
       ))}
-      {items.length > STARTERS_SHOWN && (
-        <button type="button" onClick={() => setExpanded((e) => !e)} aria-expanded={expanded} data-testid={`${testId}-more`} className={PILL}>
-          <span aria-hidden="true">{expanded ? '➖' : '➕'}</span>
-          {expanded ? 'Fewer options' : 'More options'}
-        </button>
+      {(pills.length > 0 || hasMore) && (
+        <div className="flex flex-wrap gap-1.5">
+          {pills.map((c) => {
+            const on = !!isSelected?.(c);
+            const off = disabled || (isLive ? !isLive(c) : false);
+            const href = c.kind === 'link' ? safeHref(c.href) : null;
+            const hint = [c.hint, c.suggested ? 'Suggested' : ''].filter(Boolean).join(' · ');
+            const inner = (
+              <>
+                {c.kind !== 'link' && emojiFor(c.label) && <span aria-hidden="true" className="deco" data-icon={emojiFor(c.label)} />}
+                <span className="min-w-0 break-words">{c.label}</span>
+                {hint && <span className={on ? OPTION_HINT_SELECTED_CLASS : OPTION_HINT_CLASS}>{hint}</span>}
+              </>
+            );
+            if (c.kind === 'link')
+              return href ? (
+                <Link key={c.label} href={href} onClick={onNavigate} data-testid="assistant-chip" data-value={c.label} className={optionClass(false)}>
+                  {inner}
+                  <span aria-hidden="true">→</span>
+                </Link>
+              ) : null;
+            return (
+              <button
+                key={c.label}
+                type="button"
+                aria-pressed={on}
+                disabled={off || !c.intent}
+                onClick={() => onPick(c)}
+                data-testid="assistant-chip"
+                data-value={c.label}
+                title={c.sub}
+                className={optionClass(on)}
+              >
+                {inner}
+              </button>
+            );
+          })}
+          {hasMore && !expanded && (
+            <button
+              type="button"
+              onClick={onMore}
+              disabled={disabled}
+              data-testid="assistant-more"
+              aria-expanded={false}
+              className={`${optionClass(false)} border-dashed text-brand-dark`}
+            >
+              <span aria-hidden="true" className="deco" data-icon="➕" />
+              More options
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

@@ -264,9 +264,7 @@ async function runTurn(
     // A form ends the turn: the user answers it as their next message.
     if (shown.form) {
       const reasked = !!lastAssistant?.content.includes('[form asked:');
-      // The presets line keeps the route confirmed when the form was asked again.
-      const lead = shown.lead && reasked && shown.form.presets?.length && !ctx.prepareRejected ? [routeLine(shown.form), shown.lead].filter(Boolean).join(' ') : shown.lead;
-      reply = lead ?? formReply(split.text, shown.form, reasked, !!ctx.prepareRejected);
+      reply = shown.lead ?? formReply(split.text, shown.form, reasked, !!ctx.prepareRejected);
       // The saved copy carries a compact note of what the form asked and what is known, so later turns keep it.
       const done = await save({ role: 'assistant', content: `${reply}${formNote(shown.form)}` });
       lastAssistantId = done.id;

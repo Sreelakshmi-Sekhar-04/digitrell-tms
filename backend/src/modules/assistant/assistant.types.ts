@@ -124,6 +124,8 @@ export interface ActionDefinition {
   kind: string;
   title: string;
   confirmLabel: string;
+  /** Labels of summary lines shown on the card but not returned to the AI model. */
+  cardOnly?: string[];
   danger?: boolean;
   /** The prepare_<kind> tool the model calls. */
   tool: { name: string; description: string; parameters: Record<string, unknown>; label?: string };

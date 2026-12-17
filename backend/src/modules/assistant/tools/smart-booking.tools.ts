@@ -3,7 +3,7 @@
  * shipments as suggestions to repeat, each checked against today's masters. Nothing here changes data, and
  * no price from an old shipment is ever returned: rates are only the carriers' names on contract right now.
  */
-import type { Address, Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../../../lib/prisma';
 import { DAY_MS } from '../../../constants/time.constants';
 import { istToday } from '../../../utils/date.utils';
@@ -11,9 +11,8 @@ import { isoDate } from '../../../utils/format.utils';
 import { recommendTruck, refreshVehicleMasters, truckTypeNames } from '../../masters/vehicle-type.service';
 import { broadcastEligible, contractList } from '../../tender/sourcing.service';
 import { redact } from '../assistant.redact';
-import { nextPickupSlots, parseUnit, suggestPackages, toTonnes, weightProblem } from '../assistant.booking';
-import type { FormPreset } from '../assistant.forms';
-import type { Tool, ToolContext } from '../assistant.types';
+import { parseUnit, toTonnes, weightProblem } from '../assistant.booking';
+import type { Tool } from '../assistant.types';
 import { where, str } from './booking.tools';
 import { peopleNames } from './tool.helpers';
 
@@ -37,87 +36,6 @@ export const fetchRecentTrips = (companyId: string, extra: Prisma.TripWhereInput
     take,
   });
 
-const PRESET_LIMIT = 3;
-const ROUTE_LIMIT = 10;
-type RecentTrip = Awaited<ReturnType<typeof fetchRecentTrips>>[number];
-
-/** Distinct (material, weight, truck) sets from these trips, most frequent then most recent first, as presets. Never a price. */
-async function buildPresets(ctx: ToolContext, trips: RecentTrip[], names: string[]): Promise<FormPreset[]> {
-  const groups = new Map<string, { first: RecentTrip; count: number }>();
-  for (const t of trips) {
-    const key = [t.materials[0]?.name ?? t.material, String(t.weightKg), t.truckType].join('|');
-    const g = groups.get(key);
-    if (g) g.count++;
-    else groups.set(key, { first: t, count: 1 });
-  }
-  const ranked = [...groups.values()].sort((a, b) => b.count - a.count).slice(0, PRESET_LIMIT);
-  const slots = nextPickupSlots();
-  const presets: FormPreset[] = [];
-  for (const { first: t } of ranked) {
-    const material = redact(t.materials[0]?.name ?? t.material, names);
-    if (!material || t.weightKg == null) continue;
-    const tonnes = Number(t.weightKg) / 1000;
-    const values: Record<string, string | number> = { material, weight: tonnes, weightUnit: 'tonnes' };
-    // The nearest upcoming slot at or after the usual hour (9 am when unknown); none left today means the first slot of a later day.
-    const usual = t.reportingAt ? new Date(t.reportingAt.getTime() + 330 * 60_000).getUTCHours() : 9;
-    const slot =
-      slots.find((s) => Number(s.iso.slice(11, 13)) >= usual) ??
-      slots.find((s) => s.iso.slice(0, 10) > slots[0].iso.slice(0, 10)) ??
-      slots[0];
-    if (slot) values.pickupAt = slot.label;
-    // The package count shown is the one the booking will suggest for this weight, so card and preset agree.
-    const pk = await suggestPackages(ctx.companyId, material, tonnes * 1000);
-    const on = new Date(t.createdAt.getTime() + 330 * 60_000);
-    const detail = [
-      `Last on ${on.getUTCDate()} ${on.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })}`,
-      `${pk.qty} ${pk.unit}`,
-      t.truckType ?? '',
-      t.carrier?.name ?? '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
-    presets.push({ id: `preset-${presets.length + 1}`, label: `${material} · ${tonnes} t`, detail, values });
-  }
-  return presets;
-}
-
-const carrierIdsOf = (trips: RecentTrip[]) => trips.map((t) => t.carrierId).filter((x): x is string => !!x);
-
-/**
- * Full sets of answers from earlier bookings on this route (same pickup and drop address, else the same city pair).
- * Company-scoped, active addresses only.
- */
-export async function routePresets(ctx: ToolContext, pickup: Address, drop: Address): Promise<FormPreset[]> {
-  const active = { pickupAddress: { isActive: true }, dropAddress: { isActive: true } };
-  let trips = await fetchRecentTrips(ctx.companyId, { pickupAddressId: pickup.id, dropAddressId: drop.id, ...active });
-  if (!trips.length)
-    trips = await fetchRecentTrips(ctx.companyId, {
-      pickupAddress: { city: pickup.city, isActive: true },
-      dropAddress: { city: drop.city, isActive: true },
-    });
-  return buildPresets(ctx, trips, await peopleNames(ctx.companyId, carrierIdsOf(trips)));
-}
-
-/**
- * Presets for every route the company has booked lately (one query), keyed by the exact "Name, City" strings of the form's
- * pickup and drop options, so the client can show them as soon as the user picks both. At most ROUTE_LIMIT routes.
- */
-export async function presetsByRoute(ctx: ToolContext): Promise<{ pickup: string; drop: string; presets: FormPreset[] }[]> {
-  const trips = await fetchRecentTrips(ctx.companyId, { pickupAddress: { isActive: true }, dropAddress: { isActive: true } }, 100);
-  const byRoute = new Map<string, RecentTrip[]>();
-  for (const t of trips) {
-    if (t.pickupAddress!.kind === 'DROP' || t.dropAddress!.kind === 'PICKUP') continue;
-    const key = `${t.pickupAddressId}|${t.dropAddressId}`;
-    byRoute.set(key, [...(byRoute.get(key) ?? []), t]);
-  }
-  const names = await peopleNames(ctx.companyId, carrierIdsOf(trips));
-  const out: { pickup: string; drop: string; presets: FormPreset[] }[] = [];
-  for (const group of [...byRoute.values()].slice(0, ROUTE_LIMIT)) {
-    const presets = await buildPresets(ctx, group, names);
-    if (presets.length) out.push({ pickup: where(group[0].pickupAddress!), drop: where(group[0].dropAddress!), presets });
-  }
-  return out;
-}
 export const SMART_BOOKING_TOOLS: Tool[] = [
   {
     spec: {

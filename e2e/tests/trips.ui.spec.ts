@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
+import { chooseMethod, chooseRoute, pickTruck, tickContract, truckSuggestion } from './booking.form.helpers';
 import { book, carrierAccepts, carrierPasses, refs, reportAt } from './trips.helpers';
 
 /** A form field by its visible label, ignoring the "*" / "(optional)" suffix. */
@@ -7,39 +8,40 @@ const field = (page: Page, label: string) =>
   page.getByLabel(new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\*| \\(optional\\))?$`));
 
 test.describe('Book a shipment', () => {
-  // Product bug (reported): on an empty form the new "choose how to find a carrier" check runs before the server check and its
-  // message is not shown (the mode cards appear only once the lane is known), so Review and confirm does nothing visible.
-  test.fixme('empty form lists what is missing', async ({ page }) => {
+  test('an empty form shows only the method and no Review button; Review lists what is missing once method, route and truck are chosen', async ({ page }) => {
     await loginUi(page, USERS.shipperHead, '/shipments/new');
     await page.getByRole('button', { name: 'Clear' }).click();
+    await expect(page.getByRole('button', { name: 'Review and confirm' })).toHaveCount(0);
+    await chooseMethod(page, 'Broadcast');
+    await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
+    await pickTruck(page, '32ft MXL');
     await page.getByRole('button', { name: 'Review and confirm' }).click();
-    for (const msg of ['Enter the pickup address.', 'Enter the drop address.', 'Enter the reporting time.', 'Choose truck type.', 'Enter the material name.', 'Enter how many packages.', 'Choose the package unit.', 'Enter the weight in tonnes, e.g. 14.']) {
-      await expect(page.getByText(msg)).toBeVisible();
+    for (const msg of ['Enter the reporting time.', 'Enter the material name.', 'Enter how many packages.', 'Choose the package unit.', 'Enter the weight in tonnes, e.g. 14.']) {
+      await expect(page.getByText(msg).first()).toBeVisible();
     }
   });
 
   test('a full booking in Contract mode is confirmed and lands on the trip', async ({ page }) => {
     await loginUi(page, USERS.shipperHead, '/shipments/new');
     await page.getByRole('button', { name: 'Clear' }).click();
-    await field(page, 'Pickup').selectOption({ label: 'Ambattur DC, Chennai' });
-    await field(page, 'Drop').selectOption({ label: 'Hosur Plant, Bengaluru' });
+    await chooseMethod(page, 'Contract');
+    await expect(page.getByTestId('finalize-carrier')).toHaveCount(0); // the method alone shows no carrier
+    await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
+    await pickTruck(page, '32ft MXL');
     await field(page, 'Weight').fill('14');
     await field(page, 'Reporting time').fill(reportAt());
-    await page.getByText('32 ft MXL', { exact: true }).click();
     await field(page, 'Material name').fill('Biscuits (packed cartons)');
-  await field(page, 'Qty').fill('10');
-  await page.getByLabel(/^Unit/).first().selectOption('Cartons');
+    await field(page, 'Qty').fill('10');
+    await page.getByLabel(/^Unit/).first().selectOption('Cartons');
     await expect(field(page, 'Budget (₹)')).toBeVisible(); // optional; only the shipper ever sees it
-    // The mode must be chosen before the review; the list of carriers appears with Contract.
-    await page.getByRole('button', { name: 'Review and confirm' }).click();
-    await expect(page.getByText('Choose how to find a carrier.')).toBeVisible();
-    await page.getByRole('radio', { name: /^Contract/ }).check();
+    // Route, truck and date are known: the carriers at their contract rate are listed, none ticked for the shipper.
     const onContract = page.getByRole('group', { name: 'Carriers on contract for this route' });
+    await expect(onContract.getByRole('checkbox', { checked: true })).toHaveCount(0);
+    await tickContract(page, 'Deccan Freight Carriers');
     await expect(onContract).toContainText('Deccan Freight Carriers');
     await expect(onContract).toContainText('₹43,800');
     await expect(onContract).not.toContainText('Sai Ganesh'); // no contract rate
-    await page.getByRole('checkbox', { name: /Kaveri Roadlines/ }).uncheck(); // the suggested carrier starts ticked
-    await page.getByRole('checkbox', { name: /Deccan Freight Carriers/ }).check();
+    await expect(onContract.getByRole('checkbox', { name: /Kaveri Roadlines/ })).not.toBeChecked(); // covers the route, never added for the shipper
     await page.getByRole('button', { name: '+ Receiver contact and notes' }).click();
     await field(page, 'Delivery order no.').fill('PO-77810');
     await page.getByRole('button', { name: 'Review and confirm' }).click();
@@ -62,48 +64,53 @@ test.describe('Book a shipment', () => {
   test('a lane with no contract rate explains what to do, blocks the booking and keeps the form', async ({ page }) => {
     await loginUi(page, USERS.shipperHead, '/shipments/new');
     await page.getByRole('button', { name: 'Clear' }).click();
-    await field(page, 'Pickup').selectOption({ label: 'Ambattur DC, Chennai' });
-    await field(page, 'Drop').selectOption({ label: 'Medchal DC, Hyderabad' });
-    await field(page, 'Weight').fill('5');
-    await field(page, 'Reporting time').fill(reportAt());
-    await page.getByText('14 ft', { exact: true }).click();
-    await field(page, 'Material name').fill('Snacks');
-  await field(page, 'Qty').fill('10');
-  await page.getByLabel(/^Unit/).first().selectOption('Cartons');
-    // Nobody serves this route either way: both methods stay selectable and each says what to do next.
-    await page.getByRole('button', { name: 'Review and confirm' }).click();
-    await expect(page.getByText('Choose how to find a carrier.')).toBeVisible();
+    await chooseMethod(page, 'Broadcast');
+    await chooseRoute(page, 'Ambattur DC, Chennai', 'Medchal DC, Hyderabad');
+    // Nobody serves this route either way: no truck is offered, and the page says what to do next. Nothing can be reviewed.
+    const none = page.getByTestId('no-truck-suggestion');
+    await expect(none).toBeVisible();
+    await expect(none.getByRole('button', { name: 'Change route' })).toBeVisible();
+    await expect(none.getByRole('button', { name: /^Switch to/ })).toHaveCount(0);
+    await expect(page.getByTestId('truck-suggestion')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Review and confirm' })).toHaveCount(0);
     await page.getByRole('radio', { name: /^Contract/ }).check();
-    await expect(page.getByText('No contract carriers for this route yet.')).toBeVisible();
-    await page.getByRole('radio', { name: /^Broadcast/ }).check();
-    await expect(page.getByText('No trucks available for this route yet.')).toBeVisible();
-    await page.getByRole('button', { name: 'Review and confirm' }).click();
-    await expect(page.getByText('No trucks available for this route yet. Use Contract or change the route.')).toBeVisible();
+    await expect(none).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toHaveCount(0);
-    await expect(field(page, 'Material name')).toHaveValue('Snacks');
+    // Change route returns to the pickup; a route that is run offers trucks again.
+    await none.getByRole('button', { name: 'Change route' }).click();
+    await expect(field(page, 'Pickup')).toBeFocused();
+    await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
+    await expect(truckSuggestion(page, '32ft MXL')).toBeVisible();
   });
 
   test('draft survives leaving the page; repeat fills the form in one click', async ({ page }) => {
     await loginUi(page, USERS.shipperHead, '/shipments/new');
     await page.getByRole('button', { name: 'Clear' }).click();
+    await chooseMethod(page, 'Broadcast');
+    await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
+    await pickTruck(page, '32ft MXL');
     await field(page, 'Weight').fill('9.5');
     await field(page, 'Reporting time').fill(reportAt());
     await field(page, 'Material name').fill('Draft check');
-  await field(page, 'Qty').fill('10');
-  await page.getByLabel(/^Unit/).first().selectOption('Cartons');
+    await field(page, 'Qty').fill('10');
+    await page.getByLabel(/^Unit/).first().selectOption('Cartons');
     await page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('link', { name: /^Shipments/ }).click();
     await page.getByRole('link', { name: '+ Book a shipment' }).click(); // from the Trips page; no longer in the menu
     await expect(field(page, 'Material name')).toHaveValue('Draft check');
     await expect(field(page, 'Weight')).toHaveValue('9.5');
+    // The draft keeps the method, route and truck: the truck is still suggested, so it stays chosen.
+    await expect(page.getByRole('radio', { name: /^Broadcast/ })).toBeChecked();
+    await expect(truckSuggestion(page, '32ft MXL').getByRole('radio')).toBeChecked();
 
     const repeat = page.getByRole('button', { name: /Chennai → Bengaluru/ }).first();
     await repeat.click();
     await expect(field(page, 'Pickup')).toHaveValue(/.+/);
-    await expect(page.getByRole('radio', { name: /^32 ft MXL/ })).toBeChecked();
+    await expect(truckSuggestion(page, '32ft MXL').getByRole('radio')).toBeChecked();
     await field(page, 'Qty').fill('10'); // repeat keeps the material names; quantity and unit are re-entered
     await page.getByLabel(/^Unit/).first().selectOption('Cartons');
     await field(page, 'Reporting time').fill(reportAt());
-    await page.getByRole('radio', { name: /^Contract/ }).check();
+    await chooseMethod(page, 'Contract');
+    await tickContract(page, 'Kaveri Roadlines');
     await page.getByRole('button', { name: 'Review and confirm' }).click();
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
     await page.getByRole('button', { name: 'Edit' }).click();
