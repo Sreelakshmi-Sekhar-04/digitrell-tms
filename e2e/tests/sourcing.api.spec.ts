@@ -149,7 +149,7 @@ test.describe('CONTRACT mode', () => {
 });
 
 test.describe('BROADCAST mode', () => {
-  // Madurai → a fresh city, 17ft. NorthStar and Deccan are on contract; Kaveri and Sai Ganesh are lane carriers who quote.
+  // Madurai → a fresh city, 19ft. NorthStar and Deccan are on contract; Kaveri and Sai Ganesh are lane carriers who quote.
   test('contract carriers accept at their rate, others quote; contract carrier cannot quote; re-quote updates in place', async ({ request }) => {
     const { anita, vijay, arjun } = await people(request);
     const r = await refs(anita);
@@ -179,11 +179,11 @@ test.describe('BROADCAST mode', () => {
       expect(await errCode(useQuote)).toBe('USE_QUOTE');
 
       const valid = new Date(Date.now() + 2 * 86400_000).toISOString();
-      const q1 = await vijay.post(`/carrier/loads/${trip.id}/quote`, { amount: 18000, includes: 'Loading and unloading', truckTypeOffered: '17ft', transitDays: 2, validUntil: valid, note: 'Truck ready tomorrow' });
+      const q1 = await vijay.post(`/carrier/loads/${trip.id}/quote`, { amount: 18000, includes: 'Loading and unloading', truckTypeOffered: '19ft', transitDays: 2, validUntil: valid, note: 'Truck ready tomorrow' });
       expect(q1.status(), await q1.text()).toBe(200);
       t = await getTrip(anita, trip.id);
       expect(t.status).toBe('QUOTES_REQUESTED'); // Deccan and Sai still to answer
-      expect(quoteOf(t, 'Kaveri Roadlines')).toMatchObject({ status: 'QUOTED', amount: 18000, isContract: false, includes: 'Loading and unloading', truckTypeOffered: '17ft', transitDays: 2, note: 'Truck ready tomorrow' });
+      expect(quoteOf(t, 'Kaveri Roadlines')).toMatchObject({ status: 'QUOTED', amount: 18000, isContract: false, includes: 'Loading and unloading', truckTypeOffered: '19ft', transitDays: 2, note: 'Truck ready tomorrow' });
       expect(quoteOf(t, 'NorthStar Logistics')).toMatchObject({ status: 'QUOTED', amount: 19000, isContract: true });
       expect(t.canAward).toBe(true);
       const mine = (await (await vijay.get(`/carrier/loads/${trip.id}`)).json()).load;

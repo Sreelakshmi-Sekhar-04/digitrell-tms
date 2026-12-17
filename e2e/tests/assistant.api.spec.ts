@@ -175,7 +175,7 @@ test.describe('Shipper chat assistant (API)', () => {
     const done = events[events.length - 1]!;
     expect(done.event).toBe('done');
     expect(done.data.toolsUsed).toContain('get_trip');
-    expect(done.data.trips).toContainEqual({ number: asked.number, id: asked.id, href: `/trips/${asked.id}` });
+    expect(done.data.trips).toContainEqual({ number: asked.number, id: asked.id, href: `/shipments/${asked.id}` });
     expect(deltas.map((d) => d.data.text).join('')).toBe(done.data.reply);
     expect(events.some((e) => e.event === 'error')).toBe(false);
 
@@ -225,7 +225,12 @@ const bookMessage = (extra: Record<string, string> = {}) =>
     pickupDate: futureDate(),
     truckType: '32ft SXL',
     material: 'Packed rice bags',
-    weightTonnes: '14',
+    packageQty: '40',
+    packageUnit: 'Bags',
+    weight: '14',
+    weightUnit: 'tonnes',
+    reportingAt: `${futureDate()}T09:00`,
+    sourcingMode: 'Contract',
     ...extra,
   })
     .map(([k, v]) => `${k}=${v}`)
@@ -253,7 +258,7 @@ test.describe('Shipper chat assistant: book a truck (API)', () => {
     expect(lines['Drop']).toContain('Kompally DC');
     expect(lines['Truck']).toBe('32ft SXL');
     expect(lines['Weight']).toBe('14 t');
-    expect(lines['Material']).toBe('Packed rice bags');
+    expect(lines['Material']).toBe('Packed rice bags (40 Bags)');
     expect((await (await lakshmi.get('/trips')).json()).trips.length).toBe(before);
     await lakshmi.post(`/assistant/actions/${body.action.id}/cancel`);
   });
@@ -334,7 +339,7 @@ test.describe('Shipper chat assistant: book a truck (API)', () => {
     ['an unknown drop address', { drop: 'Atlantis Hub' }, /Atlantis Hub|not a saved|drop/i],
     ['a pickup date in the past', { pickupDate: '2020-01-01' }, /date|past|today/i],
     ['a malformed pickup date', { pickupDate: 'next friday' }, /date/i],
-    ['a zero weight', { weightTonnes: '0' }, /weight/i],
+    ['a zero weight', { weight: '0' }, /weight/i],
   ];
   for (const [name, extra, expected] of invalid) {
     test(`${name}: no action is created and the reply explains`, async ({ request }) => {

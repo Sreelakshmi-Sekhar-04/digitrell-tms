@@ -50,6 +50,23 @@ const can = (user: Who, roles: readonly string[]) => hasRole(user, ...roles);
 export const CARRIER_MENU_NAV: GuideOption = { label: 'Main menu', intent: { kind: 'menu' } };
 const back = (label: string, intent: GuideIntent): GuideOption => ({ label: `← ${label}`, intent });
 
+// Next steps every carrier role may take, so no reply is a dead end.
+const AVAILABLE: GuideOption = {
+  label: 'Available shipments',
+  intent: { kind: 'cLoads', view: 'offers', label: 'Available shipments' },
+};
+const MANAGE: GuideOption = {
+  label: 'Manage trips',
+  intent: { kind: 'cLoads', view: 'status', label: 'Ready for pickup and in transit' },
+};
+const VIEW_ALL: GuideOption = { label: 'View shipments', intent: { kind: 'cShipments' } };
+const FLEET: GuideOption = { label: 'Fleet availability', intent: { kind: 'cFleet' } };
+const ASK: GuideOption = { label: 'Ask something else', intent: { kind: 'other' } };
+
+/** Useful next steps for this user (Manage trips only for the roles that run trips), minus the ones named in `skip`. */
+const nextSteps = (user: Who, skip: string[] = []): GuideOption[] =>
+  [AVAILABLE, ...(can(user, CARRIER_CAN.run) ? [MANAGE] : []), VIEW_ALL, ASK].filter((o) => !skip.includes(o.label));
+
 /** The menu options this user's roles allow (the API enforces the same roles on every call). */
 export const carrierMenu = (user: Who): GuideOption[] =>
   CARRIER_GUIDE_MENU.filter((o) => !o.roles || can(user, o.roles)).map(({ label, intent }) => ({ label, intent }));
@@ -57,17 +74,17 @@ export const carrierMenu = (user: Who): GuideOption[] =>
 /** Which loads a view lists: a Shipments tab (API group), optionally narrowed to some stages (panels). */
 const VIEWS: Record<CarrierLoadView, { group: LoadsTabId; panels?: LoadPanel[]; empty: string }> = {
   all: { group: 'all', empty: 'You have no shipments yet.' },
-  action: { group: 'action', empty: 'Nothing needs you right now.' },
+  action: { group: 'action', empty: 'Good news, nothing needs you right now.' },
   transit: { group: 'transit', empty: 'No shipments are on the road right now.' },
   delivered: { group: 'delivered', empty: 'No delivered shipments yet.' },
   closed: { group: 'closed', empty: 'No closed shipments yet.' },
-  offers: { group: 'all', panels: ['offer'], empty: 'No quote requests are waiting for your answer.' },
-  assign: { group: 'all', panels: ['won', 'assigned'], empty: 'No won shipments are waiting for a truck.' },
-  status: { group: 'all', panels: ['ready', 'transit'], empty: 'No shipments are ready for pickup or on the road.' },
-  report: { group: 'all', panels: ['transit'], empty: 'No shipments are on the road, so there is nothing to report on.' },
-  hold: { group: 'all', panels: ['hold'], empty: 'No shipments are on hold: there are no open problems.' },
-  pod: { group: 'all', panels: ['delivered'], empty: 'No delivered shipments are waiting for the POD.' },
-  unbilled: { group: 'all', panels: ['unbilled'], empty: 'No shipments are waiting to be invoiced.' },
+  offers: { group: 'all', panels: ['offer'], empty: 'No new shipments are waiting for your answer right now.' },
+  assign: { group: 'all', panels: ['won', 'assigned'], empty: 'No shipments are waiting for a truck right now.' },
+  status: { group: 'all', panels: ['ready', 'transit'], empty: 'No trips are ready for pickup or on the road right now.' },
+  report: { group: 'all', panels: ['transit'], empty: 'No trips are on the road, so there is nothing to report on.' },
+  hold: { group: 'all', panels: ['hold'], empty: 'No shipments are on hold, so there are no open problems.' },
+  pod: { group: 'all', panels: ['delivered'], empty: 'No delivered shipments are waiting for a POD.' },
+  unbilled: { group: 'all', panels: ['unbilled'], empty: 'Nothing is waiting to be invoiced.' },
   invoiced: { group: 'all', panels: ['invoiced'], empty: 'No invoices are waiting for payment.' },
 };
 
@@ -86,10 +103,10 @@ const loadRecord = (l: LoadSummary): GuideRecord => ({
   intent: { kind: 'cLoad', id: l.id },
 });
 
-function listText(total: number, shown: number, noun: string) {
+function listText(total: number, shown: number, noun: string, suffix = '') {
   return total > shown
-    ? `Here are ${shown} of ${total} ${noun}.`
-    : `Here ${total === 1 ? 'is' : 'are'} ${total} ${noun}.`;
+    ? `Here are ${shown} of ${total} ${noun}${suffix}.`
+    : `Here ${total === 1 ? 'is' : 'are'} ${total} ${noun}${suffix}.`;
 }
 
 const pagePath = (view: CarrierLoadView) => {
@@ -133,19 +150,25 @@ async function loadList(intent: Extract<GuideIntent, { kind: 'cLoads' }>, user: 
   const extra: GuideOption[] = [];
   if (intent.view === 'hold' && can(user, CARRIER_CAN.run))
     extra.push({ label: 'Report a new problem', intent: { kind: 'cLoads', view: 'report', label: 'On the road' } });
-  if (!loads.length)
+  if (!loads.length) {
+    const skip = [
+      ...(intent.view === 'offers' ? [AVAILABLE.label] : []),
+      ...(intent.view === 'status' ? [MANAGE.label] : []),
+      ...(isTab ? [VIEW_ALL.label] : []),
+    ];
     return {
-      content: v.empty,
+      content: intent.filter ? 'Nothing matches that filter.' : v.empty,
       guide: {
-        options: [...extra, { label: 'View shipments', intent: { kind: 'cShipments' } }],
+        options: [...extra, ...(intent.filter ? [{ label: 'Clear filter', intent: { ...intent, filter: undefined } }] : []), ...nextSteps(user, skip)],
         links: [{ label: 'Open Shipments', href: pagePath(intent.view) }],
         nav,
       },
     };
+  }
   const shown = loads.slice(0, GUIDE_LIST_LIMIT);
   const filterNote = intent.filter ? ` (${FILTER_LABEL[intent.filter.field].toLowerCase()} ${intent.filter.value})` : '';
   return {
-    content: `${intent.label}${filterNote}: ${listText(loads.length, shown.length, 'shipments').toLowerCase()} Pick one to see its details and what you can do next.`,
+    content: `${listText(loads.length, shown.length, 'shipments', filterNote)} Tap one and I’ll show what you can do with it.`,
     guide: {
       records: shown.map(loadRecord),
       options: [
@@ -163,7 +186,7 @@ async function loadList(intent: Extract<GuideIntent, { kind: 'cLoads' }>, user: 
 async function shipmentsMenu(): Promise<CarrierGuideReply> {
   const res = await fetchLoads('all');
   return {
-    content: 'Which shipments would you like to see?',
+    content: 'Sure. Which shipments would you like to see?',
     guide: {
       options: LOADS_TABS.map((t) => ({
         label: t.label,
@@ -182,16 +205,16 @@ async function search(q: string, user: Who): Promise<CarrierGuideReply> {
   if (exact) return loadDetail(exact.id, user);
   if (!res.loads.length)
     return {
-      content: `No shipment matches “${q}”. Try a shipment number such as SH-1042, a shipper or a city.`,
+      content: `I couldn’t find a shipment for “${q}”. Try the shipment number, the shipper or a city.`,
       guide: {
         search: { placeholder: 'Shipment number, shipper or city', target: 'load' },
-        options: [{ label: 'Ask the assistant instead', intent: { kind: 'ask', text: q } }],
+        options: [VIEW_ALL, { label: 'Ask the assistant instead', intent: { kind: 'ask', text: q } }, AVAILABLE],
         nav: [CARRIER_MENU_NAV],
       },
     };
   const shown = res.loads.slice(0, GUIDE_LIST_LIMIT);
   return {
-    content: `${listText(res.loads.length, shown.length, `shipments match “${q}”`)} Pick one.`,
+    content: `${listText(res.loads.length, shown.length, `shipments that match “${q}”`)} Which one do you mean?`,
     guide: {
       records: shown.map(loadRecord),
       links: [{ label: 'See all matches in Shipments', href: `/carrier/shipments?q=${encodeURIComponent(q)}` }],
@@ -289,7 +312,7 @@ async function loadDetail(id: string, user: Who): Promise<CarrierGuideReply> {
   add('Reporting time', l.reportingAt ? dateTimeIST(l.reportingAt) : null);
   add('Truck type', [l.truckType, l.bodyType].filter(Boolean).join(' · '));
   add('Material', [l.material, l.weightTonnes != null ? tonnes(l.weightTonnes) : ''].filter(Boolean).join(' · '));
-  add(l.panel === 'offer' ? 'Contract rate' : 'Freight', l.amount != null ? rupees(l.amount) : null);
+  add(l.panel === 'offer' ? 'Contract rate' : l.panel === 'quoted' ? 'Your quote' : 'Freight', l.amount != null ? rupees(l.amount) : null);
   add('Answer by', l.panel === 'offer' && l.respondBy ? dateTimeIST(l.respondBy) : null);
   if (x) {
     add('Truck', [x.truckNumber, x.driverName].filter(Boolean).join(' · '));
@@ -319,39 +342,54 @@ async function loadDetail(id: string, user: Who): Promise<CarrierGuideReply> {
   }
   add('Next step', l.nextStep);
   const options = loadOptions(l, user);
+  // A broadcast without a contract rate: the carrier types its own rate on the shipment page (its quote form).
+  const price = l.offer?.action === 'QUOTE' && can(user, CARRIER_CAN.answer);
   return {
-    content: options.length
-      ? `Here is ${l.number}. What would you like to do?`
-      : `Here is ${l.number}. There is nothing for you to do on it in the chat right now.`,
+    content: price
+      ? l.panel === 'quoted'
+        ? `Your quote for ${l.number} is with the shipper. You can still change it on the shipment page.`
+        : `${l.number} needs a rate from you. Open it to enter your rate, or tell the shipper you’ll pass.`
+      : options.length
+      ? `Here’s ${l.number}. What would you like to do with it?`
+      : `Here’s ${l.number}. There’s nothing for you to do on it right now.`,
     guide: {
       detail: { title: l.number, badge: l.label, tone: l.tone, lines },
-      options,
-      links: [{ label: 'Open shipment details', href: `/carrier/shipments/${encodeURIComponent(l.id)}`, primary: true }],
+      options: options.length ? options : nextSteps(user),
+      links: [
+        {
+          label: price ? (l.panel === 'quoted' ? 'Change your rate' : 'Send your rate') : 'Open shipment details',
+          href: `/carrier/shipments/${encodeURIComponent(l.id)}`,
+          primary: true,
+        },
+      ],
       nav: [back('View shipments', { kind: 'cShipments' }), CARRIER_MENU_NAV],
     },
   };
 }
 
 /** Assign: pick a truck from the load's own list (type match, papers, free), then a free driver; then the card. */
-async function assign(intent: Extract<GuideIntent, { kind: 'cAssign' }>): Promise<CarrierGuideReply> {
+async function assign(intent: Extract<GuideIntent, { kind: 'cAssign' }>, user: Who): Promise<CarrierGuideReply> {
   const l = await getLoad(intent.id);
   const a = l.execution?.assignment;
   const nav = [back(l.number, { kind: 'cLoad', id: l.id }), CARRIER_MENU_NAV];
   const page = { label: 'Open shipment details', href: `/carrier/shipments/${encodeURIComponent(l.id)}` };
   if (!a)
     return {
-      content: `${l.number} is not waiting for a truck (${l.label}).`,
-      guide: { links: [page], nav },
+      content: `${l.number} doesn’t need a truck right now (${l.label}).`,
+      guide: { options: nextSteps(user), links: [page], nav },
     };
+  const isUsable = (t: (typeof a.trucks)[number]) => t.matchesType && (t.status === 'READY' || t.status === 'EXPIRING');
   if (!intent.truck) {
-    const usable = a.trucks.filter((t) => t.matchesType && (t.status === 'READY' || t.status === 'EXPIRING'));
+    const usable = a.trucks.filter(isUsable);
+    const sorted = [...usable, ...a.trucks.filter((t) => !isUsable(t))];
     return {
       content: usable.length
-        ? `Which truck should run ${l.number} (${l.truckType})? Trucks on another shipment or with expired papers can’t be picked.`
-        : `No ${l.truckType} truck is free with valid papers. Fix the papers or free a truck in Carrier management.`,
+        ? `Which truck should take ${l.number}?${l.truckType ? ` It needs a ${l.truckType}.` : ''} I’ve put the ones you can use first.`
+        : `None of your trucks can take ${l.number} right now${l.truckType ? ` (it needs a ${l.truckType} that is free with valid papers)` : ''}. Let’s look at your fleet.`,
       guide: {
-        records: a.trucks.slice(0, 12).map((t) => {
-          const ok = t.matchesType && (t.status === 'READY' || t.status === 'EXPIRING');
+        options: usable.length ? [] : [FLEET, VIEW_ALL],
+        records: sorted.slice(0, 12).map((t) => {
+          const ok = isUsable(t);
           return {
             id: t.id,
             title: t.number,
@@ -370,12 +408,14 @@ async function assign(intent: Extract<GuideIntent, { kind: 'cAssign' }>): Promis
   const truck = a.trucks.find((t) => t.number === intent.truck);
   const free = a.drivers.filter((d) => d.status === 'FREE');
   const usual = truck?.usualDriverId ? free.find((d) => d.id === truck.usualDriverId) : undefined;
-  const ordered = usual ? [usual, ...a.drivers.filter((d) => d.id !== usual.id)] : a.drivers;
+  const rest = a.drivers.filter((d) => d.id !== usual?.id);
+  const ordered = [...(usual ? [usual] : []), ...rest.filter((d) => d.status === 'FREE'), ...rest.filter((d) => d.status !== 'FREE')];
   return {
     content: free.length
-      ? `Truck ${intent.truck}. Now pick the driver${usual ? ` (${usual.name} usually drives it)` : ''}. Drivers on another shipment or with a lapsed licence can’t be picked.`
-      : 'No driver is free right now. Free a driver in Carrier management, or pick another truck.',
+      ? `Good, ${intent.truck}. Who should drive it?${usual ? ` ${usual.name} usually does.` : ''}`
+      : `No driver is free for ${intent.truck} right now. You can pick another truck, or check your fleet.`,
     guide: {
+      options: free.length ? [] : [FLEET, VIEW_ALL],
       records: ordered.slice(0, 12).map((d) => ({
         id: d.id,
         title: d.name,
@@ -405,21 +445,28 @@ async function actionForm(intent: Extract<GuideIntent, { kind: 'cForm' }>): Prom
   const l = await getLoad(intent.id);
   const n = l.number;
   const nav = [back(n, { kind: 'cLoad', id: l.id }), CARRIER_MENU_NAV];
+  // `content` is the short lead-in; `intro` is said once before the first question.
   const make = (
     title: string,
     content: string,
+    intro: string | undefined,
     action: GuideAction,
     fields: AssistantFormField[],
   ): CarrierGuideReply => ({
     content,
-    form: { id: `${intent.form}-${l.id}-${Date.now()}`, title, fields, guided: 'action', guideAction: action },
+    form: { id: `${intent.form}-${l.id}-${Date.now()}`, title, intro, fields, guided: 'action', guideAction: action },
     guide: { nav },
   });
+  // One-tap unit count, only when every cargo line of this shipment has a package count.
+  const totalUnits = l.materials.length && l.materials.every((m) => m.packageQty > 0)
+    ? l.materials.reduce((s, m) => s + m.packageQty, 0)
+    : null;
   switch (intent.form) {
     case 'decline':
       return make(
         `Pass on ${n}`,
-        `Passing tells the shipper you can’t take ${n}. Add a reason if you like, then review.`,
+        `Okay, let’s pass on ${n}.`,
+        'Nothing is sent until you confirm. The shipper is told you can’t take this one.',
         { kind: 'DECLINE_OFFER', args: { number: n } },
         [
           field({
@@ -428,82 +475,185 @@ async function actionForm(intent: Extract<GuideIntent, { kind: 'cForm' }>): Prom
             kind: 'choice',
             options: ['No truck free', 'Rate too low', 'Route not served', 'Dates don’t suit'],
             required: false,
+            question: 'Would you like to tell them why?',
+            help: 'A reason is optional. It helps the shipper plan, but you can pass without one.',
           }),
         ],
       );
     case 'loaded':
       return make(
         `Loaded: start ${n}`,
-        `When is the truck expected at the drop${l.drop ? ` (${l.drop.city})` : ''}? The shipper sees this ETA.`,
+        `Great, ${n} is loaded.`,
+        undefined,
         { kind: 'ADD_TRIP_EVENT', args: { number: n, step: 'LOADED' } },
-        [field({ key: 'eta', label: 'Expected arrival at drop', kind: 'datetime', required: true })],
+        [
+          field({
+            key: 'eta',
+            label: 'Expected arrival at drop',
+            kind: 'datetime',
+            required: true,
+            question: `When do you expect the truck at ${l.drop ? l.drop.city : 'the drop'}?`,
+            help: 'A rough time is fine. The shipper sees it, and you can update it later with a location update.',
+          }),
+        ],
       );
     case 'location': {
       const cities = [...new Set([l.pickup?.city, l.drop?.city].filter((c): c is string => !!c))];
       return make(
         `Location of ${n}`,
-        'Where is the truck now? Pick a place or type it.',
+        `Let’s update where ${n} is.`,
+        undefined,
         { kind: 'ADD_TRIP_EVENT', args: { number: n, step: 'LOCATION' } },
         [
-          field({ key: 'location', label: 'Where is the truck', kind: cities.length ? 'choice' : 'text', options: cities, required: true }),
-          field({ key: 'eta', label: 'New ETA at drop', kind: 'datetime', required: false }),
+          field({
+            key: 'location',
+            label: 'Where is the truck',
+            kind: cities.length ? 'choice' : 'text',
+            options: cities,
+            required: true,
+            question: 'Where is the truck right now?',
+            help: 'Pick a city, or type the nearest town or highway stop.',
+          }),
+          field({
+            key: 'eta',
+            label: 'New ETA at drop',
+            kind: 'datetime',
+            required: false,
+            question: 'Has the arrival time at the drop changed?',
+            help: 'Only add a time if it changed. Otherwise skip and the earlier time stays.',
+          }),
         ],
       );
     }
     case 'delivered':
       return make(
         `Mark ${n} delivered`,
-        'How many units were received? Damaged or short units are 0 if none.',
+        `Nice, ${n} has reached the drop.`,
+        'I’ll ask how many units were received, then note anything damaged or short.',
         { kind: 'MARK_DELIVERED', args: { number: n, damagedQty: 0 } },
         [
-          field({ key: 'goodQty', label: 'Units in good order', kind: 'number', required: true }),
-          field({ key: 'damagedQty', label: 'Damaged or short', kind: 'number', required: false }),
-          field({ key: 'remarks', label: 'Remarks', kind: 'text', required: false }),
+          field({
+            key: 'goodQty',
+            label: 'Units in good order',
+            kind: 'number',
+            required: true,
+            question: 'How many units were received in good order?',
+            help: 'Count what the receiver accepted. If you are unsure, check the delivery challan or ask the receiver.',
+            ...(totalUnits != null ? { quick: [String(totalUnits)] } : {}),
+          }),
+          field({
+            key: 'damagedQty',
+            label: 'Damaged or short',
+            kind: 'number',
+            required: false,
+            question: 'Were any units damaged or short?',
+            help: 'Enter the number of units that arrived damaged or didn’t arrive. If none, skip this.',
+          }),
+          field({
+            key: 'remarks',
+            label: 'Remarks',
+            kind: 'text',
+            required: false,
+            question: 'Anything the shipper should know about the delivery?',
+            help: 'A short note is enough, for example who received it. You can skip this.',
+          }),
         ],
       );
     case 'problem':
       return make(
         `Report a problem on ${n}`,
-        'What happened? A breakdown or accident puts the shipment on hold and tells the shipper; a delay only tells them.',
+        `I’m sorry to hear that. Let’s report it on ${n}.`,
+        'A breakdown or accident puts the shipment on hold and tells the shipper. A delay only tells them.',
         {
           kind: 'REPORT_PROBLEM',
           args: { number: n },
           codes: { kind: Object.fromEntries(PROBLEM_KIND_OPTIONS.map((o) => [o.label, o.value])) },
         },
         [
-          field({ key: 'kind', label: 'Problem', kind: 'choice', options: PROBLEM_KIND_OPTIONS.map((o) => o.label), required: true }),
-          field({ key: 'description', label: 'What happened', kind: 'text', required: true }),
+          field({
+            key: 'kind',
+            label: 'Problem',
+            kind: 'choice',
+            options: PROBLEM_KIND_OPTIONS.map((o) => o.label),
+            required: true,
+            question: 'What kind of problem is it?',
+            help: 'Pick the closest one. You can explain the details next.',
+          }),
+          field({
+            key: 'description',
+            label: 'What happened',
+            kind: 'text',
+            required: true,
+            question: 'What happened? A line or two is fine.',
+            help: 'Say what happened, where, and how long you think it will take to sort out.',
+          }),
         ],
       );
     case 'pod':
       return make(
         `Submit POD for ${n}`,
-        `Attach the signed POD photo or PDF with the paperclip below, then enter the LR number printed on it${l.execution?.lr?.number ? ` (issued as ${l.execution.lr.number})` : ''}.`,
+        `Let’s send the POD for ${n}.`,
+        'First attach the signed POD photo or PDF with the paperclip. Then I’ll ask for the LR number.',
         { kind: 'UPLOAD_POD', args: { number: n }, withFiles: true },
         [
-          field({ key: 'lrNumber', label: 'LR number on the signed copy', kind: 'text', required: true }),
-          field({ key: 'remarks', label: 'Remarks', kind: 'text', required: false }),
+          field({
+            key: 'lrNumber',
+            label: 'LR number on the signed copy',
+            kind: 'text',
+            required: true,
+            question: 'What LR number is printed on the signed copy?',
+            help: `Read it off the signed paper copy${l.execution?.lr?.number ? ` (we issued ${l.execution.lr.number}, and the paper should match)` : ''}.`,
+          }),
+          field({
+            key: 'remarks',
+            label: 'Remarks',
+            kind: 'text',
+            required: false,
+            question: 'Any remarks to add with the POD?',
+            help: 'For example if the receiver wrote a note on the copy. You can skip this.',
+          }),
         ],
       );
     case 'invoice':
       return make(
         `Invoice for ${n}`,
-        'The app works out the amounts (contract rate, minus accepted claims). Add a detention charge only if there was one.',
+        `Let’s send the invoice for ${n}.`,
+        'The app works out the amounts from the contract rate, less any accepted claims.',
         { kind: 'SEND_INVOICE', args: { number: n } },
-        [field({ key: 'detention', label: 'Detention charge', kind: 'number', unit: '₹', required: false })],
+        [
+          field({
+            key: 'detention',
+            label: 'Detention charge',
+            kind: 'number',
+            unit: '₹',
+            required: false,
+            question: 'Was there a detention charge to add?',
+            help: 'Detention is what you charge when the truck waited at pickup or drop. If there was none, skip this.',
+          }),
+        ],
       );
     case 'dispute':
       return make(
         `Dispute claim ${intent.claim ?? ''}`.trim(),
-        'Say why you dispute this claim; the shipper sees your note.',
+        `Okay, let’s dispute claim ${intent.claim ?? ''}.`.replace(' .', '.'),
+        'The shipper will read your note.',
         { kind: 'RESPOND_CLAIM', args: { claim: intent.claim ?? '', accept: false } },
-        [field({ key: 'note', label: 'Reason', kind: 'text', required: true })],
+        [
+          field({
+            key: 'note',
+            label: 'Reason',
+            kind: 'text',
+            required: true,
+            question: 'Why do you dispute this claim?',
+            help: 'Say it in a line or two, for example what was actually delivered or what was agreed.',
+          }),
+        ],
       );
   }
 }
 
 /** Driver advances on a shipment (read only here; giving one stays on the shipment page with its own checks). */
-async function advances(id: string): Promise<CarrierGuideReply> {
+async function advances(id: string, user: Who): Promise<CarrierGuideReply> {
   const [l, m] = await Promise.all([
     getLoad(id),
     api<TripMoney>(`/carrier/loads/${encodeURIComponent(id)}/money`),
@@ -516,9 +666,10 @@ async function advances(id: string): Promise<CarrierGuideReply> {
   ];
   return {
     content: m.advances.length
-      ? `Driver advances on ${l.number}:`
-      : `No driver advances on ${l.number} yet. Advances are given on the shipment page.`,
+      ? `Here are the driver advances on ${l.number}.`
+      : `No driver advances on ${l.number} yet. You can give one from the shipment page.`,
     guide: {
+      options: m.advances.length ? [] : nextSteps(user),
       detail: { title: `${l.number} · driver advances`, lines },
       records: m.advances.slice(0, GUIDE_LIST_LIMIT).map((a) => ({
         id: a.id,
@@ -541,7 +692,7 @@ async function fleet(what: 'trucks' | 'drivers' | undefined): Promise<CarrierGui
     ]);
     const freeDrivers = d.drivers.filter((x) => x.status === 'FREE').length;
     return {
-      content: `${t.counts.ready} of ${t.counts.total} trucks are ready and ${freeDrivers} of ${d.drivers.length} drivers are free. Which would you like to see?`,
+      content: `${t.counts.ready} of your ${t.counts.total} trucks are ready, and ${freeDrivers} of ${d.drivers.length} drivers are free. Want to see the trucks or the drivers?`,
       guide: {
         options: [
           { label: 'Trucks', hint: `${t.counts.ready}/${t.counts.total}`, intent: { kind: 'cFleet', what: 'trucks' } },
@@ -556,8 +707,9 @@ async function fleet(what: 'trucks' | 'drivers' | undefined): Promise<CarrierGui
   if (what === 'trucks') {
     const { trucks } = await api<{ trucks: Truck[] }>('/carrier/trucks');
     return {
-      content: trucks.length ? `Your trucks (${trucks.length}):` : 'You have no trucks yet.',
+      content: trucks.length ? `Here are your ${trucks.length} trucks.` : 'You haven’t added any trucks yet. You can add them in Carrier management.',
       guide: {
+        options: [{ label: 'Drivers', intent: { kind: 'cFleet', what: 'drivers' } }, ...(trucks.length ? [] : [VIEW_ALL, ASK])],
         records: trucks.slice(0, 12).map((t) => ({
           id: t.id,
           title: t.number,
@@ -573,8 +725,9 @@ async function fleet(what: 'trucks' | 'drivers' | undefined): Promise<CarrierGui
   }
   const { drivers } = await api<{ drivers: Driver[] }>('/carrier/drivers');
   return {
-    content: drivers.length ? `Your drivers (${drivers.length}):` : 'You have no drivers yet.',
+    content: drivers.length ? `Here are your ${drivers.length} drivers.` : 'You haven’t added any drivers yet. You can add them in Carrier management.',
     guide: {
+      options: [{ label: 'Trucks', intent: { kind: 'cFleet', what: 'trucks' } }, ...(drivers.length ? [] : [VIEW_ALL, ASK])],
       records: drivers.slice(0, 12).map((d) => ({
         id: d.id,
         title: d.name,
@@ -594,11 +747,17 @@ async function billing(user: Who): Promise<CarrierGuideReply> {
   const of = (p: LoadPanel) => res.loads.filter((l) => l.panel === p);
   const queried = of('invoiced').filter((l) => l.label === 'Invoice queried').length;
   return {
-    content: `Billing: pick a group. Amounts are worked out by the app from the contract rate${queried ? `; ${queried} invoice${queried === 1 ? ' was' : 's were'} queried by the shipper` : ''}.`,
+    content: queried
+      ? `${queried} invoice${queried === 1 ? ' has' : 's have'} been queried by the shipper. What would you like to look at?`
+      : 'Sure. What would you like to look at?',
     guide: {
       options: [
-        { label: 'To invoice', hint: String(of('unbilled').length), intent: { kind: 'cLoads', view: 'unbilled', label: 'To invoice' } },
-        { label: 'Invoiced, awaiting payment', hint: String(of('invoiced').length), intent: { kind: 'cLoads', view: 'invoiced', label: 'Invoiced' } },
+        // The group with something waiting comes first.
+        ...(queried || !of('unbilled').length ? ['invoiced', 'unbilled'] : ['unbilled', 'invoiced']).map((g) =>
+          g === 'unbilled'
+            ? { label: 'To invoice', hint: String(of('unbilled').length), intent: { kind: 'cLoads', view: 'unbilled', label: 'To invoice' } as GuideIntent }
+            : { label: 'Invoiced, awaiting payment', hint: String(of('invoiced').length), intent: { kind: 'cLoads', view: 'invoiced', label: 'Invoiced' } as GuideIntent },
+        ),
         { label: 'Paid and closed', hint: String(res.counts.closed ?? 0), intent: { kind: 'cLoads', view: 'closed', label: 'Closed' } },
         ...(can(user, CARRIER_CAN.approve) ? [{ label: 'Approvals', intent: { kind: 'cApprovals' } as GuideIntent }] : []),
       ],
@@ -614,12 +773,16 @@ async function approvals(user: Who): Promise<CarrierGuideReply> {
   const nav = [CARRIER_MENU_NAV];
   if (!res.items.length)
     return {
-      content: 'Nothing is waiting for your approval.',
-      guide: { links: [{ label: 'Open Approvals', href: '/carrier/approvals' }], nav },
+      content: 'Nothing is waiting for your approval right now.',
+      guide: {
+        options: [{ label: 'Billing and payments', intent: { kind: 'cBilling' } }, ...nextSteps(user)],
+        links: [{ label: 'Open Approvals', href: '/carrier/approvals' }],
+        nav,
+      },
     };
   const invoices = res.items.filter((a) => a.kind !== 'DRIVER_ADVANCE');
   return {
-    content: `${res.count} waiting for your approval. Invoices can be decided here; driver advances on the Approvals page.`,
+    content: `${res.count} ${res.count === 1 ? 'item is' : 'items are'} waiting for your approval. I can help with invoices here. Driver advances are on the Approvals page.`,
     guide: {
       records: res.items.slice(0, GUIDE_LIST_LIMIT).map((a) => ({
         id: a.id,
@@ -661,12 +824,13 @@ async function performance(user: Who): Promise<CarrierGuideReply> {
   if (can(user, CARRIER_CAN.owner) && s.margin.pct != null)
     lines.push({ label: 'Average margin', value: `${s.margin.pct}% (floor ${s.margin.floorPct}%)` });
   return {
-    content: 'Here is how your shipments are doing right now.',
+    content: 'Here’s how your shipments are doing right now.',
     guide: {
       detail: { title: 'Performance', lines },
       options: [
         ...(a.delayed + a.atRisk > 0 ? [{ label: 'Shipments on the road', intent: { kind: 'cLoads', view: 'transit', label: 'In transit' } as GuideIntent }] : []),
         { label: 'Needs action', intent: { kind: 'cLoads', view: 'action', label: 'Needs action' } },
+        AVAILABLE,
       ],
       links: [
         { label: 'Open Home', href: '/carrier', primary: true },
@@ -709,7 +873,7 @@ export function carrierPendingLabel(intent: GuideIntent): string | null {
 export async function runCarrierIntent(intent: GuideIntent, user: Who): Promise<CarrierGuideReply> {
   switch (intent.kind) {
     case 'menu':
-      return { content: 'What would you like to do next?', guide: { options: carrierMenu(user) } };
+      return { content: 'What would you like to do?', guide: { options: carrierMenu(user) } };
     case 'cShipments':
       return shipmentsMenu();
     case 'cLoads':
@@ -719,11 +883,11 @@ export async function runCarrierIntent(intent: GuideIntent, user: Who): Promise<
     case 'cLoad':
       return loadDetail(intent.id, user);
     case 'cAssign':
-      return assign(intent);
+      return assign(intent, user);
     case 'cForm':
       return actionForm(intent);
     case 'cAdvances':
-      return advances(intent.id);
+      return advances(intent.id, user);
     case 'cFleet':
       return fleet(intent.what);
     case 'cBilling':

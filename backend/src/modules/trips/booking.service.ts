@@ -9,7 +9,8 @@ import { getPolicy } from '../policies/policy.service';
 import { broadcastRows, contractRows, noContractRate, offerCandidates, offerRows } from '../tender/tender.service';
 import { broadcastEligible, contractList, findLane, type BroadcastEligible } from '../tender/sourcing.service';
 import { notifyOfferToCarrier } from '../notifications/notification.service';
-import { toCarrierOptions, toLaneRef, toRecentBooking } from './booking.mapper';
+import { toCarrierOptions, toLaneRef } from './booking.mapper';
+import { bookingTemplates } from './booking-templates.service';
 import {
   checkPickupDate,
   parseBookingFields,
@@ -17,6 +18,7 @@ import {
   parseSourcing,
   type BookingReadOptions,
 } from './booking.validation';
+import { bookingAvailability } from './availability.service';
 import { materialSummary, toMaterialCreates } from './material.mapper';
 
 /**
@@ -165,7 +167,16 @@ const respondByOf = (hours: number) => new Date(Date.now() + hours * 3600_000);
 /** Confirm step: shows exactly what will happen before anything is created. */
 export async function previewBooking(companyId: string, body: Record<string, unknown>) {
   const b = await readBooking(body, companyId, { reportingRequired: true, sourcing: true });
+  // Fresh fleet picture of the carriers being asked; informs the review, never blocks.
+  const asked =
+    b.sourcingMode === 'CONTRACT'
+      ? b.chosen.map((c) => ({ id: c.id, name: c.name }))
+      : b.sourcingMode === 'BROADCAST'
+        ? b.broadcast!.carriers.map((c) => ({ id: c.carrierId, name: c.carrierName }))
+        : b.candidates.map((c) => ({ id: c.carrierId, name: c.carrierName }));
+  const availability = await bookingAvailability(companyId, asked, b.truckType, b.pickupDate, b.weight);
   const base = {
+    availability,
     lane: b.lane ? { id: b.lane.id, origin: b.lane.origin, destination: b.lane.destination } : null,
     route: { origin: b.pickup.city, destination: b.drop.city, truckType: b.truckType },
     bodyType: b.bodyType,
@@ -310,24 +321,6 @@ export async function createBooking(companyId: string, userId: string, body: Rec
   };
 }
 
-/** Last distinct shipments, for "Repeat a recent shipment". */
-export async function recentBookings(companyId: string) {
-  const trips = await prisma.trip.findMany({
-    where: { shipperId: companyId, pickupAddress: { isActive: true }, dropAddress: { isActive: true } },
-    include: { pickupAddress: true, dropAddress: true, materials: { orderBy: { position: 'asc' } } },
-    orderBy: { createdAt: 'desc' },
-    take: 30,
-  });
-  const seen = new Set<string>();
-  const recent = [];
-  for (const t of trips) {
-    const key = [t.pickupAddressId, t.dropAddressId, t.truckType, t.material, t.oversized, String(t.weightKg)].join(
-      '|',
-    );
-    if (seen.has(key)) continue;
-    seen.add(key);
-    recent.push(toRecentBooking(t));
-    if (recent.length === 3) break;
-  }
-  return { recent };
-}
+/** Last distinct shipments, for "Repeat a previous shipment" (cancelled and rejected ones never). */
+export const recentBookings = (companyId: string, opts: { q?: string; limit?: number } = {}) =>
+  bookingTemplates(companyId, opts);

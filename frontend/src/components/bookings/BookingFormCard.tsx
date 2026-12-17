@@ -2,20 +2,42 @@ import Link from 'next/link';
 import type { FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { RouteSection, type SectionProps } from '@/components/bookings/RouteSection';
-import { LoadSection } from '@/components/bookings/LoadSection';
+import { RadioCards } from '@/components/ui/Choice';
+import { PlacesSection, TimingSection, PICKUP_ID, type SectionProps } from '@/components/bookings/RouteSection';
+import { BudgetSection, CargoSection } from '@/components/bookings/LoadSection';
 import { ReceiverSection } from '@/components/bookings/ReceiverSection';
 import { OfferOrder } from '@/components/bookings/OfferOrder';
+import { TruckSuggestions } from '@/components/bookings/TruckSuggestions';
 import { BookingGroup } from '@/components/bookings/BookingGroup';
-import type { LaneInfo } from '@/types/booking.types';
+import type { RouteAvailabilityState } from '@/hooks/useRouteAvailability';
+import type { ContractSummary, LaneInfo, SourcingMode } from '@/types/booking.types';
 import type { Address } from '@/types/master.types';
+
+/** What the page tells the shipper after it cleared or changed something for them. */
+export interface BookingNotes {
+  /** The chosen truck is no longer suggested. */
+  truck?: string;
+  /** The chosen truck's free-truck state changed after the date or weight was entered. */
+  fleet?: string;
+  /** Ticked carriers that are no longer listed. */
+  carriers?: string;
+}
 
 interface Props extends SectionProps {
   pickups: Address[];
   drops: Address[];
   laneInfo: LaneInfo | null;
-  /** The carriers for a newly chosen route are loading. */
+  /** The carriers for a newly chosen route, truck or date are loading. */
   laneLoading?: boolean;
+  /** Names for a ticked carrier. */
+  contracts: ContractSummary[] | null;
+  availability: RouteAvailabilityState;
+  notes: BookingNotes;
+  onPickTruck: (truckType: string) => void;
+  /** The shipper pressed Review while the carriers were loading; it goes ahead when they arrive. */
+  waiting: boolean;
+  /** The form was filled from a draft or a recent shipment before a method was chosen. */
+  filledNote: boolean;
   formError: { message: string; noRate?: boolean } | null;
   isLogisticsHead: boolean;
   showMore: boolean;
@@ -25,7 +47,24 @@ interface Props extends SectionProps {
   onClear: () => void;
 }
 
-/** The booking form in titled groups: route and timing, truck and cargo, carrier search, optional receiver details, then review. */
+const focusId = (id: string) => {
+  const el = document.getElementById(id);
+  el?.scrollIntoView({ block: 'center' });
+  el?.focus();
+};
+
+const Note = ({ text, testId }: { text?: string; testId: string }) =>
+  text ? (
+    <p role="status" data-testid={testId} className="rounded-xl bg-[#FFF8EC] px-4 py-3 text-sm font-semibold text-[#6B4300]">
+      {text}
+    </p>
+  ) : null;
+
+/**
+ * The booking form in titled groups: 1 how to book, 2 route, 3 truck type (suggested for the method and route),
+ * 4 shipment details and carriers, then optional receiver details and review. Later groups appear as the earlier ones are
+ * answered; what was typed stays in the form while a group is hidden.
+ */
 export function BookingFormCard({
   form,
   errors,
@@ -35,6 +74,12 @@ export function BookingFormCard({
   drops,
   laneInfo,
   laneLoading,
+  contracts,
+  availability,
+  notes,
+  onPickTruck,
+  waiting,
+  filledNote,
   formError,
   isLogisticsHead,
   showMore,
@@ -43,6 +88,12 @@ export function BookingFormCard({
   onSubmit,
   onClear,
 }: Props) {
+  const mode = form.sourcingMode;
+  const placesChosen = !!form.pickupAddressId && !!form.dropAddressId;
+  const showTruck = !!mode && placesChosen;
+  const showRest = showTruck && !!form.truckType;
+  const infoReady = !!(laneInfo?.ready && form.truckType && form.pickupDate);
+
   return (
     <Card className="p-6">
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-[18px]">
@@ -63,46 +114,111 @@ export function BookingFormCard({
             {formError.noRate && !isLogisticsHead && <> Ask your logistics head to add a rate card.</>}
           </div>
         )}
-        <BookingGroup step={1} title="Route and timing" hint="Where from, where to, and when the truck must report.">
-          <RouteSection
-            form={form}
-            errors={errors}
-            set={set}
-            clearErrors={clearErrors}
-            pickups={pickups}
-            drops={drops}
+        {filledNote && !mode && (
+          <p role="status" data-testid="filled-note" className="rounded-xl bg-brand-soft px-4 py-3 text-sm text-ink-soft">
+            Filled in from your recent shipment. Choose how to book it to continue.
+          </p>
+        )}
+        <BookingGroup step={1} title="How would you like to book your shipment?">
+          <RadioCards
+            label="Booking method"
+            required
+            value={mode}
+            onChange={(v) => set('sourcingMode', v as SourcingMode)}
+            error={errors.sourcingMode}
+            options={[
+              {
+                value: 'CONTRACT',
+                label: 'Contract',
+                help: 'Offer the shipment at your contract rate to the carriers you tick. The first to accept gets it.',
+              },
+              {
+                value: 'BROADCAST',
+                label: 'Broadcast',
+                help: 'The request is shared with eligible carriers when you confirm. They quote, you compare and award one.',
+              },
+            ]}
           />
         </BookingGroup>
-        <BookingGroup step={2} title="Truck and cargo" hint="The truck you need and what it carries.">
-          <LoadSection form={form} errors={errors} set={set} clearErrors={clearErrors} />
-        </BookingGroup>
-        <BookingGroup
-          step={3}
-          title="Find a carrier"
-          hint="Your contract carriers for this route appear once the route, truck and date are chosen."
-        >
-          {/* Always shown: the carriers for the route fill in once pickup, drop, truck type and date are chosen. */}
-          <OfferOrder
-            info={
-              laneInfo?.ready && form.pickupAddressId && form.dropAddressId && form.truckType && form.pickupDate
-                ? laneInfo
-                : null
+
+        {mode && (
+          <BookingGroup step={2} title="Route" hint="Pickup and drop. The trucks you can book show as soon as both are chosen.">
+            <PlacesSection form={form} errors={errors} set={set} clearErrors={clearErrors} pickups={pickups} drops={drops} />
+          </BookingGroup>
+        )}
+
+        {showTruck && (
+          <BookingGroup
+            step={3}
+            title="Truck type"
+            hint={
+              mode === 'CONTRACT'
+                ? 'Only trucks your contract carriers run on this route.'
+                : 'Only trucks the carriers who can be asked run on this route.'
             }
-            form={form}
-            errors={errors}
-            set={set}
-            canEditMasters={isLogisticsHead}
-            loading={laneLoading}
-          />
-        </BookingGroup>
-        <Button variant="ghost" size="sm" className="self-start" aria-expanded={showMore} onClick={onToggleMore}>
-          {showMore ? '− Fewer details' : '+ Receiver contact and notes'}
-        </Button>
-        {showMore && <ReceiverSection form={form} errors={errors} set={set} clearErrors={clearErrors} />}
-        <div className="flex flex-wrap items-center gap-2.5 border-t border-line-faint pt-[18px]">
-          <Button type="submit" loading={busy}>
-            Review and confirm
-          </Button>
+          >
+            <Note text={notes.truck} testId="truck-note" />
+            <TruckSuggestions
+              availability={availability}
+              mode={mode as SourcingMode}
+              truckType={form.truckType}
+              bodyType={form.bodyType ?? ''}
+              error={errors.truckType}
+              onPick={onPickTruck}
+              onBodyType={(b) => set('bodyType', b)}
+              onChangeRoute={() => focusId(PICKUP_ID)}
+              onSwitchMode={(m) => set('sourcingMode', m)}
+            />
+          </BookingGroup>
+        )}
+
+        {showRest && (
+          <>
+            <BookingGroup
+              step={4}
+              title="Shipment details and carriers"
+              hint={
+                mode === 'CONTRACT'
+                  ? 'What is going, when, then the carriers at their contract rate for this route and truck.'
+                  : 'What is going, when, then who will be asked to quote.'
+              }
+            >
+              <Note text={notes.fleet} testId="fleet-note" />
+              <CargoSection form={form} errors={errors} set={set} clearErrors={clearErrors} />
+              <TimingSection form={form} errors={errors} set={set} clearErrors={clearErrors} />
+              <Note text={notes.carriers} testId="carriers-note" />
+              {mode && (
+                <OfferOrder
+                  mode={mode}
+                  info={infoReady ? laneInfo : null}
+                  contracts={contracts}
+                  availability={availability.data}
+                  form={form}
+                  errors={errors}
+                  set={set}
+                  canEditMasters={isLogisticsHead}
+                  loading={laneLoading}
+                />
+              )}
+              <BudgetSection form={form} errors={errors} set={set} clearErrors={clearErrors} />
+            </BookingGroup>
+            <Button variant="ghost" size="sm" className="self-start" aria-expanded={showMore} onClick={onToggleMore}>
+              {showMore ? '− Fewer details' : '+ Receiver contact and notes'}
+            </Button>
+            {showMore && <ReceiverSection form={form} errors={errors} set={set} clearErrors={clearErrors} />}
+          </>
+        )}
+        <div className={`flex flex-wrap items-center gap-2.5 ${showRest ? 'border-t border-line-faint pt-[18px]' : ''}`}>
+          {showRest && (
+            <Button type="submit" loading={busy}>
+              Review and confirm
+            </Button>
+          )}
+          {waiting && (
+            <span role="status" data-testid="review-waiting" className="text-[13px] text-ink-muted">
+              Loading the carriers for this route, then your review opens…
+            </span>
+          )}
           <Button variant="secondary" onClick={onClear}>
             Clear
           </Button>

@@ -10,7 +10,8 @@ export const ASSISTANT_ATTACH_TYPES = ['image/jpeg', 'image/png', 'application/p
 export const ASSISTANT_ATTACH_ACCEPT = 'image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf';
 
 export const CARRIER_ASSISTANT_STARTERS = [
-  'What shipments are waiting for me?',
+  'Which shipments are available for me?',
+  'Which trips are on the road?',
   'Assign a truck',
   'Mark a shipment delivered',
   'Upload a POD',
@@ -28,7 +29,7 @@ export const ASSISTANT_STARTERS = [
 
 export const ASSISTANT_ERROR_TEXT: Record<string, { message: string; retryable: boolean }> = {
   ASSISTANT_NOT_CONFIGURED: {
-    message: 'The assistant is not switched on for your company yet. Please ask your administrator.',
+    message: "I can't answer typed questions yet: the AI for this assistant isn't set up on this server. An administrator can switch it on. You can still pick what you want to do below.",
     retryable: false,
   },
   ASSISTANT_RATE_LIMITED: {
@@ -42,10 +43,9 @@ export const ASSISTANT_ERROR_TEXT: Record<string, { message: string; retryable: 
   NETWORK: { message: "Can't reach the server. Check your connection and try again.", retryable: true },
 };
 
-export const ASSISTANT_GENERIC_ERROR = 'The assistant could not answer just now. Please try again.';
+export const ASSISTANT_GENERIC_ERROR = 'Sorry, I could not answer just now. Please try again in a moment.';
 
 /** The guided chat's first question and its options (shipper workspace). Labels match the app's own names. */
-export const GUIDE_GREETING = 'What would you like to do today?';
 export const GUIDE_MENU: GuideOption[] = [
   { label: 'Book a shipment', intent: { kind: 'book' } },
   { label: 'Track a shipment', intent: { kind: 'track' } },
@@ -53,7 +53,7 @@ export const GUIDE_MENU: GuideOption[] = [
   { label: 'Find a carrier', intent: { kind: 'carriers' } },
   { label: 'Manage bookings', intent: { kind: 'bookings' } },
   { label: 'View exceptions', intent: { kind: 'exceptions' } },
-  { label: 'Other', intent: { kind: 'other' } },
+  { label: 'Ask something else', intent: { kind: 'other' } },
 ];
 
 /** How many records a guided reply lists before pointing to the full page. */
@@ -74,9 +74,9 @@ export const CARRIER_CAN = {
  * same roles again on every request, so hiding an option is only a convenience. Labels use the app's own names.
  */
 export const CARRIER_GUIDE_MENU: (GuideOption & { roles?: readonly string[] })[] = [
-  { label: 'Quote requests', intent: { kind: 'cLoads', view: 'offers', label: 'Quote requests' } },
+  { label: 'Available shipments', intent: { kind: 'cLoads', view: 'offers', label: 'Available shipments' } },
+  { label: 'Manage trips', intent: { kind: 'cLoads', view: 'status', label: 'Ready for pickup and in transit' }, roles: CARRIER_CAN.run },
   { label: 'Assign truck and driver', intent: { kind: 'cLoads', view: 'assign', label: 'Waiting for a truck' }, roles: CARRIER_CAN.assign },
-  { label: 'Update shipment status', intent: { kind: 'cLoads', view: 'status', label: 'Ready for pickup and in transit' }, roles: CARRIER_CAN.run },
   { label: 'View shipments', intent: { kind: 'cShipments' } },
   { label: 'Submit POD', intent: { kind: 'cLoads', view: 'pod', label: 'Waiting for the POD' }, roles: CARRIER_CAN.run },
   { label: 'Problems and exceptions', intent: { kind: 'cLoads', view: 'hold', label: 'Shipments on hold' } },
@@ -84,5 +84,5 @@ export const CARRIER_GUIDE_MENU: (GuideOption & { roles?: readonly string[] })[]
   { label: 'Approvals', intent: { kind: 'cApprovals' }, roles: CARRIER_CAN.approve },
   { label: 'Fleet availability', intent: { kind: 'cFleet' } },
   { label: 'Performance', intent: { kind: 'cPerformance' } },
-  { label: 'Other', intent: { kind: 'other' } },
+  { label: 'Ask something else', intent: { kind: 'other' } },
 ];

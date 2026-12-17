@@ -26,21 +26,44 @@ test.describe('Guided assistant on a phone', () => {
     await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'Book a shipment' }).click();
     const form = lastReply(page).getByTestId('assistant-form');
     await expect(form).toBeVisible();
+    // The method comes first; Broadcast moves on by itself.
+    await expect(form.getByTestId('assistant-form-step')).toHaveAttribute('data-step', 'method');
+    await noOverflow(page);
+    await form.locator('[data-field="sourcingMode"]').getByRole('button', { name: /^Broadcast/ }).click();
     await expect(form.getByTestId('assistant-form-step')).toHaveAttribute('data-step', 'route');
     await form.locator('[data-field="pickup"]').getByTestId('assistant-form-option').first().click();
     await form.locator('[data-field="drop"]').getByTestId('assistant-form-option').first().click();
-    await expect(form.getByTestId('assistant-form-step')).toHaveAttribute('data-step', 'schedule');
+    // Both places chosen: the card moves on to the trucks that can be booked on this route.
+    await expect(form.getByTestId('assistant-form-step')).toHaveAttribute('data-step', 'vehicle');
+    const truck = form.locator('[data-field="truckType"]').getByTestId('assistant-form-option').first();
+    await expect(truck.or(form.getByTestId('assistant-form-no-truck')).first()).toBeVisible();
     await noOverflow(page);
+    if (await truck.count()) {
+      await truck.click();
+      await expect(form.getByTestId('assistant-form-step')).toHaveAttribute('data-step', 'details');
+      await noOverflow(page);
+    }
     // Every option is a comfortable tap target.
     const box = (await form.getByTestId('assistant-form-option').first().boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(44);
+    // Phone is full screen, with the 16 px input that stops iOS zooming and 44 px menu options.
+    const panelBox = (await page.getByTestId('assistant-panel').boundingBox())!;
+    expect(panelBox.width).toBeGreaterThanOrEqual(389);
+    expect(await page.getByTestId('assistant-input').evaluate((e) => getComputedStyle(e).fontSize)).toBe('16px');
     await shot(page, '22-phone-booking-schedule');
   });
 
   test('the Book a shipment page groups and one-tap days fit the screen', async ({ page }) => {
     await loginUi(page, USERS.demoHead, '/shipments/new');
     await expect(page.getByRole('heading', { level: 1, name: 'Book a shipment' })).toBeVisible();
+    // Method first: one group until a method is chosen; then the route, the suggested trucks and the details follow.
+    await expect(page.getByTestId('booking-group')).toHaveCount(1);
+    await page.getByRole('radio', { name: /^Broadcast/ }).check();
+    await page.getByLabel(/^Pickup( \*)?$/).selectOption({ label: 'Sriperumbudur Plant, Chennai' });
+    await page.getByLabel(/^Drop( \*)?$/).selectOption({ label: 'Whitefield DC, Bengaluru' });
     await expect(page.getByTestId('booking-group')).toHaveCount(3);
+    await page.getByTestId('truck-suggestion').first().click();
+    await expect(page.getByTestId('booking-group')).toHaveCount(4);
     await page.getByTestId('booking-day-pick').filter({ hasText: 'Tomorrow' }).click();
     await expect(page.getByTestId('booking-time-pick').first()).toBeVisible();
     await noOverflow(page);

@@ -77,6 +77,10 @@ export const parseWindow = (raw: unknown): number | undefined => {
   return QUOTE_WINDOWS.includes(n) ? n : undefined;
 };
 
+/** Why a route, truck and date cannot be offered to anyone. */
+export const noCarrierMessage = (route: string) =>
+  `I couldn't find a carrier for ${route}: none on contract and no trucks to broadcast to. Try a different route, truck type or date.`;
+
 export type Lane = Awaited<ReturnType<typeof laneInfo>>;
 
 /** Only what exists for this lane, truck and date: Contract needs a contract carrier, Broadcast needs trucks to ask. */
@@ -88,14 +92,37 @@ export function availableModes(lane: Lane): Mode[] {
 export function matchCarriers(raw: unknown, list: ContractOption[]): ContractOption[] | undefined {
   const t = (Array.isArray(raw) ? raw.join(', ') : str(raw)).toLowerCase();
   if (!t) return undefined;
+  // The form's own option labels ("ABC Logistics — ₹X"): by name, whatever the rate, so a ticked carrier is kept when its
+  // rate changed meanwhile (the card shows the new one) and "All India Movers — ₹X" is never read as "all".
+  if (t.includes(' — ₹')) {
+    const ticked = namedIn(t, list, (c) => `${c.name} — `);
+    return ticked.length ? ticked : undefined;
+  }
   if (/\ball\b/.test(t)) return list;
   if (/cheapest|lowest/.test(t)) return list.slice(0, 1);
-  const hit = list.filter((c) => t.includes(c.name.toLowerCase()));
+  const hit = namedIn(t, list, (c) => c.name);
   return hit.length ? hit : undefined;
 }
 
+/** The carriers whose key appears in the text, longest key first and each stretch of text used once ("ABC" never matches inside "ABC Logistics"). */
+function namedIn(text: string, list: ContractOption[], keyOf: (c: ContractOption) => string): ContractOption[] {
+  const keyed = list.map((c) => ({ c, key: keyOf(c).toLowerCase() })).filter((x) => x.key);
+  keyed.sort((a, b) => b.key.length - a.key.length);
+  const found = new Set<ContractOption>();
+  let rest = text;
+  for (const { c, key } of keyed)
+    if (rest.includes(key)) {
+      found.add(c);
+      rest = rest.split(key).join('\u0000');
+    }
+  return list.filter((c) => found.has(c));
+}
+
+/** One carrier as the multi-select submits it: name and contract rate. */
+export const carrierOption = (c: { name: string; rate: number }) => `${c.name} — ${inr(c.rate)}`;
+
 /** Carrier options as the multi-select shows them: "All carriers" (select all), then name and contract rate, cheapest first. */
-export const carrierOptions = (list: ContractOption[]) => ['All carriers', ...list.map((c) => `${c.name} — ${inr(c.rate)}`)];
+export const carrierOptions = (list: ContractOption[]) => ['All carriers', ...list.map(carrierOption)];
 
 export const contractText = (offered: { name: string; rate: number }[]) =>
   `Contract — ${offered.map((c) => `${c.name} ${inr(c.rate)}`).join(', ')}`;
@@ -159,8 +186,10 @@ export async function completeBookingForm(ctx: ToolContext, form: FormView): Pro
   const mode: FormField = { key: 'sourcingMode', label: MODE_FORM_LABEL, kind: 'choice', options: Object.values(MODE_LABEL), required: true };
   if (at('weightUnit') < 0) form.fields.splice(at('weight') + 1, 0, unit);
   if (at('sourcingMode') < 0) {
-    const firstOptional = form.fields.findIndex((f) => !f.required);
-    form.fields.splice(firstOptional < 0 ? form.fields.length : firstOptional, 0, mode);
+    form.fields.unshift(mode);
+  } else if (at('sourcingMode') > 0) {
+    // The method is asked first: the route and the availability that follows depend on it.
+    form.fields.unshift(...form.fields.splice(at('sourcingMode'), 1));
   }
   const wu = form.fields[at('weightUnit')];
   if (wu.value === undefined && heard.unit) wu.value = heard.unit;

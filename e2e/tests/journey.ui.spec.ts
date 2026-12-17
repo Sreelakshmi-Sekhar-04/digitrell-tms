@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
+import { chooseMethod, chooseRoute, pickTruck, tickContract } from './booking.form.helpers';
 import { carrierAccepts, carrierPasses, exceptions, integration, refs, reportAt, sourcingLane } from './trips.helpers';
 
 /**
@@ -27,17 +28,16 @@ test('end-to-end shipper journey: booking to paid and closed', async ({ page, re
   // 1–2. Book in the browser.
   await loginUi(page, USERS.shipperHead, '/shipments/new');
   await page.getByRole('button', { name: 'Clear' }).click();
-  await field(page, 'Pickup').selectOption({ label: `${pickup.name}, ${pickup.city}` });
-  await field(page, 'Drop').selectOption({ label: `${drop.name}, ${drop.city}` });
+  await chooseMethod(page, 'Contract');
+  await chooseRoute(page, `${pickup.name}, ${pickup.city}`, `${drop.name}, ${drop.city}`);
+  await pickTruck(page, '19ft');
   await field(page, 'Weight').fill('7');
   await field(page, 'Reporting time').fill(reportAt());
-  await page.getByText('17 ft', { exact: true }).click();
-    await field(page, 'Material name').fill('Rice bags');
+  await field(page, 'Material name').fill('Rice bags');
   await field(page, 'Qty').fill('10');
   await page.getByLabel(/^Unit/).first().selectOption('Cartons');
-  await page.getByRole('radio', { name: /^Contract/ }).check();
-  await page.getByRole('checkbox', { name: new RegExp(carrierA.name) }).check();
-  await page.getByRole('checkbox', { name: new RegExp(carrierB.name) }).check();
+  await tickContract(page, carrierA.name);
+  await tickContract(page, carrierB.name);
   await page.getByRole('button', { name: 'Review and confirm' }).click();
   await expect(page.getByText(carrierA.name)).toBeVisible();
   await expect(page.getByText(carrierB.name)).toBeVisible();

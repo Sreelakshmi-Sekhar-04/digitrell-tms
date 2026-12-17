@@ -1,7 +1,7 @@
 import { prisma } from '../../../lib/prisma';
 import { HttpError } from '../../../errors/http-error';
 import { PACKAGE_UNITS } from '../../../constants/master.constants';
-import { truckTypeNames } from '../../masters/vehicle-type.service';
+import { bodyTypeNames, truckTypeNames } from '../../masters/vehicle-type.service';
 import { insertTrip, laneInfo, previewBooking, readBooking, recordNewTrip, type ReadBooking } from '../../trips/booking.service';
 import type { ActionDefinition, SummaryLine } from '../assistant.types';
 import { matchAddress, option, OPTION_LIMIT, str, where } from '../tools/booking.tools';
@@ -12,6 +12,7 @@ import {
   carrierOptions,
   contractText,
   matchCarriers,
+  noCarrierMessage,
   MODE_FORM_LABEL,
   MODE_LABEL,
   modeSaid,
@@ -29,6 +30,9 @@ import {
   type Mode,
 } from '../assistant.booking';
 
+/** On the card only: the carriers' free-truck counts are not sent to the AI model (see action.tool.ts). */
+const AVAILABILITY_LABEL = 'Truck availability';
+
 /** The booking form's field names, so field errors read the way the model asks the user. */
 const FIELD_NAME: Record<string, string> = {
   pickupAddressId: 'pickup',
@@ -45,6 +49,11 @@ const FIELDS = {
   // Read when the tool list is sent, so it follows the TruckType master data.
   get truckType() {
     return { type: 'string', enum: truckTypeNames() };
+  },
+  // Read when the tool list is sent, so it follows the BodyType master data.
+  get bodyType() {
+    const names = bodyTypeNames();
+    return { type: 'string', description: 'Optional body type of the truck', ...(names.length ? { enum: names } : {}) };
   },
   material: { type: 'string', description: 'What is being moved' },
   packageQty: { type: 'number', description: 'How many packages of the material, a whole number' },
@@ -82,6 +91,7 @@ export const createBookingAction: ActionDefinition = {
   kind: 'CREATE_BOOKING',
   title: 'New booking',
   confirmLabel: 'Confirm booking',
+  cardOnly: [AVAILABILITY_LABEL],
   tool: {
     name: 'prepare_booking',
     label: 'Preparing the booking',
@@ -149,7 +159,7 @@ export const createBookingAction: ActionDefinition = {
     if (lane.ready && !modes.length)
       return {
         prepared: false,
-        error: `No carrier can be asked for ${route}: no carriers on contract and no trucks to broadcast to. Change the route, truck type or date.`,
+        error: noCarrierMessage(route),
       };
     let mode: Mode | undefined = parseMode(args.sourcingMode);
     let note = '';
@@ -189,6 +199,7 @@ export const createBookingAction: ActionDefinition = {
       dropAddressId: drop!.id,
       pickupDate,
       truckType,
+      bodyType: str(args.bodyType),
       material: str(args.material),
       // The booking form takes a list of materials; the assistant books one.
       materials: [{ name: str(args.material), packageQty: args.packageQty, packageUnit: str(args.packageUnit) }],
@@ -223,6 +234,13 @@ export const createBookingAction: ActionDefinition = {
       const form = await buildForm(ctx, {
         title,
         fields: [
+          {
+            key: 'sourcingMode',
+            label: MODE_FORM_LABEL,
+            kind: 'choice',
+            options: modes.length ? modes.map((m) => MODE_LABEL[m]) : Object.values(MODE_LABEL),
+            ...(mode ? { value: MODE_LABEL[mode] } : {}),
+          },
           { key: 'pickup', label: 'Pickup', kind: 'choice', source: 'pickupAddress', value: where(pickup!) },
           { key: 'drop', label: 'Drop', kind: 'choice', source: 'dropAddress', value: where(drop!) },
           { key: 'pickupDate', label: 'Pickup date', kind: 'date', value: pickupDate },
@@ -233,13 +251,6 @@ export const createBookingAction: ActionDefinition = {
           { key: 'weight', label: 'Weight', kind: 'number', value: weight },
           { key: 'weightUnit', label: 'Weight unit', kind: 'choice', options: WEIGHT_UNITS.map((u) => u.label), ...(unit ? { value: unitOf(unit).label } : {}) },
           { key: 'reportingAt', label: 'Reporting time', kind: 'datetime', value: body.reportingAt },
-          {
-            key: 'sourcingMode',
-            label: MODE_FORM_LABEL,
-            kind: 'choice',
-            options: modes.length ? modes.map((m) => MODE_LABEL[m]) : Object.values(MODE_LABEL),
-            ...(mode ? { value: MODE_LABEL[mode] } : {}),
-          },
           ...(askCarriers ? [{ key: 'carriers', label: 'Contract carriers', kind: 'multi', options: carrierOptions(list) }] : []),
           {
             key: 'quoteWindow',
@@ -256,6 +267,12 @@ export const createBookingAction: ActionDefinition = {
           text('notes', 'Notes', body.notes),
         ],
       });
+      // After the cap on a built form (12 fields) so it never pushes the carriers question out.
+      const bodyForm = await buildForm(ctx, {
+        title,
+        fields: [{ key: 'bodyType', label: 'Body type', kind: 'choice', source: 'bodyType', required: false, value: body.bodyType }],
+      });
+      if (form && bodyForm) form.fields.push(...bodyForm.fields);
       if (form && ctx.shown) ctx.shown.form = form;
       return {
         prepared: false,
@@ -268,6 +285,7 @@ export const createBookingAction: ActionDefinition = {
       { label: 'Drop', value: where(drop!) },
       { label: 'Pickup date', value: body.pickupDate },
       { label: 'Truck', value: body.truckType },
+      ...(body.bodyType ? [{ label: 'Body type', value: body.bodyType }] : []),
       { label: 'Material', value: `${body.material} (${Number(args.packageQty)} ${str(args.packageUnit)})` },
       { label: 'Weight', value: weightLine(weight, unit) },
     ];
@@ -280,6 +298,8 @@ export const createBookingAction: ActionDefinition = {
       ['Budget', body.budget ? `₹${body.budget.toLocaleString('en-IN')}` : ''],
     ];
     for (const [label, value] of optional) if (value) lines.push({ label, value });
+    // What is known about free trucks right now; informs the card, is not part of what Confirm re-checks.
+    lines.push({ label: AVAILABILITY_LABEL, value: preview.availability.text });
     let offerSnapshot: string;
     if ('offeredTo' in preview) {
       lines.push({ label: 'Carrier search', value: contractText(preview.offeredTo) });

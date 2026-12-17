@@ -131,21 +131,17 @@ test('master data to booking: carrier → rate card → lane → booking asks th
   await mainNav(page).getByRole('link', { name: /^Shipments/ }).click();
   await page.getByRole('link', { name: '+ Book a shipment' }).click();
   await page.getByRole('button', { name: 'Clear' }).click();
+  await page.getByRole('radio', { name: /^Broadcast/ }).check();
   await field(page, 'Pickup').selectOption({ label: `${pickup.name}, Madurai` });
   await field(page, 'Drop').selectOption({ label: `${drop.name}, ${dropCity}` });
+  await page.locator('[data-testid="truck-suggestion"][data-truck="17ft"]').click();
   await field(page, 'Weight').fill('6');
   await field(page, 'Reporting time').fill(reportAt());
-  await page.getByText('17 ft', { exact: true }).click();
-    await field(page, 'Material name').fill('Cotton yarn bales');
+  await field(page, 'Material name').fill('Cotton yarn bales');
   await field(page, 'Qty').fill('10');
   await page.getByLabel(/^Unit/).first().selectOption('Cartons');
-  // The new carrier has not joined DigitRell yet, so it cannot be offered a contract load: Contract stays selectable
-  // and says so, with Broadcast as the next step. Broadcast reaches Kaveri (an active lane carrier) and counts the
-  // invited one as not joined.
-  await page.getByRole('radio', { name: /^Contract/ }).check();
-  await expect(page.getByText('No contract carriers for this route yet.')).toBeVisible();
-  await page.getByRole('button', { name: 'Use Broadcast' }).click();
-  await expect(page.getByRole('radio', { name: /^Broadcast/ })).toBeChecked();
+  // The new carrier has not joined DigitRell yet, so it cannot be offered a contract load. Broadcast reaches Kaveri (an
+  // active lane carrier) and counts the invited one as not joined.
   await expect(page.getByText('This request will be sent to 1 carrier')).toBeVisible();
   await expect(page.getByText('1 not yet joined DigitRell.')).toBeVisible();
   await page.getByRole('button', { name: 'Review and confirm' }).click();

@@ -6,18 +6,40 @@
  */
 import { prisma } from '../../lib/prisma';
 import { badRequest, forbidden, notFound } from '../../errors/http-error';
-import { recentBookings } from '../trips/booking.service';
+import { laneInfo } from '../trips/booking.service';
+import {
+  bookingSuggestions,
+  bookingTemplates,
+  type BookingSuggestions,
+  type BookingTemplate,
+} from '../trips/booking-templates.service';
+import { activeContracts, routeAvailability } from '../trips/availability.service';
+import { getPolicy } from '../policies/policy.service';
+import { bodyTypeNames, listVehicleTypes, truckTypeNames } from '../masters/vehicle-type.service';
 import { createBookingAction } from './actions/create-booking.action';
 import { savePendingAction } from './assistant.actions';
-import { buildForm, type FormField, type FormView } from './assistant.forms';
-import { QUOTE_WINDOWS, windowLabel } from './assistant.booking';
+import { buildForm, MAX_PLACES, type FormField, type FormView } from './assistant.forms';
+import {
+  availableModes,
+  carrierOption,
+  MODE_LABEL,
+  noCarrierMessage,
+  parseMode,
+  parseUnit,
+  QUOTE_WINDOWS,
+  toTonnes,
+  windowLabel,
+  type Mode,
+} from './assistant.booking';
 import { TITLE_LENGTH } from './assistant.constants';
 import { checkUsage } from './assistant.limits';
-import { where } from './tools/booking.tools';
+import { matchAddress, str, where } from './tools/booking.tools';
 import type { ActionView, ToolContext } from './assistant.types';
 
 export const GUIDED_BOOKING_TITLE = 'Book a shipment';
 const MAX_VALUE = 200;
+/** The ticked carriers travel as one ", "-joined value: room for every carrier a lane can list. */
+const MAX_CARRIERS_VALUE = 4000;
 
 /** The booking fields in the order the chat groups them (route, schedule, truck and cargo, carrier search). */
 const REQUIRED_FIELDS = [
@@ -36,7 +58,11 @@ const REQUIRED_FIELDS = [
 ];
 
 /** Optional details, as on the booking page. Added after buildForm (which caps a model's form at 12 fields). */
-const OPTIONAL_FIELDS: FormField[] = [
+const optionalFields = (): FormField[] => [
+  // The BodyType master; left out when it has no rows.
+  ...(bodyTypeNames().length
+    ? [{ key: 'bodyType', label: 'Body type', kind: 'choice' as const, options: bodyTypeNames(), required: false }]
+    : []),
   {
     key: 'quoteWindow',
     label: 'Quote window',
@@ -54,49 +80,145 @@ const OPTIONAL_FIELDS: FormField[] = [
 export interface RecentPrefill {
   label: string;
   values: Record<string, string | number>;
+  /** What the template card shows. */
+  card?: {
+    number: string;
+    route: string;
+    lane: string;
+    bookedAt: string;
+    carrier: string | null;
+    truck: string;
+    method: string | null;
+    goods: string;
+    times: number;
+  };
+  /** The contract carrier of that shipment: ticked again only if it still has a rate for the new date. */
+  carrierId?: string | null;
+  /** Its usual reporting time (HH:mm, India), for the suggested date and time. */
+  usualTime?: string | null;
 }
+
+/** "kochi → bengaluru" shown as "Kochi → Bengaluru": the label only, the booking values are untouched. */
+const titleCase = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/(^|[\s(-])(\p{L})/gu, (_m, a: string, b: string) => a + b.toUpperCase());
+const prettyLane = (lane: string | null | undefined) =>
+  lane ? lane.split('→').map((part) => titleCase(part)).join(' → ') : lane;
 
 const onlyShippers = (ctx: ToolContext) => {
   if (ctx.user.companyType !== 'SHIPPER') throw forbidden('Booking is for shipper users.');
 };
 
 /** The grouped booking form with this company's options, and its last few different shipments to prefill it. */
-export async function guidedBookingForm(ctx: ToolContext): Promise<{ form: FormView; recent: RecentPrefill[] }> {
+export async function guidedBookingForm(
+  ctx: ToolContext,
+): Promise<{ form: FormView; recent: RecentPrefill[]; suggestions: ChatSuggestions }> {
   onlyShippers(ctx);
-  const built = await buildForm(ctx, { title: GUIDED_BOOKING_TITLE, fields: REQUIRED_FIELDS });
+  const built = await buildForm(ctx, { title: GUIDED_BOOKING_TITLE, fields: REQUIRED_FIELDS }, MAX_PLACES);
   if (!built) throw notFound('The booking form could not be prepared.');
-  const form: FormView = { ...built, fields: [...built.fields, ...OPTIONAL_FIELDS] };
+  const form: FormView = { ...built, fields: [...built.fields, ...optionalFields()] };
+  const field = (k: string) => form.fields.find((f) => f.key === k);
 
-  const { recent } = await recentBookings(ctx.companyId);
-  const ids = [...new Set(recent.flatMap((r) => [r.pickupAddressId, r.dropAddressId]))].filter((x): x is string => !!x);
-  const addresses = await prisma.address.findMany({ where: { companyId: ctx.companyId, id: { in: ids } } });
-  const byId = new Map(addresses.map((a) => [a.id, a]));
-  const prefills: RecentPrefill[] = [];
-  for (const r of recent) {
-    const pickup = r.pickupAddressId ? byId.get(r.pickupAddressId) : undefined;
-    const drop = r.dropAddressId ? byId.get(r.dropAddressId) : undefined;
-    if (!pickup || !drop || !r.truckType) continue;
-    const material = r.materials?.[0];
-    const materialName = material?.name ?? (r.material ?? '').split(',')[0].trim();
-    const label = [r.lane, r.truckType, materialName].filter(Boolean).join(' · ');
-    if (prefills.some((x) => x.label === label)) continue;
-    prefills.push({
-      label,
-      values: {
-        pickup: where(pickup),
-        drop: where(drop),
-        truckType: r.truckType,
-        material: materialName,
-        ...(material ? { packageUnit: material.packageUnit } : {}),
-      },
-    });
+  // A truck's capacity next to its name.
+  const truck = field('truckType');
+  if (truck?.options) {
+    const { truckTypes } = await listVehicleTypes();
+    const hints = Object.fromEntries(
+      truckTypes.filter((t) => t.capacity && truck.options!.includes(t.name)).map((t) => [t.name, t.capacity as string]),
+    );
+    if (Object.keys(hints).length) truck.optionHints = hints;
   }
-  return { form, recent: prefills };
+
+  const [{ recent }, habits] = await Promise.all([
+    bookingTemplates(ctx.companyId, { limit: CHAT_TEMPLATES }),
+    bookingSuggestions(ctx.companyId),
+  ]);
+  // The places of the latest shipments, newest first, as one-tap choices (only ones the lists offer).
+  for (const [key, side] of [['pickup', 'pickup'], ['drop', 'drop']] as const) {
+    const f = field(key);
+    const labels = recent.map((r) => placeLabel(r, side));
+    const picks = [...new Set(labels)].filter((l) => f?.options?.includes(l)).slice(0, 3);
+    if (f && picks.length) f.recentOptions = picks;
+  }
+  return { form, recent: recent.map(toPrefill), suggestions: chatSuggestions(habits) };
 }
+
+/** Templates matching typed words (reference, place, truck, goods, carrier), for the chat's "Repeat a previous shipment". */
+export async function guidedBookingTemplates(ctx: ToolContext, q: string): Promise<{ recent: RecentPrefill[] }> {
+  onlyShippers(ctx);
+  const { recent } = await bookingTemplates(ctx.companyId, { q: q.slice(0, 80), limit: CHAT_TEMPLATES });
+  return { recent: recent.map(toPrefill) };
+}
+
+/** How many templates the chat lists (two shown, the rest under More options with a filter). */
+const CHAT_TEMPLATES = 12;
+const placeLabel = (t: BookingTemplate, side: 'pickup' | 'drop') =>
+  side === 'pickup' ? `${t.pickupName}, ${t.pickupCity}` : `${t.dropName}, ${t.dropCity}`;
+const MODE_WORD: Record<string, string> = { CONTRACT: 'Contract', BROADCAST: 'Broadcast' };
+
+/** One template as the chat shows it (a compact card) and the values it fills. Date, time and notes are never copied. */
+function toPrefill(t: BookingTemplate): RecentPrefill {
+  const material = t.materials[0];
+  const materialName = material?.name ?? t.material.split(',')[0]!.trim();
+  const goods = [materialName, material ? `${material.packageQty} ${material.packageUnit.toLowerCase()}` : '', t.weightTonnes ? `${t.weightTonnes} t` : '']
+    .filter(Boolean)
+    .join(', ');
+  return {
+    label: [prettyLane(t.lane), t.truckType, materialName].filter(Boolean).join(' · '),
+    values: {
+      pickup: placeLabel(t, 'pickup'),
+      drop: placeLabel(t, 'drop'),
+      truckType: t.truckType,
+      material: materialName,
+      ...(material ? { packageUnit: material.packageUnit, packageQty: material.packageQty } : {}),
+      ...(t.weightTonnes ? { weight: t.weightTonnes, weightUnit: 'tonnes' } : {}),
+      ...(t.bodyType && bodyTypeNames().includes(t.bodyType) ? { bodyType: t.bodyType } : {}),
+      ...(t.receiverContact ? { receiverContact: t.receiverContact } : {}),
+    },
+    card: {
+      number: t.number,
+      route: `${t.pickupName} → ${t.dropName}`,
+      lane: prettyLane(t.lane) ?? t.lane,
+      bookedAt: t.lastBooked.toISOString(),
+      carrier: t.carrierName,
+      truck: [t.truckType, t.bodyType].filter(Boolean).join(', '),
+      method: t.sourcingMode ? MODE_WORD[t.sourcingMode]! : null,
+      goods,
+      times: t.times,
+    },
+    carrierId: t.sourcingMode === 'CONTRACT' ? t.carrierId : null,
+    usualTime: t.usualTime,
+  };
+}
+
+/** The user's usual goods and routes as chat choices, and the usual reporting time. */
+function chatSuggestions(h: BookingSuggestions) {
+  return {
+    goods: h.goods.map((g) => ({
+      label: [g.material, g.packageQty && g.packageUnit ? `${g.packageQty} ${g.packageUnit.toLowerCase()}` : '', g.weightTonnes ? `${g.weightTonnes} t` : '']
+        .filter(Boolean)
+        .join(' · '),
+      times: g.times,
+      values: {
+        material: g.material,
+        ...(g.packageUnit ? { packageUnit: g.packageUnit } : {}),
+        ...(g.packageQty ? { packageQty: g.packageQty } : {}),
+        ...(g.weightTonnes ? { weight: g.weightTonnes, weightUnit: 'tonnes' } : {}),
+      },
+    })),
+    routes: h.routes.map((r) => ({
+      label: `${r.pickupName} → ${r.dropName}`,
+      times: r.times,
+      truckType: r.truckType,
+      carrierId: r.carrierId,
+      values: { pickup: `${r.pickupName}, ${r.pickupCity}`, drop: `${r.dropName}, ${r.dropCity}` },
+    })),
+    usualTime: h.usualTime,
+  };
+}
+export type ChatSuggestions = ReturnType<typeof chatSuggestions>;
 
 /** "Label: value" lines, as the chat shows the user's answers. */
 function answerLines(values: Record<string, string>): string {
-  const labels = new Map([...REQUIRED_FIELDS, ...OPTIONAL_FIELDS].map((f) => [f.key, f.label]));
+  const labels = new Map([...REQUIRED_FIELDS, ...optionalFields()].map((f) => [f.key, f.label]));
   labels.set('carriers', 'Contract carriers');
   return Object.entries(values)
     .filter(([, v]) => v !== '')
@@ -108,7 +230,7 @@ function answerLines(values: Record<string, string>): string {
 export function parseGuidedValues(body: unknown): Record<string, string> {
   const raw = (body as { values?: unknown } | null)?.values;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw badRequest('Send the booking details as values.');
-  const keys = new Set([...REQUIRED_FIELDS, ...OPTIONAL_FIELDS].map((f) => f.key).concat('carriers'));
+  const keys = new Set([...REQUIRED_FIELDS, ...optionalFields()].map((f) => f.key).concat('carriers'));
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     if (!keys.has(k) || (typeof v !== 'string' && typeof v !== 'number')) continue;
@@ -116,7 +238,7 @@ export function parseGuidedValues(body: unknown): Record<string, string> {
     const s = String(v)
       .replace(/[\u0000-\u001f\u007f]+/g, ' ')
       .trim()
-      .slice(0, MAX_VALUE);
+      .slice(0, k === 'carriers' ? MAX_CARRIERS_VALUE : MAX_VALUE);
     if (s) out[k] = s;
   }
   return out;
@@ -160,7 +282,8 @@ export async function prepareGuidedBooking(
   const v = input.values;
   // userText is what the user chose: a unit or carrier search picked in the form counts as said. Free text
   // (notes, reference...) is left out so words in it are never read as a choice.
-  const FREE = ['reference', 'deliveryOrderNo', 'receiverContact', 'notes'];
+  // The body type is a master choice, not a unit or carrier search; it is left out too.
+  const FREE = ['reference', 'deliveryOrderNo', 'receiverContact', 'notes', 'bodyType'];
   const chosen = answerLines(Object.fromEntries(Object.entries(input.values).filter(([k]) => !FREE.includes(k))));
   const run: ToolContext = { ...ctx, conversationId, userText: chosen, shown: { form: null } };
   const prepared = await createBookingAction.prepare(run, {
@@ -169,6 +292,7 @@ export async function prepareGuidedBooking(
     pickupDate: v.pickupDate,
     reportingAt: v.reportingAt,
     truckType: v.truckType,
+    bodyType: v.bodyType,
     material: v.material,
     packageQty: v.packageQty !== undefined ? Number(v.packageQty) : undefined,
     packageUnit: v.packageUnit,
@@ -186,7 +310,7 @@ export async function prepareGuidedBooking(
 
   if ('payload' in prepared) {
     const action = await savePendingAction(run, createBookingAction, prepared);
-    const reply = 'Here is the booking summary. Check it and press Confirm booking; nothing is booked until you do.';
+    const reply = "Here's your booking. Have a look, and confirm when you're happy. Nothing is booked until then.";
     const msg = await save('assistant', reply);
     await prisma.assistantAction.update({ where: { id: action.id }, data: { messageId: msg.id } });
     await touch(conversationId);
@@ -195,7 +319,7 @@ export async function prepareGuidedBooking(
   // The action asks for what is still missing (the carriers to offer to, or a carrier search this lane has).
   if (run.shown?.form) {
     const form = run.shown.form;
-    const reply = `${form.title}:`;
+    const reply = form.title;
     await save('assistant', reply);
     await touch(conversationId);
     return { conversationId, reply, form };
@@ -214,3 +338,114 @@ export async function prepareGuidedBooking(
 }
 
 const touch = (id: string) => prisma.assistantConversation.update({ where: { id }, data: { updatedAt: new Date() } });
+
+export interface GuidedCarriers {
+  ready: boolean;
+  message: string | null;
+  modes: { mode: Mode; label: string }[];
+  carriers: {
+    id: string;
+    option: string;
+    name: string;
+    rate: number;
+    transitDays: number | null;
+    onTimePct: number | null;
+    recommended: boolean;
+    reason: string | null;
+    overBudget: boolean;
+  }[];
+  broadcast: { count: number; notJoined: number };
+  defaultWindowHours: number;
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const isRealDay = (d: string) => DAY.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+
+/**
+ * Which carrier searches this route, truck and date has, for the guided booking's carrier step. Labels are the form's
+ * own; they resolve in this company's addresses only (pickup places and drop places as the booking does), then the
+ * booking page's lane lookup (laneInfo) gives the carriers and their rates. Nothing is calculated here.
+ */
+export async function guidedBookingCarriers(ctx: ToolContext, query: Record<string, unknown>): Promise<GuidedCarriers> {
+  onlyShippers(ctx);
+  const text = (k: string) => str(Array.isArray(query[k]) ? (query[k] as unknown[])[0] : query[k]).slice(0, MAX_VALUE);
+  const defaultWindowHours = (await getPolicy(ctx.companyId)).quoteWindowHours;
+  const none = (message: string | null = null): GuidedCarriers => ({
+    ready: false,
+    message,
+    modes: [],
+    carriers: [],
+    broadcast: { count: 0, notJoined: 0 },
+    defaultWindowHours,
+  });
+
+  const pickupDate = text('pickupDate');
+  const truckType = text('truckType');
+  if (!text('pickup') || !text('drop') || !isRealDay(pickupDate) || !truckTypeNames().includes(truckType)) return none();
+  const rows = await prisma.address.findMany({ where: { companyId: ctx.companyId, isActive: true } });
+  const pickup = matchAddress(rows.filter((a) => a.kind !== 'DROP'), text('pickup')).address;
+  const drop = matchAddress(rows.filter((a) => a.kind !== 'PICKUP'), text('drop')).address;
+  if (!pickup || !drop) return none();
+  if (pickup.id === drop.id) return none('Pickup and drop are the same address. Choose two different places.');
+
+  const lane = await laneInfo(ctx.companyId, {
+    pickupAddressId: pickup.id,
+    dropAddressId: drop.id,
+    truckType,
+    pickupDate,
+    budget: text('budget'),
+  });
+  if (!lane.ready) return none();
+  const modes = availableModes(lane);
+  if (!modes.length) return none(noCarrierMessage(`${pickup.city} → ${drop.city}, ${truckType}`));
+  return {
+    ready: true,
+    message: null,
+    modes: modes.map((mode) => ({ mode, label: MODE_LABEL[mode] })),
+    carriers: lane.contract.carriers.map((c) => ({
+      id: c.id,
+      option: carrierOption(c),
+      name: c.name,
+      rate: c.rate,
+      transitDays: c.transitDays,
+      onTimePct: c.onTimePct,
+      recommended: c.recommended,
+      reason: c.reason,
+      overBudget: c.overBudget,
+    })),
+    broadcast: { count: lane.broadcast.count, notJoined: lane.broadcast.notJoined },
+    defaultWindowHours,
+  };
+}
+
+/** The shipper's active contracts for the guided booking's method step: the same service as GET /bookings/contracts. */
+export async function guidedBookingContracts(ctx: ToolContext) {
+  onlyShippers(ctx);
+  return activeContracts(ctx.companyId);
+}
+
+/**
+ * Who runs this route and has a free truck, for the guided booking's route step. Labels (pickup, drop, weight and
+ * weightUnit, mode, carrierIds, pickupDate, truckType, bodyType) resolve in this company's addresses like the carrier
+ * step does; the answer is the web page's own service (routeAvailability).
+ */
+export async function guidedRouteAvailability(ctx: ToolContext, query: Record<string, unknown>) {
+  onlyShippers(ctx);
+  const text = (k: string) => str(Array.isArray(query[k]) ? (query[k] as unknown[])[0] : query[k]).slice(0, k === 'carrierIds' ? MAX_CARRIERS_VALUE : MAX_VALUE);
+  const mode = parseMode(text('mode'));
+  const rows = await prisma.address.findMany({ where: { companyId: ctx.companyId, isActive: true } });
+  const pickup = text('pickup') ? matchAddress(rows.filter((a) => a.kind !== 'DROP'), text('pickup')).address : undefined;
+  const drop = text('drop') ? matchAddress(rows.filter((a) => a.kind !== 'PICKUP'), text('drop')).address : undefined;
+  const unit = parseUnit(text('weightUnit')) ?? 't';
+  const weight = Number(text('weight').replace(',', '.'));
+  return routeAvailability(ctx.companyId, {
+    mode: mode ?? text('mode'),
+    pickupAddressId: pickup?.id,
+    dropAddressId: drop?.id,
+    carrierIds: text('carrierIds'),
+    pickupDate: text('pickupDate'),
+    truckType: text('truckType'),
+    bodyType: text('bodyType'),
+    weightTonnes: Number.isFinite(weight) && weight > 0 ? String(toTonnes(weight, unit)) : undefined,
+  });
+}

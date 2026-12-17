@@ -116,7 +116,7 @@ export async function prepareGuidedAction(
 
   if (prepared && 'payload' in prepared) {
     const action = await savePendingAction({ ...run, conversationId }, def, prepared);
-    const reply = `Check the details and press ${def.confirmLabel}. Nothing changes until you do.`;
+    const reply = `Here's what I'll do. Have a look, and press ${def.confirmLabel} when you're happy. Nothing changes until then.`;
     const msg = await save('assistant', reply);
     await prisma.assistantAction.update({ where: { id: action.id }, data: { messageId: msg.id } });
     await touch();

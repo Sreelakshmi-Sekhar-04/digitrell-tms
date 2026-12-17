@@ -1,47 +1,30 @@
-import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
-import { bookMode, refs, reportAt, tomorrow } from './trips.helpers';
-
-const field = (page: Page, label: string) =>
-  page.getByLabel(new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\*| \\(optional\\))?$`));
+import { bookMode, refs, tomorrow } from './trips.helpers';
+import { fillChennaiBooking as fillChennai, field } from './booking.form.helpers';
 
 /** Chennai → Bengaluru, 32ft MXL: the seeded lane with three contract carriers and one lane-only carrier. */
-async function fillChennaiBooking(page: Page) {
-  await loginUi(page, USERS.shipperHead, '/shipments/new');
-  await page.getByRole('button', { name: 'Clear' }).click();
-  await field(page, 'Pickup').selectOption({ label: 'Ambattur DC, Chennai' });
-  await field(page, 'Drop').selectOption({ label: 'Hosur Plant, Bengaluru' });
-  await field(page, 'Weight').fill('14');
-  await field(page, 'Reporting time').fill(reportAt());
-  await page.getByText('32 ft MXL', { exact: true }).click();
-  await field(page, 'Material name').fill('Biscuits (packed cartons)');
-  await field(page, 'Qty').fill('10');
-  await page.getByLabel(/^Unit/).first().selectOption('Cartons');
-}
+const fillChennaiBooking = fillChennai;
 
 test.describe('Sourcing modes in the browser', () => {
-  test('Contract booking: the suggested carrier is pre-ticked and only the ticked carriers are offered the load', async ({ page, request }) => {
+  test('Contract booking: nothing is pre-ticked, the suggested carrier is only marked, and only the ticked carriers are offered the load', async ({ page, request }) => {
     const anita = await asUser(request, USERS.shipperHead);
     const r = await refs(anita);
     const q = new URLSearchParams({ pickupAddressId: r.ambattur, dropAddressId: r.hosur, truckType: '32ft MXL', pickupDate: tomorrow() });
     const list = (await (await anita.get(`/bookings/lane-info?${q}`)).json()).contract.carriers as { name: string; recommended: boolean }[];
     const suggested = list.find((c) => c.recommended)!.name;
 
-    await fillChennaiBooking(page);
-    await page.getByRole('radio', { name: /^Contract/ }).check();
+    await fillChennaiBooking(page, 'Contract');
     const group = page.getByRole('group', { name: 'Carriers on contract for this route' });
-    for (const c of list) {
-      const box = group.getByRole('checkbox', { name: new RegExp(c.name) });
-      if (c.name === suggested) await expect(box).toBeChecked();
-      else await expect(box).not.toBeChecked();
-    }
+    // Only carriers with a rate for this route, truck and date are listed, and none is ticked for the shipper.
+    await expect(group.getByRole('checkbox')).toHaveCount(list.length);
+    for (const c of list) await expect(group.getByRole('checkbox', { name: new RegExp(c.name) })).not.toBeChecked();
     await expect(group.getByText(/^Suggested/)).toHaveCount(1);
     await expect(group.getByText('Suggested', { exact: false }).locator('xpath=ancestor::label')).toContainText(suggested);
 
-    // Unticking everything blocks the review with a reason.
-    await group.getByRole('checkbox', { name: new RegExp(suggested) }).uncheck();
+    // Review with none ticked is blocked with a reason.
     await page.getByRole('button', { name: 'Review and confirm' }).click();
     await expect(page.getByText('Tick at least one carrier to offer the load to.').first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Check and confirm' })).toHaveCount(0);
     await group.getByRole('checkbox', { name: new RegExp(suggested) }).check();
     await page.getByRole('button', { name: 'Review and confirm' }).click();
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
@@ -58,8 +41,7 @@ test.describe('Sourcing modes in the browser', () => {
 
   test('Broadcast booking: the form and the review say the request is sent to the eligible carriers, and the trip waits for quotes', async ({ page, request }) => {
     const anita = await asUser(request, USERS.shipperHead);
-    await fillChennaiBooking(page);
-    await page.getByRole('radio', { name: /^Broadcast/ }).check();
+    await fillChennaiBooking(page, 'Broadcast');
     await expect(page.getByText('This request will be sent to 4 carriers')).toBeVisible();
     await expect(page.getByText('(3 on contract)')).toBeVisible();
     await field(page, 'Quote window').selectOption('4');

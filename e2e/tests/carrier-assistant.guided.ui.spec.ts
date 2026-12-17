@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
-import { awardedTrip, bookPune, refs } from './trips.helpers';
+import { awardedTrip, bookMode, bookPune, refs, sourcingLane } from './trips.helpers';
 import { deliveredByCarrier, freshFleet, loadedTrip, readyTrip } from './lr.helpers';
 
 /**
@@ -137,6 +137,48 @@ test.describe('Carrier guided assistant: workflows by clicks', () => {
     await confirmCard(page);
     expect((await loadOf(request, trip.id)).panel).toBe('won');
     await shot(page, '35-carrier-accept-confirmed');
+  });
+
+  test('broadcast at a contract rate: Accept sends the quote; a refused confirm shows the reason', async ({ page, request }) => {
+    const anita = await asUser(request, USERS.shipperHead);
+    const trip = await bookMode(anita, await refs(anita), 'BROADCAST');
+    await openAssistant(page, USERS.carrier);
+    await page.getByTestId('assistant-input').fill(trip.number);
+    await page.getByTestId('assistant-send').click();
+    await settled(page);
+    await pick(page, /^Accept at/);
+    // The server's refusal is shown on the card, not swallowed.
+    await page.route('**/assistant/actions/*/confirm', (route) =>
+      route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: { code: 'OFFER_CLOSED', message: 'This offer is closed.' } }) }),
+    );
+    const card = lastReply(page).getByTestId('assistant-action-card');
+    await card.getByTestId('assistant-action-confirm').click();
+    await expect(card.getByTestId('assistant-action-error')).toContainText('This offer is closed.');
+    await page.unroute('**/assistant/actions/*/confirm');
+    await confirmCard(page);
+    await expect(card.getByTestId('assistant-action-result')).toContainText(`Quote sent for ${trip.number}`);
+  });
+
+  test('broadcast without a contract rate: Send your rate opens the quote form', async ({ page, request }) => {
+    const anita = await asUser(request, USERS.shipperHead);
+    const r = await refs(anita);
+    const lane = await sourcingLane(anita, { laneCarriers: [r.kaveri, r.northstar] });
+    try {
+      const trip = (await (await lane.book('BROADCAST', { quoteWindowHours: 4 })).json()).trip;
+      await openAssistant(page, USERS.carrier);
+      await page.getByTestId('assistant-input').fill(trip.number);
+      await page.getByTestId('assistant-send').click();
+      await settled(page);
+      await expect(lastReply(page)).toContainText('needs your own rate');
+      await expect(option(page, /^Accept/)).toHaveCount(0);
+      await lastReply(page).getByTestId('assistant-guide-link').filter({ hasText: 'Send your rate' }).click();
+      await expect(page).toHaveURL(new RegExp(`/carrier/shipments/${trip.id}`));
+      await page.getByLabel(/Your rate/).fill('18000');
+      await page.getByRole('button', { name: 'Send quote' }).click();
+      await expect(page.getByText('Quote sent.').first()).toBeVisible();
+    } finally {
+      await lane.restore();
+    }
   });
 
   test('assign truck and driver: picks from the fleet, busy drivers cannot be picked, confirm assigns', async ({ page, request }) => {
