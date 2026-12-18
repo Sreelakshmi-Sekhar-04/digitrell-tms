@@ -312,7 +312,10 @@ export function sourcingActions(t: TripFull) {
 export function toActivityRow(l: AuditLog, users: Map<string, string>) {
   return {
     at: l.createdAt,
-    actor: AGENTS[l.actor] ?? users.get(l.actor) ?? (l.actor.startsWith('carrier:') ? 'Carrier' : 'System'),
+    actor:
+      AGENTS[l.actor] ??
+      users.get(l.actor) ??
+      (l.actor.startsWith('driver:') ? 'Driver' : l.actor.startsWith('carrier:') ? 'Carrier' : 'System'),
     action: l.action,
     text:
       (ACTION_TEXT[l.action] ?? (() => l.action))((l.data ?? {}) as Record<string, unknown>) +

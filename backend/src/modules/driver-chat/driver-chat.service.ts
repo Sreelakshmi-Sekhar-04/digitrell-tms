@@ -1,0 +1,81 @@
+import type { Driver, Trip } from '@prisma/client';
+import { prisma } from '../../lib/prisma';
+import type { Actor } from '../../types/auth.types';
+import {
+  eventTimeline,
+  markDelivered,
+  recordEvent,
+  reportProblem,
+  trackFlags,
+  uploadPod,
+  type DeliveredInput,
+  type EventInput,
+  type PodInput,
+} from '../carrier/execution/on-road.service';
+import { driverStep, driverTripSelect, isDone, toDriverChatView, type DriverChatView } from './driver-chat.mapper';
+import { linkEnded, resolveDriverLink } from './driver-link.service';
+
+/**
+ * The driver's side of a trip, opened from a link. Every write goes through the carrier's on-road services, so
+ * the order of steps, the statuses and the audit rows are the same whoever enters them.
+ */
+
+/** The driver as the actor on audit rows; the history shows ids that start "driver:" as "Driver". */
+const actorFor = (d: Driver): Actor => ({ id: `driver:${d.id}`, name: d.name, roles: [] });
+
+export async function driverChatView(trip: Pick<Trip, 'id'>, driver: Driver): Promise<DriverChatView> {
+  const [t, flags, timeline] = await Promise.all([
+    prisma.trip.findUniqueOrThrow({ where: { id: trip.id }, select: driverTripSelect }),
+    trackFlags([trip.id]),
+    eventTimeline(trip.id),
+  ]);
+  return toDriverChatView(t, driver, driverStep(t, flags.get(trip.id)), timeline);
+}
+
+/** Once the POD is in, the link only says "done": every other route answers as an ended link. */
+export async function assertNotDone(tripId: string): Promise<void> {
+  const t = await prisma.trip.findUniqueOrThrow({
+    where: { id: tripId },
+    select: { status: true, documents: driverTripSelect.documents },
+  });
+  if (isDone(t)) throw linkEnded();
+}
+
+const queues = new Map<string, Promise<unknown>>();
+/**
+ * Runs one driver update of a trip at a time (per API instance). "Reached" steps are read back from the audit log,
+ * which is written after the change commits, so a double tap would otherwise be recorded twice.
+ */
+async function inTurn<T>(tripId: string, run: () => Promise<T>): Promise<T> {
+  const turn = (queues.get(tripId) ?? Promise.resolve()).then(run, run);
+  queues.set(tripId, turn);
+  try {
+    return await turn;
+  } finally {
+    if (queues.get(tripId) === turn) queues.delete(tripId);
+  }
+}
+
+/** One driver update, then the fresh view. The link is checked again: it may have ended during a slow upload. */
+const update = (token: string, tripId: string, write: (carrierId: string, by: Actor) => Promise<unknown>) =>
+  inTurn(tripId, async () => {
+    const { trip, driver } = await resolveDriverLink(token);
+    if (!trip.carrierId) throw linkEnded();
+    await write(trip.carrierId, actorFor(driver));
+    return driverChatView(trip, driver);
+  });
+
+export const driverEvent = (token: string, tripId: string, d: EventInput) =>
+  update(token, tripId, (carrierId, by) => recordEvent(tripId, carrierId, by, d));
+
+export const driverDelivered = (token: string, tripId: string, d: DeliveredInput) =>
+  update(token, tripId, (carrierId, by) => markDelivered(tripId, carrierId, by, d));
+
+export const driverProblem = (token: string, tripId: string, d: Parameters<typeof reportProblem>[3]) =>
+  update(token, tripId, (carrierId, by) => reportProblem(tripId, carrierId, by, d));
+
+/** No LR number is sent, so the photo never matches on its own: the shipper reviews and accepts it. */
+export const driverPod = (token: string, tripId: string, d: Pick<PodInput, 'photo' | 'remarks'>) =>
+  update(token, tripId, (carrierId, by) =>
+    uploadPod(tripId, carrierId, by, { lrNumber: '', photoUrl: null, remarks: d.remarks, photo: d.photo }),
+  );
