@@ -65,3 +65,6 @@ export const expireLinks = (tripId: string) =>
   testDb('await p.driverLink.updateMany({where:{tripId:a[0]},data:{expiresAt:new Date(Date.now()-1000)}})', tripId);
 export const setDriverActive = (driverId: string, on: boolean) =>
   testDb("await p.driver.update({where:{id:a[0]},data:{isActive:a[1]==='1'}})", driverId, on ? '1' : '0');
+/** Names the driver and sets the language their chat opens in. */
+export const setDriver = (driverId: string, d: { name?: string; language?: string }) =>
+  testDb('await p.driver.update({where:{id:a[0]},data:JSON.parse(a[1])})', driverId, JSON.stringify(d));

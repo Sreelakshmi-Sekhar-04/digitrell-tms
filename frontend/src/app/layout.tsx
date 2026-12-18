@@ -1,8 +1,7 @@
 import './globals.css';
 import type { ReactNode } from 'react';
 import { Inter, Space_Grotesk } from 'next/font/google';
-import { AuthProvider } from '@/lib/auth';
-import { ToastProvider } from '@/components/ui/Toast';
+import { AppProviders } from '@/components/shell/AppProviders';
 
 // Downloaded at build time and served from this app (no request to Google from users' browsers).
 const inter = Inter({
@@ -28,9 +27,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${inter.variable} ${grotesk.variable}`}>
       <body>
-        <AuthProvider>
-          <ToastProvider>{children}</ToastProvider>
-        </AuthProvider>
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );
