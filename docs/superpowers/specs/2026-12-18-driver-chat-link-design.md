@@ -52,6 +52,9 @@ addresses, contacts and the LR. Only the next step is offered:
 **Quantity.** The driver or the carrier can enter it. The first one saved is the record. The other then sees it as
 already recorded, and the driver's chat moves on to the POD photo.
 
+**Problem alerts** (added 18 Dec 2026). When a driver reports a breakdown, accident, delay or other problem, the
+carrier's users get an alert in the app's notification bell that opens the shipment.
+
 **Attribution.** Steps from the link are shown as "by driver" in the trip history.
 
 **Link rules.** One link covers one trip and one driver. The token is long and random, and only its hash is stored.

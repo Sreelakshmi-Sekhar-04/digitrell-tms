@@ -107,6 +107,27 @@
 - [ ] **Step 6: Run** the driver-chat tests, then `npx playwright test --project=api carrier.onroad execution` — expected: PASS.
 - [ ] **Step 7: Commit** `Driver chat: driver records trip steps, quantity, problems and POD`.
 
+### Task 6: Carrier alert when a driver reports a problem
+
+Added 18 Dec 2026 at the user's request. Build it after Task 2 and before Task 3.
+
+**Files:**
+- Modify: `backend/src/modules/driver-chat/driver-chat.service.ts`
+- Test: `e2e/tests/driver-chat.api.spec.ts`
+
+**Interfaces:**
+- Consumes: `notifyCarrier(carrierCompanyId, { kind, tripId, title, body })` (never throws).
+- Produces: a notification of kind `DRIVER_PROBLEM`.
+
+- [ ] **Step 1: Write failing tests:**
+  - `a driver's breakdown alerts the carrier`: the carrier's `GET /notifications` has one new unread row with kind `DRIVER_PROBLEM`, the trip's id, title `Breakdown reported on {number}` and body `{driver name}: {description}`.
+  - `each kind has its title`: `Accident reported on {number}`, `Delay reported on {number}`, `Problem reported on {number}` (for `OTHER`).
+  - `no false alerts`: a refused report adds no row; a problem the carrier records adds no row; the shipper and other carriers get none.
+- [ ] **Step 2: Run** `npx playwright test --project=api driver-chat.api` — expected: the new tests FAIL.
+- [ ] **Step 3: Call `notifyCarrier`** for the trip's carrier once the report is saved.
+- [ ] **Step 4: Run** the Step 2 command, then `notifications.api` — expected: PASS.
+- [ ] **Step 5: Commit** `Driver chat: alert the carrier when a driver reports a problem`.
+
 ### Task 3: "Send link to driver" on the carrier's load page
 
 **Files:**
