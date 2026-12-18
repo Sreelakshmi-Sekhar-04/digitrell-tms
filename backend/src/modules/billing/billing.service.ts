@@ -177,9 +177,11 @@ export async function deliveredTx(
   by = 'pod-agent',
 ): Promise<After> {
   const trip = await loadTrip(tripId, undefined, db);
-  if (trip.status !== 'IN_TRANSIT') throw conflict('WRONG_STATE', 'Only a shipment in transit can be delivered.');
-  await db.trip.update({
-    where: { id: trip.id },
+  const notInTransit = () => conflict('WRONG_STATE', 'Only a shipment in transit can be delivered.');
+  if (trip.status !== 'IN_TRANSIT') throw notInTransit();
+  // The driver and the carrier can both send the quantity: the first save is the record, the other is refused.
+  const { count } = await db.trip.updateMany({
+    where: { id: trip.id, status: 'IN_TRANSIT' },
     data: {
       status: 'DELIVERED',
       deliveredAt: new Date(),
@@ -189,6 +191,7 @@ export async function deliveredTx(
       lastUpdateAt: new Date(),
     },
   });
+  if (count === 0) throw notInTransit();
   return async (meta) => {
     await auditWith(meta)(
       by,

@@ -91,8 +91,8 @@ export interface TalkState {
   /** The method, route and truck the user confirmed; a repeat's truck is only kept once the suggestions confirm it. */
   confirmed: string;
   picked: PickedTruck | null;
-  /** Help me choose: the weight is kept for the availability call and the matching trucks are offered. */
-  help: boolean;
+  /** The truck was assigned by the assistant (the first on offer), not chosen by the user: it is re-picked when the details change and it no longer fits. */
+  auto: boolean;
   /** The user has been through the details question (skipped or entered). */
   detailsDone: boolean;
   /** The optional field being asked after "Enter details". */
@@ -124,27 +124,29 @@ export interface TalkState {
   wantCarrier: string | null;
   /** The summary message being replaced after an edit in the card. */
   replaceId: string | null;
+  /** Typed text of a group step that is not an answer yet (a place not found), shown again in its input. */
+  draft: Record<string, string>;
 }
 
+/**
+ * The steps: the history offer (only with real history), the method, then one grouped step (route, date and slot,
+ * goods, packages and weight). The truck is not asked: it is assigned once the trip is known, and asked only to change it.
+ */
 export const BOOKING_ORDER = [
-  'sourcingMode',
   'start',
   'template',
-  'what',
-  'where',
-  'pickup',
-  'drop',
+  'sourcingMode',
+  'trip',
   'truckType',
-  'material',
-  'packageQty',
-  'packageUnit',
-  'weight',
-  'weightUnit',
-  'pickupDate',
-  'reportingAt',
   'contracts',
   'details',
 ] as const;
+
+/** The grouped step and the answers it holds. */
+export const GROUPS: Record<string, string[]> = {
+  trip: ['pickup', 'drop', 'pickupDate', 'reportingAt', 'material', 'packageQty', 'packageUnit', 'weight', 'weightUnit'],
+};
+export const groupOf = (key: string): string | null => Object.keys(GROUPS).find((g) => g === key || GROUPS[g]!.includes(key)) ?? null;
 
 /** The optional booking details, in the order they are listed under Enter details. */
 export const BOOKING_OPTIONAL = ['budget', 'bodyType', 'quoteWindow', 'reference', 'deliveryOrderNo', 'receiverContact', 'notes'];
@@ -183,20 +185,9 @@ export function needsAnswer(T: TalkState, key: string): boolean {
       return T.start === null && T.recent.length > 0;
     case 'template':
       return T.start === 'repeat' && !T.from;
-    case 'what':
-      return T.start === 'new' && !T.whatDone && (T.habits?.goods.length ?? 0) > 0 && !val(T, 'material');
-    case 'where':
-      return T.start === 'new' && !T.whereDone && (T.habits?.routes.length ?? 0) > 0 && !(val(T, 'pickup') && val(T, 'drop'));
-    case 'pickup':
-    case 'drop':
-    case 'material':
-    case 'packageQty':
-    case 'packageUnit':
-    case 'weight':
-    case 'weightUnit':
-    case 'pickupDate':
-    case 'reportingAt':
-      return !ok(key);
+    case 'trip':
+      // A date suggested from history is still shown once, in the form, to be kept or changed.
+      return GROUPS.trip!.some((k) => !ok(k)) || T.suggested.includes('pickupDate');
     case 'truckType':
       return !ok('truckType') || T.confirmed !== truckKey(v);
     case 'contracts':
@@ -240,7 +231,7 @@ export function questionOfField(k: string): string {
 
 /** Everything a typed or tapped answer to a key may set. */
 export const keysOf = (key: string): string[] =>
-  key === 'packageQty' ? ['packageQty', 'packageUnit'] : key === 'weight' ? ['weight', 'weightUnit'] : [key];
+  key === 'packageQty' ? ['packageQty', 'packageUnit'] : key === 'weight' ? ['weight', 'weightUnit'] : GROUPS[key] ?? [key];
 
 export const newTalk = (
   id: string,
@@ -268,8 +259,9 @@ export const newTalk = (
   lane: { key: '', data: null },
   confirmed: '',
   picked: null,
-  help: false,
-  detailsDone: false,
+  auto: false,
+  // The optional details are on the summary card, editable there: no extra question.
+  detailsDone: type === 'booking',
   adding: null,
   editing: false,
   names: {},
@@ -285,6 +277,7 @@ export const newTalk = (
   suggested: [],
   wantCarrier: null,
   replaceId: null,
+  draft: {},
 });
 
 /** The suggested keys, without the ones just answered by the user. */

@@ -9,7 +9,10 @@ export function toActivityEntry(l: AuditLog, userName: Map<string, string>, trip
   return {
     id: l.id,
     at: l.createdAt,
-    who: person ?? AGENTS[l.actor] ?? (l.actor.startsWith('carrier') ? 'Carrier' : 'System'),
+    who:
+      person ??
+      AGENTS[l.actor] ??
+      (l.actor.startsWith('driver:') ? 'Driver' : l.actor.startsWith('carrier') ? 'Carrier' : 'System'),
     isPerson: !!person,
     action: l.action,
     text: (TEXT[l.action] ?? (() => l.action.toLowerCase().replace(/_/g, ' ')))(d),

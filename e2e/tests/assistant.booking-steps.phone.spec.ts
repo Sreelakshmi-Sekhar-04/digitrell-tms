@@ -1,25 +1,9 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './helpers';
-import {
-  LANE_A,
-  actionCard,
-  carrierRows,
-  chooseMethod,
-  chooseTruck,
-  field,
-  fillDetails,
-  fillRoute,
-  form,
-  openBooking,
-  review,
-  shot,
-  stepEl,
-  tickCarrier,
-  truckCards,
-} from './assistant.booking-steps.helpers';
+import { LANE_A, card, chooseMode, fillTrip, lastReply, modeChoice, openBooking, shot, tripForm } from './assistant.booking-steps.helpers';
 
 /**
- * The five-step booking on a phone (390 x 844, touch): no sideways scroll on any step, every control reachable inside
+ * The booking on a phone (390 x 844, touch): no sideways scroll on any step, every control reachable inside
  * the panel's width, and touch-sized targets. Nothing is confirmed here (the desktop spec books).
  */
 const noSideways = async (page: Page, where: string) => {
@@ -39,69 +23,31 @@ const noSideways = async (page: Page, where: string) => {
 
 const heights = (loc: import('@playwright/test').Locator) => loc.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
 
-test.describe('Booking steps on a phone', () => {
-  test('all five steps fit 390 px with touch-sized targets', async ({ page }) => {
+test.describe('Booking on a phone', () => {
+  test('every block fits 390 px with touch-sized targets', async ({ page }) => {
     await openBooking(page);
-    await expect(stepEl(page)).toHaveAttribute('data-step', 'method');
-    await noSideways(page, 'step 1');
-    for (const h of await heights(field(page, 'sourcingMode').getByTestId('assistant-form-option'))) expect(h).toBeGreaterThanOrEqual(44);
-    for (const h of await heights(form(page).getByTestId('assistant-form-next'))) expect(h).toBeGreaterThanOrEqual(44);
-    // A missing method is named and also fits.
-    await form(page).getByTestId('assistant-form-next').click();
-    await expect(field(page, 'sourcingMode').getByTestId('assistant-form-error')).toBeVisible();
-    await noSideways(page, 'step 1 with messages');
-    // Contract shows no contracts or carriers, only the route.
-    await chooseMethod(page, 'Contract');
-    await expect(form(page).getByRole('checkbox')).toHaveCount(0);
+    await noSideways(page, 'mode choice');
+    for (const h of await heights(modeChoice(page).getByTestId('assistant-chip'))) expect(h).toBeGreaterThanOrEqual(36);
+    await chooseMode(page, 'Contract');
 
-    await noSideways(page, 'step 2');
-    await form(page).getByTestId('assistant-form-next').click();
-    await expect(field(page, 'pickup').getByTestId('assistant-form-error')).toBeVisible();
-    await noSideways(page, 'step 2 with messages');
-    await fillRoute(page, LANE_A.pickup, LANE_A.drop);
+    // The one trip form: every field and Continue inside the width; missing answers keep Continue disabled.
+    const form = tripForm(page);
+    await noSideways(page, 'trip form');
+    await expect(form.getByTestId('assistant-group-ok')).toBeDisabled();
+    for (const id of ['assistant-route-pickup', 'assistant-route-drop', 'assistant-date', 'assistant-field-material', 'assistant-field-weight'])
+      for (const h of await heights(form.getByTestId(id))) expect(h, id).toBeGreaterThanOrEqual(40);
+    for (const h of await heights(form.getByTestId('assistant-slot'))) expect(h).toBeGreaterThanOrEqual(36);
+    await shot(page, 'simple-booking-phone-slots');
+    await fillTrip(page, { pickup: LANE_A.pickup, drop: LANE_A.drop, material: 'Wheat atta', weight: LANE_A.weight });
 
-    // Step 3: the suggested trucks, touch-sized, nothing sticking out.
-    await expect(truckCards(page).first()).toBeVisible();
-    await noSideways(page, 'step 3');
-    for (const h of await heights(truckCards(page))) expect(h).toBeGreaterThanOrEqual(44);
-    await shot(page, 'truck-first/10-phone-trucks', true);
-    await chooseTruck(page, LANE_A.truck);
-
-    await form(page).getByTestId('assistant-form-optional').locator('summary').click();
-    await noSideways(page, 'step 4 with the optional details open');
-    await form(page).getByTestId('assistant-form-submit').click();
-    await expect(field(page, 'material').getByTestId('assistant-form-error')).toBeVisible();
-    await noSideways(page, 'step 4 with messages');
-    await fillDetails(page, { weight: LANE_A.weight });
-    for (const h of await heights(field(page, 'pickupDate').getByTestId('assistant-form-option'))) expect(h).toBeGreaterThanOrEqual(44);
-    for (const h of await heights(field(page, 'reportingAt').getByTestId('assistant-form-option'))) expect(h).toBeGreaterThanOrEqual(44);
-    await expect(carrierRows(page)).toHaveCount(LANE_A.carriers);
-    await noSideways(page, 'step 4 contract');
-    for (const h of await heights(carrierRows(page).locator('label'))) expect(h).toBeGreaterThanOrEqual(44);
-    await tickCarrier(page, 'Kaveri Roadlines');
-    // The method can be changed from its answer; the other answers stay.
-    await form(page).getByTestId('assistant-form-answer').filter({ hasText: 'Method' }).click();
-    await form(page).getByTestId('assistant-form-option').filter({ hasText: /^Broadcast/ }).click();
-    // The truck is still suggested for Broadcast: it stays chosen and the card asks to confirm it.
-    await expect(stepEl(page)).toHaveAttribute('data-step', 'vehicle');
-    await expect(form(page).getByTestId('assistant-form-answer').filter({ hasText: 'Details' })).toBeVisible();
-    await noSideways(page, 'step 3 after the method changed');
-    await form(page).getByTestId('assistant-form-next').click();
-    await expect(stepEl(page)).toHaveAttribute('data-step', 'details');
-    await expect(form(page).getByTestId('assistant-form-broadcast-count')).toBeVisible();
-    await noSideways(page, 'step 4 broadcast');
-    await review(page);
-
-    await noSideways(page, 'step 5');
-    const card = actionCard(page);
+    // Review card: its buttons are touch-sized and inside the screen.
+    await expect(card(page)).toBeVisible();
+    await noSideways(page, 'review');
     for (const id of ['assistant-action-confirm', 'assistant-action-edit', 'assistant-action-cancel']) {
-      const b = (await card.getByTestId(id).boundingBox())!;
-      expect(b.height, id).toBeGreaterThanOrEqual(44);
+      const b = (await card(page).getByTestId(id).boundingBox())!;
+      expect(b.height, id).toBeGreaterThanOrEqual(36);
       expect(b.x + b.width, id).toBeLessThanOrEqual(391);
     }
-    // Edit details brings the form back usable on the phone, with every answer kept.
-    await card.getByTestId('assistant-action-edit').click();
-    await expect(form(page).getByTestId('assistant-form-answer')).toHaveCount(4);
-    await noSideways(page, 'edit');
+    await expect(lastReply(page)).toContainText('Nothing is booked until then');
   });
 });

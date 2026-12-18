@@ -6,7 +6,8 @@ import * as assistantService from './assistant.service';
 import * as assistantGuide from './assistant.guide';
 import * as guidedActions from './assistant.guide-action';
 import { MODEL_ERROR_MESSAGE } from './assistant.constants';
-import { parseSendMessage } from './assistant.validation';
+import { parseSendMessage, parseUnderstand } from './assistant.validation';
+import { understandTurn } from './understand/understand.service';
 import { attachmentsOf, withAttachmentNote } from './attachments';
 
 const contextOf = (req: Request) => ({ companyId: companyOf(req), user: userOf(req) });
@@ -74,6 +75,11 @@ data: ${JSON.stringify(data)}
     send('error', { code: 'ASSISTANT_MODEL_ERROR', message: MODEL_ERROR_MESSAGE });
   }
   res.end();
+});
+
+/** Natural-language understanding: what the user meant, and the next step (answer, ask, records, flow, card or the AI chat). */
+export const understand = asyncHandler(async (req, res) => {
+  res.json(await understandTurn(contextOf(req), parseUnderstand(bodyOf(req))));
 });
 
 export const conversations = asyncHandler(async (req, res) => {

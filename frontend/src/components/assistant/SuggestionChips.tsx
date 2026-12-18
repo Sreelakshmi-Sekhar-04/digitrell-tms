@@ -6,6 +6,7 @@ import { OPTION_HINT_CLASS, OPTION_HINT_SELECTED_CLASS, TEXT, optionClass } from
 import { VISIBLE_CHOICES } from '@/utils/assistant-talk/chips';
 import { safeHref } from '@/utils/assistant.utils';
 import type { GuideChip } from '@/types/assistant.types';
+import { CHIP_ICON_CLASS, chipIcon } from './chipIcon';
 
 interface Props {
   chips: GuideChip[];
@@ -43,7 +44,7 @@ export function SuggestionChips({ chips, onPick, onMore, expanded, disabled, isS
           onClick={() => onPick(c)}
           data-testid="assistant-chip"
           data-value={c.label}
-          className="flex w-full min-w-0 flex-col gap-0.5 rounded-lg border border-line bg-white px-3 py-1.5 text-left shadow-sm transition enabled:hover:border-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-default disabled:opacity-70 [@media(pointer:coarse)]:min-h-[40px]"
+          className="flex w-full min-w-0 flex-col gap-0.5 rounded-xl border border-line bg-white px-3.5 py-2 text-left shadow-[0_1px_2px_rgba(23,33,43,.05)] transition enabled:hover:border-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-default disabled:opacity-70 [@media(pointer:coarse)]:min-h-[40px]"
         >
           <span className="flex w-full min-w-0 items-center justify-between gap-1.5">
             <span className={`truncate ${TEXT.subheading} text-ink`}>{c.label}</span>
@@ -57,19 +58,22 @@ export function SuggestionChips({ chips, onPick, onMore, expanded, disabled, isS
       {(pills.length > 0 || hasMore) && (
         <div className="flex flex-wrap gap-1.5">
           {pills.map((c) => {
-            const on = !!isSelected?.(c);
+            // The primary action (and a chosen answer) is the filled pill; the rest are outlined.
+            const on = !!isSelected?.(c) || !!c.primary;
+            const icon = chipIcon(c.label);
             const off = disabled || (isLive ? !isLive(c) : false);
             const href = c.kind === 'link' ? safeHref(c.href) : null;
             const hint = [c.hint, c.suggested ? 'Suggested' : ''].filter(Boolean).join(' · ');
             const inner = (
               <>
+                {icon && <span aria-hidden="true" data-icon={icon} className={CHIP_ICON_CLASS} />}
                 <span className="min-w-0 truncate">{c.label}</span>
                 {hint && <span className={on ? OPTION_HINT_SELECTED_CLASS : OPTION_HINT_CLASS}>{hint}</span>}
               </>
             );
             if (c.kind === 'link')
               return href ? (
-                <Link key={c.label} href={href} onClick={onNavigate} data-testid="assistant-chip" data-value={c.label} className={optionClass(false)}>
+                <Link key={c.label} href={href} onClick={onNavigate} data-testid="assistant-chip" data-value={c.label} className={optionClass(!!c.primary)}>
                   {inner}
                   <span aria-hidden="true">→</span>
                 </Link>
@@ -78,7 +82,7 @@ export function SuggestionChips({ chips, onPick, onMore, expanded, disabled, isS
               <button
                 key={c.label}
                 type="button"
-                aria-pressed={on}
+                aria-pressed={!!isSelected?.(c)}
                 disabled={off || !c.intent}
                 onClick={() => onPick(c)}
                 data-testid="assistant-chip"
@@ -97,8 +101,9 @@ export function SuggestionChips({ chips, onPick, onMore, expanded, disabled, isS
               disabled={disabled}
               data-testid="assistant-more"
               aria-expanded={false}
-              className={`${optionClass(false)} border-dashed text-brand-dark`}
+              className={`${optionClass(false)} text-brand-dark`}
             >
+              <span aria-hidden="true" data-icon="⋯" className={CHIP_ICON_CLASS} />
               More options
             </button>
           )}

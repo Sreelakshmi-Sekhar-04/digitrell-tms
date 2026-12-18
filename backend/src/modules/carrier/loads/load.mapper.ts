@@ -57,6 +57,8 @@ const VISIBLE: Record<string, (d: Record<string, unknown>) => string> = {
   INVOICE_PAID: (d) => `Paid ${inr(Number(d.total))}`,
   TRIP_CLOSED: () => 'Shipment closed',
   CANCELLED: () => 'Shipper cancelled the shipment',
+  DRIVER_LINK_SENT: (d) => `Driver link sent${d.driver ? ` to ${d.driver}` : ''}`,
+  DRIVER_LINK_CANCELLED: () => 'Driver link cancelled',
   DRIVER_ADVANCE_GIVEN: (d) => `Advance of ${inr(Number(d.amount))} given to ${d.driver} (${d.mode})`,
   DRIVER_ADVANCE_REQUESTED: (d) => `Advance of ${inr(Number(d.amount))} to ${d.driver} sent for approval`,
   DRIVER_ADVANCE_APPROVED: (d) => `Advance of ${inr(Number(d.amount))} approved and paid`,

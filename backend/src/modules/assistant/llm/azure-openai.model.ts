@@ -43,7 +43,7 @@ export class AzureOpenAiModel implements ChatModel {
         return await call();
       } catch (e) {
         const err = e as { status?: number; headers?: Record<string, string> | Headers };
-        if (err.status !== 429 || attempt >= 2 || options.signal?.aborted) throw e;
+        if (err.status !== 429 || attempt >= 2 || options.signal?.aborted || options.json) throw e;
         const h = err.headers;
         const raw =
           h && (typeof (h as Headers).get === 'function' ? (h as Headers).get('retry-after') : (h as Record<string, string>)['retry-after']);
@@ -63,7 +63,8 @@ export class AzureOpenAiModel implements ChatModel {
       model: env.azureOpenAi.deployment,
       max_tokens: env.assistantMaxOutputTokens,
       messages: messages.map(toParam),
-      ...(tools.length
+      ...(options.json ? { response_format: { type: 'json_object' as const } } : {}),
+      ...(tools.length && !options.json
         ? {
             tools: tools.map((t) => ({
               type: 'function' as const,
@@ -73,7 +74,7 @@ export class AzureOpenAiModel implements ChatModel {
         : {}),
     };
     const requestOptions = options.signal ? { signal: options.signal } : undefined;
-    if (!options.onDelta) {
+    if (!options.onDelta || options.json) {
       const res = await this.withRetry(options, () => this.client.chat.completions.create(params, requestOptions));
       log(res.usage);
       const msg = res.choices[0]?.message;

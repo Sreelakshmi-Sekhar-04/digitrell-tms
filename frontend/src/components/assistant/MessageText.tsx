@@ -41,11 +41,15 @@ export function MessageText({
   const blocks = toBlocks(content, trips);
   const lastP = blocks.length - 1;
   const tail = blocks[lastP]?.kind === 'p';
+  // A short opening line followed by more ("Book again?", "Confirm SH-24150:") reads as the card's bold title.
+  const first = blocks[0];
+  const firstText = first?.kind === 'p' ? first.parts.map((p) => p.text).join('') : '';
+  const titled = blocks.length > 1 && firstText.length > 0 && firstText.length <= 48 && /([?!:]|\p{Extended_Pictographic})$|^\p{Extended_Pictographic}/u.test(firstText);
   return (
     <div className="space-y-1.5 break-words">
       {blocks.map((b, i) =>
         b.kind === 'p' ? (
-          <p key={i}>
+          <p key={i} className={titled && i === 0 ? 'font-bold text-ink' : undefined} data-title={titled && i === 0 ? '' : undefined}>
             <Parts parts={b.parts} onNavigate={onNavigate} />
             {tail && i === lastP && stamp}
           </p>

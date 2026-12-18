@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { USERS, expect, loginUi, test } from './helpers';
+import { choices, current, pick, replies } from './assistant.menu.helpers';
 
 /** The carrier's click-first assistant on a phone (390 × 844): no sideways scroll, menu, lists and cards fit. */
 const lastReply = (page: Page) => page.locator('[data-testid="assistant-message"][data-role="assistant"]').last();
@@ -11,15 +12,15 @@ test.describe('Carrier guided assistant on a phone', () => {
   test('menu, a shipment list and a shipment card fit the screen', async ({ page }) => {
     await loginUi(page, USERS.carrier);
     await page.getByTestId('assistant-open').click();
-    await expect(page.getByTestId('assistant-starter')).toHaveCount(11);
+    await expect(replies(page).first()).toContainText('What can I help you with today?');
+    await noOverflow(page);
+    expect(await choices(page, replies(page).first())).toHaveLength(11);
     await noOverflow(page);
     await shot(page, '46-carrier-phone-welcome');
 
-    await page.getByTestId('assistant-starter').filter({ hasText: 'View shipments' }).click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
-    await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'All' }).click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
-    const first = lastReply(page).getByTestId('assistant-guide-record').first();
+    await pick(page, 'View shipments', replies(page).first());
+    await pick(page, 'All');
+    const first = (await current(page)).getByTestId('assistant-chip').first();
     await expect(first).toBeVisible();
     await noOverflow(page);
     await first.click();

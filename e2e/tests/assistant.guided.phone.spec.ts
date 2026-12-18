@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { USERS, expect, loginUi, test } from './helpers';
+import { choices, current, pick, replies, typeMenu } from './assistant.menu.helpers';
 
 /** The click-first assistant and Book a shipment on a phone (390 × 844): no sideways scroll, tap targets fit. */
 const lastReply = (page: Page) => page.locator('[data-testid="assistant-message"][data-role="assistant"]').last();
@@ -8,45 +9,43 @@ const noOverflow = async (page: Page) =>
 const shot = (page: Page, name: string) => page.screenshot({ path: `../docs/assistant/screenshots/${name}.png` });
 
 test.describe('Guided assistant on a phone', () => {
-  test('main options, a guided list and the grouped booking card fit the screen', async ({ page }) => {
+  test('main options, a guided list and the booking questions fit the screen', async ({ page }) => {
     await loginUi(page, USERS.demoHead);
     await page.getByTestId('assistant-open').click();
-    await expect(page.getByTestId('assistant-starter')).toHaveCount(7);
+    await expect(replies(page).first()).toContainText('What can I help you with today?');
+    // Two choices show; the other five are under More options.
+    await expect(replies(page).first().getByTestId('assistant-chip')).toHaveCount(2);
     await noOverflow(page);
+    // A choice is a comfortable tap target on touch (36 px pills).
+    expect((await replies(page).first().getByTestId('assistant-chip').first().boundingBox())!.height).toBeGreaterThanOrEqual(36);
     await shot(page, '20-phone-welcome');
+    expect(await choices(page, replies(page).first())).toHaveLength(7);
+    await noOverflow(page);
 
-    await page.getByTestId('assistant-starter').filter({ hasText: 'Track a shipment' }).click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
-    await expect(lastReply(page).getByTestId('assistant-guide-record').first()).toBeVisible();
+    await pick(page, 'Track a shipment', replies(page).first());
+    const records = await current(page);
+    await expect(records.getByTestId('assistant-chip').first()).toBeVisible();
+    expect((await records.getByTestId('assistant-chip').first().boundingBox())!.height).toBeGreaterThanOrEqual(40);
     await noOverflow(page);
     await shot(page, '21-phone-track');
 
-    await page.getByTestId('assistant-menu').click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
-    await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'Book a shipment' }).click();
-    const form = lastReply(page).getByTestId('assistant-form');
-    await expect(form).toBeVisible();
-    // The method comes first; Broadcast moves on by itself.
-    await expect(form.getByTestId('assistant-form-step')).toHaveAttribute('data-step', 'method');
+    // The header has no Main menu button: typing "menu" shows the menu.
+    await typeMenu(page);
+    await pick(page, 'Book a shipment');
+    // With history the suggestions come first; New shipment goes on to the mode choice, then the route questions.
+    const mode = page.getByTestId('assistant-mode-choice').last();
+    const newShipment = (await current(page)).getByTestId('assistant-chip').filter({ hasText: 'New shipment' });
+    await expect(mode.or(newShipment).first()).toBeVisible();
     await noOverflow(page);
-    await form.locator('[data-field="sourcingMode"]').getByRole('button', { name: /^Broadcast/ }).click();
-    await expect(form.getByTestId('assistant-form-step')).toHaveAttribute('data-step', 'route');
-    await form.locator('[data-field="pickup"]').getByTestId('assistant-form-option').first().click();
-    await form.locator('[data-field="drop"]').getByTestId('assistant-form-option').first().click();
-    // Both places chosen: the card moves on to the trucks that can be booked on this route.
-    await expect(form.getByTestId('assistant-form-step')).toHaveAttribute('data-step', 'vehicle');
-    const truck = form.locator('[data-field="truckType"]').getByTestId('assistant-form-option').first();
-    await expect(truck.or(form.getByTestId('assistant-form-no-truck')).first()).toBeVisible();
+    if (await newShipment.count()) await newShipment.click();
+    await expect(mode).toBeVisible();
     await noOverflow(page);
-    if (await truck.count()) {
-      await truck.click();
-      await expect(form.getByTestId('assistant-form-step')).toHaveAttribute('data-step', 'details');
-      await noOverflow(page);
-    }
-    // Every option is a comfortable tap target.
-    const box = (await form.getByTestId('assistant-form-option').first().boundingBox())!;
-    expect(box.height).toBeGreaterThanOrEqual(44);
-    // Phone is full screen, with the 16 px input that stops iOS zooming and 44 px menu options.
+    await mode.getByTestId('assistant-chip').filter({ hasText: /^Broadcast Booking/ }).click();
+    const route = page.locator('[data-testid="assistant-group"][data-group="trip"]:not([aria-disabled="true"])').last();
+    await expect(route).toBeVisible();
+    await noOverflow(page);
+    for (const id of ['assistant-route-pickup', 'assistant-route-drop']) expect((await route.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(36);
+    // Phone is full screen, with the 16 px input that stops iOS zooming.
     const panelBox = (await page.getByTestId('assistant-panel').boundingBox())!;
     expect(panelBox.width).toBeGreaterThanOrEqual(389);
     expect(await page.getByTestId('assistant-input').evaluate((e) => getComputedStyle(e).fontSize)).toBe('16px');

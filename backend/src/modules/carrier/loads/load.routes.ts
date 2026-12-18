@@ -4,6 +4,7 @@ import { uploadSingle } from '../../../middleware/upload.middleware';
 import { POD_MAX_FILE } from '../../documents/pod-photo.service';
 import * as advanceController from './advance.controller';
 import * as billingController from './billing.controller';
+import * as driverLinkController from './driver-link.controller';
 import * as executionController from './execution.controller';
 import * as loadController from './load.controller';
 
@@ -63,6 +64,11 @@ loadsRouter.post('/exceptions/:id/resolve', canRun, executionController.resolveE
 loadsRouter.post('/loads/:id/pod', canRun, podUpload, executionController.pod);
 loadsRouter.get('/loads/:id/pod/photo', executionController.podPhoto);
 loadsRouter.post('/claims/:id/respond', canRun, executionController.claimResponse);
+
+// Driver chat link (the driver updates the trip from a phone, no login)
+loadsRouter.get('/loads/:id/driver-link', driverLinkController.status);
+loadsRouter.post('/loads/:id/driver-link', canRun, driverLinkController.create);
+loadsRouter.delete('/loads/:id/driver-link', canRun, driverLinkController.cancel);
 
 // Phase 6: billing, and approvals (owner: invoices above the limit)
 loadsRouter.post('/loads/:id/invoice', canBill, billingController.invoice);

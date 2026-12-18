@@ -1,21 +1,23 @@
 import type { Page } from '@playwright/test';
 import { USERS, expect, loginUi, test } from './helpers';
+import { pick, typeMenu } from './assistant.menu.helpers';
 
 /**
  * The assistant panel is compact: a fixed type scale, a short header and a one-row composer, one option look, and
- * the booking form's Route fields in view on a laptop (1493 x 718, the user's 1866 px screen at 125% scaling).
+ * the booking questions' route fields in view on a laptop (1493 x 718, the user's 1866 px screen at 125% scaling).
  * Also: no sideways scroll at 1440, 1280 x 720, 768 and 390 for both desks.
  */
 const panel = (page: Page) => page.getByTestId('assistant-panel');
 const lastReply = (page: Page) => page.locator('[data-testid="assistant-message"][data-role="assistant"]').last();
 const shot = (page: Page, name: string) => page.screenshot({ path: `../docs/assistant/screenshots/${name}.png` });
-const SCALE = [11, 12, 13, 14, 15, 16, 18, 20];
+const SCALE = [10, 11, 12, 12.5, 13, 14, 15, 16, 18, 20];
 
 async function open(page: Page, user = USERS.demoHead) {
   await loginUi(page, user);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await page.getByTestId('assistant-open').click();
   await expect(panel(page)).toBeVisible();
+  await expect(lastReply(page)).toContainText('What can I help you with today?');
 }
 
 /** Every font size used by text inside the panel. */
@@ -48,84 +50,77 @@ test.describe('Assistant is compact (1493 x 718)', () => {
     await open(page);
     const header = (await page.getByTestId('assistant-header').boundingBox())!;
     const composer = (await page.getByTestId('assistant-composer').boundingBox())!;
-    expect(header.height).toBeLessThanOrEqual(52);
+    console.log(`MEASURED header ${header.height}, composer ${composer.height}`);
+    expect(header.height).toBeLessThanOrEqual(76); // title and the online line
     expect(composer.height).toBeLessThanOrEqual(100); // two rows: full-width text box, toolbar below
     const box = (await panel(page).locator('> div').first().boundingBox())!;
     expect(box.width).toBeLessThanOrEqual(960);
-    // Header plus composer (with its padding) are about a sixth of the panel, not 200 of 660 px.
+    // Header plus composer (with its padding) stay under a third of the 718 px viewport (the title bar has two lines).
     const wrap = (await page.getByTestId('assistant-composer').locator('..').boundingBox())!;
-    expect(header.height + wrap.height).toBeLessThanOrEqual(120);
+    expect(header.height + wrap.height).toBeLessThanOrEqual(200);
 
-    // The composer is one centred row: attach, input, mic, send share a centre line.
+    // The composer is two rows: the text box, then the toolbar where attach, mic and send share a centre line.
     const centre = async (id: string) => {
       const b = await page.getByTestId(id).boundingBox();
       return b ? b.y + b.height / 2 : null;
     };
-    const mid = (await centre('assistant-input'))!;
-    for (const id of ['assistant-attach', 'assistant-send']) expect(Math.abs((await centre(id))! - mid)).toBeLessThanOrEqual(1.5);
+    expect((await centre('assistant-input'))!).toBeLessThan((await centre('assistant-send'))!);
+    const mid = (await centre('assistant-send'))!;
+    for (const id of ['assistant-attach', 'assistant-mic']) expect(Math.abs((await centre(id))! - mid)).toBeLessThanOrEqual(1.5);
 
     await shot(page, '30-after-welcome-laptop');
     console.log(`MEASURED ${`header ${header.height}, composer ${composer.height}, header+composer area ${header.height + wrap.height}, panel ${box.width}x${box.height}`}`);
 
-    // Welcome: title 18, welcome heading 20, options 13.
-    expect(await page.locator('#assistant-title').evaluate((e) => getComputedStyle(e).fontSize)).toBe('18px');
-    expect(await page.getByTestId('assistant-empty').locator('h3').evaluate((e) => getComputedStyle(e).fontSize)).toBe('20px');
+    // The title is 16, the input 14.
+    expect(await page.locator('#assistant-title').evaluate((e) => getComputedStyle(e).fontSize)).toBe('16px');
     expect(await page.getByTestId('assistant-input').evaluate((e) => getComputedStyle(e).fontSize)).toBe('14px');
 
-    // A guided reply: text 14 with a 1.5 line height; options 13 and 32-34 px tall with a mouse.
-    await page.getByTestId('assistant-starter').filter({ hasText: 'View shipments' }).click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+    // A guided reply: text 14 with a 1.45 line height; choices 12.5 and 26-37 px tall with a mouse.
+    await pick(page, 'View shipments');
     const text = lastReply(page).locator('p').first();
     expect(await text.evaluate((e) => getComputedStyle(e).fontSize)).toBe('14px');
-    expect(await text.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight) / parseFloat(getComputedStyle(e).fontSize))).toBeCloseTo(1.5, 1);
-    const options = lastReply(page).getByTestId('assistant-guide-option');
-    expect(await options.first().evaluate((e) => getComputedStyle(e).fontSize)).toBe('13px');
+    expect(await text.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight) / parseFloat(getComputedStyle(e).fontSize))).toBeCloseTo(1.45, 1);
+    const options = lastReply(page).getByTestId('assistant-chip');
+    expect(await options.first().evaluate((e) => getComputedStyle(e).fontSize)).toBe('12.5px');
     const heights = await options.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
     for (const h of heights) {
-      expect(h).toBeGreaterThanOrEqual(31.5);
-      expect(h).toBeLessThanOrEqual(34.5);
+      expect(h).toBeGreaterThanOrEqual(26);
+      expect(h).toBeLessThanOrEqual(37); // pills about 28 px, shipment rows a little taller
     }
-    // Message gaps are about 12 px.
-    const list = page.getByTestId('assistant-messages');
-    expect(await list.evaluate((e) => parseFloat(getComputedStyle(e).rowGap))).toBeLessThanOrEqual(12);
+    // Messages sit about 12 px apart (the space between one message's bottom and the next one's top).
+    const boxes = await page.locator('[data-testid="assistant-message"]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()));
+    expect(boxes.length).toBeGreaterThan(2);
+    for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.top - boxes[i - 1]!.bottom).toBeLessThanOrEqual(16);
 
-    // Nothing sits between the steps (no 11.5, 12.5, 13.5, 17, 22).
+    // Nothing sits between the steps (no 11.5, 13.5, 17, 22).
     for (const size of await fontSizes(page)) expect(SCALE).toContain(size);
   });
 
-  test('Book a shipment: shortcuts first, Route in view without scrolling, links after the form', async ({ page }) => {
+  test('Book a shipment: the mode choice first, the route in view without scrolling', async ({ page }) => {
     await open(page);
-    await page.getByTestId('assistant-starter').filter({ hasText: 'Book a shipment' }).click();
-    const form = lastReply(page).getByTestId('assistant-form');
-    await expect(form).toBeVisible();
-    // The method card comes first and is in view; Broadcast moves on to the route card.
-    const method = (await form.locator('[data-field="sourcingMode"]').boundingBox())!;
-    const first = (await page.getByTestId('assistant-body').boundingBox())!;
-    expect(method.y).toBeGreaterThanOrEqual(first.y - 1);
-    expect(method.y + method.height).toBeLessThanOrEqual(first.y + first.height + 1);
-    await form.locator('[data-field="sourcingMode"]').getByRole('button', { name: /^Broadcast/ }).click();
-    await expect(form.getByTestId('assistant-form-step')).toHaveAttribute('data-step', 'route');
+    await pick(page, 'Book a shipment');
     const body = (await page.getByTestId('assistant-body').boundingBox())!;
-    for (const key of ['pickup', 'drop']) {
-      const f = (await form.locator(`[data-field="${key}"]`).boundingBox())!;
-      expect(f.y).toBeGreaterThanOrEqual(body.y - 1);
-      expect(f.y + f.height).toBeLessThanOrEqual(body.y + body.height + 1);
-    }
-    // Order: the labelled repeat row, then the form, then the page link and Main menu.
-    const recent = lastReply(page).getByTestId('assistant-guide-recent');
-    if (await recent.count()) {
-      await expect(recent).toContainText('Repeat a recent shipment');
-      expect((await recent.boundingBox())!.y).toBeLessThan((await form.boundingBox())!.y);
-    }
-    const link = lastReply(page).getByTestId('assistant-guide-link');
-    const menuChip = lastReply(page).getByTestId('assistant-guide-nav').filter({ hasText: 'Main menu' });
-    expect((await link.boundingBox())!.y).toBeGreaterThan((await form.boundingBox())!.y);
-    expect((await menuChip.boundingBox())!.y).toBeGreaterThan((await form.boundingBox())!.y);
-    // The form's options share the one option height (32-34 px with a mouse).
-    for (const h of await form.getByTestId('assistant-form-option').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) {
-      expect(h).toBeGreaterThanOrEqual(31.5);
-      expect(h).toBeLessThanOrEqual(34.5);
-    }
+    const inView = async (box: { y: number; height: number } | null) => {
+      expect(box).not.toBeNull();
+      expect(box!.y).toBeGreaterThanOrEqual(body.y - 1);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(body.y + body.height + 1);
+    };
+    // With history the suggestions come first; New shipment goes on to the mode choice.
+    const mode = page.getByTestId('assistant-mode-choice').last();
+    const newShipment = lastReply(page).getByTestId('assistant-chip').filter({ hasText: 'New shipment' });
+    await expect(mode.or(newShipment).first()).toBeVisible();
+    if (await newShipment.count()) await newShipment.click();
+    await expect(mode).toBeVisible();
+    await inView(await mode.getByTestId('assistant-chip').first().boundingBox());
+    await mode.getByTestId('assistant-chip').filter({ hasText: /^Broadcast Booking/ }).click();
+    const route = page.locator('[data-testid="assistant-group"][data-group="trip"]:not([aria-disabled="true"])').last();
+    await expect(route).toBeVisible();
+    for (const id of ['assistant-route-pickup', 'assistant-route-drop']) await inView(await route.getByTestId(id).boundingBox());
+    // The mode choices share the one pill height (about 28 px with a mouse).
+    const pill = await mode.getByTestId('assistant-chip').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+    for (const h of pill) expect(Math.abs(h - pill[0]!)).toBeLessThanOrEqual(1);
+    expect(pill[0]).toBeGreaterThanOrEqual(26);
+    expect(pill[0]).toBeLessThanOrEqual(37);
     for (const size of await fontSizes(page)) expect(SCALE).toContain(size);
     await shot(page, '30-after-booking-laptop');
   });
@@ -140,27 +135,25 @@ for (const [w, h] of [
   test.describe(`No sideways scroll at ${w} x ${h}`, () => {
     test.use({ viewport: { width: w, height: h } });
 
-    test('shipper: welcome, a list and the booking form', async ({ page }) => {
+    test('shipper: welcome, a list and the booking questions', async ({ page }) => {
       await open(page);
       await noOverflow(page);
-      await page.getByTestId('assistant-starter').filter({ hasText: 'View shipments' }).click();
-      await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+      await pick(page, 'View shipments');
       await noOverflow(page);
-      await page.getByTestId('assistant-menu').click();
-      await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'Book a shipment' }).click();
-      await expect(lastReply(page).getByTestId('assistant-form')).toBeVisible();
+      // The header has no Main menu button: typing "menu" shows the menu.
+      await typeMenu(page);
+      await pick(page, 'Book a shipment');
+      await expect(page.getByTestId('assistant-mode-choice').or(page.getByTestId('assistant-chip').filter({ hasText: 'New shipment' })).first()).toBeVisible();
       await noOverflow(page);
     });
 
     test('carrier: welcome, a list and the fleet', async ({ page }) => {
       await open(page, USERS.carrier);
       await noOverflow(page);
-      await page.getByTestId('assistant-starter').filter({ hasText: 'View shipments' }).click();
-      await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+      await pick(page, 'View shipments');
       await noOverflow(page);
-      await page.getByTestId('assistant-menu').click();
-      await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'Fleet' }).click();
-      await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+      await typeMenu(page);
+      await pick(page, 'Fleet availability');
       await noOverflow(page);
     });
   });

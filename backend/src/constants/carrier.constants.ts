@@ -69,6 +69,8 @@ export const DEFAULT_ADVANCE_APPROVAL_ABOVE = 15000;
  * so every shipper read of the audit log must filter these out.
  */
 export const CARRIER_PRIVATE_ACTIONS = [
+  'DRIVER_LINK_SENT',
+  'DRIVER_LINK_CANCELLED',
   'DRIVER_ADVANCE_GIVEN',
   'DRIVER_ADVANCE_REQUESTED',
   'DRIVER_ADVANCE_APPROVED',

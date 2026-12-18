@@ -19,7 +19,7 @@ export const toConversationView = (c: AssistantConversation) => ({
 export const toMessageView = (m: AssistantMessage) => ({
   id: m.id,
   role: m.role as Exclude<MessageRole, 'tool'>,
-  content: m.content.replace(/\n?\[form asked:[^\n]*\]\s*$/, ''),
+  content: m.content.replace(/\n?\[(?:form asked|understood):[^\n]*\]\s*$/, ''),
   createdAt: m.createdAt,
 });
 

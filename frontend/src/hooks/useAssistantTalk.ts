@@ -11,7 +11,8 @@ import { localId, type useAssistantChat } from '@/hooks/useAssistantChat';
 import { userMsg, type useAssistantGuide } from '@/hooks/useAssistantGuide';
 import { BOOK_FALLBACK, missingRoute } from '@/utils/assistant-guide.utils';
 import { onDay } from '@/utils/availability-text.utils';
-import { suggestedFleetText } from '@/utils/booking-trucks.utils';
+import { extractBooking, bookingCue, sayExtracted, type Extracted } from '@/utils/assistant-talk/extract';
+import { suggestedFleetText, type SuggestedTruck } from '@/utils/booking-trucks.utils';
 import { parseAnswer, type Parsed } from '@/utils/assistant-talk/answer';
 import {
   answerLines,
@@ -29,13 +30,14 @@ import {
 } from '@/utils/assistant-talk/booking.utils';
 import { mergeChips } from '@/utils/assistant-talk/chips';
 import {
+  GROUPS,
+  groupOf,
   fieldOf,
   formValueOk,
   isBooking,
   isOptional,
   keysOf,
   modeOf,
-  needsAnswer,
   newTalk,
   nextKey,
   questionOfField,
@@ -49,7 +51,9 @@ import { nextPickup, pickupWords } from '@/utils/booking-suggest.utils';
 import { istDate } from '@/utils/date.utils';
 import { MAX_DAYS_AHEAD } from '@/utils/assistant-schedule.utils';
 import { rupees } from '@/utils/format.utils';
-import { plusDays } from '@/utils/assistant-talk/parse';
+import { plusDays, matchChoice, parseDateTime } from '@/utils/assistant-talk/parse';
+import { pickupDateOk, reportingOk } from '@/utils/assistant-schedule.utils';
+import { weightOverLimit } from '@/utils/assistant-talk/booking.utils';
 import {
   bareTarget,
   changeTarget,
@@ -71,6 +75,8 @@ import {
   wantsPastShipments,
   modeWord,
   topicsOf,
+  unsureTruck,
+  explainMode,
 } from '@/utils/assistant-talk/phrases';
 import { cleanPrefill, REPEAT_SKIPS } from '@/utils/assistant-talk/prefill';
 import {
@@ -205,7 +211,7 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     trips: [],
     at: now(),
     ...(T && key ? { talk: { id: T.id, key } } : {}),
-    guide: { chips: a.chips, ...(a.multi ? { multi: a.multi } : {}), ...(a.picker ? { picker: a.picker } : {}) },
+    guide: { chips: a.chips, ...(a.multi ? { multi: a.multi } : {}), ...(a.picker ? { picker: a.picker } : {}), ...(a.group ? { group: a.group } : {}), ...(a.testid ? { testid: a.testid } : {}) },
     ...extra,
   });
 
@@ -244,7 +250,9 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
 
   // ---------- asking ----------
 
-  const askKey = (T: TalkState, key: string, lead = '', slot: Slot = { id: null }) => {
+  const askKey = (T: TalkState, asked: string, lead = '', slot: Slot = { id: null }) => {
+    // Every answer of the trip is asked in the one form.
+    const key = isBooking(T) ? groupOf(asked) ?? asked : asked;
     const notes = T.notes.splice(0).join(' ');
     const a = ask(T, key, [lead, notes].filter(Boolean).join(' '));
     T.current = key;
@@ -311,21 +319,41 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     T.picked = t ? { truckType: t.truckType, fleet: t.fleet, freeTrucks: t.freeTrucks, text: suggestedFleetText(t, T.av.data ? onDay(T.av.data) : 'today') } : null;
   };
 
-  /** The date is known now: the free trucks are checked again. A change is said, and never blocks. */
+  /** An assigned truck is kept while it still fits: a truck nobody has free, with another that has, no longer does. */
+  const fits = (t: SuggestedTruck | undefined) => !!t && t.fleet !== 'NONE_FREE' && t.fleet !== 'NO_TRUCK';
+
+  /** Assigns the first truck on offer, marks it Suggested and says so. `why` is said first (the truck it replaces). */
+  function autoTruck(T: TalkState, why = '') {
+    const first = suggestedTrucks(T)[0];
+    if (!first) return;
+    T.values = { ...T.values, truckType: first.truckType };
+    T.confirmed = truckKey(T.values);
+    T.auto = true;
+    snapshot(T, first.truckType);
+    T.suggested = [...new Set([...T.suggested, 'truckType'])];
+    T.notes.push(`${why}I've assigned ${first.truckType}${T.picked ? ` (${T.picked.text})` : ''}. You can change the truck before you confirm.`.trim());
+  }
+
+  /** The date or weight is known now: the free trucks are checked again. A change is said, and never blocks. */
   async function recheckFleet(T: TalkState, mine: number): Promise<'ok' | 'stale'> {
     if (!isBooking(T) || !val(T, 'truckType') || T.confirmed !== truckKey(T.values) || !val(T, 'pickupDate')) return 'ok';
-    const p = availParams(T, false);
+    const p = availParams(T, true);
     if (!p || T.av.key === JSON.stringify(p)) return 'ok';
-    const r = await loadAvail(T, mine, false);
+    const r = await loadAvail(T, mine, true);
     if (r === 'stale') return 'stale';
     if (r !== 'ok') return 'ok';
     const truck = val(T, 'truckType');
-    const now2 = suggestedTrucks(T).find((x) => x.truckType === truck);
-    if (!now2) {
-      T.values = { ...T.values, truckType: '' };
-      T.confirmed = '';
-      T.picked = null;
-      T.notes.push(`${truck} is not offered on that date, so let's choose the truck again.`);
+    const list = suggestedTrucks(T);
+    const now2 = list.find((x) => x.truckType === truck);
+    if (!now2 || (T.auto && !fits(now2) && fits(list[0]))) {
+      if (!list[0]) {
+        T.values = { ...T.values, truckType: '' };
+        T.confirmed = '';
+        T.picked = null;
+        T.auto = false;
+        return 'ok';
+      }
+      autoTruck(T, now2 ? `${truck} no longer fits the new details. ` : `${truck} is not offered on that date. `);
       return 'ok';
     }
     const text = suggestedFleetText(now2, T.av.data ? onDay(T.av.data) : 'today');
@@ -335,18 +363,15 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     return 'ok';
   }
 
-  async function prepareTrucks(T: TalkState, mine: number, lead: string, slot: Slot): Promise<'asked' | 'confirmed' | 'stale'> {
-    if (T.help) {
-      const need = ['weight', 'weightUnit'].find((k) => needsAnswer(T, k));
-      if (need) {
-        askKey(T, need, lead, slot);
-        return 'asked';
-      }
-    }
-    const p = availParams(T, T.help);
+  /**
+   * The trip is complete: the trucks of this route, date and weight are looked up and the first is assigned. A truck the user
+   * named is kept when it is offered. No truck, or a failed lookup, is asked in the chat.
+   */
+  async function assignTruck(T: TalkState, mine: number, lead: string, slot: Slot): Promise<'asked' | 'confirmed' | 'stale'> {
+    const p = availParams(T, true);
     if (!p || T.av.key !== JSON.stringify(p)) {
       typing(slot);
-      const r = await loadAvail(T, mine, T.help);
+      const r = await loadAvail(T, mine, true);
       if (r === 'stale') return 'stale';
       if (r === 'error' || r === 'none') {
         emit(slot, assistantMsg(failedAsked(T, "I couldn't check the trucks just now. Shall I try again?"), T, 'truckType'));
@@ -355,24 +380,23 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
         return 'asked';
       }
     }
-    if (suggestedTrucks(T).length === 0) {
+    const list = suggestedTrucks(T);
+    if (list.length === 0) {
       askWith(T, 'truckType', noTruck(T), slot);
       return 'asked';
     }
-    const cur = val(T, 'truckType');
-    if (cur) {
-      if (suggestedTrucks(T).some((x) => x.truckType === cur)) {
-        T.confirmed = truckKey(T.values);
-        snapshot(T, cur);
-        return 'confirmed';
-      }
-      T.values = { ...T.values, truckType: '' };
-      T.confirmed = '';
-      T.picked = null;
-      T.notes.push(`${cur} is not offered for ${isContract(val(T, 'sourcingMode')) ? 'Contract' : 'Broadcast'} on this route, so let's choose the truck again.`);
+    const first = list[0]!;
+    const named = val(T, 'truckType');
+    const cur = list.find((x) => x.truckType.toLowerCase() === named.toLowerCase());
+    if (cur && !(T.auto && !fits(cur) && fits(first))) {
+      T.values = { ...T.values, truckType: cur.truckType };
+      T.confirmed = truckKey(T.values);
+      snapshot(T, cur.truckType);
+      return 'confirmed';
     }
-    askKey(T, 'truckType', lead, slot);
-    return 'asked';
+    const way = isContract(val(T, 'sourcingMode')) ? 'Contract' : 'Broadcast';
+    autoTruck(T, !named ? '' : cur ? `${named} no longer fits the details. ` : `${named} is not offered for ${way} on this route. `);
+    return 'confirmed';
   }
 
   async function prepareContracts(T: TalkState, mine: number, lead: string, slot: Slot): Promise<'asked' | 'continue' | 'stale'> {
@@ -427,8 +451,16 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
       }
     }
     if (contractIds(T.values).length) return 'continue';
-    askKey(T, 'contracts', lead, slot);
-    return 'asked';
+    // No separate question: the recommended carrier (else the cheapest) is offered, and the card shows who, editable.
+    const best = d.carriers.filter((c) => c.recommended);
+    const chosen = best.length ? best : d.carriers.slice(0, 1);
+    T.values = withContracts(T.values, chosen.map((c) => c.id));
+    T.suggested = [...new Set([...T.suggested, 'contracts'])];
+    const more = d.carriers.length - chosen.length;
+    T.notes.push(
+      `I'll offer it to ${chosen.map((c) => `${c.name} at ${rupees(c.rate)}`).join(' and ')}${more > 0 ? ` (${more} more ${more === 1 ? 'carrier has' : 'carriers have'} a rate; you can change this on the card)` : ''}.`,
+    );
+    return 'continue';
   }
 
   // ---------- moving on ----------
@@ -441,7 +473,7 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
       const key = nextKey(T);
       if (key === null) return finish(T, mine, said, slot);
       if (isBooking(T) && key === 'truckType') {
-        const r = await prepareTrucks(T, mine, said, slot);
+        const r = await assignTruck(T, mine, said, slot);
         if (r === 'asked' || r === 'stale') return;
         continue;
       }
@@ -464,7 +496,7 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
   async function finishBooking(T: TalkState, mine: number, said = ''): Promise<void> {
     const errs = validateBooking(T.values, T.form.fields);
     const bad = Object.keys(errs)[0];
-    if (bad) return askKey(T, questionOfField(bad), errs[bad]);
+    if (bad) return askKey(T, questionOfField(bad), errs[bad]);  // a trip answer opens the one form
     const final: Values = { ...T.values, carriers: deriveCarriers(T.values, T.lane.data) };
     if (isContract(val(T, 'sourcingMode')) && !final.carriers) {
       T.lane = { key: '', data: null };
@@ -558,12 +590,20 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     unsuggest(T, [...Object.keys(p.sets), key]);
     if (key === 'truckType') {
       T.confirmed = truckKey(T.values);
-      T.help = false;
+      T.auto = false;
       snapshot(T, val(T, 'truckType'));
     }
   }
 
   async function answerKey(T: TalkState, mine: number, key: string, text: string, tapped: boolean): Promise<void> {
+    // A truck named before the trucks of the trip are known: kept, and checked when the truck is assigned.
+    if (isBooking(T) && key === 'truckType' && !tapped && suggestedTrucks(T).length === 0 && text.trim()) {
+      T.values = { ...T.values, truckType: text.trim() };
+      T.confirmed = '';
+      T.picked = null;
+      T.auto = false;
+      return proceed(T, mine, `Okay, I'll look for ${text.trim()}.`);
+    }
     const p = parseAnswer(T, key, text, tapped);
     if (!p.ok) return reject(T, key, p, text);
     const before = keysOf(key).map((k) => val(T, k)).join('');
@@ -605,9 +645,14 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
       return;
     }
     if (p.kind === 'invalid') return askKey(T, key, p.message);
-    void text;
-    const a = recover(T, key);
-    askWith(T, key, { ...a, text: `${NOT_CAUGHT} ${a.text}` });
+    // A place that is not a saved address is asked again, never made up.
+    if (isBooking(T) && (key === 'pickup' || key === 'drop') && text.trim()) {
+      T.draft = { [key]: text.trim() };
+      return askKey(T, 'trip', `I couldn't find ${clipPlace(text.trim())} in your saved addresses. Choose the ${key} from the list, or add the address.`);
+    }
+    const at = isBooking(T) ? groupOf(key) ?? key : key;
+    const a = recover(T, at);
+    askWith(T, at, { ...a, text: `${NOT_CAUGHT} ${a.text}` });
   }
 
   async function skipKey(T: TalkState, mine: number, key: string) {
@@ -666,7 +711,7 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     T.confirmed = '';
     T.picked = null;
     T.trail = [];
-    T.help = false;
+    T.auto = false;
     T.lane = { key: '', data: null };
     T.av = { key: '', data: null, asked: '' };
     const like = r.card ? `a new booking like ${r.card.number}` : 'a new booking like that one';
@@ -775,6 +820,7 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     if (key === 'pickupDate' && !next.reportingAt && val(T, 'reportingAt')) return 'That reporting time has passed on that day. Change the reporting time too.';
     const ran = await withBusy(async (mine) => {
       T.values = next;
+      if (key === 'truckType') T.auto = false;
       unsuggest(T, [key, ...(LINE_COVERS[key] ?? [])]);
       if (key === 'pickupDate' || key === 'reportingAt') unsuggest(T, ['pickupDate', 'reportingAt']);
       T.editing = true;
@@ -812,6 +858,153 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     };
   }
 
+  // ---------- grouped steps ----------
+
+  const clipPlace = (t: string) => `“${t.length > 40 ? `${t.slice(0, 40)}…` : t}”`;
+
+  /** A typed place against the user's saved addresses: the one it names, or why it is not one. */
+  function resolvePlace(T: TalkState, key: 'pickup' | 'drop', raw: string): { value?: string; error?: string } {
+    const text = raw.trim();
+    const label = key === 'pickup' ? 'pickup' : 'drop';
+    if (!text) return { error: `Enter the ${label} place.` };
+    const options = (fieldOf(T, key)?.options ?? []).map((o) => ({ label: o, value: o }));
+    const m = matchChoice(text, options);
+    if (m.kind === 'one') return { value: m.choice.value };
+    if (m.kind === 'many') return { error: `${clipPlace(text)} matches several saved places. Pick the ${label} from the list.` };
+    return { error: `I couldn't find ${clipPlace(text)} in your saved addresses. Choose the ${label} from the list, or add the address.` };
+  }
+
+  /** The answers of the trip form, as they come from its inputs. Every input is checked by the booking's own rules. */
+  async function groupAnswer(T: TalkState, mine: number, key: string, raw: Record<string, string>): Promise<void> {
+    if (!GROUPS[key]) return;
+    const v = (k: string) => (raw[k] ?? '').trim();
+    let next: Values = { ...T.values };
+    const errors: string[] = [];
+    const bad: Record<string, string> = {};
+    // The route.
+    let routeErrors = 0;
+    for (const k of ['pickup', 'drop'] as const) {
+      const r = resolvePlace(T, k, v(k));
+      if (r.value) next = { ...next, [k]: r.value };
+      else {
+        routeErrors++;
+        errors.push(r.error!);
+        if (v(k)) bad[k] = v(k);
+      }
+    }
+    if (!routeErrors && next.pickup === next.drop) {
+      errors.push('Pickup and drop need to be different places.');
+      bad.drop = v('drop');
+      next = { ...next, drop: T.values.drop === next.pickup ? '' : (T.values.drop ?? '') };
+    }
+    // The date and the slot.
+    const day = v('pickupDate');
+    const time = v('reportingAt');
+    if (!pickupDateOk(day)) {
+      errors.push(day && day < istDate(0) ? 'That date has already passed. Pick today or a later day, up to 60 days ahead.' : 'Pick a pickup date, from today up to 60 days ahead.');
+      if (day) bad.pickupDate = day;
+    } else {
+      bad.pickupDate = day;
+      if (!time) errors.push('Choose a time slot.');
+      else if (!reportingOk(`${day}T${time}`)) errors.push('That slot has already passed on that day. Choose a later slot.');
+      else {
+        next = applyChange(applyChange(next, 'pickupDate', day), 'reportingAt', `${day}T${time}`);
+        delete bad.pickupDate;
+      }
+    }
+    // The goods, the packages and the weight.
+    const optionOf = (k: string, x: string) => (fieldOf(T, k)?.options ?? []).find((o) => o.toLowerCase() === x.toLowerCase());
+    const material = v('material');
+    const mat = optionOf('material', material);
+    if (!material) errors.push('Enter the goods you are shipping.');
+    else next = { ...next, material: mat ?? material };
+    const qty = v('packageQty');
+    const pu = optionOf('packageUnit', v('packageUnit'));
+    if (!/^\d+$/.test(qty) || Number(qty) < 1) {
+      errors.push('Quantity must be a whole number, like 200.');
+      if (qty) bad.packageQty = qty;
+    } else if (!pu) errors.push('Choose the package type.');
+    else next = { ...next, packageQty: qty, packageUnit: pu };
+    const wt = v('weight');
+    const wu = optionOf('weightUnit', v('weightUnit'));
+    const n = Number(wt);
+    if (!wt || !(n > 0)) {
+      errors.push('Enter the total shipment weight, more than zero.');
+      if (wt) bad.weight = wt;
+    } else if (!wu) errors.push('Choose the weight unit.');
+    else if (weightOverLimit(n, wu)) {
+      errors.push(weightOverLimit(n, wu));
+      bad.weight = wt;
+    } else next = { ...next, weight: String(n), weightUnit: wu };
+    if (T.phase === 'review') T.editing = true;
+    // What is right is kept; what is not stays in its input, with the reasons.
+    T.values = next;
+    T.draft = Object.fromEntries(Object.entries(bad));
+    unsuggest(T, GROUPS[key]!);
+    if (errors.length) return askKey(T, key, errors.join(' '));
+    await proceed(T, mine, `${val(T, 'pickup').split(',').pop()!.trim()} to ${val(T, 'drop').split(',').pop()!.trim()}, got it.`);
+  }
+
+  /** Several answers read from one sentence: they are filled in, the rest of the booking is kept, and only what is missing is asked. */
+  async function applyExtracted(T: TalkState, mine: number, ex: Extracted): Promise<void> {
+    let v = T.values;
+    for (const [k, x] of Object.entries(ex.sets)) v = applyChange(v, k, x);
+    if (isBroadcast(v.sourcingMode ?? '')) v = { ...v, contracts: '' };
+    const had = (k: string) => (T.values[k] ?? '') !== '' && T.values[k] !== ex.sets[k];
+    const changedAny = Object.keys(ex.sets).some(had);
+    T.values = v;
+    T.draft = { ...ex.unresolved };
+    unsuggest(T, Object.keys(ex.sets));
+    if (ex.sets.truckType) T.auto = false;
+    if (T.start === null && T.recent.length > 0) T.start = 'new';
+    if (T.phase === 'review') T.editing = true;
+    for (const [k, said] of Object.entries(ex.unresolved)) T.notes.push(`I couldn't find ${clipPlace(said)} among your saved addresses, so please choose the ${k === 'pickup' ? 'pickup' : 'drop'}.`);
+    for (const p of ex.problems) T.notes.push(p);
+    const got = sayExtracted(ex.sets);
+    await proceed(T, mine, got ? (changedAny ? `Okay, I've updated ${got}.` : `Got it: ${got}.`) : '');
+  }
+
+  /** Typed words at the trip form that name nothing structured: a day or time, a place, or the goods. */
+  async function groupText(T: TalkState, mine: number, t: string): Promise<boolean> {
+    const dt = parseDateTime(t);
+    if (dt) {
+      const day = dt.date ?? val(T, 'pickupDate');
+      if (!day || !pickupDateOk(day)) {
+        askKey(T, 'trip', 'Pick a pickup date, from today up to 60 days ahead.');
+        return true;
+      }
+      T.values = applyChange(T.values, 'pickupDate', day);
+      if (dt.time) {
+        if (reportingOk(`${day}T${dt.time}`)) T.values = { ...T.values, reportingAt: `${day}T${dt.time}` };
+        else T.notes.push('That time has already passed on that day.');
+      }
+      unsuggest(T, ['pickupDate', 'reportingAt']);
+      T.draft = {};
+      await proceed(T, mine, 'Noted.');
+      return true;
+    }
+    if (!val(T, 'pickup') || !val(T, 'drop')) {
+      const k = !val(T, 'pickup') ? 'pickup' : 'drop';
+      const r = resolvePlace(T, k, t);
+      if (r.value) {
+        T.values = { ...T.values, [k]: r.value };
+        T.draft = {};
+        await proceed(T, mine, 'Got it.');
+      } else {
+        T.draft = { [k]: t };
+        askKey(T, 'trip', r.error!);
+      }
+      return true;
+    }
+    // The route is known: a bare word is the goods when they are not known yet.
+    if (!val(T, 'material') && t.length <= 60 && !/\d/.test(t)) {
+      T.values = { ...T.values, material: t.charAt(0).toUpperCase() + t.slice(1) };
+      await proceed(T, mine, 'Noted.');
+      return true;
+    }
+    return false;
+  }
+
   // ---------- acts of the open conversation ----------
 
   async function act(T: TalkState, mine: number, intent: Extract<GuideIntent, { kind: 'act' }>) {
@@ -819,6 +1012,16 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     switch (intent.act) {
       case 'helpMethod':
         return askWith(T, 'sourcingMode', recover(T, 'sourcingMode'));
+      case 'group': {
+        let parsed: { key?: string; values?: Record<string, string> } = {};
+        try {
+          parsed = JSON.parse(arg);
+        } catch {
+          return;
+        }
+        if (!parsed.key || !parsed.values) return;
+        return groupAnswer(T, mine, parsed.key, parsed.values);
+      }
       case 'repeat': {
         const r = T.recent[Number(arg)];
         if (!r) return;
@@ -857,6 +1060,7 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
         const { kept } = cleanPrefill(T.form.fields, { ...r.values, ...(r.truckType && !val(T, 'truckType') ? { truckType: r.truckType } : {}) });
         T.values = { ...T.values, ...kept };
         T.whereDone = true;
+        T.start = T.start ?? 'new';
         if (kept.truckType) T.suggested = [...new Set([...T.suggested, 'truckType'])];
         T.wantCarrier = r.carrierId ?? null;
         return proceed(T, mine, pickAck(T));
@@ -864,12 +1068,6 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
       case 'whereElse':
         T.whereDone = true;
         return proceed(T, mine, 'Okay.');
-      case 'when': {
-        const day = arg.slice(0, 10);
-        T.values = applyChange(applyChange(T.values, 'pickupDate', day), 'reportingAt', arg);
-        unsuggest(T, ['pickupDate', 'reportingAt']);
-        return proceed(T, mine, `${pickupWords(day, arg.slice(11, 16))} works.`);
-      }
       case 'recent': {
         const key = arg as 'pickup' | 'drop';
         const recent = fieldOf(T, key)?.recentOptions ?? [];
@@ -884,11 +1082,13 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
         const key = arg as 'pickup' | 'drop';
         return askWith(T, key, { text: 'Here are your saved places.', chips: placeChips(T, key) });
       }
-      case 'showTrucks':
-        return askKey(T, 'truckType');
-      case 'helpTruck':
-        T.help = true;
-        return proceed(T, mine, "Sure, I'll look for trucks that fit.");
+      case 'autoTruck':
+        // "Assign one for me": the first truck on offer.
+        T.values = { ...T.values, truckType: '' };
+        T.confirmed = '';
+        T.picked = null;
+        T.auto = false;
+        return proceed(T, mine, "Sure, I'll pick one.");
       case 'pickDate':
         focus(T, arg);
         return tell(pickerAsked(T, arg, 'date'));
@@ -897,9 +1097,6 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
         focus(T, arg);
         return tell(pickerAsked(T, arg, fieldOf(T, arg)?.kind === 'datetime' && !day ? 'datetime' : 'time', day));
       }
-      case 'typeWeight':
-        focus(T, 'weight');
-        return tell({ text: 'Go ahead and type the weight, like 12 tonnes or 8000 kg.', chips: [] });
       case 'tryBroadcast':
       case 'tryContract': {
         const want = intent.act === 'tryBroadcast' ? 'BROADCAST' : 'CONTRACT';
@@ -918,6 +1115,7 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
       }
       case 'changeRoute':
         T.values = { ...T.values, pickup: '', drop: '', truckType: '', contracts: '' };
+        T.auto = false;
         T.confirmed = '';
         T.picked = null;
         T.av = { key: '', data: null, asked: '' };
@@ -959,7 +1157,19 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
 
   function againKey(T: TalkState, key: string): boolean {
     if (!canAsk(T, key)) return false;
-    if (key === 'pickup' || key === 'drop' || key === 'truckType') T.help = false;
+    if (isBooking(T) && key === 'truckType') {
+      // The trucks of the trip are offered; before the trip is complete there is nothing to choose from yet.
+      const mine = epochRef.current;
+      void (async () => {
+        if ((await loadAvail(T, mine, true)) === 'stale' || stale(T, mine)) return;
+        if (suggestedTrucks(T).length) return askKey(T, 'truckType', 'Sure.');
+        const open = nextKey(T);
+        if (open) return askKey(T, open, "I'll assign the truck once the trip details are in. You can change it before you confirm.");
+        tell(failedAsked(T, "I couldn't check the trucks just now. Shall I try again?"));
+        rerender();
+      })();
+      return true;
+    }
     askKey(T, key, 'Sure.');
     return true;
   }
@@ -1067,6 +1277,39 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
       await aim(T, ct.key, ct.value, false);
       return 'handled';
     }
+    if (isBooking(T)) {
+      // "I don't know which truck": no problem, the first truck on offer is assigned.
+      if (unsureTruck(t)) {
+        user();
+        if (key === 'truckType') await withBusy((mine) => act(T, mine, { kind: 'act', talk: T.id, act: 'autoTruck' }));
+        else askKey(T, key, "No problem, I'll assign a truck once the details are in. You can change it before you confirm.");
+        return 'handled';
+      }
+      // "What is Contract Booking?": answered here in a line, and the open question stays open.
+      const explained = explainMode(t);
+      if (explained) {
+        user();
+        askKey(T, key, explained);
+        return 'handled';
+      }
+      // One message with several details: all are filled in, only what is missing is asked.
+      if (!t.includes('?')) {
+        const ex = extractBooking(t, T.form.fields);
+        const setKeys = Object.keys(ex.sets);
+        const here = groupOf(key) ?? key;
+        const unresolved = Object.keys(ex.unresolved).length;
+        const other = setKeys.some((k) => (groupOf(k) ?? k) !== here);
+        // "What can you help me with today?" only mentions a day: it is a question, not a pickup date.
+        const onlyDay = !unresolved && setKeys.length > 0 && setKeys.every((k) => k === 'pickupDate' || k === 'reportingAt');
+        const asking = onlyDay && /^(what|whats|why|how|when|where|who|which|is|are|do|does|tell|explain)\b/i.test(t);
+        if (asking) return 'ai';
+        if (setKeys.length + unresolved >= 2 || other || (unresolved > 0 && bookingCue(t))) {
+          user();
+          await withBusy((mine) => applyExtracted(T, mine, ex));
+          return 'handled';
+        }
+      }
+    }
     // The fast-booking steps read typed words their own way.
     if (key === 'start') {
       const want = /\b(repeat|again|same|previous|last|old)\b/i.test(t) ? 'repeat' : /\b(new|create|fresh|different)\b/i.test(t) ? 'new' : null;
@@ -1133,6 +1376,18 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
       else askWith(T, key, recover(T, key));
       return 'handled';
     }
+    if (isBooking(T) && key === 'trip' && !looksLikeQuestion(t)) {
+      user();
+      let done = false;
+      await withBusy(async (mine) => {
+        done = await groupText(T, mine, t);
+      });
+      if (!done) {
+        const a = recover(T, key);
+        askWith(T, key, { ...a, text: `${NOT_CAUGHT} ${a.text}` });
+      }
+      return 'handled';
+    }
     const p = parseAnswer(T, key, t, false);
     if (!p.ok && p.kind === 'none' && looksLikeQuestion(t)) return 'ai';
     user();
@@ -1141,10 +1396,10 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
   };
 
   /** Starts the booking: the form and recent shipments from the API, then the first question. */
-  const startBooking = async (intent: Extract<GuideIntent, { kind: 'book' }>, said: string): Promise<void> => {
+  const startBooking = async (intent: Extract<GuideIntent, { kind: 'book' }>, said: string, silent = false): Promise<void> => {
     await withBusy(async (mine) => {
       const slot: Slot = { id: null };
-      appendLocal([userMsg(said)]);
+      if (!silent) appendLocal([userMsg(said)]);
       typing(slot);
       try {
         let res: BookingFormRes;
@@ -1187,8 +1442,24 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
           const label = choicesFor(T, 'sourcingMode').find((c) => want(c.value))?.value;
           if (label) T.values = { ...T.values, sourcingMode: label };
         }
+        // "Send 5 tonnes of rice from Kochi to Thrissur tomorrow": every detail in the sentence is filled in.
+        let said2 = '';
+        if (intent.text) {
+          const ex = extractBooking(intent.text, form.fields);
+          let v = T.values;
+          for (const [k, x] of Object.entries(ex.sets)) v = applyChange(v, k, x);
+          T.values = v;
+          T.draft = { ...ex.unresolved };
+          for (const [k, w] of Object.entries(ex.unresolved)) T.notes.push(`I couldn't find ${clipPlace(w)} among your saved addresses, so please choose the ${k}.`);
+          for (const p of ex.problems) T.notes.push(p);
+          const got = sayExtracted(ex.sets);
+          if (got) {
+            said2 = `Got it: ${got}.`;
+            if (T.start === null && T.recent.length > 0) T.start = 'new';
+          }
+        }
         tRef.current = T;
-        const lead = intent.label
+        const lead = said2 ? said2 : intent.label
           ? `I filled in what I could from that shipment.${dropped.length ? ` ${dropped.join(', ')} could not be kept, so I'll ask again.` : ''}`
           : intent.start === 'repeat' && T.recent.length === 0
             ? "You haven't booked a shipment I can repeat yet, so let's create a new one."
@@ -1221,8 +1492,8 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     })();
   };
 
-  /** Typed text with nothing open (section 4): greetings and "I don't know" get an answer, a menu action said in other words runs. */
-  const free = (text: string, last: ChatMessage | undefined, source?: 'voice'): FreeResult => {
+  /** Typed text with nothing open (section 4; `localOnly` keeps just greeting, help, "I don't know", an exact menu label and a number): greetings and "I don't know" get an answer, a menu action said in other words runs. */
+  const free = (text: string, last: ChatMessage | undefined, source?: 'voice', localOnly = false): FreeResult => {
     const t = text.trim();
     const menuChips = () => mergeChips({ options: env.menu });
     const firstName = (env.user?.name ?? '').trim().split(/\s+/)[0];
@@ -1241,6 +1512,14 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     if (isGreeting(t)) return reply(`${greetBack(t)}${firstName ? ` ${firstName}` : ''}! What can I help you with today?`);
     if (isHelp(t)) return reply('I can help you ' + (env.carrier ? 'find shipments, assign trucks, update trips and send bills.' : 'book and track shipments, find carriers and look into delays.') + ' What would you like to do?');
     if (isUnsure(t) || isNo(t) || isSkip(t)) return reply("No problem! Just tell me when you're ready, or pick one of these.");
+    if (localOnly) {
+      // The natural-language endpoint decides everything else: only an exact menu label and a bare number stay local.
+      const label = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, '').trim();
+      const exact = env.menu.find((o) => label(o.label) === label(t));
+      if (exact) return { run: exact.intent.kind === 'book' ? { ...exact.intent, ...withMode(t) } : exact.intent, said: t };
+      if (SHIPMENT_NUMBER_RE.test(t)) return { run: env.carrier ? { kind: 'cSearch', q: t.toUpperCase() } : { kind: 'search', q: t.toUpperCase() }, said: t };
+      return 'ai';
+    }
     const option = (re: RegExp) => env.menu.find((o) => re.test(o.label.toLowerCase()));
     const book = option(/^book/);
     // "Repeat my last shipment": a booking that starts with the shipments to repeat (shippers who can book only).
@@ -1251,6 +1530,11 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     // "Book a contract shipment", "new broadcast booking": a booking with the way to find a carrier already said.
     if (book && modeWord(t) && /^(?:(?:i want to|i'd like to|please|lets|let's|can you|can i) )?(?:book|create|new|start)\b/i.test(fixTypos(t)) && t.split(/\s+/).length <= 7)
       return { run: { kind: 'book', ...withMode(t) }, said: t };
+    // "Send 5 tonnes of rice from Kochi to Thrissur tomorrow": a booking that starts with those details filled in.
+    if (book && bookingCue(t)) return { run: { kind: 'book', text: t, ...withMode(t) }, said: t };
+    // "What is Contract Booking?" with nothing open: a short answer, then the way to book.
+    const explained = explainMode(t);
+    if (explained && book) return replyWith(explained, [book, ...env.menu.filter((o) => o !== book)]);
     const hit = matchMenu(t, env.menu);
     if (hit) return { run: hit.intent.kind === 'book' ? { ...hit.intent, ...withMode(t) } : hit.intent, said: t };
     // "Change the pickup" with no booking open: say so, and offer to start one or open the bookings.

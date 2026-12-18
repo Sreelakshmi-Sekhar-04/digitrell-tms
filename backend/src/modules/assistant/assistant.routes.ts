@@ -12,6 +12,8 @@ const assistantRouter = Router();
 
 assistantRouter.post('/messages', assistantController.send);
 assistantRouter.post('/messages/stream', assistantController.stream);
+/** Understanding layer: { message, conversationId?, source?, focus? } -> { understanding, next, reply, options, records?, run?, action? }. */
+assistantRouter.post('/understand', assistantController.understand);
 /** A file to attach to the next message (POD photo): multipart field `file`, 201 { id, name, size, mimeType }. */
 assistantRouter.post('/attachments', ...attachmentHandlers);
 /** Voice input: whether it is set up, and speech to text (multipart field `audio`, 200 { text, language? }). */

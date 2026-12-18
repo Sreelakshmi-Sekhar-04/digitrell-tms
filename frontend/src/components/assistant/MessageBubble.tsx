@@ -6,7 +6,8 @@ import { TypingBubble } from './TypingBubble';
 import { actionNext } from '@/utils/assistant-guide.utils';
 import { suggestionChips } from '@/utils/assistant-talk/chips';
 import { timeIST } from '@/utils/date.utils';
-import { TEXT } from '@/constants/assistant.styles';
+import { AI_BUBBLE_CLASS, TEXT, USER_BUBBLE_CLASS } from '@/constants/assistant.styles';
+import { Sparkle } from '@/components/dashboard/AiInsightParts';
 import type { AssistantAction, BookingEditor, ChatMessage, GuideBlock as Block, GuideChip, GuideIntent } from '@/types/assistant.types';
 
 interface Props {
@@ -35,6 +36,8 @@ interface Props {
   onGuideRetry?: (messageId: string, intent: GuideIntent) => void;
   /** The open booking's summary, editable in place. */
   editorFor?: (m: ChatMessage) => BookingEditor | null;
+  /** A later block of the same kind replaced this one: its form is read-only. */
+  superseded?: boolean;
 }
 
 const stamp = (at?: string) => {
@@ -45,7 +48,10 @@ const stamp = (at?: string) => {
   }
 };
 
-/** One chat message: the user's on the right in a soft tint, the assistant's on the left in white. No avatars. */
+/**
+ * One chat message: the user's on the right in a dark teal bubble, the assistant's on the left in a white card beside a
+ * small sparkle avatar (shown on the first of a run of assistant messages). The time sits under each message.
+ */
 export function MessageBubble({
   message: m,
   grouped,
@@ -65,9 +71,10 @@ export function MessageBubble({
   isLive,
   onGuideRetry,
   editorFor,
+  superseded,
 }: Props) {
   if (m.hidden) return null;
-  const gap = grouped ? 'mt-0.5' : 'mt-2 first:mt-0';
+  const gap = grouped ? 'mt-1.5' : 'mt-3 first:mt-0';
   const time = stamp(m.at);
 
   if (m.role === 'user') {
@@ -77,13 +84,13 @@ export function MessageBubble({
       return at < 0 ? null : { answers: m.content.slice(0, at), said: m.content.slice(at + 9) };
     })();
     return (
-      <li data-testid="assistant-message" data-role="user" data-status={m.status} className={`flex justify-end ${gap}`}>
-        <div className={`flow-root min-w-0 max-w-[85%] rounded-xl rounded-br-sm bg-brand-tint px-2.5 py-1.5 text-ink ${TEXT.body}`}>
+      <li data-testid="assistant-message" data-role="user" data-status={m.status} className={`flex flex-col items-end pl-10 ${gap}`}>
+        <div className={`flow-root min-w-0 max-w-[82%] ${USER_BUBBLE_CLASS} ${TEXT.body}`}>
           <span className="sr-only">You said: </span>
           <p className="whitespace-pre-wrap break-words">
             {m.source === 'voice' && (
               <>
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-testid="assistant-message-voice" className="mr-1.5 inline-block align-[-1px] opacity-70">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-testid="assistant-message-voice" className="mr-1.5 inline-block align-[-1px] opacity-80">
                   <rect x="9" y="3" width="6" height="11" rx="3" />
                   <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
                 </svg>
@@ -91,24 +98,24 @@ export function MessageBubble({
               </>
             )}
             {spoken ? spoken.said : m.content}
-            {time && <span className={`float-right ml-2 mt-1.5 ${TEXT.time} text-ink-muted`}>{time}</span>}
           </p>
           {m.attachments && m.attachments.length > 0 && (
             <ul aria-label="Attached files" className="mt-1 flex flex-wrap gap-1.5">
               {m.attachments.map((a) => (
-                <li key={a.id} data-testid="assistant-message-attachment" className={`max-w-full truncate rounded-full bg-white/70 px-2 py-0.5 ${TEXT.small}`}>
+                <li key={a.id} data-testid="assistant-message-attachment" className={`max-w-full truncate rounded-full bg-white/20 px-2 py-0.5 text-white ${TEXT.small}`}>
                   {a.name}
                 </li>
               ))}
             </ul>
           )}
         </div>
+        {time && <span data-testid="assistant-time" className={`mr-1 mt-1 ${TEXT.time} text-ink-muted`}>{time}</span>}
       </li>
     );
   }
 
   const waiting = m.status === 'streaming' && m.content === '';
-  const stampEl = time && !waiting && m.status === 'done' ? <span className={`float-right ml-2 mt-1 ${TEXT.time} text-ink-muted`}>{time}</span> : null;
+  const showTime = !!time && !waiting && m.status === 'done';
   // What to offer under a card follows the card's state: waiting, confirmed, cancelled or expired.
   const nextBlock: Block | null = m.action && !(carrier && m.guide) && (m.changeIntent || !suggestions?.length) ? actionNext(m.action, { carrier, change: m.changeIntent }) : null;
   const showBubble = !!m.content || waiting || (m.status === 'streaming' && !!statusLine) || m.status === 'stopped' || (m.status === 'error' && !!m.error);
@@ -123,13 +130,18 @@ export function MessageBubble({
       data-role="assistant"
       data-status={m.status}
       data-question={m.talk?.key}
-      className={`flex flex-col items-start ${gap}`}
+      className={`flex items-start gap-2 pr-3 ${gap}`}
     >
-      <div className="min-w-0 max-w-[92%]">
+      {/* The sparkle avatar marks where the assistant starts talking; follow-on messages keep the same indent. */}
+      <span aria-hidden="true" data-testid="assistant-avatar" className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-white shadow-sm ${grouped ? 'invisible' : ''}`}>
+        <Sparkle size={17} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col items-start">
+      <div className="min-w-0 max-w-full">
         <span className="sr-only">Assistant said: </span>
         {showBubble && (
-          <div className={`flow-root rounded-xl rounded-tl-sm border border-line bg-white px-2.5 py-1.5 ${TEXT.body}`} {...(m.greeting ? { 'data-testid': 'assistant-empty' } : {})}>
-            {m.content && <MessageText content={m.content} trips={m.trips} onNavigate={onNavigate} stamp={stampEl} />}
+          <div className={`flow-root ${AI_BUBBLE_CLASS} ${TEXT.body}`} {...(m.greeting ? { 'data-testid': 'assistant-empty' } : {})}>
+            {m.content && <MessageText content={m.content} trips={m.trips} onNavigate={onNavigate} />}
             {waiting && <TypingBubble label={m.pendingLabel || 'One moment'} visibleText={statusLine} />}
             {m.status === 'streaming' && !waiting && statusLine && <p data-testid="assistant-status" className={`mt-1 ${TEXT.support} text-ink-muted`}>{statusLine}</p>}
             {m.status === 'stopped' && <p className={`mt-1 ${TEXT.support} text-ink-muted`}>Stopped.</p>}
@@ -148,7 +160,6 @@ export function MessageBubble({
                 )}
               </div>
             )}
-            {time && !waiting && m.status === 'done' && !m.content && stampEl}
           </div>
         )}
       </div>
@@ -171,9 +182,11 @@ export function MessageBubble({
           <GuideBlock block={nextBlock} onPick={onGuidePick} onNavigate={onNavigate} onMore={() => onMore({ ...m, guide: nextBlock })} expanded={m.expanded} disabled={guideDisabled} />
         )}
         {(m.status === 'done' || m.status === 'error') && m.guide && (
-          <GuideBlock block={m.guide} onPick={onGuidePick} onNavigate={onNavigate} onMore={() => onMore(m)} expanded={m.expanded} disabled={guideDisabled} isSelected={select} isLive={isLive} />
+          <GuideBlock block={m.guide} onPick={onGuidePick} onNavigate={onNavigate} onMore={() => onMore(m)} expanded={m.expanded} disabled={guideDisabled} isSelected={select} isLive={isLive} superseded={superseded} />
         )}
         {aiBlock && <GuideBlock block={aiBlock} onPick={onGuidePick} onNavigate={onNavigate} onMore={() => onMore({ ...m, guide: aiBlock })} expanded={m.expanded} disabled={guideDisabled} isLive={isLive} />}
+      </div>
+      {showTime && <span data-testid="assistant-time" className={`ml-1 mt-1 ${TEXT.time} text-ink-muted`}>{time}</span>}
       </div>
     </li>
   );

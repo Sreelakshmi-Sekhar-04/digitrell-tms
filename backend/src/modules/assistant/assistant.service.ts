@@ -19,7 +19,7 @@ import { AzureOpenAiModel } from './llm/azure-openai.model';
 import { FakeChatModel } from './llm/fake.model';
 import { toActionView } from './assistant.actions';
 import type { ActionView, ToolContext } from './assistant.types';
-import { checkUsage } from './assistant.limits';
+import { checkUsageFor } from './assistant.limits';
 import { specsFor, toolsetFor } from './assistant.toolsets';
 import { bookingReadyLine, cardSuggestions, detectLang, replyLanguage, type Lang } from './assistant.lang';
 import { runTool } from './tools/run-tool';
@@ -35,7 +35,7 @@ const cardWordingPrompt = (lang: Lang) =>
   `An action card was just prepared for the user (see the tool result). Reply in ${replyLanguage(lang)}, whatever language earlier messages used. Use ONE short sentence saying what the card will do, and ask them to check it and press the button. Never say it is done.`;
 
 /** The model to use: the fake in tests, Azure otherwise, or a 503 when Azure is not set up. */
-function chatModel(): ChatModel {
+export function chatModel(): ChatModel {
   if (env.assistantFakeModel) return new FakeChatModel();
   const { endpoint, apiKey, deployment } = env.azureOpenAi;
   if (!endpoint || !apiKey || !deployment) {
@@ -67,7 +67,7 @@ async function loadHistory(conversationId: string): Promise<ChatMessage[]> {
 }
 
 /** A conversation is only visible to its own user and company. */
-async function ownConversation(ctx: ToolContext, id: string) {
+export async function ownConversation(ctx: ToolContext, id: string) {
   const c = await prisma.assistantConversation.findFirst({
     where: { id, companyId: ctx.companyId, userId: ctx.user.id },
   });
@@ -108,7 +108,7 @@ export interface TurnResult {
  */
 export async function startTurn(ctx: ToolContext, input: { conversationId: string | null; message: string; source?: 'voice' }) {
   const model = chatModel();
-  checkUsage(ctx.user.id);
+  checkUsageFor(ctx.user.id, input.message);
   const conversation = input.conversationId
     ? await ownConversation(ctx, input.conversationId)
     : await prisma.assistantConversation.create({

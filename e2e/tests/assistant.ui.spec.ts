@@ -1,10 +1,12 @@
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
 import { bookPune, otherCompanyTripNumber, refs } from './trips.helpers';
+import { choices, pick, replies } from './assistant.menu.helpers';
 
 /** Shipper chat assistant panel, run against the deterministic fake model (ASSISTANT_FAKE_MODEL=1). */
 const panel = (page: Page) => page.getByTestId('assistant-panel');
 const lastReply = (page: Page) => page.locator('[data-testid="assistant-message"][data-role="assistant"]').last();
+const userMessages = (page: Page) => page.locator('[data-testid="assistant-message"][data-role="user"]');
 
 async function openPanel(page: Page) {
   await page.getByTestId('assistant-open').click();
@@ -23,14 +25,13 @@ test.describe('Chat assistant panel (desktop)', () => {
     await expect(page.getByTestId('assistant-panel')).toBeHidden();
     await openPanel(page);
     await expect(page.getByTestId('assistant-empty')).toBeVisible();
-    await expect(page.getByTestId('assistant-starter')).toHaveCount(7);
+    // Two choices show, the other five are under More options.
+    await expect(replies(page).first().getByTestId('assistant-chip')).toHaveCount(2);
+    expect(await choices(page, replies(page).first())).toHaveLength(7);
 
-    await page.getByTestId('assistant-starter').filter({ hasText: 'Other' }).click();
-    await expect(page.getByTestId('assistant-empty')).toHaveCount(0);
-    await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'waiting for my approval' }).click();
-    const messages = page.getByTestId('assistant-message');
-    await expect(messages.nth(2)).toHaveAttribute('data-role', 'user');
-    await expect(messages.nth(2)).toContainText('waiting for my approval');
+    await pick(page, 'Ask something else', replies(page).first());
+    await pick(page, 'waiting for my approval');
+    await expect(userMessages(page).last()).toContainText('waiting for my approval');
     await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
     await expect(lastReply(page)).toContainText(/approvals? waiting for you|Nothing is waiting for your approval/);
     await expect(lastReply(page)).not.toContainText('{');
@@ -38,7 +39,7 @@ test.describe('Chat assistant panel (desktop)', () => {
     await expect(page.getByTestId('assistant-send')).toBeVisible();
   });
 
-  test('a trip number in the reply is a link to that trip; following it opens the trip and closes the panel', async ({ page, request }) => {
+  test('a trip number in the reply is a link to that trip; following it opens the trip', async ({ page, request }) => {
     const lakshmi = await asUser(request, USERS.demoHead);
     const { trips } = await (await lakshmi.get('/trips')).json();
     const asked = trips[0] as { id: string; number: string };
@@ -46,13 +47,14 @@ test.describe('Chat assistant panel (desktop)', () => {
     await loginUi(page, USERS.demoHead);
     await openPanel(page);
     await ask(page, `What is the status of ${asked.number}?`);
-    const link = lastReply(page).getByTestId('assistant-trip-link').first();
-    await expect(link).toHaveText(asked.number);
+    await expect(lastReply(page)).toContainText(asked.number);
+    const link = lastReply(page).getByTestId('assistant-chip').filter({ hasText: 'Open shipment details' });
     await expect(link).toHaveAttribute('href', `/shipments/${asked.id}`);
     await link.click();
     await expect(page).toHaveURL(new RegExp(`/shipments/${asked.id}$`));
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(panel(page)).toBeHidden();
+    // On a desktop the window floats and stays open (a phone closes it: see assistant.phone.spec.ts).
+    await expect(panel(page)).toBeVisible();
   });
 
   test("another company's trip number is not turned into a link", async ({ page, request }) => {
@@ -60,7 +62,7 @@ test.describe('Chat assistant panel (desktop)', () => {
     await loginUi(page, USERS.demoHead);
     await openPanel(page);
     await ask(page, `Tell me about ${theirs}`);
-    await expect(lastReply(page)).toContainText('No trip');
+    await expect(lastReply(page)).toContainText(`I couldn't find shipment ${theirs}`);
     await expect(page.getByTestId('assistant-trip-link')).toHaveCount(0);
   });
 
@@ -69,9 +71,9 @@ test.describe('Chat assistant panel (desktop)', () => {
     await openPanel(page);
     await ask(page, 'Any approvals waiting for me?');
     await ask(page, 'And hello again');
-    const messages = page.getByTestId('assistant-message');
-    await expect(messages).toHaveCount(4);
-    await expect(messages.nth(2)).toContainText('And hello again');
+    const messages = userMessages(page);
+    await expect(messages).toHaveCount(2);
+    await expect(messages.nth(1)).toContainText('And hello again');
 
     await page.getByTestId('assistant-new-chat').click();
     await expect(page.getByTestId('assistant-empty')).toBeVisible();
@@ -83,9 +85,9 @@ test.describe('Chat assistant panel (desktop)', () => {
     await expect(old).toBeVisible();
     await old.click();
     await expect(page.getByTestId('assistant-history')).toHaveCount(0);
-    await expect(messages).toHaveCount(4);
+    await expect(messages).toHaveCount(2);
     await expect(messages.first()).toContainText('Any approvals waiting for me?');
-    await expect(messages.nth(2)).toContainText('And hello again');
+    await expect(messages.nth(1)).toContainText('And hello again');
   });
 
   test('keyboard only: Enter sends, Shift+Enter adds a line, Esc closes and focus returns to the open button', async ({ page }) => {
@@ -101,10 +103,10 @@ test.describe('Chat assistant panel (desktop)', () => {
     await page.keyboard.press('Shift+Enter');
     await page.keyboard.type('second line');
     await expect(input).toHaveValue('first line\nsecond line');
-    await expect(page.getByTestId('assistant-message')).toHaveCount(0); // Shift+Enter did not send
+    await expect(userMessages(page)).toHaveCount(0); // Shift+Enter did not send
 
     await page.keyboard.press('Enter');
-    await expect(page.getByTestId('assistant-message').first()).toContainText('first line');
+    await expect(userMessages(page).first()).toContainText('first line');
     await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
     await expect(input).toHaveValue('');
 
@@ -137,10 +139,10 @@ test.describe('Chat assistant: book a shipment (desktop)', () => {
   const bookText = `book: pickup=Sriperumbudur Plant; drop=Kompally DC; pickupDate=${futureDate}; truckType=32ft SXL; material=Packed rice bags; packageQty=40; packageUnit=Bags; weight=14; weightUnit=tonnes; reportingAt=${futureDate}T09:00; sourcingMode=Contract`;
   const card = (page: Page) => page.getByTestId('assistant-action-card').last();
 
-  test('a "Book a shipment" starter is offered', async ({ page }) => {
+  test('a "Book a shipment" choice is offered', async ({ page }) => {
     await loginUi(page, USERS.demoHead);
     await openPanel(page);
-    await expect(page.getByTestId('assistant-starter').filter({ hasText: 'Book a shipment' })).toBeVisible();
+    await expect(page.getByTestId('assistant-chip').filter({ hasText: 'Book a shipment' })).toBeVisible();
   });
 
   test('book via chat: card with lines, Confirm shows Booked link, and the link opens the shipment', async ({ page }) => {
@@ -218,7 +220,7 @@ test.describe('Carrier chat assistant (desktop)', () => {
 
     await loginUi(page, USERS.carrier);
     await openPanel(page);
-    await ask(page, `ACCEPT_OFFER: number=${trip.number}`);
+    await ask(page, `Accept ${trip.number}`);
     const card = page.getByTestId('assistant-action-card').last();
     await expect(card).toHaveAttribute('data-status', 'PENDING');
     await expect(card.getByTestId('assistant-action-line').filter({ hasText: trip.number })).toHaveCount(1);
