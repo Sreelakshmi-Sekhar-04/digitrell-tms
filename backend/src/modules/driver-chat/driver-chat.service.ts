@@ -12,6 +12,7 @@ import {
   type EventInput,
   type PodInput,
 } from '../carrier/execution/on-road.service';
+import { notifyCarrier, tripNumber } from '../notifications/notification.service';
 import { driverStep, driverTripSelect, isDone, toDriverChatView, type DriverChatView } from './driver-chat.mapper';
 import { linkEnded, resolveDriverLink } from './driver-link.service';
 
@@ -71,8 +72,25 @@ export const driverEvent = (token: string, tripId: string, d: EventInput) =>
 export const driverDelivered = (token: string, tripId: string, d: DeliveredInput) =>
   update(token, tripId, (carrierId, by) => markDelivered(tripId, carrierId, by, d));
 
-export const driverProblem = (token: string, tripId: string, d: Parameters<typeof reportProblem>[3]) =>
-  update(token, tripId, (carrierId, by) => reportProblem(tripId, carrierId, by, d));
+type ProblemInput = Parameters<typeof reportProblem>[3];
+const PROBLEM_TITLE: Record<ProblemInput['kind'], string> = {
+  BREAKDOWN: 'Breakdown',
+  ACCIDENT: 'Accident',
+  DELAY: 'Delay',
+  OTHER: 'Problem',
+};
+
+/** A problem from the road. Once it is saved, the carrier's bell rings: nobody there entered it, so nobody knows yet. */
+export const driverProblem = (token: string, tripId: string, d: ProblemInput) =>
+  update(token, tripId, async (carrierId, by) => {
+    await reportProblem(tripId, carrierId, by, d);
+    await notifyCarrier(carrierId, {
+      kind: 'DRIVER_PROBLEM',
+      tripId,
+      title: `${PROBLEM_TITLE[d.kind]} reported on ${await tripNumber(tripId)}`,
+      body: `${by.name}: ${d.description}`,
+    });
+  });
 
 /** No LR number is sent, so the photo never matches on its own: the shipper reviews and accepts it. */
 export const driverPod = (token: string, tripId: string, d: Pick<PodInput, 'photo' | 'remarks'>) =>

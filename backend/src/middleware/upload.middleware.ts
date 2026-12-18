@@ -7,7 +7,7 @@ const TEXT_LIMITS = { fields: 10, parts: 12, fieldSize: 10 * 1024 };
 
 /** Parse errors of a broken, cut short or abandoned upload; they come from multer and busboy as plain Errors. */
 const BAD_BODY =
-  /^(Multipart: Boundary not found|Malformed content type|Malformed part header|Unexpected end of (form|file)|Request (aborted|closed))$/;
+  /^(Multipart: Boundary not found|Malformed content type|Malformed part header|Unexpected end of (form|file)|Request (aborted|closed)|Unsupported content type: .*)$/;
 const isBadUpload = (err: unknown) =>
   err instanceof multer.MulterError || (err instanceof Error && BAD_BODY.test(err.message));
 

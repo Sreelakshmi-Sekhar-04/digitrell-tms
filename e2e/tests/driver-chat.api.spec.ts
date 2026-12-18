@@ -224,6 +224,7 @@ test.describe('Driver chat: the driver updates the trip', () => {
       'wrong file field': await phone.multipart({ picture: photo }),
       'two files': await phone.multipart({ photo, other: photo }),
       'no boundary': await phone.raw('multipart/form-data', 'x'),
+      'not form-data': await phone.raw('multipart/mixed; boundary=b', `${part}x\r\n--b--\r\n`),
       'cut short': await phone.raw('multipart/form-data; boundary=b', `${part}half a pho`),
       'bad part header': await phone.raw('multipart/form-data; boundary=b', '--b\r\n\u0000bad\r\n\r\nx\r\n--b--\r\n'),
       'too many fields': await phone.multipart({ ...many, photo }),
@@ -271,6 +272,49 @@ test.describe('Driver chat: the driver updates the trip', () => {
     expect(over.status()).toBe(429);
     expect(await errCode(over)).toBe('TOO_MANY_REQUESTS');
     expect(await stepOf(driverPhone(request, await newLink(vijay, trip.id)))).toBe('REACHED_PICKUP'); // counted per link
+  });
+});
+
+test.describe('Driver chat: a problem alerts the carrier', () => {
+  type Bell = { unreadCount: number; notifications: { kind: string; tripId: string; title: string; body: string | null; read: boolean }[] };
+  const bell = async (c: Client) => (await (await c.get('/notifications')).json()) as Bell;
+  const alerts = async (c: Client, tripId: string) => (await bell(c)).notifications.filter((n) => n.kind === 'DRIVER_PROBLEM' && n.tripId === tripId);
+
+  test("a driver's breakdown alerts the carrier", async ({ request }) => {
+    const { anita, vijay, trip, phone } = await openChat(request, loadedTrip);
+    const divya = await asUser(request, USERS.carrierTraffic);
+    const other = await asUser(request, USERS.otherCarrier);
+    const before = (await bell(vijay)).unreadCount;
+    const res = await phone.post('/problems', { kind: 'BREAKDOWN', description: 'Axle broken' });
+    expect(res.status(), await res.text()).toBe(200);
+    const row = { kind: 'DRIVER_PROBLEM', tripId: trip.id, title: `Breakdown reported on ${trip.number}`, body: `${trip.driver.name}: Axle broken`, read: false };
+    for (const c of [vijay, divya]) {
+      const mine = await alerts(c, trip.id);
+      expect(mine).toHaveLength(1);
+      expect(mine[0]).toMatchObject(row);
+    }
+    expect((await bell(vijay)).unreadCount).toBe(before + 1);
+    expect(await alerts(anita, trip.id)).toEqual([]);
+    expect(await alerts(other, trip.id)).toEqual([]);
+  });
+
+  test('each kind has its title', async ({ request }) => {
+    const titles = { ACCIDENT: 'Accident', DELAY: 'Delay', OTHER: 'Problem' };
+    for (const [kind, word] of Object.entries(titles)) {
+      const { vijay, trip, phone } = await openChat(request, loadedTrip);
+      expect((await phone.post('/problems', { kind, description: 'Help needed' })).status()).toBe(200);
+      expect((await alerts(vijay, trip.id)).map((n) => n.title)).toEqual([`${word} reported on ${trip.number}`]);
+    }
+  });
+
+  test('no false alerts', async ({ request }) => {
+    const { vijay, trip, phone } = await openChat(request);
+    expect((await phone.post('/problems', { kind: 'BREAKDOWN', description: 'Too early' })).status()).toBe(409); // not on the road yet
+    expect((await phone.post('/problems', { kind: 'BREAKDOWN' })).status()).toBe(400);
+    expect(await alerts(vijay, trip.id)).toEqual([]);
+    const own = await loadedTrip(request, await shipperHead(request), await refs(await shipperHead(request)));
+    expect((await vijay.post(`/carrier/loads/${own.id}/exceptions`, { kind: 'BREAKDOWN', description: 'Entered by the carrier' })).status()).toBe(201);
+    expect(await alerts(vijay, own.id)).toEqual([]);
   });
 });
 
