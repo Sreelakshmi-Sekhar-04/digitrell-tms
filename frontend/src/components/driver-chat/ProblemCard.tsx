@@ -4,7 +4,17 @@ import { useState } from 'react';
 import type { DriverCopy } from '@/constants/driver.copy';
 import type { DriverChatState } from '@/hooks/useDriverChat';
 import type { ProblemKind } from '@/types/driver-chat.types';
-import { BigButton, ChoiceTile, Field, FieldError, INPUT_CLASS, Icon, Problem, type IconName } from './parts';
+import {
+  BigButton,
+  NOW_HEADING,
+  ChoiceTile,
+  Field,
+  FieldError,
+  INPUT_CLASS,
+  Icon,
+  Problem,
+  type IconName,
+} from './parts';
 
 const KINDS: { kind: ProblemKind; icon: IconName }[] = [
   { kind: 'BREAKDOWN', icon: 'tool' },
@@ -31,7 +41,9 @@ export function ProblemCard({ chat, t, onBack }: { chat: DriverChatState; t: Dri
   return (
     <>
       <fieldset>
-        <legend className="mb-3 text-xl font-bold leading-snug">{t.problem.ask}</legend>
+        <legend id="driver-now" tabIndex={-1} className={`${NOW_HEADING} mb-3 text-xl`}>
+          {t.problem.ask}
+        </legend>
         <div className="grid grid-cols-2 gap-2.5">
           {KINDS.map((k) => (
             <ChoiceTile key={k.kind} name="problem" checked={kind === k.kind} onPick={() => setKind(k.kind)}>

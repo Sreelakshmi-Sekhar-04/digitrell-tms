@@ -42,5 +42,5 @@ async function call<T>(
 export const driverApi = <T>(token: string, path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> =>
   call(token, path, init, (res) => res.json() as Promise<T>);
 
-/** A page or file of the trip, such as the LR. */
-export const driverFile = (token: string, path: string): Promise<Blob> => call(token, path, {}, (res) => res.blob());
+/** A page of the trip as HTML text, such as the LR. */
+export const driverPage = (token: string, path: string): Promise<string> => call(token, path, {}, (res) => res.text());

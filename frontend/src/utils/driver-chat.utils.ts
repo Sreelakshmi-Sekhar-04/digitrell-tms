@@ -1,4 +1,5 @@
-import { istDate, istDayOf, nowIstLocal } from '@/utils/date.utils';
+import { IST_OFFSET_MS, istDate, istDayOf, nowIstLocal } from '@/utils/date.utils';
+import type { DriverCopy } from '@/constants/driver.copy';
 import type { DriverChatView, DriverLang, UpdateType } from '@/types/driver-chat.types';
 
 export const DRIVER_LANGS: DriverLang[] = ['en', 'hi', 'ta', 'te', 'kn', 'ml', 'mr'];
@@ -37,25 +38,34 @@ const TZ = 'Asia/Kolkata';
 /** Words in the driver's language, digits always 0-9 as on number plates and phones. */
 const locale = (lang: DriverLang) => `${lang}-IN-u-nu-latn`;
 
-/** "4:30 pm". The space does not break. */
-const clock = (d: Date) =>
-  d
-    .toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ })
-    .toLowerCase()
-    .replace(/\s/, '\u00a0');
+type DayWords = DriverCopy['eta'];
+/** The part of the day an hour is in, as drivers say it: "शाम 6" is 6 pm. */
+const dayPart = (h: number, w: DayWords) =>
+  h < 4 ? w.lateNight : h < 12 ? w.morning : h < 16 ? w.afternoon : h < 20 ? w.evening : w.night;
+const h12 = (h: number) => h % 12 || 12;
 
-/** "4:30 pm" today, "18 Dec, 4:30 pm" on another day. */
-export function whenText(iso: string, lang: DriverLang) {
+/** An hour in India: "6 pm" in English, "शाम 6" in the other languages. In a sentence, pass a no-break space. */
+export const hourText = (h: number, lang: DriverLang, w: DayWords, minutes?: number, space = ' ') => {
+  const at = minutes === undefined ? String(h12(h)) : `${h12(h)}:${String(minutes).padStart(2, '0')}`;
+  return lang === 'en' ? `${at}${space}${h < 12 ? 'am' : 'pm'}` : `${dayPart(h, w)}${space}${at}`;
+};
+
+/** A moment's time of day in India, the way the language says it, kept on one line. */
+const clock = (d: Date, lang: DriverLang, w: DayWords) => {
+  const india = new Date(d.getTime() + IST_OFFSET_MS);
+  return hourText(india.getUTCHours(), lang, w, india.getUTCMinutes(), '\u00a0');
+};
+
+/** "4:30 pm" today, "18 December, 4:30 pm" on another day; the month in full, in the language. */
+export function whenText(iso: string, lang: DriverLang, w: DayWords) {
   const d = new Date(iso);
-  if (istDayOf(d) === istDate()) return clock(d);
-  return `${d.toLocaleDateString(locale(lang), { day: 'numeric', month: 'short', timeZone: TZ })}, ${clock(d)}`;
+  if (istDayOf(d) === istDate()) return clock(d, lang, w);
+  return `${d.toLocaleDateString(locale(lang), { day: 'numeric', month: 'long', timeZone: TZ })}, ${clock(d, lang, w)}`;
 }
 
 /** The moment an hour of a day in India is, as an ISO time. */
 export const istHourIso = (day: string, hour: number) =>
   new Date(`${day}T${String(hour).padStart(2, '0')}:00:00+05:30`).toISOString();
-
-export const hourText = (h: number) => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
 
 /** The hours still to come on a day in India. */
 export function hoursLeft(day: string): number[] {
@@ -71,7 +81,7 @@ export const arrivalDays = (lang: DriverLang) =>
     .map(({ offset, day }) => {
       const noon = new Date(`${day}T12:00:00+05:30`);
       const part = (o: Intl.DateTimeFormatOptions) => noon.toLocaleDateString(locale(lang), { ...o, timeZone: TZ });
-      return { offset, day, weekday: part({ weekday: 'short' }), date: part({ day: 'numeric', month: 'short' }) };
+      return { offset, day, weekday: part({ weekday: 'short' }), date: part({ day: 'numeric', month: 'long' }) };
     });
 
 // ---------- updates ----------

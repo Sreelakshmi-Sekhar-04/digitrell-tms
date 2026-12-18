@@ -84,7 +84,8 @@ test.describe('Driver page: the trip through the buttons', () => {
   test('the whole trip ends with "All done. Thank you."', async ({ page, request }) => {
     const c = await makeLink(request);
     await open(page, c.token, 'Reached pickup');
-    const notice = `Your trip updates, and your location when you share it, are sent to ${USERS.carrier.company} and the shipper.`;
+    const carrier = USERS.carrier.company;
+    const notice = `Your trip updates, LR photo and location (when you share it) go to ${carrier} and the shipper to track this delivery, and are kept with the shipment record. For questions about your data, contact ${carrier}.`;
     await expect(page.getByText(notice)).toBeVisible();
     await expect(page.getByText(c.trip.number)).toBeVisible();
     const calls = page.getByRole('link', { name: /^Call/ });
@@ -560,4 +561,125 @@ test.describe('Driver page: fits small phones in every language', () => {
     await expect(page.getByText(/Please wait/)).toBeVisible();
     await each('waiting');
   });
+});
+
+test.describe('Driver page: polish', () => {
+  // The LR tests make the browser report what it blocked: that is the protection working.
+  test.use({
+    allowedConsole:
+      /status of 4(10|29)|status of 500|net::ERR_|Blocked script execution in 'about:srcdoc'|violates the following Content Security Policy/,
+  });
+  const evil =
+    '<!doctype html><html><head><title>LR</title></head><body><p>LR KR-000123</p>' +
+    "<script>try{parent.document.title='ran'}catch(e){};document.title='ran'</script>" +
+    '<img src="x" onerror="document.title=\'ran\'"></body></html>';
+  const fakeLr = (page: Page) =>
+    page.route('**/driver-chat/lr', (r) =>
+      r.request().method() !== 'GET'
+        ? r.continue()
+        : r.fulfill({ status: 200, contentType: 'text/html', headers: { 'Access-Control-Allow-Origin': '*' }, body: evil }),
+    );
+
+  test('a script in the LR does not run in the new tab', async ({ page, request }) => {
+    const c = await makeLink(request);
+    await open(page, c.token, 'Reached pickup');
+    await fakeLr(page);
+    const [tab] = await Promise.all([page.waitForEvent('popup'), btn(page, 'View LR').click()]);
+    await expect(tab.getByText('LR KR-000123')).toBeVisible();
+    await tab.waitForTimeout(500);
+    expect(await tab.title()).toBe('LR');
+  });
+
+  test('a blocked tab: the LR shows inside the page, scripts off, and the chat stays', async ({ page, request }) => {
+    const c = await makeLink(request);
+    await page.addInitScript(() => {
+      window.open = () => null;
+    });
+    await open(page, c.token, 'Reached pickup');
+    await fakeLr(page);
+    const title = await page.title();
+    await btn(page, 'View LR').click();
+    await expect(page.frameLocator('iframe[title="View LR"]').getByText('LR KR-000123')).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await page.title()).toBe(title);
+    expect(page.url()).toContain(`/d/${c.token}`);
+    await btn(page, 'Back').click();
+    await expect(page.locator('iframe')).toHaveCount(0);
+    await expect(btn(page, 'Reached pickup')).toBeVisible();
+  });
+
+  test('dates and times read the way each language says them', async ({ page, request }) => {
+    const c = await makeLink(request, loadedTrip);
+    await open(page, c.token, 'Reached drop');
+    const eta = (await viewOf(c)).eta as string;
+    const main = page.getByRole('main');
+    await expect(main).toContainText(new Date(eta).toLocaleDateString('en-IN', { month: 'long', timeZone: 'Asia/Kolkata' }));
+    for (const l of ['hi', 'mr', 'ta', 'te', 'kn', 'ml']) {
+      await page.locator('header select').selectOption(l);
+      const month = new Date(eta).toLocaleDateString(`${l}-IN`, { month: 'long', timeZone: 'Asia/Kolkata' });
+      await expect(main, l).toContainText(month);
+      expect(await main.innerText(), l).not.toMatch(/\d\s?(am|pm)\b/i);
+    }
+  });
+
+  test('the arrival hours have one label per part of the night', async ({ page, request }) => {
+    const c = await makeLink(request);
+    await open(page, c.token, 'Reached pickup');
+    await btn(page, 'Reached pickup').click();
+    await pick(page, /^Tomorrow/);
+    const groups = await page.locator('#driver-hour optgroup').evaluateAll((g) => g.map((x) => x.getAttribute('label')));
+    expect(groups).toEqual(['Late night', 'Morning', 'Afternoon', 'Evening', 'Night']);
+  });
+
+  test('a photo the phone cannot read is refused as the wrong kind of file', async ({ page, request }) => {
+    const c = await makeLink(request, deliveredByCarrier);
+    await openPhotoStep(page, c.token);
+    await photoInput(page).setInputFiles({ name: 'odd.jpg', mimeType: 'image/jpeg', buffer: Buffer.alloc(6 * 1024 * 1024, 7) });
+    await btn(page, 'Send photo').click();
+    await expect(page.getByText('Use a photo or a PDF.')).toBeVisible();
+    await expect(page.getByText('This file is too big. Take a new photo.')).toHaveCount(0);
+  });
+
+  test('after a tap, focus is on the next question, which names its card', async ({ page, request }) => {
+    const c = await makeLink(request);
+    await open(page, c.token, 'Reached pickup');
+    await btn(page, 'Reached pickup').click();
+    const ask = 'Tap when the truck is loaded.';
+    await expect(page.getByRole('region', { name: ask })).toBeVisible();
+    await expect(page.getByRole('heading', { name: ask })).toBeFocused();
+    const ring = await page.getByRole('heading', { name: ask }).evaluate((e) => getComputedStyle(e).outlineStyle);
+    expect(ring).not.toBe('none');
+  });
+
+  test('a fast double tap sends one request', async ({ page, request }) => {
+    const c = await makeLink(request);
+    await open(page, c.token, 'Reached pickup');
+    let posts = 0;
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/driver-chat/events')) posts++;
+    });
+    await btn(page, 'Reached pickup').evaluate((b: HTMLElement) => {
+      b.click();
+      b.click();
+    });
+    await expect(btn(page, 'Loaded')).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(posts).toBe(1);
+  });
+
+  for (const [code, what] of [
+    [3, 'times out'],
+    [2, 'is unavailable'],
+  ] as const) {
+    test(`location ${what}: the place-name box opens`, async ({ page, request }) => {
+      const c = await makeLink(request, loadedTrip);
+      await page.addInitScript((n) => {
+        navigator.geolocation.getCurrentPosition = (_ok, fail) =>
+          fail?.({ code: n, message: 'no fix' } as GeolocationPositionError);
+      }, code);
+      await open(page, c.token, 'Share location');
+      await btn(page, 'Share location').click();
+      await expect(page.getByLabel('Place name')).toBeVisible();
+    });
+  }
 });

@@ -21,6 +21,7 @@ export interface DriverCopy {
   call: string;
   viewLr: string;
   lrFailed: string;
+  /** What is shared, why, with whom, how long, and whom to ask (DPDP). Two short sentences. */
   privacy: string;
   /** Used when the carrier's name is missing. */
   transporter: string;
@@ -35,6 +36,8 @@ export interface DriverCopy {
     pickTime: string;
     today: string;
     tomorrow: string;
+    /** Midnight to 4 am. */
+    lateNight: string;
     night: string;
     morning: string;
     afternoon: string;
@@ -86,7 +89,8 @@ const en: DriverCopy = {
   call: 'Call',
   viewLr: 'View LR',
   lrFailed: 'The LR did not open. Try again.',
-  privacy: 'Your trip updates, and your location when you share it, are sent to {carrier} and the shipper.',
+  privacy:
+    'Your trip updates, LR photo and location (when you share it) go to {carrier} and the shipper to track this delivery, and are kept with the shipment record. For questions about your data, contact {carrier}.',
   transporter: 'your transporter',
   ask: {
     REACHED_PICKUP: 'Tap when you reach the pickup.',
@@ -121,6 +125,7 @@ const en: DriverCopy = {
     pickTime: 'Choose time',
     today: 'Today',
     tomorrow: 'Tomorrow',
+    lateNight: 'Late night',
     night: 'Night',
     morning: 'Morning',
     afternoon: 'Afternoon',
@@ -180,7 +185,8 @@ const hi: DriverCopy = {
   call: 'कॉल करें',
   viewLr: 'LR देखें',
   lrFailed: 'LR नहीं खुली। फिर कोशिश करें।',
-  privacy: 'आपके ट्रिप अपडेट, और आप लोकेशन भेजें तो लोकेशन भी, {carrier} और माल भेजने वाली कंपनी को जाते हैं।',
+  privacy:
+    'आपके ट्रिप अपडेट, LR की फोटो और लोकेशन (जब आप भेजें) इस डिलीवरी को ट्रैक करने के लिए {carrier} और माल भेजने वाली कंपनी को जाते हैं, और शिपमेंट रिकॉर्ड के साथ रखे जाते हैं। अपने डेटा के बारे में पूछना हो तो {carrier} से बात करें।',
   transporter: 'ट्रांसपोर्टर',
   ask: {
     REACHED_PICKUP: 'पिकअप पर पहुँचकर बटन दबाएँ।',
@@ -215,6 +221,7 @@ const hi: DriverCopy = {
     pickTime: 'समय चुनें',
     today: 'आज',
     tomorrow: 'कल',
+    lateNight: 'देर रात',
     night: 'रात',
     morning: 'सुबह',
     afternoon: 'दोपहर',
@@ -275,7 +282,7 @@ const ta: DriverCopy = {
   viewLr: 'LR பார்க்க',
   lrFailed: 'LR திறக்கவில்லை. மறுபடி முயலவும்.',
   privacy:
-    'உங்கள் ட்ரிப் அப்டேட்டும், நீங்கள் லொகேஷன் அனுப்பினால் அதுவும், {carrier} மற்றும் சரக்கு அனுப்பும் கம்பெனிக்குப் போகும்.',
+    'உங்கள் ட்ரிப் அப்டேட், LR போட்டோ, லொகேஷன் (நீங்கள் அனுப்பினால்) இந்த டெலிவரியைக் கண்காணிக்க {carrier} மற்றும் சரக்கு அனுப்பும் கம்பெனிக்குப் போகும்; இவை ஷிப்மென்ட் பதிவுடன் வைக்கப்படும். உங்கள் தகவல் பற்றி கேள்வி இருந்தால் {carrier}-ஐ தொடர்பு கொள்ளுங்கள்.',
   transporter: 'டிரான்ஸ்போர்ட்டர்',
   ask: {
     REACHED_PICKUP: 'பிக்கப் இடம் வந்ததும் பட்டனை அழுத்தவும்.',
@@ -310,6 +317,7 @@ const ta: DriverCopy = {
     pickTime: 'நேரம் தேர்வு செய்க',
     today: 'இன்று',
     tomorrow: 'நாளை',
+    lateNight: 'நள்ளிரவு',
     night: 'இரவு',
     morning: 'காலை',
     afternoon: 'மதியம்',
@@ -369,7 +377,8 @@ const te: DriverCopy = {
   call: 'కాల్ చేయండి',
   viewLr: 'LR చూడండి',
   lrFailed: 'LR తెరుచుకోలేదు. మళ్ళీ ప్రయత్నించండి.',
-  privacy: 'మీ ట్రిప్ అప్‌డేట్లు, మీరు లొకేషన్ పంపితే అది కూడా, {carrier} కి, సరుకు పంపే కంపెనీకి వెళ్తాయి.',
+  privacy:
+    'మీ ట్రిప్ అప్‌డేట్లు, LR ఫోటో, లొకేషన్ (మీరు పంపితే) ఈ డెలివరీని ట్రాక్ చేయడానికి {carrier} కి, సరుకు పంపే కంపెనీకి వెళ్తాయి, షిప్‌మెంట్ రికార్డుతో పాటు ఉంచబడతాయి. మీ డేటా గురించి అడగాలంటే {carrier} ని సంప్రదించండి.',
   transporter: 'ట్రాన్స్‌పోర్టర్',
   ask: {
     REACHED_PICKUP: 'పికప్ దగ్గరికి చేరాక బటన్ నొక్కండి.',
@@ -404,6 +413,7 @@ const te: DriverCopy = {
     pickTime: 'సమయం ఎంచుకోండి',
     today: 'ఈరోజు',
     tomorrow: 'రేపు',
+    lateNight: 'అర్ధరాత్రి',
     night: 'రాత్రి',
     morning: 'ఉదయం',
     afternoon: 'మధ్యాహ్నం',
@@ -463,7 +473,8 @@ const kn: DriverCopy = {
   call: 'ಕಾಲ್ ಮಾಡಿ',
   viewLr: 'LR ನೋಡಿ',
   lrFailed: 'LR ತೆರೆಯಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
-  privacy: 'ನಿಮ್ಮ ಟ್ರಿಪ್ ಅಪ್‌ಡೇಟ್, ಮತ್ತು ನೀವು ಲೊಕೇಶನ್ ಕಳಿಸಿದರೆ ಅದೂ, {carrier} ಮತ್ತು ಸರಕು ಕಳಿಸುವ ಕಂಪನಿಗೆ ಹೋಗುತ್ತದೆ.',
+  privacy:
+    'ನಿಮ್ಮ ಟ್ರಿಪ್ ಅಪ್‌ಡೇಟ್, LR ಫೋಟೋ ಮತ್ತು ಲೊಕೇಶನ್ (ನೀವು ಕಳಿಸಿದರೆ) ಈ ಡೆಲಿವರಿ ಟ್ರ್ಯಾಕ್ ಮಾಡಲು {carrier} ಮತ್ತು ಸರಕು ಕಳಿಸುವ ಕಂಪನಿಗೆ ಹೋಗುತ್ತವೆ, ಮತ್ತು ಶಿಪ್‌ಮೆಂಟ್ ದಾಖಲೆಯ ಜೊತೆ ಇಡಲಾಗುತ್ತದೆ. ನಿಮ್ಮ ಮಾಹಿತಿ ಬಗ್ಗೆ ಪ್ರಶ್ನೆ ಇದ್ದರೆ {carrier} ಅವರನ್ನು ಸಂಪರ್ಕಿಸಿ.',
   transporter: 'ಟ್ರಾನ್ಸ್‌ಪೋರ್ಟರ್',
   ask: {
     REACHED_PICKUP: 'ಪಿಕಪ್ ಜಾಗ ತಲುಪಿದ ಮೇಲೆ ಬಟನ್ ಒತ್ತಿ.',
@@ -498,6 +509,7 @@ const kn: DriverCopy = {
     pickTime: 'ಸಮಯ ಆರಿಸಿ',
     today: 'ಇವತ್ತು',
     tomorrow: 'ನಾಳೆ',
+    lateNight: 'ಮಧ್ಯರಾತ್ರಿ',
     night: 'ರಾತ್ರಿ',
     morning: 'ಬೆಳಿಗ್ಗೆ',
     afternoon: 'ಮಧ್ಯಾಹ್ನ',
@@ -558,7 +570,7 @@ const ml: DriverCopy = {
   viewLr: 'LR കാണുക',
   lrFailed: 'LR തുറന്നില്ല. വീണ്ടും നോക്കൂ.',
   privacy:
-    'നിങ്ങളുടെ ട്രിപ്പ് അപ്ഡേറ്റും, ലൊക്കേഷൻ അയച്ചാൽ അതും, {carrier} എന്ന കമ്പനിക്കും ചരക്ക് അയയ്ക്കുന്ന കമ്പനിക്കും പോകും.',
+    'നിങ്ങളുടെ ട്രിപ്പ് അപ്ഡേറ്റും LR ഫോട്ടോയും ലൊക്കേഷനും (അയച്ചാൽ) ഈ ഡെലിവറി ട്രാക്ക് ചെയ്യാൻ {carrier} എന്ന കമ്പനിക്കും ചരക്ക് അയയ്ക്കുന്ന കമ്പനിക്കും പോകും, ഷിപ്പ്മെന്റ് രേഖയോടൊപ്പം സൂക്ഷിക്കും. നിങ്ങളുടെ വിവരങ്ങളെക്കുറിച്ച് ചോദിക്കാൻ {carrier} എന്ന കമ്പനിയെ ബന്ധപ്പെടുക.',
   transporter: 'ട്രാൻസ്പോർട്ടർ',
   ask: {
     REACHED_PICKUP: 'പിക്കപ്പ് സ്ഥലത്ത് എത്തിയാൽ ബട്ടൺ അമർത്തുക.',
@@ -593,6 +605,7 @@ const ml: DriverCopy = {
     pickTime: 'സമയം തിരഞ്ഞെടുക്കുക',
     today: 'ഇന്ന്',
     tomorrow: 'നാളെ',
+    lateNight: 'അർദ്ധരാത്രി',
     night: 'രാത്രി',
     morning: 'രാവിലെ',
     afternoon: 'ഉച്ച',
@@ -652,7 +665,8 @@ const mr: DriverCopy = {
   call: 'कॉल करा',
   viewLr: 'LR पहा',
   lrFailed: 'LR उघडली नाही. पुन्हा प्रयत्न करा.',
-  privacy: 'तुमचे ट्रिप अपडेट, आणि तुम्ही लोकेशन पाठवले तर तेही, {carrier} आणि माल पाठवणाऱ्या कंपनीला जातात.',
+  privacy:
+    'तुमचे ट्रिप अपडेट, LR चा फोटो आणि लोकेशन (तुम्ही पाठवल्यास) ही डिलिव्हरी ट्रॅक करण्यासाठी {carrier} आणि माल पाठवणाऱ्या कंपनीला जातात, आणि शिपमेंटच्या रेकॉर्डसोबत ठेवले जातात. तुमच्या माहितीबद्दल काही विचारायचे असेल तर {carrier} शी बोला.',
   transporter: 'ट्रान्सपोर्टर',
   ask: {
     REACHED_PICKUP: 'पिकअपला पोहोचल्यावर बटण दाबा.',
@@ -687,6 +701,7 @@ const mr: DriverCopy = {
     pickTime: 'वेळ निवडा',
     today: 'आज',
     tomorrow: 'उद्या',
+    lateNight: 'उत्तररात्री',
     night: 'रात्र',
     morning: 'सकाळ',
     afternoon: 'दुपार',

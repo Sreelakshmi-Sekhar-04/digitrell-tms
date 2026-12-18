@@ -8,7 +8,7 @@ import { DRIVER_LANGS, asDriverLang, fillCopy, saveLang, savedLang, whenText } f
 import { ProblemCard } from './ProblemCard';
 import { StepCard } from './StepCard';
 import { TripCard } from './TripCard';
-import { BigButton, Icon, Problem } from './parts';
+import { BigButton, Icon, NOW_HEADING, Problem } from './parts';
 
 /** The chat a driver opens from a link: the trip, what is already sent, and the one thing to do now. */
 export function DriverChat({ token }: { token: string }) {
@@ -53,7 +53,7 @@ export function DriverChat({ token }: { token: string }) {
     seen.current = true;
     if (first && entries === 0) return; // a new trip starts at the top, with the address
     if (!first && (!document.activeElement || document.activeElement === document.body))
-      last.current?.focus({ preventScroll: true });
+      document.getElementById('driver-now')?.focus({ preventScroll: true });
     last.current?.scrollIntoView({ block: 'nearest' });
   }, [step, entries, problemOpen]);
 
@@ -107,7 +107,7 @@ export function DriverChat({ token }: { token: string }) {
         {phase === 'ready' && view && view.step !== 'DONE' && (
           <>
             <TripCard view={view} token={token} t={t} />
-            <p className="rounded-btn bg-tone-action-bg px-3.5 py-2.5 text-center text-[15px] leading-snug text-ink">
+            <p className="rounded-btn bg-tone-action-bg px-3.5 py-2.5 text-[15px] leading-snug text-ink">
               {fillCopy(t.privacy, { carrier })}
             </p>
             {entries > 0 && (
@@ -125,7 +125,7 @@ export function DriverChat({ token }: { token: string }) {
                           <p className="text-base leading-snug tabular">{e.location}</p>
                         )}
                         <p className="flex items-center justify-end gap-1 text-sm tabular">
-                          {whenText(e.at, lang)} <Icon name="check" size={16} />
+                          {whenText(e.at, lang, t.eta)} <Icon name="check" size={16} />
                         </p>
                       </li>
                     )
@@ -135,14 +135,16 @@ export function DriverChat({ token }: { token: string }) {
             )}
             <section
               ref={last}
-              tabIndex={-1}
-              className="scroll-mb-4 scroll-mt-20 rounded-2xl rounded-tl-md border-2 border-brand bg-white p-4 outline-none"
+              aria-labelledby="driver-now"
+              className="scroll-mb-4 scroll-mt-20 rounded-2xl rounded-tl-md border-2 border-brand bg-white p-4"
             >
               <div className="flex flex-col gap-3">
                 {view.step === 'WAIT' ? (
                   <h1
+                    id="driver-now"
+                    tabIndex={-1}
                     role="status"
-                    className="flex items-start gap-3 font-sans text-xl font-bold leading-snug tracking-normal"
+                    className={`${NOW_HEADING} flex items-start gap-3 text-xl`}
                   >
                     <Icon name="clock" size={30} />
                     <span className="min-w-0 [overflow-wrap:anywhere]">{fillCopy(t.wait, { carrier })}</span>

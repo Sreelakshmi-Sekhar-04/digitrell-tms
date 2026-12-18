@@ -70,6 +70,10 @@ export function BigButton({ primary = false, icon, busyText, children, className
   );
 }
 
+/** The question of the current card. Focus moves here after a tap, so it shows a ring. */
+export const NOW_HEADING =
+  'rounded-md font-sans font-bold leading-snug tracking-normal focus:outline focus:outline-2 focus:outline-offset-4 focus:outline-brand';
+
 export const INPUT_CLASS =
   'min-h-[56px] w-full rounded-btn border-2 border-ink-muted bg-white px-3.5 py-2 text-lg text-ink aria-[invalid=true]:border-tone-danger';
 

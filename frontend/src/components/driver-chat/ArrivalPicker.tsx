@@ -30,7 +30,7 @@ export function ArrivalPicker({
 }) {
   const hours = value.day ? hoursLeft(value.day) : Array.from({ length: 24 }, (_, h) => h);
   const parts = [
-    { key: 'early', label: t.eta.night, from: 0, to: 3 },
+    { key: 'early', label: t.eta.lateNight, from: 0, to: 3 },
     { key: 'morning', label: t.eta.morning, from: 4, to: 11 },
     { key: 'afternoon', label: t.eta.afternoon, from: 12, to: 15 },
     { key: 'evening', label: t.eta.evening, from: 16, to: 19 },
@@ -75,7 +75,7 @@ export function ArrivalPicker({
                 <optgroup key={p.key} label={p.label}>
                   {p.hours.map((h) => (
                     <option key={h} value={h}>
-                      {hourText(h)}
+                      {hourText(h, lang, t.eta)}
                     </option>
                   ))}
                 </optgroup>

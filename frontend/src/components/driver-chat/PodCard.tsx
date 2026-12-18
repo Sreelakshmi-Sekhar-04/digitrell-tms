@@ -3,6 +3,7 @@
 import { useEffect, useState, type ChangeEvent } from 'react';
 import type { DriverCopy } from '@/constants/driver.copy';
 import type { DriverChatState } from '@/hooks/useDriverChat';
+import type { DriverErrorKind } from '@/types/driver-chat.types';
 import { POD_MAX_BYTES, shrinkPhoto } from '@/utils/driver-chat.utils';
 import { BigButton, Icon, Problem, controlClass } from './parts';
 
@@ -11,7 +12,8 @@ export function PodCard({ chat, t }: { chat: DriverChatState; t: DriverCopy }) {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [preparing, setPreparing] = useState(false);
-  const [tooBig, setTooBig] = useState(false);
+  /** A refusal found on the phone, before anything is sent. */
+  const [refused, setRefused] = useState<DriverErrorKind | null>(null);
   /** The file the server answered about: its message goes when another file is chosen. */
   const [sent, setSent] = useState<File | null>(null);
   const busy = preparing || !!chat.sending;
@@ -27,19 +29,23 @@ export function PodCard({ chat, t }: { chat: DriverChatState; t: DriverCopy }) {
     const f = e.target.files?.[0];
     if (f) {
       setFile(f);
-      setTooBig(false);
+      setRefused(null);
     }
     e.target.value = ''; // so the same file can be chosen again
   };
 
   const send = async () => {
     if (!file) return;
-    let photo: Blob | null = file;
+    let photo: Blob = file;
     if (file.size > POD_MAX_BYTES) {
+      if (file.type === 'application/pdf') return setRefused('fileTooBig');
       setPreparing(true);
-      photo = file.type === 'application/pdf' ? null : await shrinkPhoto(file);
+      const smaller = await shrinkPhoto(file);
       setPreparing(false);
-      if (!photo || photo.size > POD_MAX_BYTES) return setTooBig(true);
+      // A photo this phone cannot open is not one we can send: the wrong kind of file, not a big one.
+      if (!smaller) return setRefused('fileType');
+      if (smaller.size > POD_MAX_BYTES) return setRefused('fileTooBig');
+      photo = smaller;
     }
     const form = new FormData();
     form.append('photo', photo, photo === file ? file.name : 'pod.jpg');
@@ -48,7 +54,7 @@ export function PodCard({ chat, t }: { chat: DriverChatState; t: DriverCopy }) {
   };
 
   const serverError = chat.error?.type === 'POD' && sent === file ? chat.error.kind : null;
-  const error = tooBig ? 'fileTooBig' : serverError;
+  const error = refused ?? serverError;
 
   return (
     <div className="flex flex-col gap-3">

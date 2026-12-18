@@ -9,7 +9,7 @@ import { ArrivalPicker, arrivalReady, type Arrival } from './ArrivalPicker';
 import { LocationButton } from './LocationButton';
 import { PodCard } from './PodCard';
 import { QuantityForm, quantityError, type Quantity } from './QuantityForm';
-import { BigButton, Problem } from './parts';
+import { BigButton, NOW_HEADING, Problem } from './parts';
 
 interface Props {
   step: DriverAction;
@@ -44,10 +44,12 @@ export function StepCard({ step, chat, lang, t, onProblem }: Props) {
 
   return (
     <>
-      <h1 className="font-sans text-xl font-bold leading-snug tracking-normal">{t.ask[step]}</h1>
+      <h1 id="driver-now" tabIndex={-1} className={`${NOW_HEADING} text-xl`}>
+        {t.ask[step]}
+      </h1>
       {step === 'REACHED_DROP' && view.eta && (
         <p className="text-base text-ink-soft">
-          {t.expected}: <strong className="text-ink">{whenText(view.eta, lang)}</strong>
+          {t.expected}: <strong className="text-ink">{whenText(view.eta, lang, t.eta)}</strong>
         </p>
       )}
       {step === 'POD' ? (

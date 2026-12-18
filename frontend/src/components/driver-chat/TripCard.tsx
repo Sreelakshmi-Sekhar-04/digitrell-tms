@@ -1,15 +1,25 @@
 'use client';
 
 import { useState } from 'react';
-import { driverFile } from '@/lib/driver-api';
+import { driverPage } from '@/lib/driver-api';
 import type { DriverCopy } from '@/constants/driver.copy';
 import type { DriverChatView, DriverPlace } from '@/types/driver-chat.types';
 import { BigButton, Icon, Problem } from './parts';
+
+/**
+ * A page shown from a blob runs with this site's rights. This policy, first in the document, lets it show text,
+ * styles and inline images only: no script, no request, no form.
+ */
+const LOCKED =
+  '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:">';
+const lockDown = (html: string) => html.replace(/^\s*(<!doctype[^>]*>)?/i, (start) => start + LOCKED);
 
 /** Where to go and whom to call, and the LR. */
 export function TripCard({ view, token, t }: { view: DriverChatView; token: string; t: DriverCopy }) {
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState(false);
+  /** The LR shown inside the page, when the phone did not open a tab. */
+  const [inline, setInline] = useState<string | null>(null);
 
   const openLr = async () => {
     setFailed(false);
@@ -18,9 +28,10 @@ export function TripCard({ view, token, t }: { view: DriverChatView; token: stri
     if (tab) tab.opener = null;
     setOpening(true);
     try {
-      const url = URL.createObjectURL(await driverFile(token, '/lr'));
-      if (tab) tab.location.href = url;
-      else window.location.assign(url);
+      const html = lockDown(await driverPage(token, '/lr'));
+      if (!tab) return setInline(html); // the chat stays open; the LR shows below
+      const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+      tab.location.href = url;
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch {
       tab?.close();
@@ -45,9 +56,22 @@ export function TripCard({ view, token, t }: { view: DriverChatView; token: stri
           <Problem>{t.lrFailed}</Problem>
         </div>
       )}
-      <BigButton icon="paper" className="mt-3" onClick={openLr} disabled={opening} busyText={opening && t.loading}>
-        {t.viewLr}
-      </BigButton>
+      {inline ? (
+        <div className="mt-3 flex flex-col gap-3">
+          {/* No allow-scripts: nothing in the LR can run, whatever it holds. */}
+          <iframe
+            sandbox=""
+            srcDoc={inline}
+            title={t.viewLr}
+            className="h-[70vh] w-full rounded-btn border border-line-strong bg-white"
+          />
+          <BigButton onClick={() => setInline(null)}>{t.back}</BigButton>
+        </div>
+      ) : (
+        <BigButton icon="paper" className="mt-3" onClick={openLr} disabled={opening} busyText={opening && t.loading}>
+          {t.viewLr}
+        </BigButton>
+      )}
     </section>
   );
 }
