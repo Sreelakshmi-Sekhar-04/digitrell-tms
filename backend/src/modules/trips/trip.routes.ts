@@ -10,6 +10,10 @@ tripsRouter.get('/:id', tripController.detail);
 tripsRouter.get('/:id/lr', tripController.lr);
 tripsRouter.get('/:id/pod/photo', tripController.podPhoto);
 
+// Reasons (why a shipment is late or changed), both sides
+tripsRouter.get('/:id/reasons', tripController.reasons);
+tripsRouter.post('/:id/reasons', tripController.addReason);
+
 // POD, claims and billing (shipper decisions)
 tripsRouter.post('/:id/pod/accept', tripController.acceptPodDoc);
 tripsRouter.post('/:id/pod/hard-copy', tripController.hardCopy);

@@ -61,6 +61,9 @@ export function toLoadDetail(p: LoadDetailParts) {
             events: p.timeline,
             reachedPickup: extras.get(t.id)?.pickup ?? false,
             reachedDrop: extras.get(t.id)?.drop ?? false,
+            // This carrier's own times, so the form can hint when a new ETA needs a reason.
+            eta: t.eta ? t.eta.toISOString() : null,
+            promisedEta: t.promisedEta ? t.promisedEta.toISOString() : null,
           },
           swapOptions: p.swapOptions,
           pod: pod && {

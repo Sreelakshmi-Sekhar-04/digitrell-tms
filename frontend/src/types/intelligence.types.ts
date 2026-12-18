@@ -1,3 +1,4 @@
+import type { ReasonView } from '@/types/trip.types';
 /** GET /insights/intelligence and GET /carrier/insights/intelligence: figures computed by the backend. */
 
 export type IntelligencePeriod = 'month' | 'last-month' | '90d';
@@ -23,6 +24,11 @@ export interface AttentionTrip {
   health: 'at-risk' | 'delayed';
   reasons: string[];
   hoursLate: number | null;
+  /** The carrier's latest reason in its own words (shipper side); null = none. */
+  carrierReason?: ReasonView | null;
+  /** Carrier side: the shipper's name and its latest reason on the trip; null = none. */
+  shipper?: string;
+  shipperReason?: ReasonView | null;
 }
 
 export interface ShipperIntelligence {

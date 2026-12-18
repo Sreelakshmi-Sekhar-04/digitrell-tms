@@ -154,9 +154,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               placeholder="Search shipment, city, carrier, ref."
               className="w-full bg-transparent text-sm outline-none"
             />
-            <kbd className="hidden shrink-0 rounded-md border border-line-strong bg-white px-1.5 py-0.5 font-sans text-[11px] font-semibold text-ink-muted lg:inline">
-              Ctrl K
-            </kbd>
           </label>
         </form>
         <div className="flex items-center gap-2 sm:gap-3">

@@ -1,4 +1,5 @@
 import type { TripSummary } from '@/types/trip.types';
+import type { ReasonView } from '@/types/trip.types';
 
 export type TripHealth = 'on-track' | 'at-risk' | 'delayed';
 
@@ -151,6 +152,8 @@ export interface HomeExceptionRow {
   /** Whole hours since the last tracking update; null = none received yet. */
   trackingStaleHours: number | null;
   missingDocs: string[];
+  /** The carrier's latest reason or reported problem; null = none yet. */
+  carrierReason: ReasonView | null;
 }
 
 export type HomePriority = 'urgent' | 'high' | 'normal';

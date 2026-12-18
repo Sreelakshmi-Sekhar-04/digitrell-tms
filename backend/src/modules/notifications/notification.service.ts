@@ -10,7 +10,7 @@ type Tx = Prisma.TransactionClient;
 /** One bell notification. */
 export interface NotificationInput {
   kind: string;
-  tripId: string;
+  tripId?: string | null;
   title: string;
   body?: string;
 }
@@ -24,7 +24,7 @@ export async function notifyShipper(companyId: string, n: NotificationInput, tx:
       companyId,
       userId: u.id,
       kind: n.kind,
-      tripId: n.tripId,
+      tripId: n.tripId ?? null,
       title: n.title,
       body: n.body ?? null,
     })),

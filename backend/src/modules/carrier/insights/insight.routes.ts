@@ -9,6 +9,7 @@ export const carrierInsightsRouter = Router();
 carrierInsightsRouter.get('/intelligence', insightController.intelligence);
 carrierInsightsRouter.get('/ai', insightController.aiInsightsHandler);
 carrierInsightsRouter.post('/ask', insightController.aiAskHandler);
+carrierInsightsRouter.get('/overdue-invoices', insightController.overdueInvoicesHandler);
 
 // Detected insights with their lifecycle (new, acknowledged, resolved, recurring).
 const feed = feedHandlers('CARRIER', detectCarrierInsights, CARRIER_WORDING_PROMPT);

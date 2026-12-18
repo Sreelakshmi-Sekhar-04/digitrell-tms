@@ -86,14 +86,28 @@ export function parseLrReissue(body: Record<string, unknown>) {
   return { reason: reason!, ewayBill: eway.value };
 }
 
+/** The optional { category, note } that comes with a delayed ETA; the category list is checked by the reason service. */
+export function readReason(v: Validator, raw: unknown): { category: string; note: string | null } | null {
+  if (raw == null || raw === '') return null;
+  const o = typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const category = typeof o.category === 'string' ? o.category.trim() : '';
+  if (!category) {
+    v.fail('category', 'Pick a reason from the list.');
+    return null;
+  }
+  const note = typeof o.note === 'string' && o.note.trim() ? o.note.trim() : null;
+  return { category, note };
+}
+
 /** A driver step: REACHED_PICKUP, LOADED, LOCATION (needs location) or REACHED_DROP. */
 export function parseTrackingEvent(body: Record<string, unknown>) {
   const v = new Validator(body);
   const type = v.oneOf('type', 'a step', TRACKING_EVENTS);
   const location = v.text('location', 'the location', { max: 80, required: body.type === 'LOCATION' });
   const eta = isoDateTime(v, 'eta', 'the ETA');
+  const reason = readReason(v, body.reason);
   v.done();
-  return { type: type!, location, eta };
+  return { type: type!, location, eta, reason };
 }
 
 export function parseDelivered(body: Record<string, unknown>) {

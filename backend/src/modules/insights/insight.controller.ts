@@ -1,6 +1,7 @@
 import { asyncHandler } from '../../utils/async-handler';
 import { companyOf, userOf } from '../../utils/request.utils';
-import { remindCarrier } from './insight-actions.service';
+import { badRequest } from '../../errors/http-error';
+import { askCarrierReason, RATE_REQUEST_KINDS, remindCarrier, requestRates, type RateRequestKind } from './insight-actions.service';
 import { aiInsights, askAi, isQuestionId, QUESTIONS } from './insight-ai.service';
 import { sendCsv } from './csv.utils';
 import * as insightService from './insight.service';
@@ -57,4 +58,18 @@ export const intelligence = asyncHandler(async (req, res) => {
 export const remindCarrierHandler = asyncHandler(async (req, res) => {
   const { id, name } = userOf(req);
   res.json(await remindCarrier(companyOf(req), req.params.tripId!, { id, name }));
+});
+
+/** "Ask for a rate card renewal / rate review / contract rates" from an insight (bell notification + audit). */
+export const rateRequestHandler = asyncHandler(async (req, res) => {
+  const kind = req.body?.kind as RateRequestKind;
+  if (!RATE_REQUEST_KINDS.includes(kind)) throw badRequest('kind must be RENEWAL, REVIEW or CONTRACT.');
+  const { id, name } = userOf(req);
+  res.json(await requestRates(companyOf(req), req.params.carrierId!, kind, { id, name }));
+});
+
+/** "Ask carrier for a reason" from an insight (bell notification + audit; one per shipment per 6 hours). */
+export const askReasonHandler = asyncHandler(async (req, res) => {
+  const { id, name } = userOf(req);
+  res.json(await askCarrierReason(companyOf(req), req.params.tripId!, { id, name }));
 });

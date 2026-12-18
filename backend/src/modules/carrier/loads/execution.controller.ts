@@ -1,5 +1,8 @@
 import { asyncHandler } from '../../../utils/async-handler';
 import { actorOf, bodyOf, companyOf } from '../../../utils/request.utils';
+import { badRequest } from '../../../errors/http-error';
+import { inTxValue } from '../../trips/trip.tx';
+import { listReasons, recordReasonTx } from '../../trips/trip-reason.service';
 import { issueLr, lrHtml, reissueLr } from '../../documents/lr.service';
 import { sendPodPhoto } from '../../documents/pod-photo.service';
 import { assignTruck } from '../execution/assignment.service';
@@ -107,4 +110,31 @@ export const claimResponse = asyncHandler(async (req, res) => {
   const { accept, note } = v.parseClaimResponse(bodyOf(req));
   await respondClaim(req.params.id, companyOf(req), actorOf(req), accept, note);
   res.json({ ok: true });
+});
+
+// ---------- Reasons (two-way: the shipper's and this carrier's, only while the load is assigned to this carrier) ----------
+
+/** Reasons from both sides, newest first. The load must be assigned to the caller's company. */
+export const reasons = asyncHandler(async (req, res) => {
+  const carrierId = companyOf(req);
+  await loadService.loadFor(req.params.id, carrierId);
+  res.json({ reasons: await listReasons(req.params.id, carrierId) });
+});
+
+/** A standalone carrier reason: { category, note?, eta? }. The shipper gets a bell notification. */
+export const addReason = asyncHandler(async (req, res) => {
+  const carrierId = companyOf(req);
+  await loadService.loadFor(req.params.id, carrierId);
+  const body = bodyOf(req);
+  const eta = typeof body.eta === 'string' && body.eta ? new Date(body.eta) : null;
+  if (eta && Number.isNaN(eta.getTime())) throw badRequest('The new ETA is not a valid date.', { eta: 'Not a valid date.' });
+  const { id, name } = actorOf(req);
+  const { reason } = await inTxValue((db) =>
+    recordReasonTx(db, { id: req.params.id }, 'CARRIER', { id, name, companyId: carrierId }, {
+      category: String(body.category ?? ''),
+      note: typeof body.note === 'string' ? body.note : null,
+      eta,
+    }),
+  );
+  res.status(201).json({ reason });
 });

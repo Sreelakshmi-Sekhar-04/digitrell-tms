@@ -1,5 +1,6 @@
 import type { Tone } from '@/components/ui/Chip';
 import { lrNumber } from '@/utils/format.utils';
+import type { ReasonView } from '@/types/trip.types';
 
 export type DocState = 'VALID' | 'EXPIRING' | 'EXPIRED' | 'MISSING';
 
@@ -241,7 +242,13 @@ export interface LoadDetail extends LoadSummary {
     goodQty: number | null;
     damagedQty: number | null;
     deliveryRemarks: string | null;
-    tracking: { events: TrackEvent[]; reachedPickup: boolean; reachedDrop: boolean };
+    tracking: {
+      events: TrackEvent[];
+      reachedPickup: boolean;
+      reachedDrop: boolean;
+      eta: string | null;
+      promisedEta: string | null;
+    };
     /** Trucks and drivers for a swap (on-hold loads only). */
     swapOptions: { trucks: AssignTruck[]; drivers: AssignDriver[] } | null;
     pod: { rule: string; uploaded: boolean; accepted: boolean; hardCopy: boolean; lrNumber: string | null } | null;
@@ -315,6 +322,8 @@ export interface CarrierActiveRow extends LoadSummary {
   driverName: string | null;
   documents: { kind: string; number: string | null; fileUrl: string | null }[];
   invoice: { number: string; at: string; total: number | null } | null;
+  /** The shipper's latest reason on this load (null = none). */
+  shipperReason?: ReasonView | null;
 }
 
 /** Counts of this carrier's own active trips by the fixed health rule. */

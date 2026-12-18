@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home + AI insights: 4 layout options</title>
+<style>
+  :root{
+    --brand:#0E6B7A;--brand-dark:#0A5360;--brand-tint:#E6F2F3;--brand-soft:#F3F8F7;
+    --ink:#17212B;--ink-soft:#2A3642;--muted:#52606D;--canvas:#F5F7F6;
+    --line:#E1E7E5;--line-strong:#CBD5D1;--line-faint:#EEF2F1;
+    --action-bg:#FDF0DF;--action:#8A3B0B;--progress-bg:#E1F0FA;--progress:#0B4F78;
+    --success-bg:#E4F4E9;--success:#166534;--danger-bg:#FCE9E9;--danger:#9F1D1D;
+    --billing-bg:#ECE9FB;--billing:#4C2B9A;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:#e9eeec;font-size:13px}
+  .doc{max-width:1360px;margin:0 auto;padding:28px 24px 60px}
+  .doc h1{font-size:24px;margin:0 0 6px}
+  .doc .lead{color:var(--muted);font-size:14px;margin:0 0 20px;max-width:900px;line-height:1.5}
+  .switch{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;position:sticky;top:0;background:#e9eeec;padding:10px 0;z-index:5}
+  .switch button{border:1px solid var(--line-strong);background:#fff;border-radius:10px;padding:9px 14px;font:inherit;font-weight:600;cursor:pointer;color:var(--ink-soft)}
+  .switch button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .switch button small{display:block;font-weight:400;opacity:.8;font-size:11px}
+  .notes{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:14px;margin:0 0 14px}
+  .note{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;line-height:1.5}
+  .note h3{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  .note ul{margin:0;padding-left:18px}
+  .note.good h3{color:var(--success)} .note.bad h3{color:var(--danger)}
+  .option{display:none}.option.on{display:block}
+
+  /* ---------- app frame ---------- */
+  .app{background:var(--canvas);border:1px solid var(--line-strong);border-radius:14px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.08)}
+  .top{height:58px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 18px;gap:18px}
+  .logo{display:flex;align-items:center;gap:10px;width:200px}
+  .logo i{width:32px;height:32px;border-radius:9px;background:var(--brand);color:#fff;font-style:normal;font-weight:700;display:grid;place-items:center}
+  .logo b{display:block;font-size:14px}.logo span{font-size:11px;color:var(--muted)}
+  .search{flex:1;max-width:500px;margin:0 auto;border:1px solid var(--line-strong);border-radius:10px;padding:9px 12px;color:#8a97a3}
+  .user{display:flex;align-items:center;gap:8px}.user i{width:32px;height:32px;border-radius:50%;background:var(--brand-tint);color:var(--brand);font-style:normal;font-weight:700;display:grid;place-items:center;font-size:12px}
+  .body{display:flex;min-height:640px}
+  .side{width:178px;background:#fff;border-right:1px solid var(--line);padding:12px 8px}
+  .side div{padding:10px 12px;border-radius:9px;color:var(--ink-soft);margin-bottom:2px;display:flex;justify-content:space-between}
+  .side div.on{background:var(--brand-tint);color:var(--brand);font-weight:600}
+  .side div.gone{color:#b6c0c8;text-decoration:line-through}
+  .side .pill{background:var(--attention,#B45309);color:#fff;border-radius:99px;font-size:10px;padding:1px 6px;background:#B45309}
+  .main{flex:1;padding:20px 22px;min-width:0}
+  .hello{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:14px;gap:12px}
+  .hello h2{margin:0;font-size:22px}.hello p{margin:3px 0 0;color:var(--muted)}
+  .btn{border:1px solid var(--line-strong);background:#fff;border-radius:9px;padding:8px 12px;font-weight:600;font-size:12px;white-space:nowrap;display:inline-block}
+  .btn.pri{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .btn.sm{padding:5px 9px;font-size:11px}
+  .row{display:flex;gap:8px;align-items:center}
+  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px}
+  .kpi{padding:12px 14px;display:flex;gap:10px;position:relative}
+  .kpi .ic{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex:none;font-size:14px}
+  .kpi .lb{color:var(--ink-soft)}.kpi .vl{font-size:22px;font-weight:700;line-height:1.2}
+  .kpi .sb{font-size:11px;color:var(--muted)}
+  .kpi svg{position:absolute;right:12px;top:16px}
+  .up{color:var(--success)}.dn{color:var(--danger)}
+  .ai-chip{display:inline-flex;align-items:center;gap:4px;background:var(--billing-bg);color:var(--billing);border-radius:99px;font-size:10.5px;font-weight:600;padding:2px 8px}
+  .chead{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line-faint)}
+  .chead h4{margin:0;font-size:14px}
+  .link{color:var(--brand);font-weight:600;font-size:12px}
+  .cnt{background:var(--action-bg);color:var(--action);border-radius:99px;font-size:11px;padding:1px 8px;font-weight:700}
+  .li{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line-faint)}
+  .li:last-child{border-bottom:0}
+  .tag{font-size:11px;padding:2px 7px;border-radius:6px;background:var(--brand-tint);color:var(--brand);font-weight:600;white-space:nowrap}
+  .kind{width:72px;color:var(--muted);font-size:12px}
+  .ttl{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .ttl small{display:block;font-weight:400;color:var(--muted);font-size:11.5px;white-space:normal}
+  .urg{background:var(--danger-bg);color:var(--danger);font-size:10.5px;padding:2px 7px;border-radius:99px}
+  .sev{font-size:11px;font-weight:600;border-radius:99px;padding:3px 9px;white-space:nowrap}
+  .sev.h{background:var(--danger-bg);color:var(--danger)}.sev.m{background:var(--action-bg);color:var(--action)}.sev.l{background:var(--progress-bg);color:var(--progress)}
+  .ex{padding:11px 16px;border-bottom:1px solid var(--line-faint)}
+  .ex b{font-size:13px}.ex .st{font-size:11px;border-radius:99px;padding:2px 8px;margin-left:6px}
+  .ex p{margin:4px 0 0;color:var(--muted);font-size:11.5px}
+  .two{display:grid;grid-template-columns:1.45fr 1fr;gap:14px;margin-bottom:14px}
+  .three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .chart{padding:12px 14px}.chart h5{margin:0 0 8px;font-size:13px}
+  .chart .sub{font-size:11px;color:var(--muted)}
+  .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px}
+  .tabs span{padding:9px 14px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+  .tabs span.on{color:var(--brand);border-color:var(--brand)}
+  .callout{background:linear-gradient(90deg,#f4f1fe,#fff);border:1px solid #ddd6fb;border-radius:12px;padding:12px 16px;margin-bottom:14px}
+  .rail{width:330px;flex:none}
+  .insight{padding:12px 14px;border-bottom:1px solid var(--line-faint)}
+  .insight .t{font-weight:600;margin:6px 0 3px}.insight p{margin:0;color:var(--muted);font-size:11.5px;line-height:1.45}
+  .insight .act{margin-top:8px;display:flex;gap:6px}
+  .why{background:var(--brand-soft);border-left:3px solid var(--billing);padding:6px 10px;border-radius:0 6px 6px 0;font-size:11.5px;color:var(--ink-soft);margin-top:4px}
+  .seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:9px;overflow:hidden}
+  .seg span{padding:6px 10px;font-size:11.5px;font-weight:600;color:var(--muted)}
+  .seg span.on{background:var(--brand-tint);color:var(--brand)}
+  .collapse{display:flex;justify-content:space-between;align-items:center;padding:12px 16px}
+  .anno{position:absolute;background:#fff7d6;border:1px dashed #d4a017;color:#6b5200;font-size:11px;padding:4px 8px;border-radius:6px;font-weight:600;z-index:2}
+  .rel{position:relative}
+  table.cmp{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;border:1px solid var(--line);margin-top:26px}
+  table.cmp th,table.cmp td{padding:10px 12px;border-bottom:1px solid var(--line-faint);text-align:left;vertical-align:top}
+  table.cmp th{background:var(--brand-soft);font-size:12px}
+  .rec{background:var(--brand);color:#fff;border-radius:12px;padding:16px 20px;margin-top:18px;line-height:1.55}
+  .rec h3{margin:0 0 6px}
+  .rec code{background:rgba(255,255,255,.15);padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<div class="doc">
+  <h1>Merging AI insights into Home: 4 layout options</h1>
+  <p class="lead">The client asked for one page instead of Home + a separate AI insights page. Each option below uses the real demo data (Vasudha Agro Foods, Lakshmi Menon) and removes <b>AI insights</b> from the sidebar. Click an option to see the mock-up, its trade-offs, and how much work it is. A comparison and a recommendation are at the bottom.</p>
+
+  <div class="switch" id="sw">
+    <button class="on" data-o="a">A. Stacked sections<small>Today first, then insights, then trends</small></button>
+    <button data-o="b">B. Tabs on Home<small>Today | Performance</small></button>
+    <button data-o="c">C. AI side rail<small>Ops on the left, AI on the right</small></button>
+    <button data-o="d">D. AI woven in<small>Insights attached to each card</small></button>
+  </div>
+
+  <!-- ============ OPTION A ============ -->
+  <section class="option on" id="a">
+    <div class="notes">
+      <div class="note"><h3>Idea</h3>One long page. The first screen stays the "what do I do today" view (KPIs with sparklines, decisions, exceptions). The one-line AI banner becomes the full <b>Insights needing attention</b> list. The three trend charts move to a <b>Performance</b> section lower down with its own period picker.</div>
+      <div class="note good"><h3>Pros</h3><ul><li>Least new UI: reuses both pages' components as they are</li><li>Nothing hidden behind a click</li><li>KPI rows merged: 4 tiles instead of 8</li></ul></div>
+      <div class="note bad"><h3>Cons</h3><ul><li>Long page; charts sit below the fold</li><li>Two period contexts (today vs this month) on one page</li><li>Effort: <b>small (1–2 days)</b></li></ul></div>
+    </div>
+    <div class="app">
+      <div class="top"><div class="logo"><i>D</i><div><b>DigitRell TMS</b><span>Vasudha Agro Foods Pvt Ltd</span></div></div><div class="search">Search shipment, city, carrier, ref.</div><div class="user"><i>LM</i><div><b>Lakshmi Menon</b><br><span style="font-size:11px;color:#52606D">Logistics head (approver)</span></div></div></div>
+      <div class="body">
+        <div class="side"><div class="on">Home</div><div>Shipments</div><div>Approvals <span class="pill">3</span></div><div>Master data</div><div>Reports</div><div class="gone">AI insights</div><div>Policies</div></div>
+        <div class="main">
+          <div class="hello"><div><h2>Good evening, Lakshmi</h2><p>5 decisions are waiting for you. 3 AI insights need attention.</p></div><div class="row"><span style="color:#52606D">Thu, 10 Dec</span><span class="btn">↻ Repeat last shipment</span><span class="btn pri">+ Book a shipment</span></div></div>
+          <div class="grid4">
+            <div class="card kpi"><div class="ic" style="background:#E1F0FA">🚚</div><div><div class="lb">In transit</div><div class="vl">2</div><div class="sb">15 this month <span class="up">▲400%</span></div></div><svg width="70" height="30"><polyline fill="none" stroke="#0E6B7A" stroke-width="2" points="0,26 30,26 45,24 55,14 70,4"/></svg></div>
+            <div class="card kpi"><div class="ic" style="background:#E6F2F3">⏱</div><div><div class="lb">On-time delivery</div><div class="vl">80%</div><div class="sb"><span class="dn">▼20 pp</span> vs last month</div></div><svg width="70" height="30"><polyline fill="none" stroke="#9F1D1D" stroke-width="2" points="0,26 15,4 40,4 55,10 70,22"/></svg></div>
+            <div class="card kpi"><div class="ic" style="background:#FDF0DF">⚠</div><div><div class="lb">Delayed / at risk</div><div class="vl">3</div><div class="sb">1 delayed, 2 at risk</div></div></div>
+            <div class="card kpi"><div class="ic" style="background:#E4F4E9">₹</div><div><div class="lb">Freight awarded</div><div class="vl">₹3.9L</div><div class="sb"><span class="up">▲333%</span> vs last month</div></div><svg width="70" height="30"><polyline fill="none" stroke="#0E6B7A" stroke-width="2" points="0,26 30,26 45,22 55,16 70,4"/></svg></div>
+          </div>
+          <div class="card" style="margin-bottom:14px">
+            <div class="chead"><h4>✦ AI insights needing attention <span style="font-weight:400;color:#52606D">· 7 insights</span></h4><span class="link">Show all 7 ↓</span></div>
+            <div class="li"><span class="sev h">High</span><div class="ttl">On-time delivery fell from 100% to 80%<small>80% of 5 deliveries arrived by the promised ETA. Impact: more customers receive goods late.</small></div><span class="btn sm">View details →</span></div>
+            <div class="li"><span class="sev h">High</span><div class="ttl">2 approvals have been waiting 2 days or more<small>Oldest waiting 6.2 days. Impact: awards and payments held up.</small></div><span class="btn sm">View details →</span></div>
+            <div class="li"><span class="sev m">Medium</span><div class="ttl">2 shipments are at risk of late delivery<small>Within 6 hours of promised ETA.</small></div><span class="btn sm">View details →</span></div>
+          </div>
+          <div class="two">
+            <div class="card"><div class="chead"><h4>Needs your decision</h4><span class="cnt">5</span></div>
+              <div class="li"><span class="kind">Invoice</span><span class="tag">STC/26-27/410</span><span class="ttl">Pay Shivam Transport</span><span class="urg">Urgent</span><b>₹48,900</b><span class="btn pri sm">Approve</span></div>
+              <div class="li"><span class="kind">Invoice</span><span class="tag">STC/26-27/411</span><span class="ttl">Pay Shivam Transport</span><span class="urg">Urgent</span><b>₹44,800</b><span class="btn pri sm">Approve</span></div>
+              <div class="li"><span class="kind">Exception</span><span class="tag">SH-24144</span><span class="ttl">Send a replacement truck</span><b>₹4,500</b><span class="btn pri sm">Approve</span></div>
+            </div>
+            <div class="card"><div class="chead"><h4>Shipment exceptions</h4></div>
+              <div class="ex"><b>SH-24144</b><span class="st" style="background:#FCE9E9;color:#9F1D1D">Delayed</span><p>Bengaluru → Coimbatore · Thirumala Roadways</p></div>
+              <div class="ex"><b>SH-24148</b><span class="st" style="background:#FDF0DF;color:#8A3B0B">No truck assigned</span><p>Chennai → Hyderabad · Shivam Transport Co</p></div>
+              <div class="ex" style="border:0"><b>SH-24149</b><span class="st" style="background:#FDF0DF;color:#8A3B0B">No truck assigned</span><p>Chennai → Hyderabad · Godavari Freight Lines</p></div>
+            </div>
+          </div>
+          <div class="chead" style="padding:6px 0 10px;border:0"><h4>Performance</h4><div class="row"><span class="seg"><span>This week</span><span class="on">This month</span><span>Quarter</span></span><span style="color:#52606D;font-size:11px">Updated 6:54 pm ↻</span></div></div>
+          <div class="three">
+            <div class="card chart"><h5>Shipment volume</h5><svg width="100%" height="90" viewBox="0 0 300 90"><g fill="#0E6B7A"><rect x="20" y="78" width="30" height="6"/><rect x="70" y="80" width="30" height="4"/><rect x="120" y="74" width="30" height="10"/><rect x="170" y="60" width="30" height="24"/><rect x="220" y="20" width="30" height="64"/></g></svg></div>
+            <div class="card chart"><h5>On-time delivery</h5><svg width="100%" height="90" viewBox="0 0 300 90"><line x1="0" y1="14" x2="300" y2="14" stroke="#CBD5D1" stroke-dasharray="4"/><polyline fill="none" stroke="#0E6B7A" stroke-width="2.5" points="10,10 80,10 150,10 220,12 290,40"/></svg></div>
+            <div class="card chart"><h5>Freight spend</h5><svg width="100%" height="90" viewBox="0 0 300 90"><polygon fill="#E6F2F3" points="10,84 80,82 150,80 220,60 290,14 290,90 10,90"/><polyline fill="none" stroke="#0E6B7A" stroke-width="2.5" points="10,84 80,82 150,80 220,60 290,14"/></svg></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ OPTION B ============ -->
+  <section class="option" id="b">
+    <div class="notes">
+      <div class="note"><h3>Idea</h3>Home gets two tabs under the greeting: <b>Today</b> (the current Home, with a short AI callout) and <b>Performance</b> (everything from the AI insights page). The URL keeps the tab, e.g. <code>/?tab=performance</code>, so "View AI insights" links and the chat assistant can jump straight there.</div>
+      <div class="note good"><h3>Pros</h3><ul><li>Each tab stays short and focused</li><li>The period picker only shows on Performance, so the date context is clear</li><li>Easiest move of existing code</li></ul></div>
+      <div class="note bad"><h3>Cons</h3><ul><li>Still feels like two pages to some users; the client may say it's "the same thing with a tab"</li><li>Insights are hidden until you click</li><li>Effort: <b>small (1 day)</b></li></ul></div>
+    </div>
+    <div class="app">
+      <div class="top"><div class="logo"><i>D</i><div><b>DigitRell TMS</b><span>Vasudha Agro Foods Pvt Ltd</span></div></div><div class="search">Search shipment, city, carrier, ref.</div><div class="user"><i>LM</i><div><b>Lakshmi Menon</b></div></div></div>
+      <div class="body">
+        <div class="side"><div class="on">Home</div><div>Shipments</div><div>Approvals <span class="pill">3</span></div><div>Master data</div><div>Reports</div><div class="gone">AI insights</div><div>Policies</div></div>
+        <div class="main">
+          <div class="hello"><div><h2>Good evening, Lakshmi</h2><p>Here's your logistics overview.</p></div><div class="row"><span class="btn">↻ Repeat last shipment</span><span class="btn pri">+ Book a shipment</span></div></div>
+          <div class="tabs"><span>Today <span class="cnt">5</span></span><span class="on">Performance ✦ <span class="ai-chip">3 alerts</span></span></div>
+          <div class="row" style="justify-content:flex-end;margin-bottom:12px"><span class="seg"><span>This week</span><span class="on">This month</span><span>Quarter</span></span><span style="color:#52606D;font-size:11px">1–10 Dec 2026 · Updated 6:54 pm</span><span class="btn sm">↻ Refresh</span></div>
+          <div class="grid4">
+            <div class="card kpi"><div class="ic" style="background:#E1F0FA">🚚</div><div><div class="lb">Shipments</div><div class="vl">15</div><div class="sb"><span class="up">▲400%</span> vs last month</div></div><svg width="70" height="30"><polyline fill="none" stroke="#0E6B7A" stroke-width="2" points="0,26 30,26 45,24 55,14 70,4"/></svg></div>
+            <div class="card kpi"><div class="ic" style="background:#E6F2F3">⏱</div><div><div class="lb">On-time delivery</div><div class="vl">80%</div><div class="sb"><span class="dn">▼20 pp</span> vs last month</div></div></div>
+            <div class="card kpi"><div class="ic" style="background:#E4F4E9">₹</div><div><div class="lb">Freight awarded</div><div class="vl">₹3.9L</div><div class="sb"><span class="up">▲333%</span></div></div></div>
+            <div class="card kpi"><div class="ic" style="background:#FCE9E9">⚠</div><div><div class="lb">At-risk shipments</div><div class="vl">2</div><div class="sb dn">0 high priority</div></div></div>
+          </div>
+          <div class="card" style="margin-bottom:14px">
+            <div class="chead"><h4>Insights needing attention</h4><span class="link">View all insights →</span></div>
+            <div class="li"><span class="sev h">High</span><div class="ttl">On-time delivery fell from 100% to 80%<small>Impact: more customers receive goods late</small></div><span class="btn sm">View details →</span></div>
+            <div class="li"><span class="sev h">High</span><div class="ttl">2 approvals have been waiting 2 days or more<small>Impact: awards and payments are held up</small></div><span class="btn sm">View details →</span></div>
+            <div class="li"><span class="sev m">Medium</span><div class="ttl">2 shipments are at risk of late delivery<small>Impact: deliveries may slip past the promised time</small></div><span class="btn sm">View details →</span></div>
+          </div>
+          <div class="three">
+            <div class="card chart"><h5>Shipment volume</h5><svg width="100%" height="80" viewBox="0 0 300 80"><g fill="#0E6B7A"><rect x="20" y="70" width="30" height="6"/><rect x="70" y="72" width="30" height="4"/><rect x="120" y="66" width="30" height="10"/><rect x="170" y="52" width="30" height="24"/><rect x="220" y="14" width="30" height="62"/></g></svg></div>
+            <div class="card chart"><h5>On-time delivery</h5><svg width="100%" height="80" viewBox="0 0 300 80"><line x1="0" y1="14" x2="300" y2="14" stroke="#CBD5D1" stroke-dasharray="4"/><polyline fill="none" stroke="#0E6B7A" stroke-width="2.5" points="10,10 80,10 150,10 220,12 290,40"/></svg></div>
+            <div class="card chart"><h5>Freight spend</h5><svg width="100%" height="80" viewBox="0 0 300 80"><polygon fill="#E6F2F3" points="10,74 80,72 150,70 220,52 290,10 290,80 10,80"/><polyline fill="none" stroke="#0E6B7A" stroke-width="2.5" points="10,74 80,72 150,70 220,52 290,10"/></svg></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ OPTION C ============ -->
+  <section class="option" id="c">
+    <div class="notes">
+      <div class="note"><h3>Idea</h3>A two-column Home. The left column is the operational dashboard (KPIs, decisions, exceptions). A fixed-width <b>AI insights rail</b> on the right holds the insight cards with one-click actions, and mini trend charts below them. On tablet and phone the rail drops under the left column.</div>
+      <div class="note good"><h3>Pros</h3><ul><li>Insights and work are visible together on the first screen</li><li>Feels like an "AI co-pilot" next to the work, which demos well</li><li>Rail can be collapsed to give the space back</li></ul></div>
+      <div class="note bad"><h3>Cons</h3><ul><li>Left column gets narrower: decision rows need trimming</li><li>Charts become small sparklines; full charts move to Reports</li><li>Effort: <b>medium (2–3 days)</b>, incl. responsive work</li></ul></div>
+    </div>
+    <div class="app">
+      <div class="top"><div class="logo"><i>D</i><div><b>DigitRell TMS</b><span>Vasudha Agro Foods Pvt Ltd</span></div></div><div class="search">Search shipment, city, carrier, ref.</div><div class="user"><i>LM</i><div><b>Lakshmi Menon</b></div></div></div>
+      <div class="body">
+        <div class="side"><div class="on">Home</div><div>Shipments</div><div>Approvals <span class="pill">3</span></div><div>Master data</div><div>Reports</div><div class="gone">AI insights</div><div>Policies</div></div>
+        <div class="main" style="display:flex;gap:14px">
+          <div style="flex:1;min-width:0">
+            <div class="hello"><div><h2>Good evening, Lakshmi</h2><p>5 decisions are waiting for you.</p></div><div class="row"><span class="btn">↻ Repeat</span><span class="btn pri">+ Book a shipment</span></div></div>
+            <div class="grid4" style="grid-template-columns:repeat(2,1fr)">
+              <div class="card kpi"><div class="ic" style="background:#E1F0FA">🚚</div><div><div class="lb">In transit</div><div class="vl">2</div><div class="sb">0 moving as expected</div></div></div>
+              <div class="card kpi"><div class="ic" style="background:#E6F2F3">⏱</div><div><div class="lb">Arriving today</div><div class="vl">3</div><div class="sb">0 delivered today</div></div></div>
+              <div class="card kpi"><div class="ic" style="background:#FDF0DF">⚠</div><div><div class="lb">Delayed / at risk</div><div class="vl">3</div><div class="sb">1 delayed, 2 at risk</div></div></div>
+              <div class="card kpi"><div class="ic" style="background:#ECE9FB">📄</div><div><div class="lb">PODs to review</div><div class="vl">1</div><div class="sb">Delivered, waiting for you</div></div></div>
+            </div>
+            <div class="card" style="margin-bottom:14px"><div class="chead"><h4>Needs your decision</h4><span class="cnt">5</span></div>
+              <div class="li"><span class="tag">STC/26-27/410</span><span class="ttl">Pay Shivam Transport</span><b>₹48,900</b><span class="btn pri sm">Approve</span></div>
+              <div class="li"><span class="tag">STC/26-27/411</span><span class="ttl">Pay Shivam Transport</span><b>₹44,800</b><span class="btn pri sm">Approve</span></div>
+              <div class="li"><span class="tag">SH-24144</span><span class="ttl">Send a replacement truck</span><b>₹4,500</b><span class="btn pri sm">Approve</span></div>
+              <div class="li"><span class="tag">SH-24142</span><span class="ttl">Review the POD</span><span class="btn sm">Review POD</span></div>
+            </div>
+            <div class="card"><div class="chead"><h4>Shipment exceptions</h4></div>
+              <div class="ex"><b>SH-24144</b><span class="st" style="background:#FCE9E9;color:#9F1D1D">Delayed · 1 h late</span><p>Bengaluru → Coimbatore · Thirumala Roadways</p></div>
+              <div class="ex" style="border:0"><b>SH-24148</b><span class="st" style="background:#FDF0DF;color:#8A3B0B">No truck assigned</span><p>Chennai → Hyderabad · Shivam Transport Co</p></div>
+            </div>
+          </div>
+          <div class="rail">
+            <div class="card" style="margin-bottom:12px">
+              <div class="chead" style="background:linear-gradient(90deg,#f4f1fe,#fff);border-radius:12px 12px 0 0"><h4>✦ AI insights</h4><span class="row"><span class="seg"><span class="on">Month</span><span>Week</span></span><span style="color:#52606D">⟨⟩</span></span></div>
+              <div class="insight"><span class="sev h">High</span><div class="t">On-time delivery fell 100% → 80%</div><p>1 of 5 deliveries missed its ETA. Thirumala Roadways is behind it.</p><div class="act"><span class="btn sm">See shipment</span><span class="btn sm">Ask assistant</span></div></div>
+              <div class="insight"><span class="sev h">High</span><div class="t">2 approvals waiting 2+ days</div><p>Oldest waiting 6.2 days. Payments are held up.</p><div class="act"><span class="btn pri sm">Open approvals</span></div></div>
+              <div class="insight"><span class="sev m">Medium</span><div class="t">2 shipments at risk of late delivery</div><p>Within 6 h of promised ETA.</p><div class="act"><span class="btn sm">Track</span></div></div>
+              <div class="li" style="justify-content:center"><span class="link">+4 more insights</span></div>
+            </div>
+            <div class="card chart">
+              <h5>This month <span class="sub">vs last month</span></h5>
+              <div style="display:grid;grid-template-columns:1fr auto;gap:8px 10px;align-items:center">
+                <div><div class="sub">Shipments</div><b>15</b> <span class="up" style="font-size:11px">▲400%</span></div><svg width="90" height="26"><polyline fill="none" stroke="#0E6B7A" stroke-width="2" points="0,24 40,24 60,20 75,12 90,2"/></svg>
+                <div><div class="sub">On-time</div><b>80%</b> <span class="dn" style="font-size:11px">▼20 pp</span></div><svg width="90" height="26"><line x1="0" y1="4" x2="90" y2="4" stroke="#CBD5D1" stroke-dasharray="3"/><polyline fill="none" stroke="#9F1D1D" stroke-width="2" points="0,4 50,4 70,6 90,20"/></svg>
+                <div><div class="sub">Freight awarded</div><b>₹3.9L</b> <span class="up" style="font-size:11px">▲333%</span></div><svg width="90" height="26"><polyline fill="none" stroke="#0E6B7A" stroke-width="2" points="0,24 40,23 60,20 75,14 90,2"/></svg>
+              </div>
+              <div style="margin-top:10px"><span class="link">Full trends in Reports →</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ OPTION D ============ -->
+  <section class="option" id="d">
+    <div class="notes">
+      <div class="note"><h3>Idea</h3>No separate "insights" block at all. Each AI insight is attached to the card it is about: the on-time drop shows on the KPI tile, "approvals waiting 6.2 days" shows on the decision row, "at risk" shows on the exception. A one-line <b>AI summary</b> sits under the greeting, and a collapsible <b>Trends</b> strip sits at the bottom.</div>
+      <div class="note good"><h3>Pros</h3><ul><li>Truly "one dashboard": AI explains the numbers where you see them</li><li>Most "intelligent" feel for a demo</li><li>Shortest page of the four</li></ul></div>
+      <div class="note bad"><h3>Cons</h3><ul><li>Each insight needs a target (KPI / row / trip), so the insights API must return which card it belongs to</li><li>Insights with no card (e.g. carrier score trends) need a home: the summary line or Trends</li><li>Effort: <b>larger (4–5 days)</b></li></ul></div>
+    </div>
+    <div class="app">
+      <div class="top"><div class="logo"><i>D</i><div><b>DigitRell TMS</b><span>Vasudha Agro Foods Pvt Ltd</span></div></div><div class="search">Search shipment, city, carrier, ref.</div><div class="user"><i>LM</i><div><b>Lakshmi Menon</b></div></div></div>
+      <div class="body">
+        <div class="side"><div class="on">Home</div><div>Shipments</div><div>Approvals <span class="pill">3</span></div><div>Master data</div><div>Reports</div><div class="gone">AI insights</div><div>Policies</div></div>
+        <div class="main">
+          <div class="hello"><div><h2>Good evening, Lakshmi</h2><p>Here's your logistics overview for today.</p></div><div class="row"><span class="btn">↻ Repeat last shipment</span><span class="btn pri">+ Book a shipment</span></div></div>
+          <div class="callout"><span class="ai-chip">✦ AI summary</span> <b style="margin-left:6px">On-time delivery slipped to 80% this month,</b> mainly from Thirumala Roadways. Two payments to Shivam Transport are overdue for approval, and 2 shipments may arrive late. Volume is up 400%. <span class="link" style="margin-left:6px">Ask the assistant →</span></div>
+          <div class="grid4">
+            <div class="card kpi"><div class="ic" style="background:#E1F0FA">🚚</div><div><div class="lb">In transit</div><div class="vl">2</div><div class="sb">15 shipments this month <span class="up">▲400%</span></div></div></div>
+            <div class="card kpi" style="border-color:#f2c4c4"><div class="ic" style="background:#E6F2F3">⏱</div><div style="flex:1"><div class="lb">On-time delivery</div><div class="vl">80% <span class="dn" style="font-size:12px">▼20 pp</span></div><div class="why">✦ 1 of 5 missed ETA: SH-24144, Thirumala</div></div></div>
+            <div class="card kpi"><div class="ic" style="background:#FDF0DF">⚠</div><div style="flex:1"><div class="lb">Delayed / at risk</div><div class="vl">3</div><div class="why">✦ 2 within 6 h of ETA</div></div></div>
+            <div class="card kpi"><div class="ic" style="background:#E4F4E9">₹</div><div><div class="lb">Freight awarded</div><div class="vl">₹3.9L</div><div class="sb"><span class="up">▲333%</span> vs last month</div></div></div>
+          </div>
+          <div class="two">
+            <div class="card"><div class="chead"><h4>Needs your decision</h4><span class="cnt">5</span></div>
+              <div class="li"><span class="kind">Invoice</span><div class="ttl">Pay Shivam Transport · STC/26-27/410<small><span class="ai-chip">✦ Waiting 6.2 days, oldest</span> payment held up</small></div><b>₹48,900</b><span class="btn pri sm">Approve</span></div>
+              <div class="li"><span class="kind">Invoice</span><div class="ttl">Pay Shivam Transport · STC/26-27/411<small><span class="ai-chip">✦ Waiting 2+ days</span></small></div><b>₹44,800</b><span class="btn pri sm">Approve</span></div>
+              <div class="li"><span class="kind">Exception</span><div class="ttl">Send a replacement truck · SH-24144</div><b>₹4,500</b><span class="btn pri sm">Approve</span></div>
+              <div class="li"><span class="kind">POD</span><div class="ttl">SH-24142 is delivered; review the POD</div><span class="btn sm">Review POD</span></div>
+            </div>
+            <div class="card"><div class="chead"><h4>Shipment exceptions</h4></div>
+              <div class="ex"><b>SH-24144</b><span class="st" style="background:#FCE9E9;color:#9F1D1D">Delayed · 1 h late</span><p>Bengaluru → Coimbatore · Thirumala Roadways</p><div class="why">✦ Thirumala's 2nd late delivery this month</div></div>
+              <div class="ex"><b>SH-24148</b><span class="st" style="background:#FDF0DF;color:#8A3B0B">No truck assigned</span><p>Chennai → Hyderabad · Shivam Transport Co</p><div class="why">✦ At risk: pickup in 5 h, no truck yet</div></div>
+              <div class="ex" style="border:0"><b>SH-24149</b><span class="st" style="background:#FDF0DF;color:#8A3B0B">No truck assigned</span><p>Chennai → Hyderabad · Godavari Freight Lines</p></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="collapse"><h4 style="margin:0">Trends <span style="font-weight:400;color:#52606D;font-size:12px">· this month vs last</span></h4><div class="row"><span class="seg"><span>Week</span><span class="on">Month</span><span>Quarter</span></span><span class="link">Collapse ▴</span></div></div>
+            <div class="three" style="padding:0 14px 14px">
+              <div class="chart" style="padding:0"><h5>Shipment volume</h5><svg width="100%" height="60" viewBox="0 0 300 60"><g fill="#0E6B7A"><rect x="20" y="52" width="30" height="6"/><rect x="70" y="54" width="30" height="4"/><rect x="120" y="48" width="30" height="10"/><rect x="170" y="36" width="30" height="22"/><rect x="220" y="6" width="30" height="52"/></g></svg></div>
+              <div class="chart" style="padding:0"><h5>On-time delivery</h5><svg width="100%" height="60" viewBox="0 0 300 60"><line x1="0" y1="10" x2="300" y2="10" stroke="#CBD5D1" stroke-dasharray="4"/><polyline fill="none" stroke="#0E6B7A" stroke-width="2.5" points="10,8 80,8 150,8 220,10 290,32"/></svg></div>
+              <div class="chart" style="padding:0"><h5>Freight spend</h5><svg width="100%" height="60" viewBox="0 0 300 60"><polygon fill="#E6F2F3" points="10,56 80,54 150,52 220,38 290,6 290,60 10,60"/><polyline fill="none" stroke="#0E6B7A" stroke-width="2.5" points="10,56 80,54 150,52 220,38 290,6"/></svg></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <table class="cmp">
+    <tr><th></th><th>A. Stacked</th><th>B. Tabs</th><th>C. Side rail</th><th>D. Woven in</th></tr>
+    <tr><td><b>Feels like one page</b></td><td>Yes</td><td>Partly</td><td>Yes</td><td>Yes, most of all</td></tr>
+    <tr><td><b>Insights on first screen</b></td><td>Yes (top 3)</td><td>No, one click</td><td>Yes</td><td>Yes, on each card</td></tr>
+    <tr><td><b>Full trend charts</b></td><td>Yes, below the fold</td><td>Yes</td><td>Sparklines only</td><td>Yes, collapsible</td></tr>
+    <tr><td><b>Mobile</b></td><td>Long scroll</td><td>Good</td><td>Rail stacks below</td><td>Good</td></tr>
+    <tr><td><b>Backend change</b></td><td>None</td><td>None</td><td>None</td><td>Insights need a target card</td></tr>
+    <tr><td><b>Effort</b></td><td>1–2 days</td><td>~1 day</td><td>2–3 days</td><td>4–5 days</td></tr>
+  </table>
+
+  <div class="rec">
+    <h3>Recommendation: A now, grow into D</h3>
+    Ship <b>Option A</b> for the next demo: it gives the client exactly what they asked for (one page, no AI insights menu) by reusing the existing components, and needs no backend change. Then add Option D's touches step by step: the "✦ why" line on the On-time KPI tile and the "waiting 6.2 days" chips on decision rows. Those two alone make the page feel AI-driven.<br><br>
+    <b>In the code, both options mean:</b> remove the AI insights item from <code>nav.constants.ts</code>; move the insights list, KPI sparklines and trend charts from <code>(shipper)/ai-insights</code> into Home (<code>(shipper)/page.tsx</code>) as sections; replace the <code>/ai-insights</code> page with a redirect to <code>/#insights</code> so old links and the chat assistant's "View AI insights" still work; and point the assistant's insight links at the new anchor.
+  </div>
+</div>
+<script>
+  document.querySelectorAll('#sw button').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('#sw button').forEach(x=>x.classList.toggle('on',x===b));
+    document.querySelectorAll('.option').forEach(s=>s.classList.toggle('on',s.id===b.dataset.o));
+  });
+</script>
+</body>
+</html>

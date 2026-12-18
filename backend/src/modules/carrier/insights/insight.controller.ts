@@ -2,6 +2,7 @@ import { asyncHandler } from '../../../utils/async-handler';
 import { companyOf } from '../../../utils/request.utils';
 import { carrierAiInsights, carrierAsk, CARRIER_QUESTIONS, isCarrierQuestionId } from './insight-ai.service';
 import { carrierIntelligence } from './intelligence.service';
+import { overdueInvoices } from './insight-items.service';
 import { granularityOf, isIntelligencePeriod } from '../../insights/intelligence.utils';
 
 export const aiInsightsHandler = asyncHandler(async (req, res) => {
@@ -22,4 +23,9 @@ export const aiAskHandler = asyncHandler(async (req, res) => {
 export const intelligence = asyncHandler(async (req, res) => {
   const period = isIntelligencePeriod(req.query.period) ? req.query.period : 'month';
   res.json(await carrierIntelligence(companyOf(req), period, granularityOf(req.query.granularity)));
+});
+
+/** Overdue invoices behind the OVERDUE_INVOICES insight (own company only; read only). */
+export const overdueInvoicesHandler = asyncHandler(async (req, res) => {
+  res.json({ invoices: await overdueInvoices(companyOf(req)) });
 });

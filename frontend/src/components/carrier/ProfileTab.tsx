@@ -10,6 +10,7 @@ import { profileToForm } from '@/utils/carrier.utils';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, Skeleton } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
+import { LocationField } from '@/components/carrier/road/LocationField';
 import { RadioCards } from '@/components/ui/Choice';
 import { useToast } from '@/components/ui/Toast';
 import { FormError } from '@/hooks/useDrawerForm';
@@ -85,11 +86,11 @@ export function ProfileTab({ canManage }: { canManage: boolean }) {
           <section className="flex flex-col gap-3.5 rounded-xl border border-line p-4">
             <h2 className="text-base font-bold">Company and tax</h2>
             <TextField label="Company name" value={p.name} readOnly help="Ask support to change the registered name." />
-            <TextField
+            <LocationField
               label="Registered address"
               optional
               value={form.address}
-              onChange={(e) => set('address', e.target.value)}
+              onChange={(v) => set('address', v)}
               error={errors.address}
             />
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">

@@ -13,6 +13,7 @@ import {
   type EXCEPTION_KINDS,
   type Proposal,
 } from '../../trips/exception.service';
+import { reasonRequired, recordReasonTx } from '../../trips/trip-reason.service';
 import type { Actor } from '../../../types/auth.types';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../../trips/trip.tx';
 import { busyIds, complianceIssues } from './assignment.service';
@@ -83,7 +84,9 @@ export async function eventTimeline(tripId: string) {
   });
 }
 
-export type EventInput = { type: EventType; location: string | null; eta: Date | null };
+/** Optional reason for a delay, written with the event. Required when the new ETA slips (see reasonRequired). */
+export type EventReason = { category: string; note: string | null };
+export type EventInput = { type: EventType; location: string | null; eta: Date | null; reason?: EventReason | null };
 
 /** The checks of a driver step (order, needed location or ETA), with nothing written. */
 export async function planEvent(tripId: string, carrierId: string, d: EventInput, db: Db = prisma) {
@@ -107,6 +110,11 @@ export async function planEvent(tripId: string, carrierId: string, d: EventInput
     location = location ?? trip.dropAddress?.name ?? null;
   }
   const eta = d.eta ?? (d.type === 'LOADED' ? trip.eta : null);
+  // A new ETA that slips past the promise (or the last ETA) needs a reason; the server decides, the form only hints.
+  if (d.eta && !d.reason && reasonRequired(trip, d.eta))
+    throw new HttpError(422, 'REASON_REQUIRED', 'Say why the arrival time has moved.', {
+      category: 'Pick a reason for the delay.',
+    });
   return { trip, location, eta };
 }
 
@@ -119,9 +127,17 @@ export async function recordEventTx(
 ): Promise<After> {
   const { trip, location, eta } = await planEvent(tripId, carrierId, d, db);
   const after = await trackingEventTx(db, trip.id, d.type, location, eta, by.id);
+  // The reason commits with the event; the shipper is told once the transaction has committed.
+  const reason = d.reason
+    ? await recordReasonTx(db, trip, 'CARRIER', { id: by.id, name: by.name, companyId: carrierId }, { ...d.reason, eta: d.eta })
+    : null;
   if (d.type === 'LOADED' && !trip.promisedEta && !d.eta && trip.eta)
     await db.trip.update({ where: { id: trip.id }, data: { promisedEta: trip.eta } });
-  return after;
+  if (!reason) return after;
+  return async (meta) => {
+    await after(meta);
+    await reason.after(meta);
+  };
 }
 
 export const recordEvent = (tripId: string, carrierId: string, by: Actor, d: EventInput) =>
