@@ -335,6 +335,7 @@ model Driver {
   updatedAt      DateTime           @default(now()) @updatedAt
   advances       DriverAdvance[]
   settlements    DriverSettlement[]
+  links          DriverLink[]
 
   @@index([carrierId])
 }
@@ -483,6 +484,7 @@ model Trip {
   driverAdvances    DriverAdvance[]
   driverSettlements DriverSettlement[]
   exceptions        TripException[]
+  driverLinks       DriverLink[]
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
@@ -864,4 +866,22 @@ model InsightRecord {
 
   @@unique([companyId, side, code, entityKey])
   @@index([companyId, side, status])
+}
+
+// A link a carrier sends one driver for one trip: the driver updates the trip from a phone with no login.
+// Only the SHA-256 hash of the random token is stored; the token itself is shown once, in the link.
+model DriverLink {
+  id           String    @id @default(cuid())
+  tripId       String
+  trip         Trip      @relation(fields: [tripId], references: [id])
+  driverId     String
+  driver       Driver    @relation(fields: [driverId], references: [id])
+  tokenHash    String    @unique
+  createdById  String
+  createdAt    DateTime  @default(now())
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  lastOpenedAt DateTime?
+
+  @@index([tripId])
 }
