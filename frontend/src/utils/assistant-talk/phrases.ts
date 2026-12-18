@@ -35,7 +35,7 @@ export function timeGreeting(now: Date = new Date()): string {
 
 export const isStop = (t: string) => /^(stop|cancel|cancel (the )?(booking|this)|quit|exit|never ?mind|forget it|leave it|abort)$/.test(clean(t));
 export const isBack = (t: string) => /^(back|go back|previous|previous question|undo)$/.test(clean(t));
-export const isSkip = (t: string) => /^(skip|skip it|skip this|skip for now|skip this one|later|pass|ignore)$/.test(clean(t));
+export const isSkip = (t: string) => /^(skip|skip it|skip this|skip this question|skip the question|skip that question|skip for now|skip this one|later|pass|ignore)$/.test(clean(t));
 const UNSURE = [
   "(i )?(do not|dont|don't) know( (this|that|it|the answer))?",
   "(i )?(do not|dont|don't) know (the|my|its|it's) \\w+( \\w+)?",
@@ -44,6 +44,8 @@ const UNSURE = [
   'unsure',
   '(i )?have no (idea|clue)',
   'no (idea|clue)',
+  "(i )?(do not|dont|don't) know (which|what) \\w+( \\w+)?( to (choose|pick|take))?",
+  '(i am|i\'m|im) not sure (which|what) \\w+( \\w+)?',
   'idk',
   'dunno',
   "(i )?(can't|cant|cannot) find (it|that|this|my \\w+( \\w+)?)",
@@ -202,6 +204,30 @@ export function wantsPastShipments(text: string): boolean {
   const c = fixTypos(text);
   if (c.split(' ').length > 8) return false;
   return /\b(previous|past|old|older|earlier|recent|completed|delivered)\b.*\b(shipments?|bookings?|trips?|loads?)\b/.test(c) || /\b(shipments?|bookings?|trip) history\b/.test(c);
+}
+
+export const CONTRACT_TEXT =
+  'Contract Booking offers your load at the rates you have already agreed with your carriers. The first carrier to accept gets it.';
+export const BROADCAST_TEXT = 'Broadcast Booking sends your load to several carriers to quote. You compare the quotes and award it to the one you choose.';
+
+/** "What is Contract Booking?", "difference between contract and broadcast": a short answer, or null when it is about something else. */
+export function explainMode(text: string): string | null {
+  const c = fixTypos(text);
+  if (!asksAbout(text) && !/\b(difference|meaning|explain)\b/.test(c)) return null;
+  const contract = /\bcontract\b/.test(c);
+  const broadcast = /\bbroadcast\b/.test(c);
+  if (contract && broadcast) return `${CONTRACT_TEXT} ${BROADCAST_TEXT}`;
+  return contract ? CONTRACT_TEXT : broadcast ? BROADCAST_TEXT : null;
+}
+
+/** "I don't know which truck", "suggest a truck": the user wants a truck recommended. */
+export function unsureTruck(text: string): boolean {
+  const c = clean(text);
+  return (
+    /\b(do not|dont|don't|not) (know|sure) (which|what) (truck|vehicle)/.test(c) ||
+    /\b(suggest|recommend|choose|pick|select) (me )?(a |the |best )?(truck|vehicle)/.test(c) ||
+    /\bwhich (truck|vehicle) (should|do|is best|will)/.test(c)
+  );
 }
 
 /** The way to find a carrier said with a booking request ("book a contract shipment"). */

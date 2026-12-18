@@ -38,11 +38,21 @@ test.describe('Guided booking API', () => {
     const api = await asUser(request, USERS.shipperHead);
     const tag = Date.now().toString(36);
     const names = Array.from({ length: 21 }, (_, i) => `Zz many ${tag} ${i}`); // sorted after the seeded ones
-    for (const name of names) expect((await api.post('/addresses', { name, city: 'Pune', line1: 'Test road', kind: 'BOTH' })).status()).toBe(201);
-    const { form } = await (await api.get('/assistant/guide/booking-form')).json();
-    for (const key of ['pickup', 'drop']) {
-      const options = form.fields.find((f: { key: string }) => f.key === key).options as string[];
-      expect(options).toEqual(expect.arrayContaining(names.map((n) => `${n}, Pune`)));
+    const ids: string[] = [];
+    try {
+      for (const name of names) {
+        const res = await api.post('/addresses', { name, city: 'Pune', line1: 'Test road', kind: 'BOTH' });
+        expect(res.status()).toBe(201);
+        ids.push((await res.json()).address.id);
+      }
+      const { form } = await (await api.get('/assistant/guide/booking-form')).json();
+      for (const key of ['pickup', 'drop']) {
+        const options = form.fields.find((f: { key: string }) => f.key === key).options as string[];
+        expect(options).toEqual(expect.arrayContaining(names.map((n) => `${n}, Pune`)));
+      }
+    } finally {
+      // shared state: deactivate the extra addresses so later suites do not see 21 more Pune places
+      for (const id of ids) await api.patch(`/addresses/${id}`, { isActive: false });
     }
   });
 
@@ -162,14 +172,15 @@ test.describe('Guided booking API', () => {
     const { form } = await (await api.get('/assistant/guide/booking-form')).json();
     const bodyType = form.fields.find((f: { key: string }) => f.key === 'bodyType').options[0] as string;
     const values = { ...VALUES(), pickup: 'Ambattur DC, Chennai', drop: 'Hosur Plant, Bengaluru', truckType: '32ft MXL' };
+    const ref = `GUIDED-BODY-${Date.now().toString(36)}`; // unique per run: the search below must find exactly this booking
     const bad = await (await api.post('/assistant/guide/booking', { values: { ...values, bodyType: 'Floating' } })).json();
     expect(bad.action).toBeUndefined();
     expect(bad.fields?.bodyType ?? bad.error).toBeTruthy();
 
-    const res = await (await api.post('/assistant/guide/booking', { values: { ...values, bodyType, reference: 'GUIDED-BODY-1' } })).json();
+    const res = await (await api.post('/assistant/guide/booking', { values: { ...values, bodyType, reference: ref } })).json();
     expect(res.action.lines).toEqual(expect.arrayContaining([{ label: 'Body type', value: bodyType }]));
     expect((await api.post(`/assistant/actions/${res.action.id}/confirm`)).status()).toBe(200);
-    const booked = (await (await api.get('/trips?days=0&q=GUIDED-BODY-1')).json()).trips;
+    const booked = (await (await api.get(`/trips?days=0&q=${ref}`)).json()).trips;
     expect(booked).toHaveLength(1);
     expect(booked[0].bodyType).toBe(bodyType);
   });
@@ -178,12 +189,13 @@ test.describe('Guided booking API', () => {
     // Sunrise Foods (seed), so the demo company keeps its fixed set of shipments for the demo tests.
     const api = await asUser(request, USERS.shipperHead);
     const values = { ...VALUES(), pickup: 'Ambattur DC, Chennai', drop: 'Hosur Plant, Bengaluru', truckType: '32ft MXL' };
-    const res = await api.post('/assistant/guide/booking', { values: { ...values, reference: 'GUIDED-API-1' } });
+    const ref = `GUIDED-API-${Date.now().toString(36)}`; // unique per run
+    const res = await api.post('/assistant/guide/booking', { values: { ...values, reference: ref } });
     expect(res.status()).toBe(200);
     const body = await res.json();
     expect(body.action).toMatchObject({ kind: 'CREATE_BOOKING', status: 'PENDING', confirmLabel: 'Confirm booking' });
     expect(body.action.lines).toEqual(expect.arrayContaining([{ label: 'Weight', value: '9,500 kg (9.5 t)' }]));
-    expect((await (await api.get('/trips?days=0&q=GUIDED-API-1')).json()).total).toBe(0);
+    expect((await (await api.get(`/trips?days=0&q=${ref}`)).json()).total).toBe(0);
 
     // The turn is in the conversation like any other (Past chats show it with its card).
     const conv = await (await api.get(`/assistant/conversations/${body.conversationId}`)).json();
@@ -193,7 +205,7 @@ test.describe('Guided booking API', () => {
 
     const ok = await api.post(`/assistant/actions/${body.action.id}/confirm`);
     expect(ok.status()).toBe(200);
-    const booked = (await (await api.get('/trips?days=0&q=GUIDED-API-1')).json()).trips;
+    const booked = (await (await api.get(`/trips?days=0&q=${ref}`)).json()).trips;
     expect(booked).toHaveLength(1);
     expect(booked[0]).toMatchObject({ truckType: '32ft MXL', weightTonnes: 9.5, status: 'QUOTES_REQUESTED' });
   });

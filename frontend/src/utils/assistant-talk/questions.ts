@@ -7,11 +7,13 @@ import { istDate, istDayOf } from '@/utils/date.utils';
 import { onDay } from '@/utils/availability-text.utils';
 import { rupees } from '@/utils/format.utils';
 import { suggestTrucks, suggestedFleetText, type SuggestedTruck } from '@/utils/booking-trucks.utils';
-import type { AssistantFormField, GuideBlock, GuideChip, GuideIntent } from '@/types/assistant.types';
+import type { AssistantFormField, GroupField, GuideBlock, GuideChip, GuideGroup, GuideIntent } from '@/types/assistant.types';
 import { contractIds, isBroadcast, isContract } from './booking.utils';
 import type { Choice } from './parse';
+import { CONTRACT_TEXT, BROADCAST_TEXT } from './phrases';
 import { friendlyDay, parseNumber, plusDays, timeLabel, dayLabel, readable } from './parse';
 import { fieldOf, isBooking, isOptional, optionalKeys, val, type RecentShipment, type TalkState } from './flow';
+import { REPORTING_TIMES as SLOT_TIMES } from '@/utils/assistant-schedule.utils';
 import { nextPickup, pickupWords } from '@/utils/booking-suggest.utils';
 
 /** One message to say: its text and what it offers. */
@@ -20,6 +22,8 @@ export interface Asked {
   chips: GuideChip[];
   multi?: GuideBlock['multi'];
   picker?: GuideBlock['picker'];
+  group?: GuideGroup;
+  testid?: string;
 }
 
 export const MENU_CHIP: GuideChip = { kind: 'nav', label: 'Main menu', value: 'Main menu', intent: { kind: 'menu' } };
@@ -64,11 +68,11 @@ export function choicesFor(T: TalkState, key: string): Choice[] {
     if (key === 'sourcingMode') {
       const o = f?.options ?? [];
       return [
-        { label: 'Contract', value: o.find(isContract) ?? 'Contract' },
-        { label: 'Broadcast', value: o.find(isBroadcast) ?? 'Broadcast' },
+        { label: 'Contract Booking', value: o.find(isContract) ?? 'Contract' },
+        { label: 'Broadcast Booking', value: o.find(isBroadcast) ?? 'Broadcast' },
       ];
     }
-    if (key === 'truckType') return (T.help ? helpTrucks(T) : suggestedTrucks(T)).map((t) => ({ label: t.truckType, value: t.truckType, hint: truckHint(T, t), sub: truckSub(T, t) }));
+    if (key === 'truckType') return suggestedTrucks(T).map((t) => ({ label: t.truckType, value: t.truckType, hint: truckHint(T, t), sub: truckSub(T, t) }));
     if (key === 'drop') return (f?.options ?? []).filter((o) => o !== val(T, 'pickup')).map((o) => ({ label: o, value: o }));
     if (key === 'pickup') return (f?.options ?? []).filter((o) => o !== val(T, 'drop')).map((o) => ({ label: o, value: o }));
   }
@@ -78,22 +82,6 @@ export function choicesFor(T: TalkState, key: string): Choice[] {
 
 /** The trucks the route offers, as the booking page suggests them (the server's route availability). */
 export const suggestedTrucks = (T: TalkState): SuggestedTruck[] => suggestTrucks(T.av.data);
-
-/** Help me choose: the trucks the server marks as matching the weight, smallest capacity first (all of them when none match). */
-function matchingTrucks(T: TalkState): SuggestedTruck[] {
-  const all = suggestedTrucks(T);
-  const d = T.av.data;
-  if (!d) return [];
-  const rows = d.mode === 'CONTRACT' ? [...d.carriers, ...d.otherContracts] : d.carriers;
-  const types = new Set(rows.flatMap((c) => c.trucks.filter((t) => t.matches).map((t) => t.truckType)));
-  return all.filter((t) => types.has(t.truckType));
-}
-export function helpTrucks(T: TalkState): SuggestedTruck[] {
-  const all = suggestedTrucks(T);
-  const hit = matchingTrucks(T);
-  const low = (t: SuggestedTruck) => Number(/(\d+(?:\.\d+)?)/.exec(t.capacity ?? '')?.[1] ?? Number.MAX_SAFE_INTEGER);
-  return (hit.length ? hit : all).sort((a, b) => low(a) - low(b));
-}
 
 const when = (T: TalkState) => (T.av.data ? onDay(T.av.data) : 'today');
 
@@ -123,24 +111,6 @@ export function placeChips(T: TalkState, key: 'pickup' | 'drop'): GuideChip[] {
     ...toChips(T, key, ordered),
     { kind: 'link', label: 'Add an address', value: 'Add an address', href: '/masters?tab=addresses' },
   ];
-}
-
-/** Packages count: a few round numbers (an input helper, not data). */
-const QUICK_QTY = ['10', '50', '100', '200', '500', '1000'];
-
-/** Weights from the truck's capacity in master data ("15–18 T"): its two ends. */
-export function capacityOf(T: TalkState): string | null {
-  const truck = val(T, 'truckType');
-  if (!truck) return null;
-  return fieldOf(T, 'truckType')?.optionHints?.[truck] ?? suggestedTrucks(T).find((t) => t.truckType === truck)?.capacity ?? null;
-}
-function capacityFigures(T: TalkState): string[] {
-  const cap = capacityOf(T);
-  if (!cap) return [];
-  const nums = [...cap.matchAll(/(\d+(?:\.\d+)?)/g)].map((m) => m[1]!);
-  const t = /\bT\b|ton/i.test(cap);
-  const unit = t ? 'tonnes' : /kg/i.test(cap) ? 'kg' : 'tonnes';
-  return [...new Set(nums)].slice(0, 2).map((n) => `${n} ${unit}`);
 }
 
 /** Times of the pickup day still ahead. */
@@ -214,108 +184,29 @@ export function timeChips(T: TalkState, key: string, day: string, asDateTime: bo
 }
 
 function bookingQuestion(T: TalkState, key: string): Asked | null {
-  const first = T.trail.length === 0;
   switch (key) {
     case 'sourcingMode':
       return {
-        text: first
-          ? "Sure! Let's get your shipment booked. How would you like to arrange transportation?"
-          : 'How would you like to arrange transportation?',
-        chips: [
-          ...toChips(T, 'sourcingMode', choicesFor(T, 'sourcingMode')),
-          actChip(T, 'Help me choose', 'helpMethod'),
-          { kind: 'link', label: 'Use the booking page', value: 'Use the booking page', href: '/shipments/new' },
-          MENU_CHIP,
-        ],
+        text: 'How would you like to book your shipment?',
+        chips: toChips(T, 'sourcingMode', choicesFor(T, 'sourcingMode')),
+        testid: 'assistant-mode-choice',
       };
     case 'start':
-      return {
-        text: 'Would you like to repeat a previous shipment, or create a new one?',
-        chips: [actChip(T, 'Repeat a previous shipment', 'start', 'repeat'), actChip(T, 'Create a new shipment', 'start', 'new'), MENU_CHIP],
-      };
+      return startQuestion(T);
+    case 'trip':
+      return tripBlock(T);
     case 'template':
       return templateQuestion(T);
-    case 'what': {
-      const goods = T.habits?.goods ?? [];
-      return {
-        text: 'What are you shipping this time?',
-        chips: [
-          ...goods.map((g, i) => actChip(T, g.label, 'useGoods', String(i), { hint: g.times > 1 ? `${g.times}×` : undefined })),
-          actChip(T, 'Something else', 'whatElse'),
-        ],
-      };
-    }
-    case 'where': {
-      const routes = T.habits?.routes ?? [];
-      return {
-        text: 'Where is it going? Here are your usual routes.',
-        chips: [
-          ...routes.map((r, i) => actChip(T, r.label, 'useRoute', String(i), { hint: r.times > 1 ? `${r.times}×` : undefined, sub: r.truckType ?? undefined })),
-          actChip(T, 'Another route', 'whereElse'),
-        ],
-      };
-    }
-    case 'pickup':
-      return { text: 'Where should we pick up your shipment?', chips: placeChips(T, 'pickup') };
-    case 'drop':
-      return { text: 'And where is it going?', chips: placeChips(T, 'drop') };
     case 'truckType': {
-      const trucks = suggestedTrucks(T);
+      // Only asked to change the truck the assistant assigned (or to pick one when none could be assigned).
       const d = T.av.data;
       const n = d ? [...d.carriers, ...d.otherContracts].length : 0;
       const route = d?.route ? `${d.route.origin} → ${d.route.destination}` : `${cityOf(val(T, 'pickup'))} → ${cityOf(val(T, 'drop'))}`;
-      const nofit = T.help && T.av.data && matchingTrucks(T).length === 0 && suggestedTrucks(T).length > 0;
-      const sorry = nofit ? `No truck on this route is listed for ${[val(T, 'weight'), val(T, 'weightUnit')].filter(Boolean).join(' ')} on its own. These are the trucks available. ` : '';
-      const good = sorry ? sorry : n > 0 ? `Good news, ${plural(n, 'carrier')} ${n === 1 ? 'runs' : 'run'} ${route}. ` : '';
+      const good = n > 0 ? `Good news, ${plural(n, 'carrier')} ${n === 1 ? 'runs' : 'run'} ${route}. ` : '';
+      const cur = val(T, 'truckType');
       return {
-        text: `${good}What type of truck do you need?`,
-        chips: [...toChips(T, 'truckType', choicesFor(T, 'truckType')), ...(trucks.length > 1 ? [actChip(T, 'Help me choose', 'helpTruck')] : [])],
-      };
-    }
-    case 'material':
-      return { text: 'What are you shipping?', chips: toChips(T, 'material', choicesFor(T, 'material')) };
-    case 'packageQty':
-      return {
-        text: 'How many packages, and what kind? For example, 200 cartons.',
-        chips: QUICK_QTY.map((n) => answerChip(T, 'packageQty', n)),
-      };
-    case 'packageUnit':
-      return { text: `${val(T, 'packageQty')} of what?`, chips: toChips(T, 'packageUnit', choicesFor(T, 'packageUnit')) };
-    case 'weight': {
-      const figs = capacityFigures(T);
-      const example = figs[0] ?? '12 tonnes';
-      return {
-        text: figs.length ? 'Roughly how much does it weigh?' : `Roughly how much does it weigh? For example, ${example} or 8000 kg.`,
-        chips: [...figs.map((f) => answerChip(T, 'weight', f)), ...(figs.length ? [actChip(T, 'Type another weight', 'typeWeight')] : [])],
-      };
-    }
-    case 'weightUnit': {
-      const w = val(T, 'weight');
-      const units = choicesFor(T, 'weightUnit');
-      return {
-        text: units.length >= 2 ? `Is that ${w} ${units[0]!.label} or ${w} ${units[1]!.label}?` : `Which unit is ${w} in?`,
-        chips: toChips(T, 'weightUnit', units),
-      };
-    }
-    case 'pickupDate': {
-      // With history: the next valid day at the usual time, in one tap (never a past date).
-      if (T.start !== null) {
-        const n = nextPickup(T.habits?.usualTime);
-        return {
-          text: 'When should we pick it up?',
-          chips: [
-            actChip(T, pickupWords(n.date, n.time), 'when', n.reportingAt, { suggested: true }),
-            ...dateChips(T, 'pickupDate'),
-          ],
-        };
-      }
-      return { text: 'When should we pick it up?', chips: dateChips(T, 'pickupDate') };
-    }
-    case 'reportingAt': {
-      const day = val(T, 'pickupDate');
-      return {
-        text: 'What time should the truck report at the pickup?',
-        chips: timeChips(T, 'reportingAt', day, true),
+        text: `${good}${cur ? `The truck is ${cur} now. ` : ''}Which truck would you like?`,
+        chips: toChips(T, 'truckType', choicesFor(T, 'truckType')),
       };
     }
     case 'contracts':
@@ -323,6 +214,78 @@ function bookingQuestion(T: TalkState, key: string): Asked | null {
     default:
       return null;
   }
+}
+
+export const CONTRACT_HELP = `${CONTRACT_TEXT} ${BROADCAST_TEXT}`;
+
+/** With real history: one message offers the latest shipment, a usual route or a new shipment (never a chain). */
+function startQuestion(T: TalkState): Asked {
+  const chips: GuideChip[] = [];
+  const latest = T.recent[0];
+  if (latest) chips.push(latest.card ? templateChip(T, latest) : actChip(T, `Repeat: ${latest.label}`, 'repeat', '0'));
+  chips.push(actChip(T, 'New shipment', 'start', 'new'));
+  const route = T.habits?.routes[0];
+  const same = (a: string, b: string) => a.toLowerCase().replace(/\W+/g, '') === b.toLowerCase().replace(/\W+/g, '');
+  if (route && !(latest?.card && (same(route.label, latest.card.lane) || same(route.label, latest.card.route)))) {
+    chips.push(actChip(T, route.label, 'useRoute', '0', { hint: route.times > 1 ? `${route.times}×` : undefined, sub: route.truckType ?? undefined }));
+  }
+  return { text: 'Based on your previous shipments, would you like to repeat one of these?', chips };
+}
+
+const slotTimes = (extra?: string): string[] => [...new Set([...SLOT_TIMES, ...(extra ? [extra] : [])])].sort();
+
+/** The saved places as suggestions in the input: the user's recent ones first, marked. */
+function placeOptions(T: TalkState, key: 'pickup' | 'drop'): { value: string; hint?: string }[] {
+  const f = fieldOf(T, key);
+  const all = f?.options ?? [];
+  const recent = (f?.recentOptions ?? []).filter((o) => all.includes(o));
+  return [...recent.map((o) => ({ value: o, hint: 'Recent' })), ...all.filter((o) => !recent.includes(o)).map((o) => ({ value: o }))];
+}
+
+const draft = (T: TalkState, key: string) => T.draft[key] ?? val(T, key);
+
+/**
+ * The whole trip in one form: pickup and drop, date and slot, goods, packages and total weight, with one Continue. Everything
+ * known is filled in (typed sentence, history, suggestions); a date suggested from history is filled in and can be changed.
+ * The truck is not a field: it is assigned once the form is valid.
+ */
+function tripBlock(T: TalkState): Asked {
+  const n = T.start !== null ? nextPickup(T.habits?.usualTime) : null;
+  const date = draft(T, 'pickupDate') || (n && !val(T, 'pickupDate') ? n.date : '');
+  const reporting = val(T, 'reportingAt') || (n && date === n.date ? n.reportingAt : '');
+  const slot = reporting.slice(11, 16);
+  const units = (k: string) => (fieldOf(T, k)?.options ?? []).map((o) => ({ value: o }));
+  const weightUnits = units('weightUnit');
+  const fields: GroupField[] = [
+    { key: 'pickup', label: 'Pickup Location', kind: 'text', value: draft(T, 'pickup'), options: placeOptions(T, 'pickup'), placeholder: 'Search or enter pickup location', required: true, testid: 'assistant-route-pickup' },
+    { key: 'drop', label: 'Drop Location', kind: 'text', value: draft(T, 'drop'), options: placeOptions(T, 'drop'), placeholder: 'Search or enter drop location', required: true, testid: 'assistant-route-drop' },
+    { key: 'pickupDate', label: 'Pickup date', kind: 'date', value: date, min: istDate(0), max: istDate(MAX_DAYS_AHEAD), required: true, testid: 'assistant-date' },
+    { key: 'reportingAt', label: 'Time slot', kind: 'slot', value: slot, dateKey: 'pickupDate', times: slotTimes(slot || undefined), required: true, testid: 'assistant-slot-group' },
+    { key: 'material', label: 'Goods', kind: 'text', value: draft(T, 'material'), options: (fieldOf(T, 'material')?.options ?? []).map((o) => ({ value: o })), placeholder: 'What are you shipping?', required: true },
+    { key: 'packageQty', label: 'Quantity', kind: 'number', value: draft(T, 'packageQty'), placeholder: 'e.g. 200', required: true, row: 'pk' },
+    { key: 'packageUnit', label: 'Package type', kind: 'select', value: draft(T, 'packageUnit'), options: units('packageUnit'), placeholder: 'Choose', required: true, row: 'pk' },
+    { key: 'weight', label: 'Total weight', kind: 'number', value: draft(T, 'weight'), placeholder: 'e.g. 12', required: true, row: 'wt' },
+    { key: 'weightUnit', label: 'Unit', kind: 'select', value: draft(T, 'weightUnit') || weightUnits[0]?.value || '', options: weightUnits, required: true, row: 'wt' },
+  ];
+  const missing = [
+    !(draft(T, 'pickup') && draft(T, 'drop')) && 'pickup and drop',
+    !(draft(T, 'pickupDate') && val(T, 'reportingAt')) && 'date and time slot',
+    !draft(T, 'material') && 'goods',
+    !(draft(T, 'packageQty') && draft(T, 'packageUnit')) && 'packages',
+    !draft(T, 'weight') && 'total weight',
+  ].filter(Boolean) as string[];
+  const hint = n && date === n.date && !val(T, 'pickupDate') ? ` I suggested ${pickupWords(n.date, n.time).replace(/^(Today|Tomorrow)/, (w) => w.toLowerCase())} from your usual pickups.` : '';
+  const text =
+    missing.length === 5
+      ? `Tell me about your shipment: where it goes, when to pick it up, and what it is. I will assign a truck.${hint}`
+      : missing.length
+        ? `Almost there. I still need the ${missing.join(', ')}.${hint}`
+        : `Please check the shipment details. You can change anything.${hint}`;
+  return {
+    text,
+    chips: [{ kind: 'link', label: 'Add an address', value: 'Add an address', href: '/masters?tab=addresses' }],
+    group: { key: 'trip', talk: T.id, submit: 'Continue', fields },
+  };
 }
 
 /** One past shipment as a compact card: reference, route, booked date, carrier, truck and body, method and goods. */
@@ -484,24 +447,16 @@ export function recover(T: TalkState, key: string): Asked {
   if (isBooking(T)) {
     switch (key) {
       case 'sourcingMode':
-        return mk('No problem! Contract uses the rates you have agreed with your carriers. Broadcast asks several carriers to quote, and you pick one.');
+        return mk(CONTRACT_HELP);
+      case 'trip':
+        return mk('Fill in the pickup and drop, the date and a time slot, and the goods, packages and total weight. I will assign a truck; you can change it before you confirm.');
       case 'pickup':
       case 'drop':
-        return {
-          text: 'No problem! Here are a few ways we can continue.',
-          chips: [
-            actChip(T, 'Recent locations', 'recent', key),
-            actChip(T, 'Saved locations', 'saved', key),
-            ...(T.recent.length ? [actChip(T, 'Repeat a recent shipment', 'repeatList')] : []),
-            { kind: 'link', label: 'Add an address', value: 'Add an address', href: '/masters?tab=addresses' },
-            MENU_CHIP,
-          ],
-        };
+        return mk('Start typing a place and pick it from your saved addresses. If it is not there, add the address first.', [
+          { kind: 'link', label: 'Add an address', value: 'Add an address', href: '/masters?tab=addresses' },
+        ]);
       case 'truckType':
-        return {
-          text: "That's okay! You can choose based on your shipment requirements.",
-          chips: [actChip(T, 'Show truck types', 'showTrucks'), actChip(T, 'Help me choose', 'helpTruck')],
-        };
+        return mk('Pick one of the trucks listed, or I can assign the first one for you.', [...q.chips, actChip(T, 'Assign one for me', 'autoTruck')]);
       case 'start':
         return mk('Repeat copies the route, truck and goods of a past shipment; you only check the date. New asks a few quick questions.');
       case 'template':
@@ -509,21 +464,6 @@ export function recover(T: TalkState, key: string): Asked {
       case 'what':
       case 'where':
         return mk('Pick one of your usual ones, or choose the other option to answer yourself.');
-      case 'material':
-        return mk("A short description is enough, like 'Cotton bales'.");
-      case 'packageQty':
-      case 'packageUnit':
-        return mk('An estimate is fine.');
-      case 'weight':
-      case 'weightUnit': {
-        const cap = capacityOf(T);
-        const truck = val(T, 'truckType');
-        return mk(cap && truck ? `An estimate is fine. A ${truck} carries ${cap}.` : 'An estimate is fine. A rough figure helps the carrier plan the truck.');
-      }
-      case 'pickupDate':
-        return mk("If you're not sure, start with tomorrow. You can change it before you confirm.");
-      case 'reportingAt':
-        return mk('A rough time is fine. You can change it before you confirm.');
       case 'contracts':
         return {
           text: 'I can offer it to all of them; the first to accept gets it.',

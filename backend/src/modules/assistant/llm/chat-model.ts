@@ -30,6 +30,8 @@ export interface CompleteOptions {
   onStatus?: (text: string) => void;
   /** Aborts the model call, for example when the user closes the chat. */
   signal?: AbortSignal;
+  /** Answer with ONE JSON object only (no tools, no streaming). Used by the understanding layer. */
+  json?: boolean;
 }
 
 export interface ChatModel {

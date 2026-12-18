@@ -10,10 +10,11 @@ import { carrierMenu } from '@/utils/assistant-guide.carrier';
 import { HEAD_BTN_CLASS, TEXT } from '@/constants/assistant.styles';
 import { MENU_NAV } from '@/utils/assistant-guide.utils';
 import { mergeChips, VISIBLE_CHOICES } from '@/utils/assistant-talk/chips';
-import { useAssistantGuide } from '@/hooks/useAssistantGuide';
+import { useAssistantGuide, userMsg } from '@/hooks/useAssistantGuide';
+import { useAssistantUnderstand } from '@/hooks/useAssistantUnderstand';
 import { useAssistantTalk } from '@/hooks/useAssistantTalk';
 import { useAuth } from '@/lib/auth';
-import type { ChatMessage, GuideIntent } from '@/types/assistant.types';
+import type { AssistantAction, ChatMessage, GuideIntent, GuideOption, GuideRecord, UnderstandResponse } from '@/types/assistant.types';
 import { useAssistantVoice } from '@/hooks/useAssistantVoice';
 import { Composer } from './Composer';
 import { ConversationList } from './ConversationList';
@@ -57,6 +58,20 @@ const notUnderstood = (text: string, carrier: boolean) => {
   return `Sorry, I didn't understand "${said}".\nPick one of the options below, or try something like ${examples}.`;
 };
 
+/** Flows whose own text does not repeat the server's reply, so the reply is shown above them. */
+const ANSWERED_FLOWS = new Set(['shipment', 'cAssign', 'cForm']);
+
+/** A plain yes or no typed right after a waiting card presses that card's own Confirm or Cancel. */
+const YES_RE = /^(yes|yeah|yep|yup|y|ok|okay|sure|confirm|confirmed|confirm it|go ahead|do it|proceed|please do|yes please|yes confirm|yes go ahead|alright)$/;
+const NO_RE = /^(no|nope|n|cancel|cancel it|never mind|nevermind|not now|no thanks|don'?t|do not)$/;
+const plain = (t: string) => t.toLowerCase().replace(/[.!,]+/g, '').replace(/\s+/g, ' ').trim();
+
+/** SH-0142 form of a shipment number found in a card title. */
+const shipmentNumberIn = (title?: string) => {
+  const hit = title ? /\bSH-?(\d+)\b/i.exec(title) : null;
+  return hit ? `SH-${hit[1]}` : undefined;
+};
+
 const isPhone = () => typeof window !== 'undefined' && window.matchMedia(PHONE).matches;
 
 /**
@@ -82,6 +97,12 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     [],
   );
   const talk = useAssistantTalk(chat, guide, { carrier, user, menu, files });
+  const understand = useAssistantUnderstand();
+  // Understanding belongs to one conversation (like guide busy): New chat ends it at once and a late answer is dropped.
+  const [thinkEpoch, setThinkEpoch] = useState<number | null>(null);
+  const thinking = thinkEpoch === chat.epoch;
+  // Set when a spoken transcript is put in the message box; the next send is then marked as voice.
+  const voicePending = useRef(false);
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<'chat' | 'history'>('chat');
   const [draft, setDraft] = useState('');
@@ -201,9 +222,115 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     return () => document.removeEventListener('keydown', onDocKey);
   }, [open, close]);
 
-  const busy = chat.streaming || guide.busy;
+  const busy = chat.streaming || guide.busy || thinking;
 
-  /** Typed or spoken text: first as an answer to the open question, then as a menu action or search, else the AI. */
+  /** The shipment the user is looking at: the newest shipment or load card (or single record) in the chat. */
+  const focusNumber = useCallback((): string | undefined => {
+    for (let i = chat.messages.length - 1; i >= 0; i--) {
+      const m = chat.messages[i]!;
+      if (m.role !== 'assistant') continue;
+      const n = m.focus ?? shipmentNumberIn(m.guide?.detail?.title);
+      if (n) return n;
+    }
+    return undefined;
+  }, [chat.messages]);
+
+  /** The server's reply as the message's click-first block: records, at most two options, a link, then the menu (More options). */
+  const understoodBlock = useCallback(
+    (r: UnderstandResponse, bookingOpen: boolean) => {
+      if (bookingOpen) {
+        const back = talk.continueChip();
+        return { chips: back ? [back] : [] };
+      }
+      const records: GuideRecord[] = (r.records ?? []).map((x) => ({
+        id: x.id,
+        title: x.number,
+        subtitle: x.title,
+        meta: [x.subtitle, x.meta].filter(Boolean).join(' · ') || undefined,
+        badge: x.badge,
+        intent: { kind: carrier ? 'cLoad' : 'shipment', id: x.id },
+      }));
+      const options: GuideOption[] = r.options.slice(0, 2).map((o) => ({
+        label: o.label,
+        intent: o.run ? (o.run as GuideIntent) : { kind: 'say', text: o.say ?? o.label },
+      }));
+      const rest: GuideOption[] = r.next === 'confirm' ? [] : menu.filter((m) => !options.some((o) => o.label === m.label));
+      return {
+        records: records.length ? records : undefined,
+        options: [...options, ...rest],
+        links: r.href ? [{ label: 'Open page', href: r.href, primary: true }] : undefined,
+      };
+    },
+    [carrier, menu, talk],
+  );
+
+  /**
+   * One typed turn through the natural-language endpoint. The user's bubble and a typing bubble show at once.
+   * 'done': handled here. 'chat': the AI should answer. 'failed': the endpoint is unavailable; use the old rules.
+   * The bubbles of 'chat' and 'failed' are removed first: the path that follows adds the user's bubble itself.
+   */
+  const understandTurn = useCallback(
+    async (t: string, source: 'voice' | undefined, bookingOpen: boolean): Promise<'done' | 'chat' | 'failed'> => {
+      const mine = chat.epochRef.current;
+      const bubble = userMsg(t, source ? { source } : {});
+      const typing: ChatMessage = { id: localId('g'), role: 'assistant', content: '', status: 'streaming', trips: [], pendingLabel: 'Thinking…', at: new Date().toISOString() };
+      chat.appendLocal([bubble, typing]);
+      setThinkEpoch(mine);
+      const r = await understand({ message: t, ...(chat.conversationId ? { conversationId: chat.conversationId } : {}), ...(source ? { source } : {}), ...(focusNumber() ? { focus: focusNumber() } : {}) });
+      setThinkEpoch((e) => (e === mine ? null : e));
+      if (chat.epochRef.current !== mine) return 'done'; // New chat or another chat was opened meanwhile
+      if (!r) {
+        chat.removeLocal([bubble.id, typing.id]);
+        return 'failed';
+      }
+      chat.adoptConversation(r.conversationId);
+      if (r.next === 'chat' || (bookingOpen && r.next !== 'answer')) {
+        chat.removeLocal([bubble.id, typing.id]);
+        return 'chat';
+      }
+      if (r.run && !bookingOpen && r.next !== 'answer') {
+        // Same path as a tapped option, but the user's bubble is already shown. The server's reply stays above a flow
+        // that does not say the same thing itself: the answer about one shipment, who is free, a name it can't find.
+        if (r.reply && ANSWERED_FLOWS.has(r.run.kind)) chat.patchMessage(typing.id, { status: 'done', pendingLabel: undefined, content: r.reply });
+        else chat.removeLocal([typing.id]);
+        setView('chat');
+        if (r.run.kind === 'book') void talk.startBooking(r.run as Extract<GuideIntent, { kind: 'book' }>, t, true);
+        else void guide.run(r.run as GuideIntent, t, source, true);
+        return 'done';
+      }
+      const one = r.records?.length === 1 ? r.records[0]!.number : undefined;
+      chat.patchMessage(typing.id, {
+        status: 'done',
+        pendingLabel: undefined,
+        content: r.reply,
+        guide: understoodBlock(r, bookingOpen),
+        ...(r.action && !bookingOpen ? { action: r.action as AssistantAction } : {}),
+        ...(one ? { focus: one } : {}),
+      });
+      return 'done';
+    },
+    [chat, understand, focusNumber, understoodBlock, talk, guide],
+  );
+
+  /** A typed yes (or no) right after a waiting card: the card's own Confirm (or Cancel) is pressed, so the same checks run. */
+  const decideTyped = useCallback(
+    (t: string, source?: 'voice'): boolean => {
+      const m = [...chat.messages].reverse().find((x) => !x.hidden);
+      if (!m || m.role !== 'assistant' || m.action?.status !== 'PENDING') return false;
+      const c = plain(t);
+      const verb = YES_RE.test(c) ? 'confirm' : NO_RE.test(c) ? 'cancel' : null;
+      if (!verb) return false;
+      const li = listRef.current?.lastElementChild as HTMLElement | null | undefined;
+      const button = li?.querySelector<HTMLButtonElement>(`[data-testid="assistant-action-${verb}"]`);
+      if (!button || button.disabled) return false;
+      chat.appendLocal([userMsg(t, source ? { source } : {})]);
+      button.click();
+      return true;
+    },
+    [chat],
+  );
+
+  /** Typed or spoken text: the open question first, then instant local answers, then the understanding endpoint, then the AI. */
   const route = useCallback(
     async (text: string, source?: 'voice'): Promise<'sent' | 'done'> => {
       const t = text.trim();
@@ -222,13 +349,27 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
       const said = await talk.say(t, source);
       if (said === 'handled') return 'done';
       if (said === 'ai') {
+        // A question while the booking is open: answered here and the booking stays open, else the AI as before.
         const taps = source === 'voice' ? talk.answersText() : '';
+        if ((await understandTurn(t, source, true)) === 'done') return 'done';
         await toAi(taps ? `${taps}\nSpoken: ${t}` : t);
         return 'sent';
       }
-      const f = talk.free(t, chat.messages[chat.messages.length - 1], source);
+      if (decideTyped(t, source)) return 'done';
+      const f = talk.free(t, chat.messages[chat.messages.length - 1], source, true);
       if (f === 'handled') return 'done';
       if (f === 'ai') {
+        const u = await understandTurn(t, source, false);
+        if (u === 'done') return 'done';
+        // Not understood there ('chat'), or the endpoint failed: the old rules (a typo in a menu action, the words for an
+        // open search), then the AI.
+        const old = talk.free(t, chat.messages[chat.messages.length - 1], source);
+        if (old === 'handled') return 'done';
+        if (old !== 'ai') {
+          if (old.run.kind === 'book') void talk.startBooking(old.run, old.said);
+          else void guide.run(old.run, old.said, source);
+          return 'done';
+        }
         await toAi(t);
         return 'sent';
       }
@@ -236,7 +377,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
       else void guide.run(f.run, f.said, source);
       return 'done';
     },
-    [talk, chat, guide, carrier],
+    [talk, chat, guide, carrier, understandTurn, decideTyped],
   );
 
   const pick = useCallback(
@@ -281,7 +422,9 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
         await chat.send(t, refs);
         return;
       }
-      await route(t);
+      const source = voicePending.current ? ('voice' as const) : undefined;
+      voicePending.current = false;
+      await route(t, source);
     },
     [chat, attach, talk, route],
   );
@@ -290,7 +433,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     async (text: string) => {
       const t = text.trim();
       // One send at a time: a second Enter or click before the first is under way does nothing.
-      if (!t || sending.current || chat.streaming || guide.busy || attach.uploading || attach.hasFailed) return;
+      if (!t || sending.current || chat.streaming || guide.busy || thinking || attach.uploading || attach.hasFailed) return;
       sending.current = true;
       try {
         await submitNow(t);
@@ -298,30 +441,17 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
         sending.current = false;
       }
     },
-    [chat, guide, attach, submitNow],
+    [chat, guide, thinking, attach, submitNow],
   );
 
-  // Spoken text goes through the same path as typed text, marked as voice.
-  const [voiceQueue, setVoiceQueue] = useState<string[]>([]);
-  const sendVoiceNow = useCallback(
-    async (text: string) => {
-      setView('chat');
-      await route(text, 'voice');
-    },
-    [route],
-  );
-  // Never drop spoken text: while a reply is streaming it waits, then goes out.
+  // Spoken text lands in the message box for review: it is never sent (or confirmed) until the user presses Send.
   const voice = useAssistantVoice((t) => {
     setVoiceUsed(true);
-    if (chat.streaming || guide.busy) setVoiceQueue((q) => [...q, t]);
-    else void sendVoiceNow(t);
+    voicePending.current = true;
+    setView('chat');
+    setDraft((d) => (d.trim() ? `${d.trimEnd()} ${t}` : t));
+    setFocusKey((k) => k + 1);
   });
-  useEffect(() => {
-    if (chat.streaming || guide.busy || voiceQueue.length === 0) return;
-    const t = voiceQueue.join(' ');
-    setVoiceQueue([]);
-    void sendVoiceNow(t);
-  }, [chat.streaming, guide.busy, voiceQueue, sendVoiceNow]);
   const { cancel: cancelVoice } = voice;
   useEffect(() => {
     if (!open) cancelVoice();
@@ -339,6 +469,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     chat.newChat();
     talk.reset();
     attach.clear();
+    voicePending.current = false;
     setDraft('');
     setView('chat');
     setFocusKey((k) => k + 1);
@@ -399,6 +530,8 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   };
 
   const lastIdx = chat.messages.length - 1;
+  // Only the newest form block can be sent; older ones are read-only (no duplicate or out-of-order submissions).
+  const latestGroupId = [...chat.messages].reverse().find((x) => x.guide?.group)?.id;
   const live = talk.live;
   const selected = talk.selected;
 
@@ -518,6 +651,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                         guideDisabled={busy}
                         isSelected={selected}
                         isLive={live}
+                        superseded={!!m.guide?.group && m.id !== latestGroupId}
                         onGuideRetry={guide.retry}
                         editorFor={talk.editorFor}
                       />
@@ -544,17 +678,12 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
         {/* Composer */}
         {view === 'chat' && (
           <div className="shrink-0 border-t border-line bg-white px-4 pb-3.5 pt-3 sm:px-5">
-            {voiceQueue.length > 0 && (
-              <p role="status" data-testid="assistant-voice-queued" className={`mb-1.5 truncate rounded-lg bg-brand-tint px-3 py-1 ${TEXT.small} text-brand-dark`}>
-                Heard “{voiceQueue.join(' ')}”. Sending when the reply is ready.
-              </p>
-            )}
             <Composer
               secondary
               value={draft}
               onChange={setDraft}
               streaming={chat.streaming}
-              busy={guide.busy}
+              busy={guide.busy || thinking}
               onSend={() => void submit(draft)}
               onStop={chat.stop}
               focusKey={focusKey}
@@ -567,7 +696,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
             />
             {voice.enabled && voice.mode === 'browser' && voiceUsed && (
               <p className={`mt-1 ${TEXT.meta} text-ink-muted`} data-testid="assistant-voice-privacy">
-                Your browser&apos;s speech service converts your voice to text.
+                Your browser&apos;s speech service converts your voice to text. Check it, then press Send.
               </p>
             )}
           </div>

@@ -51,10 +51,26 @@ export const test = base.extend<{ consoleErrors: string[]; allowedConsole: RegEx
 export { expect };
 
 export async function loginUi(page: Page, user: { email: string; password: string }, next?: string) {
-  await page.goto(next ? `/login?next=${encodeURIComponent(next)}` : '/login');
-  await page.getByRole('textbox', { name: 'Work email' }).fill(user.email);
-  await page.getByRole('textbox', { name: 'Password', exact: true }).fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  const url = next ? `/login?next=${encodeURIComponent(next)}` : '/login';
+  // A sign-in that loses the race with the dev server (fields wiped by hydration, or one request refused) is tried again;
+  // a real wrong password still fails after the last try.
+  for (let attempt = 1; ; attempt++) {
+    await page.goto(url);
+    const email = page.getByRole('textbox', { name: 'Work email' });
+    const password = page.getByRole('textbox', { name: 'Password', exact: true });
+    await email.fill(user.email);
+    await password.fill(user.password);
+    await expect(email).toHaveValue(user.email);
+    await expect(password).toHaveValue(user.password);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    const left = await page
+      .waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 15_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (left || attempt >= 3) return;
+    // Only a refused request is tried again; a wrong password or an inactive user stays on the page with its own message.
+    if ((await page.getByText("Can't reach the server").count()) === 0) return;
+  }
 }
 
 export async function apiLogin(request: import('@playwright/test').APIRequestContext, user: { email: string; password: string }) {

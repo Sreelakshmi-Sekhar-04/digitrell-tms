@@ -1,6 +1,6 @@
 import type { Page, Request } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
-import { book, carrierAccepts, refs } from './trips.helpers';
+import { pastShipment } from './assistant.simple.helpers';
 
 /**
  * Typed messages in the assistant, for shippers and carriers: Send and Enter, no empty or double sends, the user's
@@ -106,7 +106,8 @@ test.describe('Assistant: typed messages', () => {
     expect(calls).toHaveLength(1);
   });
 
-  test('greetings are answered in the chat; a typo in "new shipemt" still starts a booking', async ({ page }) => {
+  test('greetings are answered in the chat; a typo in "new shipemt" still starts a booking', async ({ page, request }) => {
+    await pastShipment(request);
     await openChat(page);
     const calls = aiCalls(page);
     await type(page, 'hello');
@@ -120,7 +121,8 @@ test.describe('Assistant: typed messages', () => {
     await expect(lastReply(page).getByTestId('assistant-more')).toBeVisible();
 
     await type(page, 'new shipemt');
-    await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
+    // With history the suggestions come first; without it the mode choice would ("How would you like to book your shipment?").
+    await expect(lastReply(page)).toContainText('Based on your previous shipments, would you like to repeat one of these?');
     await shot(page, '01-shipper-typo-booking');
     expect(calls).toHaveLength(0);
   });
@@ -130,48 +132,45 @@ test.describe('Assistant: typed messages', () => {
     request,
   }) => {
     // A real past shipment to repeat (the test database may have none for Anita yet).
-    const anita = await asUser(request, USERS.shipperHead);
-    const r = await refs(anita);
-    const past = await book(anita, r, { sourcingMode: 'CONTRACT', carrierIds: [r.kaveri] });
-    expect((await carrierAccepts(request, past.number, r.kaveri)).status()).toBe(200);
+    const past = await pastShipment(request);
     await openChat(page);
+    // The method is named, so it is not asked again; the history suggestions come first.
     await type(page, 'book a contract shipment');
-    await expect(lastReply(page)).toContainText('repeat a previous shipment, or create a new one?');
-    await expect(lastReply(page)).not.toContainText('How would you like to arrange transportation?');
+    await expect(lastReply(page)).toContainText('Based on your previous shipments, would you like to repeat one of these?');
+    await expect(lastReply(page)).not.toContainText('How would you like to book your shipment?');
+    await expect(chips(page).first()).toContainText(past.number);
 
     await page.getByTestId('assistant-new-chat').click();
     await expect(replies(page).first()).toContainText('What can I help you with today?');
     await type(page, 'can I repeat my last shipment?');
-    await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
-    await chips(page)
-      .filter({ hasText: /^Contract$/ })
-      .click();
-    // The repeat-or-new question is already answered: the shipments to repeat come next.
+    // "Repeat" goes straight to the list of shipments to repeat.
     await expect(lastReply(page)).toContainText('Which shipment should I repeat?');
+    await expect(chips(page).first()).toContainText(past.number);
     await shot(page, '02-shipper-repeat-typed');
   });
 
-  test('"show my previous shipments" lists real shipments; "change the pickup" with nothing open says so', async ({
+  test('"show my previous shipments" lists real shipments; "change the pickup" with nothing open asks which shipment', async ({
     page,
   }) => {
     await openChat(page);
     const calls = aiCalls(page);
     await type(page, 'show my previous shipments');
     await settled(page);
-    // The same shipments step as the menu's View shipments, with the user's own counts; no AI call.
-    await expect(lastReply(page)).toContainText('Which shipments would you like to see?');
-    await expect(chips(page).first()).toBeVisible();
+    // A clear request: the user's own shipments are listed at once; no AI call.
+    await expect(lastReply(page)).toContainText(/\d+ shipments?:/);
+    await expect(chips(page).first()).toContainText(/SH-\d+/);
     expect(calls).toHaveLength(0);
 
     await type(page, 'change the pickup');
-    await expect(lastReply(page)).toContainText("There's no booking open right now.");
-    await expect(chips(page).first()).toContainText('Book a shipment');
+    // No booking is open, so this is about a placed shipment: the user's own shipments are offered, nothing is guessed.
+    await expect(lastReply(page)).toContainText('Which shipment do you want to change?');
+    await expect(chips(page).first()).toContainText(/SH-\d+/);
   });
 
   test('general questions go to the AI and keep the conversation; the AI sees no other company', async ({ page }) => {
     await openChat(page);
     const calls = aiCalls(page);
-    await type(page, 'what is the difference between contract and broadcast?');
+    await type(page, 'what is the difference between a quote and an award?');
     await settled(page);
     await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
     await expect(lastReply(page)).toContainText('I can look up a trip by its number');
@@ -179,8 +178,9 @@ test.describe('Assistant: typed messages', () => {
     await type(page, 'and which of those is faster for me?');
     await settled(page);
     expect(calls).toHaveLength(2);
-    expect(calls[0]!.conversationId).toBeUndefined();
-    expect(calls[1]!.conversationId).toBeTruthy();
+    // The understanding step opens the conversation, so both AI calls belong to the same one.
+    expect(calls[0]!.conversationId).toBeTruthy();
+    expect(calls[1]!.conversationId).toBe(calls[0]!.conversationId);
     // An unclear message also gets a reply, and the chat carries on.
     await type(page, 'asdf qwerty zxcv');
     await settled(page);
@@ -190,7 +190,8 @@ test.describe('Assistant: typed messages', () => {
 
   test.describe('when the AI fails', () => {
     test.use({ allowedConsole: SIMULATED });
-    test('AI switched off: the reply says so and offers next steps that work (no dead end)', async ({ page }) => {
+    test('AI switched off: the reply says so and offers next steps that work (no dead end)', async ({ page, request }) => {
+      await pastShipment(request);
       await openChat(page);
       await page.route(STREAM, (route) =>
         route.fulfill({
@@ -201,15 +202,17 @@ test.describe('Assistant: typed messages', () => {
           }),
         }),
       );
+      // A request the app knows is still answered without the AI.
       await type(page, 'which carriers run Chennai to Bengaluru for us?');
+      await expect(lastReply(page)).toContainText('How would you like to look for a carrier?');
+      await type(page, 'tell me a joke about mars');
       // Without the AI the reply says the text wasn't understood and suggests what to do (no error box).
-      await expect(lastReply(page)).toContainText(`Sorry, I didn't understand "which carriers run Chennai`);
+      await expect(lastReply(page)).toContainText(`Sorry, I didn't understand "tell me a joke about mars`);
       await expect(lastReply(page)).toContainText('Pick one of the options below');
       await expect(lastReply(page).getByTestId('assistant-error')).toHaveCount(0);
       await expect(lastReply(page).getByTestId('assistant-retry')).toHaveCount(0);
-      // The action the question was about comes first, then More options.
+      // Two next steps, then More options.
       await expect(chips(page)).toHaveCount(2);
-      await expect(chips(page).first()).toContainText('Find a carrier');
       await expect(lastReply(page).getByTestId('assistant-more')).toBeVisible();
       await shot(page, '03-shipper-ai-off');
       await chips(page).first().click();
@@ -218,20 +221,20 @@ test.describe('Assistant: typed messages', () => {
 
       // In the middle of a booking, the way back is offered first.
       await type(page, 'new shipment');
-      await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
-      await type(page, 'what does broadcast mean for the price we pay?');
+      await expect(lastReply(page)).toContainText('How would you like to book your shipment?');
+      await type(page, 'what is the weather like on mars today?');
       await expect(lastReply(page)).toContainText("Sorry, I didn't understand");
       await expect(chips(page).first()).toContainText('Continue booking');
       await chips(page).first().click();
-      await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
+      await expect(lastReply(page)).toContainText('How would you like to book your shipment?');
     });
 
     test('AI slow or unreachable: Try again works and the menu is offered meanwhile', async ({ page }) => {
       await openChat(page);
       await page.route(STREAM, (route) => route.abort('timedout'));
-      await type(page, 'where is my latest shipment right now please');
+      await type(page, 'what can you help me with on this page today');
       await expect(lastReply(page).getByTestId('assistant-error')).toBeVisible();
-      await expect(chips(page).first()).toContainText('Track a shipment');
+      await expect(chips(page).first()).toBeVisible();
       await expect(input(page)).toBeEnabled();
       await page.unroute(STREAM);
       await lastReply(page).getByTestId('assistant-retry').click();
@@ -241,10 +244,11 @@ test.describe('Assistant: typed messages', () => {
     });
   });
 
-  test('the menu chips still work next to typing', async ({ page }) => {
+  test('the menu chips still work next to typing', async ({ page, request }) => {
+    await pastShipment(request);
     await openChat(page);
     await replies(page).first().getByTestId('assistant-chip').filter({ hasText: 'Book a shipment' }).click();
-    await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
+    await expect(lastReply(page)).toContainText('Based on your previous shipments, would you like to repeat one of these?');
     await type(page, 'track SH-0000001');
     await settled(page);
     await expect(input(page)).toBeEnabled();
@@ -266,7 +270,7 @@ test.describe('Carrier assistant: typed messages', () => {
     // A shipper's action is not a carrier's: "new shipment" is not a booking here.
     await type(page, 'new shipment');
     await settled(page);
-    await expect(lastReply(page)).not.toContainText('How would you like to arrange transportation?');
+    await expect(lastReply(page)).not.toContainText('How would you like to book your shipment?');
 
     await type(page, 'what can you help me with as a carrier today');
     await settled(page);
@@ -284,10 +288,12 @@ test.describe('Carrier assistant: typed messages', () => {
         body: JSON.stringify({ error: { code: 'ASSISTANT_NOT_CONFIGURED', message: 'not set up' } }),
       }),
     );
+    // Understood without the AI, from the carrier's own records.
     await type(page, 'are there any delays on my trips today?');
+    await expect(lastReply(page)).toContainText(/delayed/i);
+    await type(page, 'tell me a joke about mars');
     await expect(lastReply(page)).toContainText("Sorry, I didn't understand");
     await expect(lastReply(page)).toContainText('available shipments');
-    await expect(chips(page).first()).toContainText(/Problems and exceptions/);
     await lastReply(page).getByTestId('assistant-more').click();
     await expect(lastReply(page)).not.toContainText('Book a shipment');
     await shot(page, '05-carrier-ai-off');

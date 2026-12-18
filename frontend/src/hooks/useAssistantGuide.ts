@@ -183,9 +183,9 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
     [chat, env, prepareAction, epochRef, end],
   );
 
-  /** Runs a step; `said` is what the user's bubble shows (the option's label, or what they typed). */
+  /** Runs a step; `said` is what the user's bubble shows (the option's label, or what they typed). `silent`: the bubble is already there. */
   const run = useCallback(
-    async (intent: GuideIntent, said: string, source?: 'voice') => {
+    async (intent: GuideIntent, said: string, source?: 'voice', silent = false) => {
       if (chat.streaming) return;
       if (intent.kind === 'ask') {
         await chat.send(intent.text);
@@ -194,7 +194,7 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
       const mine = begin();
       if (mine === null) return;
       const reply = pending(pendingLabel(intent));
-      chat.appendLocal([userMsg(said, source ? { source } : {}), reply]);
+      chat.appendLocal(silent ? [reply] : [userMsg(said, source ? { source } : {}), reply]);
       await fill(reply.id, intent, mine);
     },
     [chat, begin, fill],

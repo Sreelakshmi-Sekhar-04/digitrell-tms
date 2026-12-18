@@ -36,6 +36,8 @@ interface Props {
   onGuideRetry?: (messageId: string, intent: GuideIntent) => void;
   /** The open booking's summary, editable in place. */
   editorFor?: (m: ChatMessage) => BookingEditor | null;
+  /** A later block of the same kind replaced this one: its form is read-only. */
+  superseded?: boolean;
 }
 
 const stamp = (at?: string) => {
@@ -69,6 +71,7 @@ export function MessageBubble({
   isLive,
   onGuideRetry,
   editorFor,
+  superseded,
 }: Props) {
   if (m.hidden) return null;
   const gap = grouped ? 'mt-1.5' : 'mt-3 first:mt-0';
@@ -179,7 +182,7 @@ export function MessageBubble({
           <GuideBlock block={nextBlock} onPick={onGuidePick} onNavigate={onNavigate} onMore={() => onMore({ ...m, guide: nextBlock })} expanded={m.expanded} disabled={guideDisabled} />
         )}
         {(m.status === 'done' || m.status === 'error') && m.guide && (
-          <GuideBlock block={m.guide} onPick={onGuidePick} onNavigate={onNavigate} onMore={() => onMore(m)} expanded={m.expanded} disabled={guideDisabled} isSelected={select} isLive={isLive} />
+          <GuideBlock block={m.guide} onPick={onGuidePick} onNavigate={onNavigate} onMore={() => onMore(m)} expanded={m.expanded} disabled={guideDisabled} isSelected={select} isLive={isLive} superseded={superseded} />
         )}
         {aiBlock && <GuideBlock block={aiBlock} onPick={onGuidePick} onNavigate={onNavigate} onMore={() => onMore({ ...m, guide: aiBlock })} expanded={m.expanded} disabled={guideDisabled} isLive={isLive} />}
       </div>

@@ -136,7 +136,7 @@ export type CarrierFormKind = 'decline' | 'loaded' | 'location' | 'delivered' | 
 /** What a click in the guided (click-first) chat asks for. Each one maps to an existing page or API. */
 export type GuideIntent =
   | { kind: 'menu' }
-  | { kind: 'book'; prefill?: Record<string, string | number>; label?: string; start?: 'repeat' | 'new' }
+  | { kind: 'book'; prefill?: Record<string, string | number>; label?: string; start?: 'repeat' | 'new'; text?: string }
   | { kind: 'track' }
   | { kind: 'search'; q: string }
   | { kind: 'shipment'; id: string }
@@ -252,6 +252,37 @@ export interface GuideBlock {
   multi?: { key: string; talk: string; options: GuideChip[]; extras?: GuideChip[] };
   /** A date, time or date-time input answering the open question. */
   picker?: { key: string; talk: string; kind: 'date' | 'time' | 'datetime'; min?: string; max?: string; day?: string; label: string };
+  /** Several answers of one step as editable inputs in the message (route, date and slot, shipment details). */
+  group?: GuideGroup;
+  /** A test id for the wrapper of the choices (the booking method). */
+  testid?: string;
+}
+
+/** One input of a group step. `list` suggests values (a datalist) without limiting what can be typed. */
+export interface GroupField {
+  key: string;
+  label: string;
+  kind: 'text' | 'number' | 'select' | 'date' | 'slot';
+  value: string;
+  /** select: the choices; text: suggestions. */
+  options?: { value: string; label?: string; hint?: string }[];
+  placeholder?: string;
+  required?: boolean;
+  min?: string;
+  max?: string;
+  /** slot: the date field its times belong to, and the times (HH:mm). */
+  dateKey?: string;
+  times?: string[];
+  testid?: string;
+  /** Fields of one row sit side by side. */
+  row?: string;
+}
+
+export interface GuideGroup {
+  key: string;
+  talk: string;
+  submit: string;
+  fields: GroupField[];
 }
 
 export interface AssistantMessageRecord {
@@ -329,6 +360,8 @@ export interface ChatMessage {
   changeIntent?: GuideIntent;
   /** A failed guided reply: the step to run again on Retry. */
   retryIntent?: GuideIntent;
+  /** The shipment number this reply is about (sent as `focus` so "accept this" has a "this"). */
+  focus?: string;
 }
 
 /** One value of the booking summary that can be changed in the card itself. */
@@ -359,4 +392,52 @@ export interface BookingEditor {
   extras: SummaryEdit[];
   /** Checks the change and prepares the summary again; resolves to the reason when it is refused. */
   save: (key: string, value: string, second?: string, third?: string) => Promise<string | null>;
+}
+
+// ---------- Natural-language understanding (POST /assistant/understand; contract: backend understand.types.ts) ----------
+
+export type UnderstandNext = 'answer' | 'clarify' | 'retrieve' | 'workflow' | 'confirm' | 'chat';
+
+/** A guided flow to run as if tapped: a subset of GuideIntent with the same shape. */
+export type FlowRun = Extract<
+  GuideIntent,
+  | { kind: 'menu' | 'book' | 'track' | 'search' | 'shipment' | 'shipments' | 'shipmentList' | 'exceptions' | 'bookings' | 'carriers' | 'carrierList' }
+  | { kind: 'cShipments' | 'cLoads' | 'cSearch' | 'cLoad' | 'cAssign' | 'cForm' | 'cFleet' | 'cBilling' | 'cApprovals' | 'cPerformance' }
+>;
+
+export interface UnderstandRecord {
+  id: string;
+  number: string;
+  title: string;
+  subtitle?: string;
+  meta?: string;
+  badge?: string;
+}
+
+export interface UnderstandOption {
+  label: string;
+  /** Text to send as the next message (goes through the same route). */
+  say?: string;
+  run?: FlowRun;
+}
+
+export interface UnderstandResponse {
+  conversationId: string;
+  understanding?: { intent: string; confidence?: number; source?: 'model' | 'rules' };
+  next: UnderstandNext;
+  reply: string;
+  options: UnderstandOption[];
+  records?: UnderstandRecord[];
+  run?: FlowRun;
+  /** A prepared card (PENDING): rendered with Confirm and Cancel like any action card. */
+  action?: AssistantAction;
+  href?: string;
+}
+
+export interface UnderstandRequest {
+  message: string;
+  conversationId?: string;
+  source?: 'voice';
+  /** Shipment number the user is looking at (SH-0142). */
+  focus?: string;
 }

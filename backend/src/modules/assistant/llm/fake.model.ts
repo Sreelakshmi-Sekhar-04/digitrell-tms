@@ -3,6 +3,9 @@ import type { ChatMessage, ChatModel, ChatReply, CompleteOptions, ToolSpec } fro
 import { formatToolReply } from './fake.format';
 import { carrierFakeReply } from './fake.carrier';
 import { istToday } from '../../../utils/date.utils';
+import { understandByRules } from '../understand/understand.rules';
+import { parseContext } from '../understand/understand.context';
+import { HANDLERS } from '../understand/understand.handlers';
 
 const TRIP_NUMBER = /\b[A-Z]{2,3}-\d+\b/i;
 
@@ -118,7 +121,44 @@ const cardShown = (messages: ChatMessage[]) => {
  * A trip number calls get_trip, "approvals" calls list_approvals, "addresses" calls list_addresses, "book: key=value; ..." calls prepare_booking, "<action>: key=value; ..." calls that action's prepare tool (see ACTION_TOOL), "invoice: trip=SH-1" and "claims: trip=SH-1" read billing, and a tool result is summarised.
  */
 export class FakeChatModel implements ChatModel {
+  /**
+   * The understanding layer's JSON call: answers with the rules engine's output as JSON, so tests exercise the real
+   * path (prompt, JSON, parse, validate). Test hooks in the message: [[fake:bad-json]] returns text that is not JSON,
+   * [[fake:slow]] waits 12 s (honouring the abort signal), [[fake:wrong]] returns valid JSON with an unknown intent
+   * and wrongly typed entities. The other words of the message are still understood by the rules (so a test can add
+   * the hook to a real sentence and see the fallback produce the right result).
+   */
+  private async understandJson(messages: ChatMessage[], signal?: AbortSignal): Promise<ChatReply> {
+    const system = messages.find((m) => m.role === 'system')?.content ?? '';
+    const text = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+    const reply = (content: string): ChatReply => ({ content, toolCalls: [] });
+    if (text.includes('[[fake:bad-json]]')) return reply('Sorry, I am not sure what you mean {{');
+    if (text.includes('[[fake:slow]]')) {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, 12_000);
+        signal?.addEventListener('abort', () => {
+          clearTimeout(timer);
+          reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+        });
+        if (signal?.aborted) reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+      });
+    }
+    if (text.includes('[[fake:wrong]]'))
+      return reply(JSON.stringify({ intent: 'order_coffee', entities: { weight: 'heavy', date: 5, pickup: ['x'], shipmentNumber: { id: 1 } }, confidence: 'high' }));
+    const role = /^ROLE: (SHIPPER|CARRIER)/m.exec(system)?.[1] === 'CARRIER' ? 'CARRIER' : 'SHIPPER';
+    const ctxLine = /^CONTEXT: (.*)$/m.exec(system)?.[1];
+    let context = {};
+    try {
+      context = parseContext(ctxLine ? JSON.parse(ctxLine) : null);
+    } catch {
+      /* no context */
+    }
+    const u = understandByRules(text.replace(/\[\[fake:[a-z-]+\]\]/g, ' '), HANDLERS[role], context);
+    return reply(JSON.stringify({ intent: u.intent, entities: u.entities, confidence: u.confidence }));
+  }
+
   async complete(messages: ChatMessage[], tools: ToolSpec[], options?: CompleteOptions): Promise<ChatReply> {
+    if (options?.json) return this.understandJson(messages, options.signal);
     const reply = this.reply(messages, tools);
     // Like the real model, a final answer ends with the suggestions block (the service strips it).
     if (!reply.toolCalls.length && reply.content)

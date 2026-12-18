@@ -145,7 +145,7 @@ test.describe('Assistant chat redesign (1440 × 900)', () => {
 
   test('10 AI replies arrive in the assistant card', async ({ page }) => {
     await openChat(page);
-    await type(page, 'what is the difference between contract and broadcast?');
+    await type(page, 'what is the difference between a quote and an award?');
     await settled(page);
     await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
     await expect(lastReply(page)).toContainText('I can look up a trip by its number');
@@ -177,13 +177,15 @@ test.describe('Assistant chat redesign (1440 × 900)', () => {
           body: JSON.stringify({ error: { code: 'ASSISTANT_NOT_CONFIGURED', message: 'The assistant is not set up on this server yet.' } }),
         }),
       );
+      // A request the app knows is still answered without the AI.
       await type(page, 'which carriers run Chennai to Bengaluru for us?');
+      await expect(lastReply(page)).toContainText('How would you like to look for a carrier?');
+      await type(page, 'what is the weather like on mars today?');
       // No AI on this server: the text is not understood, so the reply says so and suggests what to do.
-      await expect(lastReply(page)).toContainText(`Sorry, I didn't understand "which carriers run Chennai`);
+      await expect(lastReply(page)).toContainText(`Sorry, I didn't understand "what is the weather like`);
       await expect(lastReply(page)).toContainText('"book a shipment", "track SH-24150"');
       await expect(lastReply(page).getByTestId('assistant-error')).toHaveCount(0);
       await expect(chips(page)).toHaveCount(2);
-      await expect(chips(page).first()).toContainText('Find a carrier');
       await expect(lastReply(page).getByTestId('assistant-more')).toBeVisible();
       await shot(page, '05-desktop-error');
       await chips(page).first().click();
@@ -192,10 +194,10 @@ test.describe('Assistant chat redesign (1440 × 900)', () => {
       // A request that fails (network) keeps its message, Try again, and the next steps.
       await page.unroute(STREAM);
       await page.route(STREAM, (route) => route.abort('timedout'));
-      await type(page, 'where is my latest shipment right now please');
+      await type(page, 'what can you help me with on this page today');
       await expect(lastReply(page).getByTestId('assistant-error')).toBeVisible();
       await expect(lastReply(page).getByTestId('assistant-retry')).toBeVisible();
-      await expect(chips(page).first()).toContainText('Track a shipment');
+      await expect(chips(page).first()).toBeVisible();
       await shot(page, '05b-desktop-network-error');
     });
 
@@ -246,12 +248,14 @@ test.describe('Assistant chat redesign (1440 × 900)', () => {
 
     await openChat(page);
     await chips(page).filter({ hasText: /^Book a shipment$/ }).click();
-    await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
-    await chips(page).filter({ hasText: /^Contract$/ }).click();
-    await expect(lastReply(page)).toContainText('repeat a previous shipment, or create a new one?');
+    await expect(lastReply(page)).toContainText('Based on your previous shipments, would you like to repeat one of these?');
     await shot(page, '07-desktop-booking-choice');
-    await lastReply(page).locator('[data-testid="assistant-chip"], [data-testid="assistant-list-option"]').filter({ hasText: 'Repeat a previous shipment' }).first().click();
     await lastReply(page).locator('[data-testid="assistant-chip"], [data-testid="assistant-list-option"]').filter({ hasText: past.number }).first().click();
+    await expect(lastReply(page)).toContainText('How would you like to book your shipment?');
+    await lastReply(page).getByTestId('assistant-chip').filter({ hasText: /^Contract Booking$/ }).click();
+    // The next valid day at the usual time is suggested in the schedule block; Continue keeps it.
+    const schedule = page.locator('[data-testid="assistant-group"][data-group="trip"]:not([aria-disabled="true"])');
+    await schedule.getByTestId('assistant-group-ok').click();
 
     // The editable summary card: pill buttons, a Change link on each line.
     const card = summary(page);

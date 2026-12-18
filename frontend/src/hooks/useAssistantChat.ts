@@ -207,6 +207,9 @@ export function useAssistantChat(carrier = false) {
   /** Adds messages made in the browser (guided steps) to the open chat. */
   const appendLocal = useCallback((items: ChatMessage[]) => setMessages((all) => [...all, ...items]), []);
 
+  /** Removes local messages by id (a typing bubble that gave way to the real reply or to another path). */
+  const removeLocal = useCallback((ids: string[]) => setMessages((all) => all.filter((m) => !ids.includes(m.id))), []);
+
   /** Updates one message by its id (a guided step that finished loading). */
   const patchMessage = useCallback(
     (id: string, patch: Partial<ChatMessage>) => patchLast(id, () => patch),
@@ -262,6 +265,7 @@ export function useAssistantChat(carrier = false) {
 
   return {
     appendLocal,
+    removeLocal,
     patchMessage,
     adoptConversation,
     patchAction,

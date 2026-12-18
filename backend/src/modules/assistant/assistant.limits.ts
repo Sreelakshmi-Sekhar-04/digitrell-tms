@@ -27,3 +27,29 @@ export function checkUsage(userId: string, now = Date.now()) {
   times.push(now);
   sent.set(userId, times);
 }
+
+/**
+ * A message the understanding step already counted and handed to the AI chat ("chat"): the AI turn for the same user
+ * and text within PREPAID_MS uses this up instead of counting again. Server-side only; nothing the browser sends can
+ * skip a count, and each mark is good for one turn.
+ */
+const PREPAID_MS = 30_000;
+const prepaid = new Map<string, { text: string; at: number }[]>();
+
+export function markCounted(userId: string, text: string, now = Date.now()) {
+  const marks = (prepaid.get(userId) ?? []).filter((m) => now - m.at < PREPAID_MS);
+  marks.push({ text: text.trim(), at: now });
+  prepaid.set(userId, marks.slice(-5));
+}
+
+/** Like checkUsage, but a matching fresh mark from markCounted is used up instead of counting the message again. */
+export function checkUsageFor(userId: string, text: string, now = Date.now()) {
+  const marks = (prepaid.get(userId) ?? []).filter((m) => now - m.at < PREPAID_MS);
+  const i = marks.findIndex((m) => m.text === text.trim());
+  if (i >= 0) {
+    marks.splice(i, 1);
+    prepaid.set(userId, marks);
+    return;
+  }
+  checkUsage(userId, now);
+}

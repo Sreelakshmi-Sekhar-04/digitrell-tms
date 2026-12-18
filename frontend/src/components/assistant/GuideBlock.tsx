@@ -6,6 +6,7 @@ import { BTN_PRIMARY_CLASS, CARD_CLASS, CARD_HEAD_CLASS, INPUT_CLASS, TEXT } fro
 import { mergeChips, saidFor } from '@/utils/assistant-talk/chips';
 import { dayLabel, timeLabel } from '@/utils/assistant-talk/parse';
 import type { GuideBlock as Block, GuideChip, GuideIntent } from '@/types/assistant.types';
+import { GroupForm } from './GroupForm';
 import { OptionList } from './OptionList';
 import { SuggestionChips } from './SuggestionChips';
 
@@ -20,6 +21,8 @@ interface Props {
   disabled?: boolean;
   isSelected?: (chip: GuideChip) => boolean;
   isLive?: (intent: GuideIntent | undefined) => boolean;
+  /** A newer block replaced this one: its form can no longer be sent. */
+  superseded?: boolean;
 }
 
 /** A date, time or date-time input answering the open question. */
@@ -64,7 +67,7 @@ function Picker({ picker, onPick, disabled }: { picker: NonNullable<Block['picke
 }
 
 /** The click-first part of an assistant reply: a summary card, then the choices (two and More options), a list or a picker. */
-export function GuideBlock({ block, onPick, onNavigate, onMore, expanded, disabled, isSelected, isLive }: Props) {
+export function GuideBlock({ block, onPick, onNavigate, onMore, expanded, disabled, isSelected, isLive, superseded }: Props) {
   const live = (c: GuideChip) => (isLive ? isLive(c.intent) : true);
   const pick = (c: GuideChip) => c.intent && onPick(c.intent, saidFor(c));
   const chips = mergeChips(block);
@@ -91,6 +94,8 @@ export function GuideBlock({ block, onPick, onNavigate, onMore, expanded, disabl
 
       {block.picker && <Picker picker={block.picker} onPick={onPick} disabled={disabled || (isLive ? !isLive({ kind: 'resume', talk: block.picker.talk }) : false)} />}
 
+      {block.group && <GroupForm group={block.group} onPick={onPick} superseded={superseded} disabled={disabled || (isLive ? !isLive({ kind: 'resume', talk: block.group.talk }) : false)} />}
+
       {block.list && (
         <OptionList items={block.list} onPick={pick} disabled={disabled} isSelected={isSelected} isLive={live} onNavigate={onNavigate} />
       )}
@@ -115,7 +120,9 @@ export function GuideBlock({ block, onPick, onNavigate, onMore, expanded, disabl
       )}
 
       {!block.list && !(block.multi && !block.chips) && chips.length > 0 && (
-        <SuggestionChips chips={chips} onPick={pick} onMore={onMore} expanded={expanded} disabled={disabled} isSelected={isSelected} isLive={live} onNavigate={onNavigate} />
+        <div data-testid={block.testid} className="contents">
+          <SuggestionChips chips={chips} onPick={pick} onMore={onMore} expanded={expanded} disabled={disabled} isSelected={isSelected} isLive={live} onNavigate={onNavigate} />
+        </div>
       )}
     </div>
   );
