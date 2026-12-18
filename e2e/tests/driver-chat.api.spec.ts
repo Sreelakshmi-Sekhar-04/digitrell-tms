@@ -318,6 +318,41 @@ test.describe('Driver chat: a problem alerts the carrier', () => {
   });
 });
 
+test.describe('Driver chat: the timeline lists the problems this driver reported', () => {
+  const types = (v: { timeline: { type: string }[] }) => v.timeline.map((e) => e.type);
+
+  test('a delay is listed in time order and the trip stays in transit', async ({ request }) => {
+    const { anita, trip, phone } = await openChat(request, loadedTrip);
+    const res = await phone.post('/problems', { kind: 'DELAY', description: 'Secret traffic words' });
+    expect(res.status(), await res.text()).toBe(200);
+    const view = await res.json();
+    expect(types(view)).toEqual(['REACHED_PICKUP', 'LOADED', 'PROBLEM_DELAY']);
+    expect(view.timeline[2]).toEqual({ type: 'PROBLEM_DELAY', at: expect.any(String), location: null });
+    expect(JSON.stringify(view)).not.toContain('Secret traffic words');
+    expect((await shipperTrip(anita, trip.id)).status).toBe('IN_TRANSIT');
+    expect((await (await phone.get()).json()).step).toBe('REACHED_DROP');
+  });
+
+  test('a breakdown is listed after the steps before it, with the trip on hold', async ({ request }) => {
+    const { phone } = await openChat(request, loadedTrip);
+    expect((await phone.post('/events', { type: 'LOCATION', location: 'Solapur' })).status()).toBe(200);
+    expect((await phone.post('/problems', { kind: 'BREAKDOWN', description: 'Axle broken' })).status()).toBe(200);
+    const view = await (await phone.get()).json();
+    expect(types(view)).toEqual(['REACHED_PICKUP', 'LOADED', 'LOCATION', 'PROBLEM_BREAKDOWN']);
+    const times = view.timeline.map((e: { at: string }) => Date.parse(e.at));
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+  });
+
+  test('a problem the carrier entered does not appear', async ({ request }) => {
+    const { vijay, trip, phone } = await openChat(request, loadedTrip);
+    const res = await vijay.post(`/carrier/loads/${trip.id}/exceptions`, { kind: 'ACCIDENT', description: 'Carrier typed this' });
+    expect(res.status(), await res.text()).toBe(201);
+    const body = await (await phone.get()).json();
+    expect(types(body)).toEqual(['REACHED_PICKUP', 'LOADED']);
+    expect(JSON.stringify(body)).not.toContain('Carrier typed this');
+  });
+});
+
 test.describe('Driver chat: driver and carrier at the same moment', () => {
   const RACES = 6;
 

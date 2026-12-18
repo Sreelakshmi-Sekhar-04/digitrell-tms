@@ -107,7 +107,7 @@ export function DriversTab({
           title="No drivers yet"
           action={canManage ? <Button onClick={() => d.open('new')}>Add a driver</Button> : undefined}
         >
-          Drivers get the shipment, LR and status buttons on WhatsApp. They need no app or login.
+          Drivers get a link to a trip chat. They need no app or login.
         </EmptyState>
       ) : (
         <DataTable

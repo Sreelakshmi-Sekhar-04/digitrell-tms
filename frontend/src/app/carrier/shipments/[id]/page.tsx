@@ -10,6 +10,7 @@ import { Chip } from '@/components/ui/Chip';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Card';
 import { DriverAdvanceCard } from '@/components/carrier/execution/DriverAdvanceCard';
 import { ReadyExtras } from '@/components/carrier/execution/ReadyExtras';
+import { DriverLinkCard } from '@/components/carrier/road/DriverLinkCard';
 import { LoadStepper } from '@/components/carrier/load/LoadStepper';
 import { OfferPanel } from '@/components/carrier/load/OfferPanel';
 import { StatusPanel } from '@/components/carrier/load/StatusPanel';
@@ -67,6 +68,7 @@ export default function CarrierLoadPage() {
       )}
       {l.panel === 'ready' && <ReadyExtras load={l} onDone={res.reload} />}
       {l.execution?.truckId && l.execution.driverId && <DriverAdvanceCard tripId={l.id} />}
+      {l.execution?.driverId && <DriverLinkCard load={l} />}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <LoadDetailsCard load={l} />

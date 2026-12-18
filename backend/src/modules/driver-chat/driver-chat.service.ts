@@ -24,12 +24,26 @@ import { linkEnded, resolveDriverLink } from './driver-link.service';
 /** The driver as the actor on audit rows; the history shows ids that start "driver:" as "Driver". */
 const actorFor = (d: Driver): Actor => ({ id: `driver:${d.id}`, name: d.name, roles: [] });
 
+/** The problems this driver reported (kind and time only), read from the audit rows that carry the driver's id. */
+async function reportedProblems(tripId: string, driver: Driver) {
+  const rows = await prisma.auditLog.findMany({
+    where: { tripId, actor: actorFor(driver).id, action: { in: ['EXCEPTION_REPORTED', 'DELAY_NOTICE'] } },
+    orderBy: { createdAt: 'asc' },
+  });
+  return rows.map((r) => {
+    const kind = r.action === 'DELAY_NOTICE' ? 'DELAY' : String((r.data as { kind?: unknown } | null)?.kind ?? 'OTHER');
+    return { type: `PROBLEM_${kind}`, at: r.createdAt, location: null };
+  });
+}
+
 export async function driverChatView(trip: Pick<Trip, 'id'>, driver: Driver): Promise<DriverChatView> {
-  const [t, flags, timeline] = await Promise.all([
+  const [t, flags, steps, problems] = await Promise.all([
     prisma.trip.findUniqueOrThrow({ where: { id: trip.id }, select: driverTripSelect }),
     trackFlags([trip.id]),
     eventTimeline(trip.id),
+    reportedProblems(trip.id, driver),
   ]);
+  const timeline = [...steps, ...problems].sort((a, b) => a.at.getTime() - b.at.getTime());
   return toDriverChatView(t, driver, driverStep(t, flags.get(trip.id)), timeline);
 }
 
