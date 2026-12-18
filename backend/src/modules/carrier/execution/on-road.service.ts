@@ -14,7 +14,7 @@ import {
   type Proposal,
 } from '../../trips/exception.service';
 import type { Actor } from '../../../types/auth.types';
-import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../../trips/trip.tx';
+import { auditWith, inTx, inTxValue, lockTrip, type After, type AuditMeta, type Db } from '../../trips/trip.tx';
 import { busyIds, complianceIssues } from './assignment.service';
 
 /**
@@ -22,6 +22,8 @@ import { busyIds, complianceIssues } from './assignment.service';
  * Every write goes through the same shared services as the integration stand-ins (trips/billing.service.ts and
  * trips/exceptions.service.ts), so the shipper sees the same status, data and audit events. The functions here add
  * only the carrier's own checks: it is this carrier's load, the steps come in order, swaps pass the assignment rules.
+ * The driver (driver-chat) and the carrier can write at the same moment, so a step, the delivery, a problem and the
+ * POD lock the trip before they read it: the second one is checked against what the first one saved.
  */
 
 type EventType = (typeof TRACKING_EVENTS)[number];
@@ -117,6 +119,7 @@ export async function recordEventTx(
   by: Actor,
   d: EventInput,
 ): Promise<After> {
+  await lockTrip(db, tripId);
   const { trip, location, eta } = await planEvent(tripId, carrierId, d, db);
   const after = await trackingEventTx(db, trip.id, d.type, location, eta, by.id);
   if (d.type === 'LOADED' && !trip.promisedEta && !d.eta && trip.eta)
@@ -150,6 +153,7 @@ export async function markDeliveredTx(
   by: Actor,
   d: DeliveredInput,
 ): Promise<After> {
+  await lockTrip(db, tripId);
   const trip = await checkDelivered(tripId, carrierId, d, db);
   return deliveredTx(db, trip.id, d, by.id);
 }
@@ -276,6 +280,7 @@ export async function reportProblemTx(
   by: Actor,
   d: { kind: (typeof EXCEPTION_KINDS)[number]; description: string; proposal: ProposalInput | null },
 ): Promise<{ exceptionId: string; after: After }> {
+  await lockTrip(db, tripId);
   const trip = await ownTrip(tripId, carrierId, db);
   const queued: After[] = [];
   const proposal = d.proposal ? await toProposal(trip, carrierId, by, d.proposal, db, queued) : null;
@@ -396,6 +401,7 @@ export async function checkPod(tripId: string, carrierId: string, lrNumber: stri
 }
 
 export async function uploadPodTx(db: Db, tripId: string, carrierId: string, by: Actor, d: PodInput): Promise<After> {
+  await lockTrip(db, tripId);
   const { trip, matched } = await checkPod(tripId, carrierId, d.lrNumber, db);
   if (!d.photo)
     return podReceivedTx(db, trip.id, { qrMatched: matched, remarks: d.remarks, photoUrl: d.photoUrl }, by.id);

@@ -5,6 +5,7 @@ import { audit } from '../../lib/audit';
 import { newSessionToken } from '../../lib/password';
 import { prisma } from '../../lib/prisma';
 import type { Actor } from '../../types/auth.types';
+import { lockTrip } from '../trips/trip.tx';
 
 /**
  * Driver links: a carrier sends one driver a link for one trip. The driver opens it on a phone with no login.
@@ -51,7 +52,7 @@ export async function createDriverLink(tripId: string, carrierId: string, by: Ac
   const expiresAt = new Date(now.getTime() + LINK_DAYS * 86400_000);
   await prisma.$transaction(async (tx) => {
     // Two requests at once take turns here, so the later one ends the link the earlier one made.
-    await tx.$queryRaw`SELECT id FROM "Trip" WHERE id = ${tripId} FOR UPDATE`;
+    await lockTrip(tx, tripId);
     const current = await tripOf(tripId, carrierId, tx);
     const { driver } = current;
     if (driver && !driver.isActive) throw wrongState('That driver is deactivated. Change the driver first.');

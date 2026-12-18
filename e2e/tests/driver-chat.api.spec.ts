@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { USERS, asUser } from './helpers';
-import { PNG, WEBP, driverPhone, expireLinks, newLink, setDriverActive } from './driver-chat.helpers';
+import { JPG, PNG, WEBP, driverPhone, expireLinks, newLink, setDriverActive, slowCancel } from './driver-chat.helpers';
 import { assignedTrip, deliveredByCarrier, freshFleet, loadedTrip, readyTrip } from './lr.helpers';
 import { refs, shipperHead } from './trips.helpers';
 
@@ -208,6 +208,34 @@ test.describe('Driver chat: the driver updates the trip', () => {
     expect(file.headers()['content-disposition']).not.toContain('evil');
   });
 
+  test('a JPG from the phone camera', async ({ request }) => {
+    const { vijay, trip, phone } = await openChat(request, deliveredByCarrier);
+    const res = await phone.pod({ name: 'IMG_0042.JPG', mimeType: 'image/jpeg', buffer: JPG });
+    expect(res.status(), await res.text()).toBe(200);
+    expect((await res.json()).step).toBe('DONE');
+    expect((await vijay.get(`/carrier/loads/${trip.id}/pod/photo`)).headers()['content-type']).toBe('image/jpeg');
+  });
+
+  test('unreadable uploads are refused with a 400', async ({ request }) => {
+    const { phone } = await openChat(request, deliveredByCarrier);
+    const part = '--b\r\nContent-Disposition: form-data; name="photo"; filename="p.png"\r\nContent-Type: image/png\r\n\r\n';
+    const many = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`f${i}`, 'x']));
+    const bad = {
+      'wrong file field': await phone.multipart({ picture: photo }),
+      'two files': await phone.multipart({ photo, other: photo }),
+      'no boundary': await phone.raw('multipart/form-data', 'x'),
+      'cut short': await phone.raw('multipart/form-data; boundary=b', `${part}half a pho`),
+      'bad part header': await phone.raw('multipart/form-data; boundary=b', '--b\r\n\u0000bad\r\n\r\nx\r\n--b--\r\n'),
+      'too many fields': await phone.multipart({ ...many, photo }),
+      'huge text field': await phone.multipart({ remarks: 'x'.repeat(200_000), photo }),
+    };
+    for (const [name, res] of Object.entries(bad)) {
+      expect(res.status(), `${name}: ${await res.text()}`).toBe(400);
+      expect(await errCode(res), name).toBe('BAD_UPLOAD');
+    }
+    expect(await stepOf(phone)).toBe('POD');
+  });
+
   test('problem', async ({ request }) => {
     const { anita, trip, phone } = await openChat(request, loadedTrip);
     const delay = await phone.post('/problems', { kind: 'DELAY', description: 'Traffic jam' });
@@ -243,6 +271,46 @@ test.describe('Driver chat: the driver updates the trip', () => {
     expect(over.status()).toBe(429);
     expect(await errCode(over)).toBe('TOO_MANY_REQUESTS');
     expect(await stepOf(driverPhone(request, await newLink(vijay, trip.id)))).toBe('REACHED_PICKUP'); // counted per link
+  });
+});
+
+test.describe('Driver chat: driver and carrier at the same moment', () => {
+  const RACES = 6;
+
+  test('POD: exactly one is stored', async ({ request }) => {
+    for (let i = 0; i < RACES; i++) {
+      const { anita, vijay, trip, phone } = await openChat(request, deliveredByCarrier);
+      const res = await Promise.all([phone.pod(photo), vijay.post(`/carrier/loads/${trip.id}/pod`, { lrNumber: 'NOT-THIS-LR' })]);
+      const pods = (await shipperTrip(anita, trip.id)).documents.filter((d: { kind: string }) => d.kind === 'POD');
+      expect(pods, `race ${i}: ${res.map((r) => r.status())}`).toHaveLength(1);
+      expect(res.filter((r) => r.status() === 200)).toHaveLength(1);
+    }
+  });
+
+  test('quantity against a breakdown: never both', async ({ request }) => {
+    for (let i = 0; i < RACES; i++) {
+      const { anita, vijay, trip, phone } = await atDrop(request);
+      const res = await Promise.all([
+        phone.post('/delivered', { goodQty: 220, damagedQty: 0 }),
+        vijay.post(`/carrier/loads/${trip.id}/exceptions`, { kind: 'BREAKDOWN', description: 'Axle broken' }),
+      ]);
+      const t = await shipperTrip(anita, trip.id);
+      const seen = `race ${i}: ${res.map((r) => r.status())} ${t.status}`;
+      expect(res.filter((r) => r.ok()), seen).toHaveLength(1);
+      expect(res.filter((r) => r.status() === 409), seen).toHaveLength(1);
+      expect(t.status, seen).toBe(res[0].ok() ? 'DELIVERED' : 'ON_HOLD');
+      expect(!!t.delivery, seen).toBe(res[0].ok());
+    }
+  });
+
+  test('Loaded does not revive a trip that is being cancelled', async ({ request }) => {
+    const { anita, trip, phone } = await openChat(request);
+    expect((await phone.post('/events', { type: 'REACHED_PICKUP' })).status()).toBe(200);
+    const cancel = await slowCancel(trip.id); // the cancel is written but not yet committed
+    const loaded = await phone.post('/events', { type: 'LOADED', eta: inDays(1) });
+    await cancel.done;
+    expect((await shipperTrip(anita, trip.id)).status).toBe('CANCELLED');
+    expect(loaded.status()).toBe(409);
   });
 });
 

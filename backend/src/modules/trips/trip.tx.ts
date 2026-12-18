@@ -5,6 +5,14 @@ import { audit } from '../../lib/audit';
 /** A client that can run queries: the shared client, or the transaction one action is confirmed in. */
 export type Db = Prisma.TransactionClient;
 
+/**
+ * Row lock on the trip, until the transaction ends. Take it before the trip is read: a second change of the same
+ * trip waits here, then reads what the first one saved. Call it only inside a transaction.
+ */
+export async function lockTrip(tx: Db, tripId: string): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM "Trip" WHERE id = ${tripId} FOR UPDATE`;
+}
+
 /** Set when the change was confirmed through the assistant: written into every audit row of that change. */
 export type AuditMeta = { actionId: string; conversationId: string };
 
