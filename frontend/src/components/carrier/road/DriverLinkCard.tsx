@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useApi } from '@/hooks/useApi';
@@ -34,24 +34,62 @@ export function DriverLinkCard({ load }: { load: LoadDetail }) {
   const { user } = useAuth();
   const toast = useToast();
   const status = useApi<LinkStatus>(`/carrier/loads/${load.id}/driver-link`);
-  const [link, setLink] = useState<string | null>(null);
+  const [link, setLinkState] = useState<{ url: string; expiresAt: string } | null>(null);
+  const madeHere = useRef(link);
+  const setLink = (l: { url: string; expiresAt: string } | null) => {
+    madeHere.current = l;
+    setLinkState(l);
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [shown, setShown] = useState<string | null>(null);
 
   const s = status.data;
+  const { reload } = status;
+
+  // A link made here is live only while the status says active with the same end date. A status that
+  // shows otherwise (cancelled, replaced by a colleague, ended by a driver swap) makes us forget it.
+  useEffect(() => {
+    const mine = madeHere.current;
+    if (s && mine && !(s.active && s.expiresAt && Date.parse(s.expiresAt) === Date.parse(mine.expiresAt)))
+      setLink(null);
+  }, [s]);
+
+  // Keep the state fresh (for "Opened"): when the window is back in view, and every 30 s while it is visible.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') reload();
+    };
+    const timer = setInterval(refresh, 30_000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [reload]);
+
   if (!s || (!s.canSend && !s.active)) return null;
 
   const phone = whatsappNumber(load.execution?.driverPhone);
   const unknown = s.active && !link;
 
-  /** The link to use: the one made in this visit, or a new one (which ends the earlier). */
+  /** The link to use: the one made in this visit if it is still live, else a new one (which ends the earlier). */
   const ensureLink = async (): Promise<string> => {
-    if (link) return link;
-    const r = await api<{ path: string }>(`/carrier/loads/${load.id}/driver-link`, { method: 'POST', json: {} });
-    const made = window.location.origin + r.path;
+    const mine = madeHere.current;
+    if (mine) {
+      const now = await api<LinkStatus>(`/carrier/loads/${load.id}/driver-link`);
+      if (now.active && now.expiresAt && Date.parse(now.expiresAt) === Date.parse(mine.expiresAt)) return mine.url;
+      setLink(null);
+    }
+    const r = await api<{ path: string; expiresAt: string }>(`/carrier/loads/${load.id}/driver-link`, {
+      method: 'POST',
+      json: {},
+    });
+    const made = { url: window.location.origin + r.path, expiresAt: r.expiresAt };
     setLink(made);
-    return made;
+    return made.url;
   };
   const fail = (err: unknown) =>
     setError(err instanceof ApiError ? err.body.message : 'Something went wrong. Please try again.');
@@ -61,6 +99,7 @@ export function DriverLinkCard({ load }: { load: LoadDetail }) {
     setShown(null);
     // Open the tab inside the click, then set its address: the browser would block a tab opened after the wait.
     const tab = phone ? window.open('about:blank', '_blank') : null;
+    if (tab) tab.opener = null; // the page it goes to must not reach back into this tab
     setBusy(true);
     try {
       const url = await ensureLink();
