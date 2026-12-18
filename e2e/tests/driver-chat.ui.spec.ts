@@ -176,6 +176,41 @@ test.describe('Driver chat: the card never hands out a link that has ended', () 
     expect((await driverPhone(request, tokenOf(second)).get()).status()).toBe(200);
   });
 
+  test('a status check that began before the link was made cannot drop it', async ({ page, request }) => {
+    const anita = await shipperHead(request);
+    const trip = await readyTrip(request, anita, await refs(anita));
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await loginUi(page, USERS.carrierTraffic, `/carrier/shipments/${trip.id}`);
+    await expect(card(page).getByText('No active link')).toBeVisible({ timeout: 60_000 });
+
+    // One check reads "no link" from the server, and its answer is held back until a link exists.
+    let release = () => {};
+    const held = new Promise<void>((ok) => (release = ok));
+    let reads = 0;
+    let posts = 0;
+    let late: Promise<unknown> | undefined;
+    await page.route('**/driver-link', async (r) => {
+      if (r.request().method() === 'POST') posts++;
+      if (r.request().method() !== 'GET' || reads++ > 0) return r.continue();
+      const answer = await r.fetch();
+      late = page.waitForResponse((res) => res.request() === r.request());
+      await held;
+      await r.fulfill({ response: answer });
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect.poll(() => !!late).toBe(true);
+    const sent = await copyLink(page);
+    await expect(card(page).getByText('Not opened yet')).toBeVisible();
+
+    release();
+    await late;
+    await page.evaluate(() => new Promise((ok) => setTimeout(ok, 300))); // let the card take the late answer in
+    await expect(card(page).getByText('Not opened yet')).toBeVisible();
+    await expect(card(page).getByText('Sending a new link ends the earlier one.')).toHaveCount(0);
+    expect(await copyLink(page)).toBe(sent);
+    expect(posts).toBe(1);
+  });
+
   test('the card shows Opened without a reload', async ({ page, request }) => {
     const anita = await shipperHead(request);
     const vijay = await asUser(request, USERS.carrier);

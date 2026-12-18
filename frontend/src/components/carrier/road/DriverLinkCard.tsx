@@ -1,9 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { useApi } from '@/hooks/useApi';
 import { useCanRun } from '@/hooks/useCanRun';
 import { dateTimeIST } from '@/utils/date.utils';
 import type { LoadDetail } from '@/types/carrier.types';
@@ -33,7 +32,18 @@ export function DriverLinkCard({ load }: { load: LoadDetail }) {
   const canRun = useCanRun();
   const { user } = useAuth();
   const toast = useToast();
-  const status = useApi<LinkStatus>(`/carrier/loads/${load.id}/driver-link`);
+  const [s, setStatus] = useState<LinkStatus | null>(null);
+  // Goes up when a link is made or cancelled here. A status asked for before that is out of date: ignore it.
+  const changes = useRef(0);
+  const reload = useCallback(async () => {
+    const asked = changes.current;
+    try {
+      const now = await api<LinkStatus>(`/carrier/loads/${load.id}/driver-link`);
+      if (asked === changes.current) setStatus(now);
+    } catch {
+      /* keep what is shown; the next check tries again */
+    }
+  }, [load.id]);
   const [link, setLinkState] = useState<{ url: string; expiresAt: string } | null>(null);
   const madeHere = useRef(link);
   const setLink = (l: { url: string; expiresAt: string } | null) => {
@@ -43,9 +53,6 @@ export function DriverLinkCard({ load }: { load: LoadDetail }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [shown, setShown] = useState<string | null>(null);
-
-  const s = status.data;
-  const { reload } = status;
 
   // A link made here is live only while the status says active with the same end date. A status that
   // shows otherwise (cancelled, replaced by a colleague, ended by a driver swap) makes us forget it.
@@ -60,6 +67,7 @@ export function DriverLinkCard({ load }: { load: LoadDetail }) {
     const refresh = () => {
       if (document.visibilityState === 'visible') reload();
     };
+    reload();
     const timer = setInterval(refresh, 30_000);
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
@@ -87,6 +95,7 @@ export function DriverLinkCard({ load }: { load: LoadDetail }) {
       method: 'POST',
       json: {},
     });
+    changes.current++;
     const made = { url: window.location.origin + r.path, expiresAt: r.expiresAt };
     setLink(made);
     return made.url;
@@ -115,7 +124,7 @@ export function DriverLinkCard({ load }: { load: LoadDetail }) {
           text: 'Copy the link and send it to the driver.',
         });
       }
-      status.reload();
+      reload();
     } catch (err) {
       tab?.close();
       fail(err);
@@ -136,7 +145,7 @@ export function DriverLinkCard({ load }: { load: LoadDetail }) {
       } catch {
         setShown(url); // no clipboard here: show it to select
       }
-      status.reload();
+      reload();
     } catch (err) {
       fail(err);
     } finally {
@@ -149,10 +158,11 @@ export function DriverLinkCard({ load }: { load: LoadDetail }) {
     setBusy(true);
     try {
       await api(`/carrier/loads/${load.id}/driver-link`, { method: 'DELETE' });
+      changes.current++;
       setLink(null);
       setShown(null);
       toast({ tone: 'success', title: 'Link cancelled.' });
-      status.reload();
+      reload();
     } catch (err) {
       fail(err);
     } finally {
