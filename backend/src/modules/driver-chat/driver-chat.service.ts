@@ -12,7 +12,7 @@ import {
   type EventInput,
   type PodInput,
 } from '../carrier/execution/on-road.service';
-import { notifyCarrier, tripNumber } from '../notifications/notification.service';
+import { notifyCarrier } from '../notifications/notification.service';
 import { driverStep, driverTripSelect, isDone, toDriverChatView, type DriverChatView } from './driver-chat.mapper';
 import { linkEnded, resolveDriverLink } from './driver-link.service';
 
@@ -58,11 +58,15 @@ async function inTurn<T>(tripId: string, run: () => Promise<T>): Promise<T> {
 }
 
 /** One driver update, then the fresh view. The link is checked again: it may have ended during a slow upload. */
-const update = (token: string, tripId: string, write: (carrierId: string, by: Actor) => Promise<unknown>) =>
+const update = (
+  token: string,
+  tripId: string,
+  write: (carrierId: string, by: Actor, tripNumber: string) => Promise<unknown>,
+) =>
   inTurn(tripId, async () => {
     const { trip, driver } = await resolveDriverLink(token);
     if (!trip.carrierId) throw linkEnded();
-    await write(trip.carrierId, actorFor(driver));
+    await write(trip.carrierId, actorFor(driver), trip.number);
     return driverChatView(trip, driver);
   });
 
@@ -80,14 +84,17 @@ const PROBLEM_TITLE: Record<ProblemInput['kind'], string> = {
   OTHER: 'Problem',
 };
 
-/** A problem from the road. Once it is saved, the carrier's bell rings: nobody there entered it, so nobody knows yet. */
+/**
+ * A problem from the road. Once it is saved, the carrier's bell rings: nobody there entered it, so nobody knows yet.
+ * After the save, only notifyCarrier runs, and it never throws: an alert must not fail a saved report.
+ */
 export const driverProblem = (token: string, tripId: string, d: ProblemInput) =>
-  update(token, tripId, async (carrierId, by) => {
+  update(token, tripId, async (carrierId, by, tripNumber) => {
     await reportProblem(tripId, carrierId, by, d);
     await notifyCarrier(carrierId, {
       kind: 'DRIVER_PROBLEM',
       tripId,
-      title: `${PROBLEM_TITLE[d.kind]} reported on ${await tripNumber(tripId)}`,
+      title: `${PROBLEM_TITLE[d.kind]} reported on ${tripNumber}`,
       body: `${by.name}: ${d.description}`,
     });
   });
