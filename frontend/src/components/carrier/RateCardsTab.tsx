@@ -13,6 +13,7 @@ import { Chip } from '@/components/ui/Chip';
 import { EmptyState, Skeleton } from '@/components/ui/Card';
 import { Drawer } from '@/components/ui/Drawer';
 import { SelectField, TextField } from '@/components/ui/Field';
+import { LocationField } from '@/components/carrier/road/LocationField';
 import { ChoiceChips, fromRupeeInput, toRupeeInput } from '@/components/ui/Choice';
 import { DataTable, td } from '@/components/masters/Table';
 import { FormError, useDrawerForm } from '@/hooks/useDrawerForm';
@@ -193,19 +194,21 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
           ))}
         </SelectField>
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <TextField
+          <LocationField
             label="From city"
             required
+            nameOnly
             value={d.form.origin}
-            onChange={(e) => d.set('origin', e.target.value)}
+            onChange={(v) => d.set('origin', v)}
             error={d.errors.origin}
             placeholder="e.g. Chennai"
           />
-          <TextField
+          <LocationField
             label="To city"
             required
+            nameOnly
             value={d.form.destination}
-            onChange={(e) => d.set('destination', e.target.value)}
+            onChange={(v) => d.set('destination', v)}
             error={d.errors.destination}
             placeholder="e.g. Bengaluru"
           />

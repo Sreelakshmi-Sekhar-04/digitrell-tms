@@ -5,6 +5,7 @@ import { NoCarrierPanel } from '@/components/trips/NoCarrierPanel';
 import { AwardedPanel, WaitingForLr } from '@/components/trips/TripWaitingPanels';
 import { ReadyPanel } from '@/components/trips/panels/ReadyPanel';
 import { TransitPanel } from '@/components/trips/panels/TransitPanel';
+import { DeliveryCodeCard } from '@/components/trips/panels/DeliveryCodeCard';
 import { PodReviewPanel } from '@/components/trips/panels/PodReviewPanel';
 import { PodAcceptedPanel } from '@/components/trips/panels/PodAcceptedPanel';
 import { InvoicePanel } from '@/components/trips/panels/InvoicePanel';
@@ -25,6 +26,7 @@ export function TripTaskPanel({ trip, onChanged }: TripPanelProps) {
     return (
       <>
         <TransitPanel trip={trip} onChanged={onChanged} />
+        <DeliveryCodeCard trip={trip} onChanged={onChanged} />
         <DelayNote trip={trip} />
       </>
     );

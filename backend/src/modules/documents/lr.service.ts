@@ -9,6 +9,14 @@ import { loadTrip } from '../tender/tender.service';
  * (`LrSeries.carrierId` = the carrier company id) and is never reused.
  */
 
+/** Carrier's additions to the LR; a field left undefined keeps its stored value. */
+export interface LrEntry {
+  ewayValidUntil?: Date | null;
+  chargedWeightKg?: number | null;
+  branch?: string | null;
+  remarks?: string | null;
+}
+
 export interface LrActor {
   id: string;
   name: string;
@@ -43,7 +51,7 @@ export async function issueLr(
   tripId: string,
   carrierCompanyId: string,
   by: LrActor | string,
-  o: { ewayBill?: string | null; replaces?: { id: string; reason: string }; number?: string } = {},
+  o: { ewayBill?: string | null; replaces?: { id: string; reason: string }; number?: string; lr?: LrEntry } = {},
 ) {
   const actor: LrActor =
     typeof by === 'string'
@@ -64,6 +72,7 @@ export async function issueLr(
   }
   if (!replaces && activeOf(trip.documents, 'LR')) throw wrongState('An LR is already issued for this shipment.');
   const eway = o.ewayBill ?? null;
+  const lr = o.lr ?? {};
   const lrNumber = await prisma.$transaction(async (tx) => {
     const number = o.number ?? (await nextLrNumber(tx, carrierCompanyId));
     const created = await tx.document.create({ data: { tripId: trip.id, kind: 'LR', number, issuedById: actor.id } });
@@ -86,9 +95,28 @@ export async function issueLr(
           where: { id: oldEway.id },
           data: { isVoid: true, voidedById: actor.id, voidedAt: new Date() },
         });
-      await tx.document.create({ data: { tripId: trip.id, kind: 'EWAY_BILL', number: eway, issuedById: actor.id } });
+      await tx.document.create({
+        data: {
+          tripId: trip.id,
+          kind: 'EWAY_BILL',
+          number: eway,
+          issuedById: actor.id,
+          validUntil: lr.ewayValidUntil ?? null,
+        },
+      });
+    } else if (oldEway && lr.ewayValidUntil !== undefined) {
+      await tx.document.update({ where: { id: oldEway.id }, data: { validUntil: lr.ewayValidUntil } });
     }
-    await tx.trip.update({ where: { id: trip.id }, data: { status: 'READY_FOR_PICKUP', lastUpdateAt: new Date() } });
+    await tx.trip.update({
+      where: { id: trip.id },
+      data: {
+        status: 'READY_FOR_PICKUP',
+        lastUpdateAt: new Date(),
+        ...(lr.chargedWeightKg !== undefined ? { chargedWeightKg: lr.chargedWeightKg } : {}),
+        ...(lr.branch !== undefined ? { lrBranch: lr.branch } : {}),
+        ...(lr.remarks !== undefined ? { lrRemarks: lr.remarks } : {}),
+      },
+    });
     return number;
   });
   const ewayShown = eway ?? activeOf(trip.documents, 'EWAY_BILL')?.number ?? 'to follow';
@@ -109,65 +137,18 @@ export async function reissueLr(
   tripId: string,
   carrierCompanyId: string,
   by: LrActor | string,
-  o: { reason: string; ewayBill?: string | null },
+  o: { reason: string; ewayBill?: string | null; lr?: LrEntry },
 ) {
   const trip = await loadTrip(tripId);
   if (trip.carrierId !== carrierCompanyId) throw new HttpError(404, 'NOT_FOUND', 'Shipment not found.');
   const cur = activeOf(trip.documents, 'LR');
   if (!cur) throw wrongState('There is no LR to void.');
-  return issueLr(tripId, carrierCompanyId, by, { ewayBill: o.ewayBill, replaces: { id: cur.id, reason: o.reason } });
+  return issueLr(tripId, carrierCompanyId, by, {
+    ewayBill: o.ewayBill,
+    lr: o.lr,
+    replaces: { id: cur.id, reason: o.reason },
+  });
 }
 
-/** One line per material, e.g. "Biscuits – 500 Cartons (40×30×30 cm)"; old trips fall back to the material text. */
-const materialLines = (trip: Awaited<ReturnType<typeof loadTrip>>) => {
-  if (!trip.materials.length) return esc(trip.material ?? '—');
-  const lines = trip.materials.map((m) => {
-    const dims = m.dimUnit
-      ? ` (${[m.length, m.width, m.height].map((d) => Number(String(d))).join('×')} ${m.dimUnit})`
-      : '';
-    return esc(`${m.name} – ${m.packageQty.toLocaleString('en-IN')} ${m.packageUnit}${dims}`);
-  });
-  return `<div style="overflow-wrap:anywhere">${lines.join('<br>')}</div>${trip.oversized ? '<div class="note">Oversized cargo</div>' : ''}`;
-};
-
-const esc = (s: unknown) =>
-  String(s ?? '').replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
-  );
-
-/** Printable lorry receipt (HTML). Shows the current LR, or a VOID watermark when the number was voided. Callers check access first. */
-export async function lrHtml(tripId: string) {
-  const trip = await loadTrip(tripId);
-  const lr = activeOf(trip.documents, 'LR') ?? [...trip.documents].reverse().find((x) => x.kind === 'LR');
-  if (!lr) throw new HttpError(404, 'NOT_FOUND', 'No LR has been issued for this shipment yet.');
-  const eway = activeOf(trip.documents, 'EWAY_BILL');
-  const date = lr.createdAt.toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'Asia/Kolkata',
-  });
-  const addr = (a: { name: string; line1: string; city: string } | null) =>
-    a ? `${esc(a.name)}<br>${esc(a.line1)}, ${esc(a.city)}` : '—';
-  const weight = trip.weightKg != null ? `${(Number(trip.weightKg.toString()) / 1000).toLocaleString('en-IN')} t` : '—';
-  const cell = (label: string, value: string) =>
-    `<div class="c"><div class="l">${label}</div><div class="v">${value}</div></div>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LR ${esc(lr.number)}</title>
-<style>body{font-family:Arial,Helvetica,sans-serif;color:#17202a;margin:24px auto;max-width:760px;padding:0 16px}header{display:flex;justify-content:space-between;border-bottom:2px solid #17202a;padding-bottom:10px;margin-bottom:14px}
-h1{font-size:18px;margin:0}.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}.c{border:1px solid #c8ced6;border-radius:6px;padding:8px 10px}.l{font-size:11px;color:#5b6572;text-transform:uppercase}.v{font-size:14px;margin-top:2px}
-.void{color:#b42318;font-size:28px;font-weight:700;border:3px solid #b42318;display:inline-block;padding:0 10px;transform:rotate(-6deg);margin-top:6px}.note{color:#b42318}.sign{margin-top:40px;display:flex;justify-content:space-between;font-size:12px;color:#5b6572}
-@media print{body{margin:0}}</style></head><body>
-<header><div><h1>Lorry receipt</h1><div>${esc(trip.carrier?.name)}</div></div>
-<div style="text-align:right"><div style="font-size:20px;font-weight:700">${esc(lr.number)}</div><div>Date ${esc(date)}</div>${lr.isVoid ? '<div class="void">VOID</div>' : ''}</div></header>
-<div class="g">
-${cell('Consignor (pickup)', addr(trip.pickupAddress))}${cell('Consignee (drop)', addr(trip.dropAddress))}
-${cell('Carrier', esc(trip.carrier?.name))}${cell('Shipment', esc(trip.number))}
-${cell('Truck', esc(trip.truckNumber ?? '—'))}${cell('Driver', `${esc(trip.driverName ?? '—')}${trip.driverPhone ? ' · ' + esc(trip.driverPhone) : ''}`)}
-${cell('Material', materialLines(trip))}${cell('Weight', esc(weight))}
-${cell('Reference', esc(trip.reference ?? '—'))}${cell('E-way bill', esc(eway?.number ?? 'To follow'))}
-</div>
-${lr.isVoid ? `<p class="note">Voided: ${esc(lr.voidReason)}</p>` : ''}
-<div class="sign"><div>Consignor signature</div><div>Driver signature</div><div>Consignee signature</div></div>
-</body></html>`;
-}
+/** Printable lorry receipt (HTML). */
+export { lrHtml } from './lr.html';

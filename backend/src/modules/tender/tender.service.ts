@@ -6,6 +6,7 @@ import { audit } from '../../lib/audit';
 import { getPolicy } from '../policies/policy.service';
 import { inr } from '../../utils/format.utils';
 import { broadcastEligible, matchContractLines } from './sourcing.service';
+import { assertCapacityTx } from '../masters/capacity.service';
 import { notifyCarrier, notifyOfferToCarrier, notifyShipper, tripNumber } from '../notifications/notification.service';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../trips/trip.tx';
 
@@ -159,7 +160,12 @@ export async function openOffer(tx: Tx, tripId: string, carrierId: string) {
   )
     throw OFFER_CLOSED();
   const link = await tx.shipperCarrier.findFirst({
-    where: { shipperId: quote.trip.shipperId, carrierId, isActive: true, carrier: { status: { in: ['ACTIVE', 'INVITED'] } } },
+    where: {
+      shipperId: quote.trip.shipperId,
+      carrierId,
+      isActive: true,
+      carrier: { status: { in: ['ACTIVE', 'INVITED'] } },
+    },
     select: { carrierId: true },
   });
   if (!link) throw new HttpError(409, 'OFFER_CLOSED', 'This shipper no longer works with you.');
@@ -189,7 +195,13 @@ interface AwardInfo {
  * Awards a QUOTED row inside the caller's transaction (after lockOpenTrip): trip AWARDED, quote
  * AWARDED + isWinner, other QUOTED -> LOST, REQUESTED/QUEUED -> WITHDRAWN. `userId` null = the tender agent.
  */
-async function awardInTx(tx: Tx, tripId: string, quoteId: string, userId: string | null, now: Date): Promise<AwardInfo> {
+async function awardInTx(
+  tx: Tx,
+  tripId: string,
+  quoteId: string,
+  userId: string | null,
+  now: Date,
+): Promise<AwardInfo> {
   const quote = await tx.quote.findUniqueOrThrow({
     where: { id: quoteId },
     include: { carrier: { select: { name: true } } },
@@ -462,7 +474,9 @@ export async function afterRoundClosed(tripId: string, r: RoundResult, meta?: Au
       kind: 'OFFERS_EXHAUSTED',
       tripId,
       title: `${broadcast ? 'No quotes' : 'No carrier accepted'} for ${t.number} (${lane})`,
-      body: broadcast ? 'Broadcast again or cancel the shipment.' : 'Broadcast now to more carriers or cancel the shipment.',
+      body: broadcast
+        ? 'Broadcast again or cancel the shipment.'
+        : 'Broadcast now to more carriers or cancel the shipment.',
     });
   }
 }
@@ -514,6 +528,20 @@ export async function acceptOfferTx(db: Db, tripId: string, carrierId: string, u
   if (quote.trip.sourcingMode === 'BROADCAST')
     throw new HttpError(409, 'USE_QUOTE', 'This shipment takes quotes: send your rate instead.');
   if (quote.amount == null) throw OFFER_CLOSED();
+  if (quote.trip.sourcingMode === 'CONTRACT') {
+    const route = await db.trip.findUniqueOrThrow({
+      where: { id: tripId },
+      select: {
+        shipperId: true,
+        pickupDate: true,
+        truckType: true,
+        bodyType: true,
+        pickupAddress: { select: { city: true } },
+        dropAddress: { select: { city: true } },
+      },
+    });
+    await assertCapacityTx(db, route, carrierId);
+  }
   const trip = await db.trip.updateMany({
     where: { id: tripId, status: 'QUOTES_REQUESTED', carrierId: null, cancelledAt: null },
     data: {
@@ -712,7 +740,8 @@ export async function awardQuote(
   const amount = toNumber(q.amount)!;
   const user = await prisma.user.findUniqueOrThrow({ where: { id: actor.id }, select: { approvalLimit: true } });
   const limit = toNumber(user.approvalLimit);
-  if (limit != null && amount <= limit) return { pending: false as const, ...(await awardQuoteNow(tripId, actor, quoteId, reason)) };
+  if (limit != null && amount <= limit)
+    return { pending: false as const, ...(await awardQuoteNow(tripId, actor, quoteId, reason)) };
 
   const approval = await prisma.$transaction(async (tx) => {
     await lockOpenTrip(tx, tripId, now);
@@ -740,7 +769,7 @@ export async function awardQuote(
     kind: 'AWARD_APPROVAL',
     tripId,
     title: `Approve awarding ${trip.number} to ${q.carrier.name} at ${inr(amount)}`,
-    body: 'The amount is above the requester\'s approval limit.',
+    body: "The amount is above the requester's approval limit.",
   });
   return { pending: true as const, approvalId: approval.id };
 }
@@ -838,7 +867,12 @@ export async function rejectAwardTx(
   });
   const p = approval.payload as { amount?: number };
   return async (meta) => {
-    await auditWith(meta)(actor.id, 'AWARD_REJECTED', { amount: p.amount ?? null }, { tripId: approval.tripId!, reason });
+    await auditWith(meta)(
+      actor.id,
+      'AWARD_REJECTED',
+      { amount: p.amount ?? null },
+      { tripId: approval.tripId!, reason },
+    );
   };
 }
 
@@ -900,6 +934,10 @@ export async function broadcastNow(tripId: string, shipperId: string, actor: Act
             respondedById: null,
             declineReason: null,
             isWinner: false,
+            // A counter offer from the earlier round does not carry over.
+            counterFreight: null,
+            additionalCharges: null,
+            counterReason: null,
           },
         });
         if (upd.count === 1) {

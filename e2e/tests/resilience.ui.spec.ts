@@ -18,22 +18,25 @@ test.describe('When the network or server fails', () => {
 
   test('a server error while saving keeps what was typed', async ({ page }) => {
     await loginUi(page, USERS.shipperHead, '/masters?tab=addresses');
-    await page.getByRole('button', { name: '+ Add address' }).click();
+    await page.getByRole('button', { name: '+ Add location' }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByLabel(/^Short name/).fill('Server Error Test');
+    await dialog.getByLabel(/^Location name/).fill('Server Error Test');
     await dialog.getByLabel(/^City/).fill('Chennai');
     await dialog.getByLabel(/^Street address/).fill('Anna Salai');
-    await dialog.getByText('Drop', { exact: true }).click();
+    await dialog.getByText('Delivery', { exact: true }).click();
+    await dialog.getByLabel(/^Company \/ consignee name/).fill('Test Consignee Pvt Ltd');
+    await dialog.getByLabel(/^State/).selectOption('Tamil Nadu');
+    await dialog.getByLabel(/^PIN code/).fill('600002');
     await page.route('**/api/addresses', (route) =>
       route.request().method() === 'POST'
         ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'INTERNAL', message: 'Something went wrong on our side. Please try again.' } }) })
         : route.continue(),
     );
-    await dialog.getByRole('button', { name: 'Save address' }).click();
+    await dialog.getByRole('button', { name: 'Save location' }).click();
     await expect(dialog.getByRole('alert').filter({ hasText: 'Something went wrong on our side. Please try again.' })).toBeVisible();
-    await expect(dialog.getByLabel(/^Short name/)).toHaveValue('Server Error Test');
+    await expect(dialog.getByLabel(/^Location name/)).toHaveValue('Server Error Test');
     await page.unroute('**/api/addresses');
-    await dialog.getByRole('button', { name: 'Save address' }).click();
+    await dialog.getByRole('button', { name: 'Save location' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Server Error Test added.' })).toBeVisible();
   });
 
@@ -64,10 +67,10 @@ test.describe('Keyboard only', () => {
     await page.goto('/masters');
     await page.getByRole('tab', { name: 'Lanes' }).focus();
     await page.keyboard.press('ArrowRight');
-    await expect(page.getByRole('tab', { name: 'Addresses' })).toBeFocused();
-    await expect(page.getByRole('tab', { name: 'Addresses' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: 'Locations' })).toBeFocused();
+    await expect(page.getByRole('tab', { name: 'Locations' })).toHaveAttribute('aria-selected', 'true');
 
-    await page.getByRole('button', { name: '+ Add address' }).press('Enter');
+    await page.getByRole('button', { name: '+ Add location' }).press('Enter');
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);

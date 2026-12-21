@@ -5,6 +5,8 @@ import { useCall } from '@/hooks/useCall';
 import { useCanRun } from '@/hooks/useCanRun';
 import { ERR_BOX } from '@/constants/carrier.constants';
 import { localToIso } from '@/utils/date.utils';
+import { etaNeedsReason } from '@/constants/carrier.reasons';
+import { DelayReasonFields } from '@/components/carrier/road/DelayReasonFields';
 import type { LoadDetail } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
@@ -14,6 +16,7 @@ import { LocationField } from '@/components/carrier/road/LocationField';
 import { EventTimeline } from '@/components/carrier/road/EventTimeline';
 import { RoadFacts } from '@/components/carrier/road/RoadFacts';
 import { ProblemForm } from '@/components/carrier/road/ProblemForm';
+import { DeliveryAtDrop } from '@/components/carrier/road/DeliveryAtDrop';
 
 /** Ready for pickup and In transit: record the steps in order, show the timeline. */
 export function RoadPanel({ load, onDone }: { load: LoadDetail; onDone: () => void }) {
@@ -24,19 +27,21 @@ export function RoadPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
   const [eta, setEta] = useState('');
   const [where, setWhere] = useState('');
   const [locEta, setLocEta] = useState('');
+  const [reasonCat, setReasonCat] = useState('');
+  const [reasonNote, setReasonNote] = useState('');
   const [good, setGood] = useState('');
   const [damaged, setDamaged] = useState('0');
   const [remarks, setRemarks] = useState('');
+  const [otp, setOtp] = useState('');
   const [problem, setProblem] = useState(false);
   const post = (path: string, body: unknown, ok: string) => c.run(`/carrier/loads/${load.id}/${path}`, body, ok);
+  // Hint only: the server decides whether the reason is required and answers 422 REASON_REQUIRED.
+  const reasonNeeded = etaNeedsReason(locEta, x.tracking.promisedEta, x.tracking.eta) || c.code === 'REASON_REQUIRED';
   const reachedPickup = x.tracking.reachedPickup;
   const reachedDrop = x.tracking.reachedDrop;
   const pickupCity = load.pickup?.city;
   const dropCity = load.drop?.city;
-  const tripCities = useMemo(
-    () => [pickupCity, dropCity].filter((s): s is string => !!s),
-    [pickupCity, dropCity],
-  );
+  const tripCities = useMemo(() => [pickupCity, dropCity].filter((s): s is string => !!s), [pickupCity, dropCity]);
 
   return (
     <Card className="p-5">
@@ -124,15 +129,33 @@ export function RoadPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
                     onChange={(e) => setLocEta(e.target.value)}
                   />
                 </div>
+                {locEta && (
+                  <DelayReasonFields
+                    category={reasonCat}
+                    note={reasonNote}
+                    required={reasonNeeded}
+                    errors={{ category: c.fields.category, note: c.fields.note }}
+                    onCategory={setReasonCat}
+                    onNote={setReasonNote}
+                  />
+                )}
                 <Button
                   variant="secondary"
                   loading={c.busy}
                   onClick={() =>
                     post(
                       'events',
-                      { type: 'LOCATION', location: where, eta: localToIso(locEta) },
+                      {
+                        type: 'LOCATION',
+                        location: where,
+                        eta: localToIso(locEta),
+                        reason:
+                          locEta && reasonCat
+                            ? { category: reasonCat, note: reasonNote.trim() || undefined }
+                            : undefined,
+                      },
                       'Location updated.',
-                    ).then((ok) => ok && (setWhere(''), setLocEta('')))
+                    ).then((ok) => ok && (setWhere(''), setLocEta(''), setReasonCat(''), setReasonNote('')))
                   }
                 >
                   Update location
@@ -148,49 +171,7 @@ export function RoadPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
               </div>
             </>
           )}
-          {!ready && reachedDrop && (
-            <div>
-              <h3 className="mb-2 text-sm font-bold">Delivered</h3>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <TextField
-                  label="Units in good order"
-                  required
-                  inputMode="numeric"
-                  value={good}
-                  error={c.fields.goodQty}
-                  onChange={(e) => setGood(e.target.value)}
-                />
-                <TextField
-                  label="Damaged or short"
-                  required
-                  inputMode="numeric"
-                  value={damaged}
-                  error={c.fields.damagedQty}
-                  onChange={(e) => setDamaged(e.target.value)}
-                />
-                <TextField
-                  label="Remarks"
-                  optional
-                  value={remarks}
-                  error={c.fields.remarks}
-                  onChange={(e) => setRemarks(e.target.value)}
-                />
-              </div>
-              <Button
-                className="mt-3"
-                loading={c.busy}
-                onClick={() =>
-                  post(
-                    'delivered',
-                    { goodQty: good, damagedQty: damaged, remarks: remarks || undefined },
-                    'Delivered. Next: upload the signed POD.',
-                  )
-                }
-              >
-                Mark delivered
-              </Button>
-            </div>
-          )}
+          {!ready && reachedDrop && <DeliveryAtDrop load={load} onDone={onDone} />}
           {!ready && !problem && (
             <div>
               <Button variant="ghost" onClick={() => setProblem(true)}>

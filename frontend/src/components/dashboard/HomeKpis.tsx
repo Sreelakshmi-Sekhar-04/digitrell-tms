@@ -48,19 +48,42 @@ function Tile({
   );
 }
 
+/** One Home tile, as a link when `href` is given. The carrier Home uses this so both desks share the same tile. */
+export function KpiTile({ href, ...tile }: React.ComponentProps<typeof Tile> & { href?: string }) {
+  return href ? (
+    <Link href={href} className={card}>
+      <Tile {...tile} />
+    </Link>
+  ) : (
+    <div className={card}>
+      <Tile {...tile} />
+    </div>
+  );
+}
+
 /**
  * Four live tiles; each is a link to the filtered shipment list (the same rules count and filter, see
  * backend trips/trip-attention.ts). No monthly figures, no comparisons.
  *  - In transit: status IN_TRANSIT. "Moving as expected" = not delayed and not at risk.
- *  - Arriving today: promised ETA (else current ETA) is today in India time, not yet delivered.
+ *  - Quotes to award: trips with at least one quote, no carrier awarded and no award approval pending.
  *  - Delayed / at risk: delayed = past ETA and not delivered; at risk = in transit, due within 6 h.
  *    Missing tracking updates are a separate exception, not a delay.
- *  - PODs to review: delivered shipments whose POD has not been reviewed.
+ *  - PODs to review: delivered shipments whose carrier has uploaded the POD and you have not reviewed it.
  */
 export function HomeKpis({ t }: { t: HomeToday }) {
   const late = t.delayed + t.atRisk;
   return (
     <KpiGrid>
+      <Link href="/shipments?view=to_award" className={card}>
+        <Tile
+          icon="gavel"
+          tint="green"
+          label="Quotes to award"
+          value={String(t.toAward)}
+          note={t.toAward ? (t.toAwardClosingToday ? `${t.toAwardClosingToday} closing today` : 'Compare and award') : 'Nothing to award'}
+          tone={t.toAwardClosingToday ? 'warn' : 'muted'}
+        />
+      </Link>
       <Link href="/shipments?view=in_transit" className={card}>
         <Tile
           icon="truck"
@@ -70,9 +93,6 @@ export function HomeKpis({ t }: { t: HomeToday }) {
           note={t.inTransit ? `${t.movingAsExpected} moving as expected` : 'Nothing on the road'}
           tone="muted"
         />
-      </Link>
-      <Link href="/shipments?view=arriving_today" className={card}>
-        <Tile icon="clock" tint="teal" label="Arriving today" value={String(t.arrivingToday)} note={`${t.deliveredToday} delivered today`} tone="muted" />
       </Link>
       <Link href="/shipments?view=late" className={card}>
         <Tile
@@ -90,7 +110,7 @@ export function HomeKpis({ t }: { t: HomeToday }) {
           tint="purple"
           label="PODs to review"
           value={String(t.podsPending)}
-          note={t.podsPending ? 'Delivered, waiting for you' : 'All reviewed'}
+          note={t.podsPending ? 'POD uploaded, waiting for you' : 'All reviewed'}
           tone="muted"
         />
       </Link>

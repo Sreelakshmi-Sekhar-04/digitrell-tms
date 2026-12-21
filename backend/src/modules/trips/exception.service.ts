@@ -1,3 +1,4 @@
+import { markInsightsStale } from '../../lib/insight-records';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { HttpError, badRequest, forbidden, notFound } from '../../errors/http-error';
@@ -209,6 +210,7 @@ export async function editBookingTx(db: Db, tripId: string, shipperId: string, a
   return {
     requoted: restart,
     after: async (meta?: AuditMeta) => {
+      markInsightsStale(trip.shipperId, trip.carrierId);
       await restarted?.after(meta);
       await auditWith(meta)(
         actor.id,
@@ -248,6 +250,7 @@ export async function extendDeadlineTx(db: Db, tripId: string, shipperId: string
     deadline,
     carrierName: offers.map((q) => q.carrier.name).join(', '),
     after: async (meta?: AuditMeta) => {
+      markInsightsStale(trip.shipperId, trip.carrierId);
       await auditWith(meta)(
         actor.id,
         'DEADLINE_EXTENDED',
@@ -345,6 +348,7 @@ export async function reportExceptionTx(
     return {
       exceptionId: notice.id,
       after: async (meta?: AuditMeta) => {
+        markInsightsStale(trip.shipperId, trip.carrierId);
         await auditWith(meta)(
           by,
           'DELAY_NOTICE',
@@ -360,6 +364,7 @@ export async function reportExceptionTx(
   return {
     exceptionId: ex.id,
     after: async (meta?: AuditMeta) => {
+      markInsightsStale(trip.shipperId, trip.carrierId);
       const audit = auditWith(meta);
       await audit(by, 'EXCEPTION_REPORTED', { kind, description }, { tripId: trip.id });
       if (proposal)
@@ -391,6 +396,7 @@ export async function proposeFixTx(
 ): Promise<After> {
   const ex = await db.tripException.findUnique({ where: { id: exceptionId } });
   if (!ex) throw notFound('No such exception.');
+  if (ex.kind === 'REFUSED') throw conflictWith('SHIPPER_DECIDES', 'The shipper decides what happens after a refusal.');
   if (!['OPEN', 'AWAITING_SHIPPER', 'REJECTED'].includes(ex.status))
     throw conflictWith('WRONG_STATE', 'This problem is already being fixed or resolved.');
   const trip = await loadTrip(ex.tripId, undefined, db);
@@ -479,6 +485,7 @@ export async function resolveExceptionTx(
 ): Promise<After> {
   const ex = await db.tripException.findUnique({ where: { id: exceptionId } });
   if (!ex) throw notFound('No such exception.');
+  if (ex.kind === 'REFUSED') throw conflictWith('SHIPPER_DECIDES', 'The shipper decides what happens after a refusal.');
   if (!['OPEN', 'APPROVED'].includes(ex.status))
     throw conflictWith(
       'NOT_APPROVED',

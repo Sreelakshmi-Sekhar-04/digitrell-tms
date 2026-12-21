@@ -1,6 +1,8 @@
 import type { SessionUser } from '@/types/auth.types';
-import { CARRIER_ROLE_OPTIONS, CLASS_RANK, LIGHT_BODIES } from '@/constants/carrier.constants';
+import { CARRIER_ROLE_OPTIONS, CLASS_RANK, INDIAN_STATE_CODES, LIGHT_BODIES } from '@/constants/carrier.constants';
 import type {
+  AssignDriver,
+  AssignTruck,
   CarrierPolicy,
   CarrierProfile,
   CarrierUser,
@@ -19,6 +21,34 @@ import { dateTimeIST, istDayOf, timeIST } from '@/utils/date.utils';
 import { prettyPhone, rupees } from '@/utils/format.utils';
 import { toRupeeInput } from '@/components/ui/Choice';
 
+/**
+ * The truck number's problem, or '' when it looks right. Same rules as the server's checkTruckNumber
+ * (utils/carrier.utils.ts), which checks again and also refuses duplicates.
+ */
+export function truckNumberError(raw: string, today = new Date()): string {
+  const s = raw.replace(/[\s-]/g, '').toUpperCase();
+  if (!s) return 'Enter the truck number.';
+  const bad = Array.from(new Set(s.replace(/[A-Z0-9]/g, '')));
+  if (bad.length)
+    return `Use only letters and digits (spaces and hyphens are fine), not ${bad.map((c) => `"${c}"`).join(', ')}.`;
+  const bh = s.match(/^(\d{2})BH(\d{4})([A-Z]{1,2})$/);
+  if (bh) {
+    if (Number(bh[1]) < 21 || Number(bh[1]) > today.getFullYear() % 100)
+      return `${bh[1]} is not a Bharat series year. BH numbers start with the year of registration, 21 or later.`;
+    if (/[IO]/.test(bh[3])) return 'Bharat series letters never use I or O. Check the number on the RC.';
+    return Number(bh[2]) ? '' : 'The 4-digit number cannot be 0000.';
+  }
+  const m = s.match(/^([A-Z]{2})(\d{1,2})([A-Z]{0,3})(\d{4})$/);
+  const state = s.slice(0, 2);
+  if (/^[A-Z]{2}/.test(s) && !INDIAN_STATE_CODES.includes(state))
+    return `${state} is not an Indian state code. Enter the number as on the RC.`;
+  if (m) {
+    if (!Number(m[2])) return 'The RTO code cannot be 0 or 00.';
+    return Number(m[4]) ? '' : 'The 4-digit number cannot be 0000.';
+  }
+  return 'Enter the number as on the RC, e.g. TN 09 BX 4471 or 22 BH 1234 AA.';
+}
+
 export const carrierRoleLabel = (r: string) => CARRIER_ROLE_OPTIONS.find((o) => o.value === r)?.label ?? r;
 
 export function licenceCovers(
@@ -30,6 +60,29 @@ export function licenceCovers(
   const kg = truck.capacityKg;
   const need = kg != null && kg > 0 ? (kg <= 7500 && light ? 1 : kg <= 12000 ? 2 : 3) : light ? 1 : 3;
   return (CLASS_RANK[licenceClass] ?? 0) >= need;
+}
+
+/**
+ * The truck and driver to pre-select for a load (both may be undefined when none can take it).
+ * Truck: the right type with all documents valid before one with papers expiring, preferring a truck
+ * whose usual driver is free and licensed for it. Driver: that usual driver, else the free driver whose
+ * licence covers the truck with the lowest class, so heavier licences stay free for bigger trucks.
+ */
+export function suggestAssignment(trucks: AssignTruck[], drivers: AssignDriver[]) {
+  const freeFor = (t: AssignTruck) => drivers.filter((d) => d.status === 'FREE' && licenceCovers(d.licenceClass, t));
+  const usualFor = (t: AssignTruck) => freeFor(t).find((d) => d.id === t.usualDriverId);
+  const ready = trucks.filter((t) => t.matchesType && (t.status === 'READY' || t.status === 'EXPIRING'));
+  const ordered = [...ready.filter((t) => t.status === 'READY'), ...ready.filter((t) => t.status === 'EXPIRING')];
+  const truck = ordered.find((t) => usualFor(t)) ?? ordered.find((t) => freeFor(t).length > 0) ?? ordered[0];
+  if (!truck) return { truck: undefined, driver: undefined };
+  const driver =
+    usualFor(truck) ??
+    [...freeFor(truck)].sort(
+      (a, b) =>
+        (CLASS_RANK[a.licenceClass ?? ''] ?? 9) - (CLASS_RANK[b.licenceClass ?? ''] ?? 9) ||
+        a.name.localeCompare(b.name),
+    )[0];
+  return { truck, driver };
 }
 
 export function hasRole(user: SessionUser | null, ...roles: string[]) {

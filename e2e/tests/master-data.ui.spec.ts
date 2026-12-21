@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { NAV, USERS, asUser, expect, loginUi, test, uniq } from './helpers';
+import { NAV, USERS, asUser, expect, loginUi, test, uniq, LOC } from './helpers';
 import { carrierAccepts, reportAt } from './trips.helpers';
 
 /** A field by its visible label, ignoring the "*" / "(optional)" suffix. */
@@ -18,8 +18,8 @@ test.describe('Navigation', () => {
     await mainNav(page).getByRole('link', { name: 'Master data' }).click();
     await expect(page).toHaveURL(/\/masters$/);
     await expect(page.getByRole('heading', { name: 'Master data', level: 1 })).toBeVisible();
-    await expect(page.getByRole('tab')).toHaveText(['Carriers', 'Rate cards', 'Lanes', 'Addresses', 'Users and roles']);
-    for (const [tab, button] of [['Carriers', '+ Add carrier'], ['Rate cards', '+ Add rate card'], ['Lanes', '+ Add lane'], ['Addresses', '+ Add address'], ['Users and roles', '+ Add user']]) {
+    await expect(page.getByRole('tab')).toHaveText(['Carriers', 'Rate cards', 'Capacity', 'Lanes', 'Locations', 'Users and roles']);
+    for (const [tab, button] of [['Carriers', '+ Add carrier'], ['Rate cards', '+ Add rate card'], ['Capacity', '+ Add commitment'], ['Lanes', '+ Add lane'], ['Locations', '+ Add location'], ['Users and roles', '+ Add user']]) {
       await page.getByRole('tab', { name: tab }).click();
       await expect(page.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true');
       await expect(page.getByRole('button', { name: button })).toBeVisible();
@@ -42,8 +42,8 @@ test('master data to booking: carrier → rate card → lane → booking asks th
   const dropCity = `Tirunelveli ${tag}`.replace(/\b\w/g, (c) => c.toUpperCase());
   // Addresses for the booking (the address tab has its own tests).
   const anita = await asUser(request, USERS.shipperHead);
-  const pickup = (await (await anita.post('/addresses', { name: `Madurai Mill ${tag}`, city: 'Madurai', line1: 'Kappalur Industrial Estate', kind: 'PICKUP' })).json()).address;
-  const drop = (await (await anita.post('/addresses', { name: `Tirunelveli DC ${tag}`, city: dropCity, line1: 'Gangaikondan SIPCOT', kind: 'DROP' })).json()).address;
+  const pickup = (await (await anita.post('/addresses', { ...LOC, name: `Madurai Mill ${tag}`, city: 'Madurai', line1: 'Kappalur Industrial Estate', kind: 'PICKUP' })).json()).address;
+  const drop = (await (await anita.post('/addresses', { ...LOC, name: `Tirunelveli DC ${tag}`, city: dropCity, line1: 'Gangaikondan SIPCOT', kind: 'DROP' })).json()).address;
 
   // 1. Create a carrier.
   await loginUi(page, USERS.shipperHead, '/masters');
@@ -133,9 +133,9 @@ test('master data to booking: carrier → rate card → lane → booking asks th
   await page.getByRole('button', { name: 'Clear' }).click();
   await page.getByRole('radio', { name: /^Broadcast/ }).check();
   await field(page, 'Pickup').selectOption({ label: `${pickup.name}, Madurai` });
-  await field(page, 'Drop').selectOption({ label: `${drop.name}, ${dropCity}` });
+  await field(page, 'Delivery').selectOption({ label: `${drop.name}, ${dropCity}` });
   await page.locator('[data-testid="truck-suggestion"][data-truck="17ft"]').click();
-  await field(page, 'Weight').fill('6');
+  await field(page, 'Total weight (declared)').fill('6');
   await field(page, 'Reporting time').fill(reportAt());
   await field(page, 'Material name').fill('Cotton yarn bales');
   await field(page, 'Qty').fill('10');

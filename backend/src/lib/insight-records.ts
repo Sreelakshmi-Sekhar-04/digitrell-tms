@@ -39,6 +39,11 @@ const lastSync = new Map<string, number>();
 /** A run in progress per company and side; a second caller waits for it instead of reading half-written rows. */
 const inFlight = new Map<string, Promise<void>>();
 
+/** A trip changed (problem reported, reason added): both companies get fresh insights on their next request. */
+export function markInsightsStale(...companyIds: (string | null | undefined)[]) {
+  for (const id of companyIds) if (id) for (const side of ['SHIPPER', 'CARRIER']) lastSync.delete(`${side}:${id}`);
+}
+
 const fingerprintOf = (s: Signal) =>
   createHash('sha1')
     .update(JSON.stringify([s.severity, s.metric, s.comparison ?? null, s.facts, s.period]))

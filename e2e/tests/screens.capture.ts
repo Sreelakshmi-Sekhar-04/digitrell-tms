@@ -31,7 +31,7 @@ test('capture key screens', async ({ page, request }) => {
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await shot('01-login');
   await loginUi(page, USERS.shipperHead);
-  await expect(page.getByRole('heading', { name: 'Needs your decision' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Needs your action' })).toBeVisible();
   await shot('02-home');
   await page.goto('/shipments');
   await expect(page.getByRole('table', { name: 'Shipments' })).toBeVisible();
@@ -77,7 +77,7 @@ test('capture key screens', async ({ page, request }) => {
   await shot('13-activity-log');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Needs your decision' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Needs your action' })).toBeVisible();
   await shot('14-phone-home');
   await page.goto(`/shipments/${compare.id}`);
   await expect(page.getByRole('heading', { name: 'Accepted by Deccan Freight Carriers at ₹43,800 (contract rate)' })).toBeVisible();

@@ -7,7 +7,7 @@ import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useApi } from '@/hooks/useApi';
 import { clearBookingDraft, useBookingDraft } from '@/hooks/useBookingDraft';
-import { rupees } from '@/utils/format.utils';
+import { prettyPhone, rupees } from '@/utils/format.utils';
 import { timeIST } from '@/utils/date.utils';
 import { bookingBody, budgetNumber, receiverPhoneError, toTonnes, weightError } from '@/utils/booking.utils';
 import { useRouteAvailability } from '@/hooks/useRouteAvailability';
@@ -19,9 +19,10 @@ import { useToast } from '@/components/ui/Toast';
 import { BookingFormCard, type BookingNotes } from '@/components/bookings/BookingFormCard';
 import { BookingConfirmCard } from '@/components/bookings/BookingConfirmCard';
 import { RecentBookings } from '@/components/bookings/RecentBookings';
-import { NO_CONTRACT_CARRIERS, NO_TRUCKS, noRateMessage } from '@/components/bookings/OfferOrder';
+import { NO_CONTRACT_CARRIERS, NO_TRUCKS, capacityFullMessage, noRateMessage } from '@/components/bookings/OfferOrder';
 import { BulkUpload } from '@/components/bulk/BulkUpload';
 import { Button } from '@/components/ui/Button';
+import { LocationDrawer } from '@/components/masters/LocationDrawer';
 import type { Address } from '@/types/master.types';
 import { UsualPicks } from '@/components/bookings/UsualPicks';
 import { nextPickup, pickupWords } from '@/utils/booking-suggest.utils';
@@ -70,6 +71,9 @@ export default function NewBookingPage() {
   const wantContracts = useRef(false);
   if (form.sourcingMode === 'CONTRACT') wantContracts.current = true;
   const contracts = useApi<{ contracts: ContractSummary[] }>(wantContracts.current ? '/bookings/contracts' : null);
+  // Add or complete a location without leaving the form; a new one is chosen as the pickup or delivery.
+  const [locEditing, setLocEditing] = useState<Address | 'new' | null>(null);
+  const [locKind, setLocKind] = useState<'PICKUP' | 'DROP'>('DROP');
 
   useEffect(() => {
     if (restoredMore) setShowMore(true);
@@ -77,8 +81,11 @@ export default function NewBookingPage() {
 
   // Once a method, pickup, drop, truck type and date are chosen: the contract carriers with a rate, and how many a broadcast reaches.
   // The budget is sent too so over-budget carriers are flagged; typing it waits a moment before asking again.
-  const laneKey = [form.pickupAddressId, form.dropAddressId, form.truckType, form.pickupDate].join('|');
-  const laneWanted = !!form.sourcingMode && !!form.pickupAddressId && !!form.dropAddressId && !!form.truckType && !!form.pickupDate;
+  const laneKey = [form.pickupAddressId, form.dropAddressId, form.truckType, form.pickupDate, form.bodyType ?? ''].join(
+    '|',
+  );
+  const laneWanted =
+    !!form.sourcingMode && !!form.pickupAddressId && !!form.dropAddressId && !!form.truckType && !!form.pickupDate;
   const laneCurrent = laneFor === laneKey;
   const laneInfo = laneWanted && laneCurrent ? rawLaneInfo : null;
   const laneLoading = laneWanted && !laneCurrent;
@@ -92,6 +99,7 @@ export default function NewBookingPage() {
     let live = true;
     const key = laneKey;
     const query = new URLSearchParams({ pickupAddressId: p, dropAddressId: d, truckType: t, pickupDate: when });
+    if (form.bodyType) query.set('bodyType', form.bodyType);
     const budget = budgetNumber(form.budget);
     if (budget) query.set('budget', String(budget));
     const timer = window.setTimeout(() => {
@@ -186,7 +194,9 @@ export default function NewBookingPage() {
     : !!availability.error;
   const listed = new Set(laneInfo?.contract.carriers.map((c) => c.id));
   const dropped =
-    form.sourcingMode === 'CONTRACT' && laneInfo?.ready && truckStays ? form.carrierIds.filter((id) => !listed.has(id)) : [];
+    form.sourcingMode === 'CONTRACT' && laneInfo?.ready && truckStays
+      ? form.carrierIds.filter((id) => !listed.has(id))
+      : [];
   useEffect(() => {
     if (!dropped.length) return;
     const name = (id: string) => contracts.data?.contracts.find((c) => c.carrierId === id)?.carrierName ?? 'A carrier';
@@ -207,10 +217,23 @@ export default function NewBookingPage() {
   const clearErrors = (match: (key: string) => boolean) =>
     setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !match(k))));
 
+  // The delivery location's contact fills the receiver, unless the user typed someone else.
+  const receiverOf = (a: Address | undefined) => ({
+    receiverName: a?.contactName ?? '',
+    receiverPhone: a?.contactPhone ? prettyPhone(a.contactPhone) : '',
+  });
+  const withReceiver = (f: BookingForm, next: Address | undefined) => {
+    const prev = receiverOf(byId(f.dropAddressId));
+    const untouched =
+      (!f.receiverName && !f.receiverPhone) ||
+      (f.receiverName === prev.receiverName && f.receiverPhone === prev.receiverPhone);
+    return untouched && next ? { ...f, ...receiverOf(next) } : f;
+  };
+
   const set = <K extends keyof BookingForm>(k: K, v: BookingForm[K]) => {
     // A reporting time on the old pickup date moves with the pickup date.
     setForm((f) => ({
-      ...f,
+      ...(k === 'dropAddressId' ? withReceiver(f, byId(v as string)) : f),
       [k]: v,
       ...(k === 'pickupDate' && f.reportingAt && f.reportingAt.slice(0, 10) === f.pickupDate
         ? { reportingAt: `${v}${f.reportingAt.slice(10)}` }
@@ -231,6 +254,8 @@ export default function NewBookingPage() {
       const f = { ...(err.body.fields ?? {}) };
       if (f.receiverContact) f.receiverPhone = f.receiverContact;
       if (f.weightTonnes) f.weight = f.weightTonnes;
+      if (['receiverPhone', 'notes', 'deliveryType', 'freightTerms', 'riskType', 'insuranceNote'].some((k) => f[k]))
+        setShowMore(true);
       setErrors(f);
       setFormError({ message: err.body.message, noRate: err.body.code === 'NO_CONTRACT_RATE' });
     } else setFormError({ message: 'Something went wrong. Please try again.' });
@@ -271,7 +296,13 @@ export default function NewBookingPage() {
     }
     // A method with nobody for this route stays selectable, but cannot be sent: say what to do instead.
     if (laneInfo?.ready && form.sourcingMode === 'CONTRACT' && !laneInfo.contract.carriers.length) {
-      setErrors((x) => ({ ...x, sourcingMode: `${NO_CONTRACT_CARRIERS} Use Broadcast or change the route.` }));
+      setErrors((x) => ({
+        ...x,
+        sourcingMode:
+          laneInfo.noCapacity && laneInfo.message
+            ? laneInfo.message
+            : `${NO_CONTRACT_CARRIERS} Use Broadcast or change the route.`,
+      }));
       return;
     }
     if (laneInfo?.ready && form.sourcingMode === 'BROADCAST' && !laneInfo.broadcast.count) {
@@ -288,7 +319,11 @@ export default function NewBookingPage() {
       const missing = form.carrierIds.find((id) => !rated.has(id));
       if (missing) {
         const name = contracts.data?.contracts.find((c) => c.carrierId === missing)?.carrierName ?? 'A ticked carrier';
-        setErrors((x) => ({ ...x, carrierIds: noRateMessage(name, form.truckType) }));
+        const full = laneInfo.contract.full?.find((c) => c.id === missing);
+        setErrors((x) => ({
+          ...x,
+          carrierIds: full ? capacityFullMessage(full.name, full.capacity) : noRateMessage(name, form.truckType),
+        }));
         return;
       }
     }
@@ -330,9 +365,14 @@ export default function NewBookingPage() {
       dropAddressId: r.dropAddressId,
       truckType: r.truckType,
       bodyType: r.bodyType ?? '',
-      materials: (r.materials?.length
-        ? r.materials.map((m) => ({ ...emptyMaterial(), name: m.name, packageQty: String(m.packageQty), packageUnit: m.packageUnit }))
-        : [{ ...emptyMaterial(), name: r.material }]),
+      materials: r.materials?.length
+        ? r.materials.map((m) => ({
+            ...emptyMaterial(),
+            name: m.name,
+            packageQty: String(m.packageQty),
+            packageUnit: m.packageUnit,
+          }))
+        : [{ ...emptyMaterial(), name: r.material }],
       oversized: r.oversized ?? false,
       weight: r.weightTonnes != null ? String(r.weightTonnes) : '',
       weightUnit: 't',
@@ -392,6 +432,29 @@ export default function NewBookingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recent.data]);
 
+  const locationDrawer = (
+    <LocationDrawer
+      editing={locEditing}
+      defaults={{ kind: locKind }}
+      onClose={() => setLocEditing(null)}
+      onSaved={(a) => {
+        const isNew = locEditing === 'new';
+        setLocEditing(null);
+        addresses.reload();
+        if (!isNew) return;
+        if (a.kind !== 'DROP' && (locKind === 'PICKUP' || !form.pickupAddressId)) set('pickupAddressId', a.id);
+        if (a.kind !== 'PICKUP' && (locKind === 'DROP' || !form.dropAddressId)) {
+          setForm((f) => ({ ...withReceiver(f, a), dropAddressId: a.id }));
+          setErrors((e) => ({ ...e, dropAddressId: '' }));
+        }
+      }}
+    />
+  );
+  const addLocation = (kind: 'PICKUP' | 'DROP') => {
+    setLocKind(kind);
+    setLocEditing('new');
+  };
+
   if (addresses.loading && !addresses.data) return <Skeleton lines={4} />;
 
   if (!pickups.length || !drops.length) {
@@ -400,20 +463,22 @@ export default function NewBookingPage() {
         <PageHeader title="Book a shipment" />
         <Card>
           <EmptyState
-            title="Save your addresses first"
+            title={!pickups.length ? 'Add a pickup location first' : 'Add a delivery location first'}
             action={
-              <Link
-                href="/masters?tab=addresses"
-                className="inline-flex min-h-[44px] items-center rounded-btn bg-brand px-[18px] text-sm font-semibold text-white"
-              >
-                Add addresses
-              </Link>
+              <Button onClick={() => addLocation(!pickups.length ? 'PICKUP' : 'DROP')}>
+                {!pickups.length ? '+ New pickup location' : '+ New consignee / delivery location'}
+              </Button>
             }
           >
-            Shipments pick the pickup and drop from your saved addresses, so the carrier and driver always get the right
-            location and contact.
+            Shipments pick the pickup and delivery from your saved locations, with the consignor and consignee details
+            the LR and e-way bill need. You can also manage them in{' '}
+            <Link href="/masters?tab=addresses" className="underline">
+              Master data › Locations
+            </Link>
+            .
           </EmptyState>
         </Card>
+        {locationDrawer}
       </div>
     );
   }
@@ -474,6 +539,8 @@ export default function NewBookingPage() {
             clearErrors={clearErrors}
             pickups={pickups}
             drops={drops}
+            onAddLocation={addLocation}
+            onEditLocation={(a) => setLocEditing(a)}
             laneInfo={laneInfo}
             laneLoading={laneLoading}
             contracts={contracts.data?.contracts ?? null}
@@ -504,6 +571,7 @@ export default function NewBookingPage() {
           <UsualPicks habits={habits.data} onRoute={fillRoute} onGoods={fillGoods} />
         </aside>
       </div>
+      {locationDrawer}
     </div>
   );
 }

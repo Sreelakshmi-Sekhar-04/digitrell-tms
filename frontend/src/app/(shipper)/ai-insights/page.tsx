@@ -1,24 +1,6 @@
-'use client';
+import { redirect } from 'next/navigation';
 
-import { AiInsightsPage } from '@/components/dashboard/AiInsightsPage';
-import { SHIPPER_TARGET_HREF } from '@/components/dashboard/AiInsightParts';
-
-/** The 4 shipper reports; ids match POST /insights/ask. */
-const QUESTIONS = [
-  { id: 'today', label: 'Daily logistics summary' },
-  { id: 'at-risk', label: 'Shipments at risk' },
-  { id: 'carriers', label: 'Carrier performance' },
-  { id: 'over-budget', label: 'Freight spend and budget analysis' },
-];
-
+/** The shipper AI insights page now lives on Home (the AI insights rail). Kept so old links still work. */
 export default function AiInsightsRoute() {
-  return (
-    <AiInsightsPage
-      side="shipper"
-      subtitle="Understand shipment performance, cost and carrier operations."
-      questions={QUESTIONS}
-      apiBase="/insights"
-      targetHref={SHIPPER_TARGET_HREF}
-    />
-  );
+  redirect('/');
 }

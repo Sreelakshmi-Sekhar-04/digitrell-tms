@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Drawer } from '@/components/ui/Drawer';
 import { TextField } from '@/components/ui/Field';
 import { MaterialsField } from '@/components/bookings/MaterialsField';
-import { materialsBody, rowsFromLines } from '@/utils/booking.utils';
+import { declaredKg, materialsBody, rowsFromLines } from '@/utils/booking.utils';
 import { useToast } from '@/components/ui/Toast';
 import type { TripPanelProps } from '@/types/trip.types';
 
@@ -125,6 +125,7 @@ export function EditBookingDrawer({
         errors={errors}
         clearErrors={clearErrors}
         disabled={!trip.edit.load}
+        declaredKg={declaredKg(form.weightTonnes, 't')}
       />
       {dateChanged && trip.edit.requotes && (
         <p role="status" className="rounded-xl bg-tone-action-bg px-4 py-3 text-sm text-[#6B2E08]">

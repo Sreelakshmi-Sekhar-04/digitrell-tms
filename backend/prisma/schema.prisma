@@ -81,6 +81,8 @@ model Company {
   listedBy               ShipperCarrier[]        @relation("CarrierShippers")
   rateCardsHeld          RateCard[]              @relation("ShipperRateCards")
   rateCardsGiven         RateCard[]              @relation("CarrierRateCards")
+  capacityHeld           CapacityCommitment[]    @relation("ShipperCapacity")
+  capacityGiven          CapacityCommitment[]    @relation("CarrierCapacity")
   createdAt              DateTime                @default(now())
 }
 
@@ -124,21 +126,27 @@ model CarrierPerformance {
 
 // A saved pickup or drop location of a shipper.
 model Address {
-  id           String   @id @default(cuid())
-  companyId    String
-  company      Company  @relation(fields: [companyId], references: [id])
-  name         String
-  city         String
-  line1        String
-  kind         String // PICKUP | DROP | BOTH
-  contactName  String?
-  contactPhone String?
-  hours        String?
-  isActive     Boolean  @default(true)
-  pickups      Trip[]   @relation("TripPickup")
-  drops        Trip[]   @relation("TripDrop")
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id            String   @id @default(cuid())
+  companyId     String
+  company       Company  @relation(fields: [companyId], references: [id])
+  name          String
+  city          String
+  line1         String
+  kind          String // PICKUP | DROP | BOTH
+  // Consignee (or consignor, for a pickup) at this location, for the LR, e-way bill and delivery. Required on
+  // the form; null on locations saved before these were asked, until someone completes them.
+  consigneeName String?
+  gstin         String?
+  state         String?
+  pincode       String?
+  contactName   String?
+  contactPhone  String?
+  hours         String?
+  isActive      Boolean  @default(true)
+  pickups       Trip[]   @relation("TripPickup")
+  drops         Trip[]   @relation("TripDrop")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   @@unique([companyId, name])
 }
@@ -166,6 +174,10 @@ model ShipperPolicy {
   // Informational: show "Hard copy required before payment" on the trip and invoice (not enforced yet).
   hardCopyPodForPayment Boolean  @default(false)
   paymentTermsDays      Int      @default(30)
+  // LR defaults for new bookings (each booking can change them).
+  freightTerms          String   @default("TO_BE_BILLED")
+  riskType              String   @default("OWNER")
+  insuranceNote         String?
   autonomy              Json // { tender, bidEvaluation, billing }: 0 suggest, 1 ask first, 2 act within limits
   updatedById           String?
   updatedAt             DateTime @updatedAt
@@ -279,6 +291,7 @@ model Lane {
   budget      Decimal?      @db.Decimal(12, 2)
   // ASK = every award needs approval; AUTO_LOWEST = lowest quote within the booking's budget is awarded (BRD §7).
   awardRule   String        @default("ASK")
+  distanceKm  Int?
   isActive    Boolean       @default(true)
   carriers    LaneCarrier[]
   trips       Trip[]
@@ -375,6 +388,38 @@ model RateCardLine {
   @@unique([rateCardId, origin, destination, truckType])
 }
 
+// What a contract carrier has agreed to supply on a lane (pickup and drop city) and vehicle, per day, week or month.
+// Allocated is not stored: it is the carrier's awarded, not-cancelled trips on that lane and vehicle whose pickup date
+// falls in the period, so it follows bookings being confirmed and cancelled. A CONTRACT booking only offers a carrier
+// whose commitment valid on the pickup date has room left (or allows extra). Carriers with no commitment: as before.
+model CapacityCommitment {
+  id          String   @id @default(cuid())
+  shipperId   String
+  shipper     Company  @relation("ShipperCapacity", fields: [shipperId], references: [id])
+  carrierId   String
+  carrier     Company  @relation("CarrierCapacity", fields: [carrierId], references: [id])
+  origin      String // city
+  destination String // city
+  truckType   String
+  // Null = any body type.
+  bodyType    String?
+  // TRUCKS | SHIPMENTS (one trip uses one truck, so both count trips today).
+  unit        String   @default("TRUCKS")
+  // DAILY | WEEKLY (Monday to Sunday) | MONTHLY (calendar month), India time.
+  period      String
+  minQty      Int
+  maxQty      Int
+  validFrom   DateTime @db.Date
+  validTo     DateTime @db.Date
+  // Yes: the carrier may still be offered loads once maxQty is reached (shown as above commitment).
+  allowExtra  Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([shipperId, carrierId])
+}
+
 // A carrier's own price for a lane and truck type, for one shipper or any shipper (carrier spec C3).
 // Separate from RateCard, which is the shipper's master-data record of rates agreed with a carrier.
 model CarrierRate {
@@ -401,90 +446,124 @@ model CarrierRate {
 }
 
 model LrSeries {
-  id         String @id @default(cuid())
-  carrierId  String @unique
+  id         String  @id @default(cuid())
+  carrierId  String  @unique
   prefix     String
-  nextNumber Int    @default(1)
+  nextNumber Int     @default(1)
+  // Short terms of carriage printed on every LR; null = the standard text.
+  terms      String?
 }
 
 model Trip {
-  id                String             @id @default(cuid())
+  id                    String             @id @default(cuid())
   // Human shipment number, e.g. SH-24101, from a database sequence (never reused).
-  number            String             @unique @default(dbgenerated("'SH-' || nextval('trip_number_seq')"))
-  shipperId         String
-  shipper           Company            @relation("ShipperTrips", fields: [shipperId], references: [id])
-  carrierId         String?
-  carrier           Company?           @relation("CarrierTrips", fields: [carrierId], references: [id])
-  laneId            String?
-  lane              Lane?              @relation(fields: [laneId], references: [id])
-  pickupAddressId   String?
-  pickupAddress     Address?           @relation("TripPickup", fields: [pickupAddressId], references: [id])
-  dropAddressId     String?
-  dropAddress       Address?           @relation("TripDrop", fields: [dropAddressId], references: [id])
-  pickupDate        DateTime?
+  number                String             @unique @default(dbgenerated("'SH-' || nextval('trip_number_seq')"))
+  shipperId             String
+  shipper               Company            @relation("ShipperTrips", fields: [shipperId], references: [id])
+  carrierId             String?
+  carrier               Company?           @relation("CarrierTrips", fields: [carrierId], references: [id])
+  laneId                String?
+  lane                  Lane?              @relation(fields: [laneId], references: [id])
+  pickupAddressId       String?
+  pickupAddress         Address?           @relation("TripPickup", fields: [pickupAddressId], references: [id])
+  dropAddressId         String?
+  dropAddress           Address?           @relation("TripDrop", fields: [dropAddressId], references: [id])
+  pickupDate            DateTime?
   // When the truck must be at the plant (date and time), and the shipper's delivery order number.
-  reportingAt       DateTime?
-  deliveryOrderNo   String?
+  reportingAt           DateTime?
+  deliveryOrderNo       String?
   // Summary of the material names ("Biscuits, Cooking oil"), rewritten by the service on every write.
-  material          String?
-  oversized         Boolean            @default(false)
-  materials         TripMaterial[]
-  weightKg          Decimal?           @db.Decimal(12, 2)
-  truckType         String?
+  material              String?
+  oversized             Boolean            @default(false)
+  materials             TripMaterial[]
+  weightKg              Decimal?           @db.Decimal(12, 2)
+  truckType             String?
   // Body type from the BodyType master (Open, Container, Reefer...); optional, separate from the truck type.
-  bodyType          String?
-  truckId           String?
-  driverId          String?
-  receiverContact   String?
-  reference         String?
-  notes             String?
+  bodyType              String?
+  truckId               String?
+  driverId              String?
+  receiverContact       String?
+  // Consignment terms printed on the LR (DOOR | GODOWN; PAID | TO_PAY | TO_BE_BILLED; OWNER | CARRIER).
+  deliveryType          String?
+  freightTerms          String?
+  riskType              String?
+  insuranceNote         String?
+  // Entered by the carrier when issuing the LR.
+  chargedWeightKg       Decimal?           @db.Decimal(12, 2)
+  lrBranch              String?
+  lrRemarks             String?
+  reference             String?
+  notes                 String?
   // Freight budget for this trip (₹), entered at booking. Quotes above it are flagged; auto-award never exceeds it.
-  budget            Decimal?           @db.Decimal(12, 2)
+  budget                Decimal?           @db.Decimal(12, 2)
   // CONTRACT: ticked carriers get their contract rate, first to accept wins. BROADCAST: carriers quote, shipper awards.
   // Null = one-by-one waterfall (older trips, bulk upload).
-  sourcingMode      SourcingMode?
-  status            TripStatus         @default(REQUEST_RECEIVED)
-  quoteDeadline     DateTime?
+  sourcingMode          SourcingMode?
+  status                TripStatus         @default(REQUEST_RECEIVED)
+  quoteDeadline         DateTime?
   // Set when every carrier replied or the deadline passed; awards are made after this or earlier by choice.
-  quotesClosedAt    DateTime?
-  awardedAmount     Decimal?           @db.Decimal(12, 2)
-  awardedAt         DateTime?
-  awardedById       String?
-  createdById       String?
+  quotesClosedAt        DateTime?
+  awardedAmount         Decimal?           @db.Decimal(12, 2)
+  awardedAt             DateTime?
+  awardedById           String?
+  createdById           String?
   // Execution (reported by the carrier / driver modules through integration points).
-  truckNumber       String?
-  driverName        String?
-  driverPhone       String?
+  truckNumber           String?
+  driverName            String?
+  driverPhone           String?
   // When the assigned truck is expected at pickup (optional, entered by the carrier at assignment).
-  pickupEta         DateTime?
-  eta               DateTime?
+  pickupEta             DateTime?
+  eta                   DateTime?
   // First ETA given at loading; "on time" means delivered by this (later delays move eta, not this).
-  promisedEta       DateTime?
-  lastLocation      String?
-  lastUpdateAt      DateTime?
-  deliveredAt       DateTime?
-  goodQty           Int?
-  damagedQty        Int?
-  deliveryRemarks   String?
+  promisedEta           DateTime?
+  lastLocation          String?
+  lastUpdateAt          DateTime?
+  deliveredAt           DateTime?
+  // Proof of arrival: at Reached drop a 6-digit code goes by SMS to the consignee (only its HMAC is stored; it expires
+  // after 10 minutes), with a one-time link where the consignee can confirm receipt. The driver enters the code to
+  // mark delivered. deliveryDevSms holds the SMS text only in development when no SMS provider is set.
+  deliveryOtpHash       String?
+  deliveryOtpSentAt     DateTime?
+  deliveryOtpExpiresAt  DateTime?
+  deliveryOtpTries      Int                @default(0)
+  deliveryLinkHash      String?            @unique
+  deliveryLinkExpiresAt DateTime?
+  deliveryDevSms        String?
+  deliveryCheckedAt     DateTime?
+  // OTP (driver entered the code), CONSIGNEE_LINK, SHIPPER (confirmed without the code, with a note), INTEGRATION (test stand-in)
+  deliveryCheckedBy     String?
+  deliveryCheckNote     String?
+  // Units missing at delivery (goodQty + damagedQty + shortQty = the booked packages), and what the consignee wrote.
+  shortQty              Int?
+  consigneeRemarks      String?
+  // After a refused delivery the shipper may send the goods back to the consignor: the code then goes to the consignor.
+  returnToConsignor     Boolean            @default(false)
+  goodQty               Int?
+  damagedQty            Int?
+  deliveryRemarks       String?
   // POD (BRD §4.10). Accepted by rule when clean, or by a person when it shows a problem.
-  podAcceptedAt     DateTime?
-  podAcceptedById   String?
-  podHardCopyAt     DateTime?
-  closedAt          DateTime?
+  podAcceptedAt         DateTime?
+  podAcceptedById       String?
+  podHardCopyAt         DateTime?
+  closedAt              DateTime?
   // Cancellation (BRD §5: from any status before Delivered, with a reason).
-  cancelledAt       DateTime?
-  cancelledById     String?
-  cancelReason      String?
-  quotes            Quote[]
-  documents         Document[]
-  approvals         Approval[]
-  claims            Claim[]
-  invoices          Invoice[]
-  driverAdvances    DriverAdvance[]
-  driverSettlements DriverSettlement[]
-  exceptions        TripException[]
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
+  cancelledAt           DateTime?
+  cancelledById         String?
+  cancelReason          String?
+  quotes                Quote[]
+  documents             Document[]
+  approvals             Approval[]
+  claims                Claim[]
+  invoices              Invoice[]
+  driverAdvances        DriverAdvance[]
+  driverSettlements     DriverSettlement[]
+  exceptions            TripException[]
+  reasons               TripReason[]
+  // Pointers to the latest reason from each side (no FK; written in the same transaction as the reason row).
+  carrierReasonId       String?
+  shipperReasonId       String?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
 
   @@index([shipperId, status])
   @@index([shipperId, createdAt])
@@ -492,51 +571,60 @@ model Trip {
 
 // One cargo line on a trip: what, how many packages, and optional per-package dimensions.
 model TripMaterial {
-  id          String   @id @default(cuid())
-  tripId      String
-  trip        Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
-  position    Int
-  name        String
-  packageQty  Int
-  packageUnit String
-  length      Decimal? @db.Decimal(8, 2)
-  width       Decimal? @db.Decimal(8, 2)
-  height      Decimal? @db.Decimal(8, 2)
-  dimUnit     String?
-  createdAt   DateTime @default(now())
+  id           String    @id @default(cuid())
+  tripId       String
+  trip         Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  position     Int
+  name         String
+  packageQty   Int
+  packageUnit  String
+  length       Decimal?  @db.Decimal(8, 2)
+  width        Decimal?  @db.Decimal(8, 2)
+  height       Decimal?  @db.Decimal(8, 2)
+  dimUnit      String?
+  // For the LR and e-way bill (optional): actual weight of this line and the shipper's invoice.
+  weightKg     Decimal?  @db.Decimal(12, 2)
+  invoiceNo    String?
+  invoiceDate  DateTime? @db.Date
+  invoiceValue Decimal?  @db.Decimal(14, 2)
+  createdAt    DateTime  @default(now())
 
   @@unique([tripId, position])
 }
 
 // One row per carrier asked to quote on a trip (BRD §4.2–4.4).
 model Quote {
-  id               String    @id @default(cuid())
-  tripId           String
-  trip             Trip      @relation(fields: [tripId], references: [id])
-  carrierId        String
-  carrier          Company   @relation(fields: [carrierId], references: [id])
+  id                String    @id @default(cuid())
+  tripId            String
+  trip              Trip      @relation(fields: [tripId], references: [id])
+  carrierId         String
+  carrier           Company   @relation(fields: [carrierId], references: [id])
   // QUEUED → REQUESTED (offered) → AWARDED (accepted) | DECLINED | EXPIRED; remaining QUEUED/REQUESTED become
   // WITHDRAWN on award or cancel. Older rows may hold QUOTED / LOST.
-  status           String    @default("REQUESTED")
-  amount           Decimal?  @db.Decimal(12, 2)
-  score            Decimal?  @db.Decimal(6, 2)
-  isWinner         Boolean   @default(false)
-  quotedAt         DateTime?
+  status            String    @default("REQUESTED")
+  amount            Decimal?  @db.Decimal(12, 2)
+  score             Decimal?  @db.Decimal(6, 2)
+  isWinner          Boolean   @default(false)
+  quotedAt          DateTime?
   // Contract-rate offers: order in the offer list (1 = lowest rate) and when the offer reached the carrier.
-  sequence         Int?
-  offeredAt        DateTime?
-  respondBy        DateTime?
-  rateCardLineId   String?
-  respondedById    String?
-  declineReason    String?
+  sequence          Int?
+  offeredAt         DateTime?
+  respondBy         DateTime?
+  rateCardLineId    String?
+  respondedById     String?
+  declineReason     String?
   // Carrier-entered quote details (broadcast). A contract quote is the row with rateCardLineId set.
-  includes         String?
-  truckTypeOffered String?
-  canPickupAt      DateTime?
-  validUntil       DateTime?
-  transitDays      Int?
-  note             String?
-  createdAt        DateTime  @default(now())
+  includes          String?
+  truckTypeOffered  String?
+  canPickupAt       DateTime?
+  validUntil        DateTime?
+  transitDays       Int?
+  note              String?
+  // Counter offer (BROADCAST, non-contract carrier): amount = counterFreight + additionalCharges; note holds the remarks.
+  counterFreight    Decimal?  @db.Decimal(12, 2)
+  additionalCharges Decimal?  @db.Decimal(12, 2)
+  counterReason     String?
+  createdAt         DateTime  @default(now())
 
   @@unique([tripId, carrierId])
 }
@@ -649,6 +737,22 @@ model TripException {
   updatedAt      DateTime  @updatedAt
 
   @@index([tripId])
+}
+
+// Why a shipment is late or changed, from either side. Append-only: a newer row replaces the older one in the UI, the
+// history stays. side SHIPPER | CARRIER; categories live in constants/trip-reason.constants.ts.
+model TripReason {
+  id          String    @id @default(cuid())
+  tripId      String
+  trip        Trip      @relation(fields: [tripId], references: [id])
+  side        String
+  category    String
+  note        String?   @db.VarChar(280)
+  eta         DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+
+  @@index([tripId, side, createdAt(sort: Desc)])
 }
 
 // In-app notification for a shipper user (bell in the header). One row per user.

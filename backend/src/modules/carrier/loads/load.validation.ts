@@ -1,9 +1,11 @@
 import { ADVANCE_PURPOSES } from '../../../constants/carrier.constants';
+import { DELIVERY_PHOTO_MAX, REFUSAL_CATEGORIES } from '../../../constants/delivery.constants';
 import { TRACKING_EVENTS } from '../../../constants/trip.constants';
 import { HttpError, badRequest } from '../../../errors/http-error';
 import { POD_FILE_TYPES } from '../../documents/pod-photo.service';
 import { Validator } from '../../../validation/validator';
-import { readEwayBill } from '../../documents/lr.service';
+import { readEwayBill, type LrEntry } from '../../documents/lr.service';
+import { istToday } from '../../../utils/date.utils';
 import { EXCEPTION_KINDS, FIX_KINDS } from '../../trips/exception.service';
 import type { GiveInput } from '../execution/advance.service';
 import type { ProposalInput } from '../execution/on-road.service';
@@ -52,6 +54,17 @@ export function parseQuote(body: Record<string, unknown>) {
   return { amount: amount!, includes, truckTypeOffered, canPickupAt, validUntil, transitDays, note };
 }
 
+/** A counter offer to the contract rate: proposed freight and reason required, extra charges and remarks optional. */
+export function parseCounter(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const freight = v.money('freight', 'the proposed freight amount', { required: true });
+  const reason = v.text('reason', 'the reason for the counter offer', { required: true, max: 200 });
+  const additionalCharges = v.money('additionalCharges', 'the additional charges');
+  const remarks = v.text('remarks', 'remarks', { max: 300 });
+  v.done();
+  return { freight: freight!, reason: reason!, additionalCharges, remarks };
+}
+
 /** Pass on the offer: optional reason. */
 export function parseDecline(body: Record<string, unknown>) {
   const v = new Validator(body);
@@ -74,7 +87,36 @@ export function parseAssign(body: Record<string, unknown>) {
 export function parseLrIssue(body: Record<string, unknown>) {
   const eway = readEwayBill(body.ewayBill);
   if (eway.error) throw badRequest(eway.error, { ewayBill: eway.error });
-  return { ewayBill: eway.value };
+  const v = new Validator(body);
+  const lr = readLrEntry(v, body, !!eway.value);
+  v.done();
+  return { ewayBill: eway.value, lr };
+}
+
+/**
+ * What the carrier adds to the LR when issuing it: e-way bill validity, charged weight, booking branch
+ * and remarks (seal number, handling). A field left out of the request stays as it was (reissue).
+ */
+export function readLrEntry(v: Validator, body: Record<string, unknown>, hasEway: boolean): LrEntry {
+  const out: LrEntry = {};
+  if (v.has('ewayValidUntil')) {
+    const d = v.date('ewayValidUntil', 'the e-way bill validity');
+    if (d && !hasEway) v.fail('ewayValidUntil', 'Enter the e-way bill number too.');
+    else if (d && d.toISOString().slice(0, 10) < istToday())
+      v.fail('ewayValidUntil', 'This e-way bill has expired. Check the date.');
+    out.ewayValidUntil = d;
+  }
+  if (v.has('chargedWeightKg')) {
+    const raw = body.chargedWeightKg;
+    const n = typeof raw === 'number' ? raw : Number(String(raw ?? '').replace(/,/g, ''));
+    if (raw == null || raw === '') out.chargedWeightKg = null;
+    else if (!Number.isFinite(n) || n <= 0 || n > 60000)
+      v.fail('chargedWeightKg', 'Enter the charged weight in kg: more than 0 kg and at most 60,000 kg.');
+    else out.chargedWeightKg = Math.round(n * 100) / 100;
+  }
+  if (v.has('branch')) out.branch = v.text('branch', 'the booking branch', { max: 40 });
+  if (v.has('remarks')) out.remarks = v.text('remarks', 'the remarks', { max: 200 });
+  return out;
 }
 
 export function parseLrReissue(body: Record<string, unknown>) {
@@ -82,8 +124,22 @@ export function parseLrReissue(body: Record<string, unknown>) {
   const reason = v.text('reason', 'why the LR is being voided', { required: true, max: 200 });
   const eway = readEwayBill(body.ewayBill);
   if (eway.error) v.fail('ewayBill', eway.error);
+  const lr = readLrEntry(v, body, !!eway.value);
   v.done();
-  return { reason: reason!, ewayBill: eway.value };
+  return { reason: reason!, ewayBill: eway.value, lr };
+}
+
+/** The optional { category, note } that comes with a delayed ETA; the category list is checked by the reason service. */
+export function readReason(v: Validator, raw: unknown): { category: string; note: string | null } | null {
+  if (raw == null || raw === '') return null;
+  const o = typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const category = typeof o.category === 'string' ? o.category.trim() : '';
+  if (!category) {
+    v.fail('category', 'Pick a reason from the list.');
+    return null;
+  }
+  const note = typeof o.note === 'string' && o.note.trim() ? o.note.trim() : null;
+  return { category, note };
 }
 
 /** A driver step: REACHED_PICKUP, LOADED, LOCATION (needs location) or REACHED_DROP. */
@@ -92,17 +148,49 @@ export function parseTrackingEvent(body: Record<string, unknown>) {
   const type = v.oneOf('type', 'a step', TRACKING_EVENTS);
   const location = v.text('location', 'the location', { max: 80, required: body.type === 'LOCATION' });
   const eta = isoDateTime(v, 'eta', 'the ETA');
+  const reason = readReason(v, body.reason);
   v.done();
-  return { type: type!, location, eta };
+  return { type: type!, location, eta, reason };
 }
 
 export function parseDelivered(body: Record<string, unknown>) {
   const v = new Validator(body);
-  const goodQty = v.int('goodQty', 'units received in good order', 0, 1_000_000);
-  const damagedQty = v.int('damagedQty', 'damaged or short units', 0, 1_000_000);
+  const q = readQuantities(v, body);
   const remarks = v.text('remarks', 'remarks', { max: 200 });
+  const otp = v.text('otp', 'the delivery code', { max: 12 });
   v.done();
-  return { goodQty: goodQty!, damagedQty: damagedQty!, remarks };
+  return { ...q, remarks, otp };
+}
+
+/** Good, damaged and missing units at delivery (missing is optional: absent means none). */
+export function readQuantities(v: Validator, body: Record<string, unknown>) {
+  const goodQty = v.int('goodQty', 'units received in good order', 0, 1_000_000);
+  const damagedQty = v.int('damagedQty', 'damaged units', 0, 1_000_000);
+  const shortQty = body.shortQty == null || body.shortQty === '' ? 0 : v.int('shortQty', 'missing units', 0, 1_000_000);
+  return { goodQty: goodQty!, damagedQty: damagedQty!, shortQty: shortQty! };
+}
+
+/** Delivery photos (refusal, damage, consignee): JPG, PNG or WebP, at most DELIVERY_PHOTO_MAX. */
+export function readDeliveryPhotos(files: unknown) {
+  const list = Array.isArray(files) ? (files as Express.Multer.File[]) : [];
+  if (list.length > DELIVERY_PHOTO_MAX)
+    throw new HttpError(400, 'TOO_MANY_FILES', `Attach at most ${DELIVERY_PHOTO_MAX} photos.`);
+  return list.map((f) => {
+    const ext = PHOTO_TYPES[f.mimetype];
+    if (!ext) throw new HttpError(400, 'FILE_TYPE', 'Attach photos as JPG, PNG or WebP.');
+    return { data: f.buffer, ext, mimeType: f.mimetype, fileName: f.originalname };
+  });
+}
+const PHOTO_TYPES: Record<string, string> = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+
+/** The consignee refused the delivery: { category, reason, remarks? } (photos come as files). */
+export function parseRefusal(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const category = v.oneOf('category', 'why it was refused', REFUSAL_CATEGORIES);
+  const reason = v.text('reason', 'what the consignee said', { required: true, max: 200 });
+  const remarks = v.text('remarks', 'remarks', { max: 300 });
+  v.done();
+  return { category: category!, reason: reason!, remarks };
 }
 
 /** Reads a fix: { fix, label, newEta?, extraCost?, payer, swap?: { truckId, driverId, override?: { reason } } }. */
@@ -218,7 +306,8 @@ export function parseAdvance(body: Record<string, unknown>) {
   // CARRY_FORWARD is reserved; only UPI and cash can be given today.
   const mode = v.oneOf('mode', 'how you are paying', ['UPI', 'CASH'] as const);
   const reference = v.text('reference', 'the reference', { max: 60 });
-  if (mode === 'UPI' && !reference && !v.fields.reference) v.fail('reference', 'Enter the UPI reference (UTR) of the payment.');
+  if (mode === 'UPI' && !reference && !v.fields.reference)
+    v.fail('reference', 'Enter the UPI reference (UTR) of the payment.');
   const note = v.text('note', 'the note', { max: 200 });
   v.done();
   return { amount: amount!, purpose: purpose!, mode: mode!, reference, note } as GiveInput;

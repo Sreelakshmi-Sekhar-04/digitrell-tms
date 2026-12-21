@@ -92,6 +92,15 @@ export function carrierState(
         };
       case 'ON_HOLD': {
         const ex = openExceptionOf(t);
+        if (ex?.kind === 'REFUSED')
+          return {
+            panel: 'hold',
+            label: 'Delivery refused',
+            tone: 'danger',
+            group: 'waiting',
+            nextStep: 'Delivery refused: waiting for the shipper’s decision',
+            stage: 4,
+          };
         const p = ex?.proposal as { label?: string } | null;
         const next =
           !ex || !p?.label

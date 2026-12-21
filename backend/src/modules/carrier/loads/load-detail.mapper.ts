@@ -1,3 +1,7 @@
+import { partyOf } from '../../masters/address.mapper';
+import { consignmentOf, lrEntryOf } from '../../documents/lr.mapper';
+import { deliveryCodeForCarrier } from '../../trips/delivery-code.service';
+import { bookedPackages } from '../../trips/delivery.service';
 import { toNumber } from '../../../utils/number.utils';
 import type { currentInvoice, podState } from '../../billing/billing.service';
 import type { openException } from '../../trips/trip.mapper';
@@ -15,6 +19,7 @@ export interface LoadDetailParts {
   assign: unknown;
   swapOptions: unknown;
   timeline: unknown;
+  photos: unknown;
   billing: unknown;
   pod: ReturnType<typeof podState> | null;
   inv: ReturnType<typeof currentInvoice> | null;
@@ -31,10 +36,21 @@ export function toLoadDetail(p: LoadDetailParts) {
   return {
     ...base,
     pickup: t.pickupAddress
-      ? { name: t.pickupAddress.name, city: t.pickupAddress.city, line1: t.pickupAddress.line1 }
+      ? {
+          name: t.pickupAddress.name,
+          city: t.pickupAddress.city,
+          line1: t.pickupAddress.line1,
+          // Consignor and consignee details only once the load is this carrier's (LR, e-way bill, delivery).
+          party: mine ? partyOf(t.pickupAddress) : null,
+        }
       : null,
     drop: t.dropAddress
-      ? { name: t.dropAddress.name, city: t.dropAddress.city, line1: mine ? t.dropAddress.line1 : null }
+      ? {
+          name: t.dropAddress.name,
+          city: t.dropAddress.city,
+          line1: mine ? t.dropAddress.line1 : null,
+          party: mine ? partyOf(t.dropAddress) : null,
+        }
       : null,
     offer: p.offer,
     execution: mine
@@ -48,19 +64,30 @@ export function toLoadDetail(p: LoadDetailParts) {
           driverId: t.driverId,
           pickupEta: t.pickupEta,
           assignment: p.assign,
-          lr: lrDoc ? { number: lrDoc.number, issuedAt: lrDoc.createdAt, ewayBill: ewbDoc?.number ?? null } : null,
+          lr: lrDoc
+            ? { number: lrDoc.number, issuedAt: lrDoc.createdAt, ewayBill: ewbDoc?.number ?? null, ...lrEntryOf(t) }
+            : null,
+          consignment: consignmentOf(t),
+          deliveryCode: deliveryCodeForCarrier(t),
           eta: t.eta,
           lastLocation: t.lastLocation,
           lastUpdateAt: t.lastUpdateAt,
           deliveredAt: t.deliveredAt,
           goodQty: t.goodQty,
           damagedQty: t.damagedQty,
+          shortQty: t.shortQty ?? 0,
           deliveryRemarks: t.deliveryRemarks,
+          consigneeRemarks: t.consigneeRemarks,
+          booked: bookedPackages(t.materials),
+          photos: p.photos,
           receiverContact: t.receiverContact,
           tracking: {
             events: p.timeline,
             reachedPickup: extras.get(t.id)?.pickup ?? false,
             reachedDrop: extras.get(t.id)?.drop ?? false,
+            // This carrier's own times, so the form can hint when a new ETA needs a reason.
+            eta: t.eta ? t.eta.toISOString() : null,
+            promisedEta: t.promisedEta ? t.promisedEta.toISOString() : null,
           },
           swapOptions: p.swapOptions,
           pod: pod && {

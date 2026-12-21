@@ -3,11 +3,18 @@ import { prisma } from '../../lib/prisma';
 import { Validator } from '../../validation/validator';
 import { HttpError } from '../../errors/http-error';
 import { audit } from '../../lib/audit';
-import { truckTypeNames } from '../masters/vehicle-type.service';
+import { bodyTypeNames, truckTypeNames } from '../masters/vehicle-type.service';
 import { istToday } from '../../utils/date.utils';
 import { getPolicy } from '../policies/policy.service';
 import { broadcastRows, contractRows, noContractRate, offerCandidates, offerRows } from '../tender/tender.service';
-import { broadcastEligible, contractList, findLane, type BroadcastEligible } from '../tender/sourcing.service';
+import {
+  broadcastEligible,
+  contractChoice,
+  findLane,
+  type BroadcastEligible,
+  type ContractChoice,
+  type ContractOption,
+} from '../tender/sourcing.service';
 import { notifyOfferToCarrier } from '../notifications/notification.service';
 import { toCarrierOptions, toLaneRef } from './booking.mapper';
 import { bookingTemplates } from './booking-templates.service';
@@ -51,13 +58,19 @@ export async function readBooking(body: Record<string, unknown>, companyId: stri
   const mode = sourcing.sourcingMode;
   const budget = sourcing.budget;
   let candidates: Awaited<ReturnType<typeof offerCandidates>> = [];
-  let chosen: Awaited<ReturnType<typeof contractList>> = [];
+  let chosen: ContractOption[] = [];
   let broadcast: BroadcastEligible | null = null;
   if (mode === 'CONTRACT') {
-    const list = await contractList(companyId, pickup!.city, drop!.city, truckType!, pickupDate!, budget);
+    const choice = await contractChoice(companyId, pickup!.city, drop!.city, truckType!, pickupDate!, budget, {
+      bodyType: f.bodyType,
+    });
+    const list = choice.carriers;
+    if (!list.length && choice.full.length) throw new HttpError(400, 'NO_CAPACITY', capacityFullMessage(choice.full));
     if (!list.length) throw noContractRate(pickup!.city, drop!.city, truckType!);
     const ok = new Set(list.map((c) => c.id));
-    if (sourcing.carrierIds.some((id) => !ok.has(id)))
+    const fullChosen = choice.full.filter((c) => sourcing.carrierIds.includes(c.id));
+    if (fullChosen.length) v.fail('carrierIds', `${capacityFullMessage(fullChosen)} Refresh and choose again.`);
+    else if (sourcing.carrierIds.some((id) => !ok.has(id)))
       v.fail('carrierIds', 'A chosen carrier has no valid contract rate for this load. Refresh and choose again.');
     v.done();
     chosen = list.filter((c) => sourcing.carrierIds.includes(c.id));
@@ -89,6 +102,11 @@ export async function readBooking(body: Record<string, unknown>, companyId: stri
     materials,
     oversized,
     weight,
+    // Consignment terms for the LR: the booking's own choice, else the shipper's policy default.
+    deliveryType: f.deliveryType ?? 'DOOR',
+    freightTerms: f.freightTerms ?? policy.freightTerms,
+    riskType: f.riskType ?? policy.riskType,
+    insuranceNote: f.insuranceNote ?? policy.insuranceNote,
     receiverContact: f.receiverContact,
     reference: f.reference,
     notes: f.notes,
@@ -98,6 +116,18 @@ export async function readBooking(body: Record<string, unknown>, companyId: stri
   };
 }
 
+const PERIOD_WORD: Record<string, string> = { DAILY: 'daily', WEEKLY: 'weekly', MONTHLY: 'monthly' };
+
+/** "Ravi Roadlines has used its weekly capacity commitment (5 of 5 trucks, 2026-12-14 to 2026-12-20)." */
+function capacityFullMessage(full: ContractChoice['full']) {
+  return full
+    .map(
+      (c) =>
+        `${c.name} has used its ${PERIOD_WORD[c.capacity.period] ?? ''} capacity commitment (${c.capacity.allocated} of ${c.capacity.committed} ${c.capacity.unit === 'SHIPMENTS' ? 'shipments' : 'trucks'}, ${c.capacity.from === c.capacity.to ? c.capacity.from : `${c.capacity.from} to ${c.capacity.to}`}).`,
+    )
+    .join(' ');
+}
+
 /** The query values of GET /lane-info, as sent by the form. */
 export interface LaneInfoQuery {
   pickupAddressId: string;
@@ -105,6 +135,8 @@ export interface LaneInfoQuery {
   truckType: string;
   pickupDate: string;
   budget?: string;
+  /** Body type chosen on the form; capacity commitments for a body type only count that body type. */
+  bodyType?: string;
 }
 
 /**
@@ -123,26 +155,34 @@ export async function laneInfo(companyId: string, q: LaneInfoQuery) {
     return {
       ready: false,
       lane: null,
-      contract: { carriers: [] },
+      contract: { carriers: [], full: [] },
       broadcast: { count: 0, contractCount: 0, notJoined: 0 },
       noContractRate: false,
+      noCapacity: false,
     };
   const day = /^\d{4}-\d{2}-\d{2}$/.test(q.pickupDate) ? q.pickupDate : istToday();
   const n = Number(String(q.budget ?? '').replace(/[,₹\s]/g, ''));
   const budget = q.budget && Number.isFinite(n) && n > 0 ? n : null;
-  const [carriers, bc, lane] = await Promise.all([
-    contractList(companyId, pickup.city, drop.city, truckType, day, budget),
+  const bodyType = q.bodyType && bodyTypeNames().includes(q.bodyType) ? q.bodyType : null;
+  const [choice, bc, lane] = await Promise.all([
+    contractChoice(companyId, pickup.city, drop.city, truckType, day, budget, { bodyType }),
     broadcastEligible(companyId, pickup.city, drop.city, truckType, day),
     findLane(companyId, pickup.city, drop.city, truckType),
   ]);
+  const carriers = choice.carriers;
   return {
     ready: true,
     lane: toLaneRef(lane),
     route: { origin: pickup.city, destination: drop.city, truckType },
-    contract: { carriers },
+    contract: { carriers, full: choice.full.map((c) => ({ id: c.id, name: c.name, capacity: c.capacity })) },
     broadcast: { count: bc.count, contractCount: bc.contractCount, notJoined: bc.notJoined },
-    noContractRate: carriers.length === 0,
-    message: carriers.length ? null : noContractRate(pickup.city, drop.city, truckType).message,
+    noContractRate: carriers.length === 0 && choice.full.length === 0,
+    noCapacity: carriers.length === 0 && choice.full.length > 0,
+    message: carriers.length
+      ? null
+      : choice.full.length
+        ? `${capacityFullMessage(choice.full)} Use Broadcast to ask other carriers.`
+        : noContractRate(pickup.city, drop.city, truckType).message,
   };
 }
 
@@ -185,9 +225,18 @@ export async function previewBooking(companyId: string, body: Record<string, unk
     respondHours: b.respondHours,
     respondBy: respondByOf(b.respondHours),
     warnings: budgetWarnings(b),
+    consignment: {
+      deliveryType: b.deliveryType,
+      freightTerms: b.freightTerms,
+      riskType: b.riskType,
+      insuranceNote: b.insuranceNote,
+    },
   };
   if (b.sourcingMode === 'CONTRACT')
-    return { ...base, offeredTo: b.chosen.map((c) => ({ id: c.id, name: c.name, rate: c.rate, transitDays: c.transitDays })) };
+    return {
+      ...base,
+      offeredTo: b.chosen.map((c) => ({ id: c.id, name: c.name, rate: c.rate, transitDays: c.transitDays })),
+    };
   if (b.sourcingMode === 'BROADCAST')
     return {
       ...base,
@@ -231,6 +280,10 @@ export async function insertTrip(
       oversized: b.oversized,
       materials: { create: toMaterialCreates(b.materials) },
       weightKg: new Prisma.Decimal(Math.round(b.weight * 1000)),
+      deliveryType: b.deliveryType,
+      freightTerms: b.freightTerms,
+      riskType: b.riskType,
+      insuranceNote: b.insuranceNote,
       receiverContact: b.receiverContact,
       reference: b.reference,
       notes: b.notes,
@@ -270,9 +323,13 @@ export async function recordNewTrip(
     { tripId: trip.id },
   );
   if (mode) {
-    const names =
-      mode === 'CONTRACT' ? b.chosen.map((c) => c.name) : b.broadcast!.carriers.map((c) => c.carrierName);
-    await audit('tender-agent', 'QUOTES_REQUESTED', { mode, carriers: names, hours: b.respondHours }, { tripId: trip.id });
+    const names = mode === 'CONTRACT' ? b.chosen.map((c) => c.name) : b.broadcast!.carriers.map((c) => c.carrierName);
+    await audit(
+      'tender-agent',
+      'QUOTES_REQUESTED',
+      { mode, carriers: names, hours: b.respondHours },
+      { tripId: trip.id },
+    );
     const ids = mode === 'CONTRACT' ? b.chosen.map((c) => c.id) : b.broadcast!.carriers.map((c) => c.carrierId);
     for (const id of ids) await notifyOfferToCarrier(trip.id, id);
     return;
@@ -305,7 +362,12 @@ export async function createTrip(b: ReadBooking, user: { id: string; companyId: 
 export async function createBooking(companyId: string, userId: string, body: Record<string, unknown>) {
   const b = await readBooking(body, companyId, { reportingRequired: true, sourcing: true });
   const { trip, first } = await createTrip(b, { id: userId, companyId });
-  const common = { id: trip.id, number: trip.number, sourcingMode: trip.sourcingMode, quoteDeadline: trip.quoteDeadline };
+  const common = {
+    id: trip.id,
+    number: trip.number,
+    sourcingMode: trip.sourcingMode,
+    quoteDeadline: trip.quoteDeadline,
+  };
   if (b.sourcingMode === 'CONTRACT')
     return {
       trip: { ...common, offeredTo: b.chosen.map((c) => ({ id: c.id, name: c.name, rate: c.rate })) },

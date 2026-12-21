@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { API_URL } from '../test-env';
 import { USERS, asUser } from './helpers';
-import { book, carrierAccepts, carrierPasses, refs } from './trips.helpers';
+import { deliveredByCarrier, freshFleet } from './lr.helpers';
+import { awardedTrip, book, carrierAccepts, carrierPasses, refs } from './trips.helpers';
 
 type N = { id: string; kind: string; tripId: string | null; title: string; body?: string | null; read: boolean; createdAt: string };
 type Client = Awaited<ReturnType<typeof asUser>>;
@@ -93,5 +94,54 @@ test.describe('Shipper notifications API', () => {
 
     const anon = await request.get(`${API_URL}/notifications`);
     expect(anon.status()).toBe(401);
+  });
+});
+
+test.describe('Shipper bells: truck assigned and POD accepted automatically', () => {
+  test('truck assigned, then changed: shipper users get the bell, another company does not', async ({ request }) => {
+    const anita = await asUser(request, USERS.shipperHead);
+    const meera = await asUser(request, USERS.otherShipper);
+    const trip = await awardedTrip(request, anita, await refs(anita), { pune: true });
+    const vijay = await asUser(request, USERS.carrier);
+    const f1 = await freshFleet(request);
+    const eta = new Date(Date.now() + 6 * 3600_000).toISOString();
+    expect((await vijay.post(`/carrier/loads/${trip.id}/assign`, { truckId: f1.truck.id, driverId: f1.driver.id, pickupEta: eta })).status()).toBe(200);
+
+    const first = forTrip(await list(anita), trip.id, trip.number).filter((n) => n.kind === 'TRUCK_ASSIGNED');
+    expect(first).toHaveLength(1);
+    expect(first[0].title).toBe(`Truck assigned for ${trip.number}`);
+    expect(first[0].body).toContain(f1.driver.name);
+    expect(first[0].body).toContain('pickup');
+    expect(text(first[0])).not.toMatch(/₹|margin|vendor/i);
+    expect(forTrip(await list(await asUser(request, USERS.shipperExec)), trip.id, trip.number).some((n) => n.kind === 'TRUCK_ASSIGNED')).toBe(true);
+    expect(forTrip(await list(meera), trip.id, trip.number)).toHaveLength(0);
+
+    const f2 = await freshFleet(request);
+    expect((await vijay.post(`/carrier/loads/${trip.id}/assign`, { truckId: f2.truck.id, driverId: f2.driver.id })).status()).toBe(200);
+    const changed = forTrip(await list(anita), trip.id, trip.number).filter((n) => n.kind === 'TRUCK_CHANGED');
+    expect(changed).toHaveLength(1);
+    expect(changed[0].title).toBe(`Truck changed for ${trip.number}`);
+    expect(changed[0].body).toContain(f2.driver.name);
+    expect(forTrip(await list(meera), trip.id, trip.number)).toHaveLength(0);
+  });
+
+  test('a clean POD sends the auto-accept bell; a POD with remarks does not', async ({ request }) => {
+    const anita = await asUser(request, USERS.shipperHead);
+    const meera = await asUser(request, USERS.otherShipper);
+    const divya = await asUser(request, USERS.carrierTraffic);
+    const r = await refs(anita);
+
+    const clean = await deliveredByCarrier(request, anita, r);
+    expect((await divya.post(`/carrier/loads/${clean.id}/pod`, { lrNumber: clean.lrNumber })).status()).toBe(200);
+    const bells = forTrip(await list(anita), clean.id, clean.number).filter((n) => n.kind === 'POD_AUTO_ACCEPTED');
+    expect(bells).toHaveLength(1);
+    expect(bells[0].title).toBe(`POD accepted automatically for ${clean.number}`);
+    expect(bells[0].body).toBe("LR matched, no remarks or damage. Ready for the carrier's invoice.");
+    expect(bells[0].tripId).toBe(clean.id);
+    expect(forTrip(await list(meera), clean.id, clean.number)).toHaveLength(0);
+
+    const damaged = await deliveredByCarrier(request, anita, r, 2);
+    expect((await divya.post(`/carrier/loads/${damaged.id}/pod`, { lrNumber: damaged.lrNumber, remarks: '2 ctn damaged' })).status()).toBe(200);
+    expect(forTrip(await list(anita), damaged.id, damaged.number).some((n) => n.kind === 'POD_AUTO_ACCEPTED')).toBe(false);
   });
 });

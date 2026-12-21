@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { Button } from '@/components/ui/Button';
 import { SelectField, TextField } from '@/components/ui/Field';
+import { toRupeeInput } from '@/components/ui/Choice';
 import {
   DIMENSION_UNITS,
   MAX_MATERIALS,
@@ -9,6 +10,7 @@ import {
   emptyMaterial,
 } from '@/constants/booking.constants';
 import type { MaterialRow } from '@/types/booking.types';
+import { compareWeights, conflictingInvoices } from '@/utils/booking.utils';
 
 interface Props {
   materials: MaterialRow[];
@@ -20,6 +22,8 @@ interface Props {
   /** Drops the errors whose key matches, once the person edits that part of the form. */
   clearErrors: (match: (key: string) => boolean) => void;
   disabled?: boolean;
+  /** The declared total weight in kg (null when not typed yet); line weights are compared against it. */
+  declaredKg?: number | null;
 }
 
 /**
@@ -34,8 +38,11 @@ export function MaterialsField({
   errors,
   clearErrors,
   disabled,
+  declaredKg = null,
 }: Props) {
   const id = useId();
+  const weightCheck = compareWeights(materials, declaredKg);
+  const invoiceClashes = conflictingInvoices(materials);
   const edit = (i: number, patch: Partial<MaterialRow>) => {
     onChange(materials.map((m, k) => (k === i ? { ...m, ...patch } : m)));
     clearErrors((k) => k === 'materials' || k.startsWith(`materials.${i}.`));
@@ -131,6 +138,42 @@ export function MaterialsField({
                 ))}
               </SelectField>
             </div>
+            <p className="mb-1.5 mt-3 text-[13px] font-semibold text-ink-soft">
+              For the LR and e-way bill <span className="font-normal text-ink-muted">(optional)</span>
+            </p>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <TextField
+                label="Actual weight (kg)"
+                inputMode="decimal"
+                value={m.weightKg ?? ''}
+                onChange={(e) => edit(i, { weightKg: decimal(e.target.value).slice(0, 9) })}
+                error={err('weightKg')}
+                placeholder="e.g. 14800"
+              />
+              <TextField
+                label="Invoice no."
+                value={m.invoiceNo ?? ''}
+                maxLength={30}
+                onChange={(e) => edit(i, { invoiceNo: e.target.value })}
+                error={err('invoiceNo')}
+                placeholder="e.g. SP/26/0871"
+              />
+              <TextField
+                label="Invoice date"
+                type="date"
+                value={m.invoiceDate ?? ''}
+                onChange={(e) => edit(i, { invoiceDate: e.target.value })}
+                error={err('invoiceDate')}
+              />
+              <TextField
+                label="Invoice value (₹)"
+                inputMode="numeric"
+                value={m.invoiceValue ?? ''}
+                onChange={(e) => edit(i, { invoiceValue: toRupeeInput(e.target.value) })}
+                error={err('invoiceValue')}
+                placeholder="e.g. 18,40,000"
+              />
+            </div>
             {materials.length > 1 && (
               <div className="mt-2.5 flex justify-end">
                 <Button
@@ -149,6 +192,21 @@ export function MaterialsField({
       {errors.materials && (
         <p role="alert" className="text-xs font-semibold text-tone-danger">
           {errors.materials}
+        </p>
+      )}
+      {weightCheck.kind !== 'none' && weightCheck.kind !== 'match' && (
+        <p
+          role={weightCheck.kind === 'over' ? 'alert' : 'status'}
+          data-testid="weight-check"
+          className={`text-xs font-semibold ${weightCheck.kind === 'over' ? 'text-tone-danger' : 'text-[#6B2E08]'}`}
+        >
+          {weightCheck.message}
+        </p>
+      )}
+      {invoiceClashes.length > 0 && (
+        <p role="status" data-testid="invoice-check" className="text-xs font-semibold text-[#6B2E08]">
+          Invoice {invoiceClashes.join(', ')} appears on more than one line with a different date or value. Check it
+          before you continue.
         </p>
       )}
       <div>

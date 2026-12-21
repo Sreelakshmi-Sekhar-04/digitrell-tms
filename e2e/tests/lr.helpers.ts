@@ -21,7 +21,7 @@ export async function freshFleet(request: APIRequestContext) {
     rcExpiry: isoDay(900), insuranceExpiry: isoDay(300), permitExpiry: isoDay(300), fitnessExpiry: isoDay(300), pucExpiry: isoDay(100),
   });
   expect(tRes.status(), await tRes.text()).toBe(201);
-  const dRes = await vijay.post('/carrier/drivers', { name: `Lr Driver ${rnd(4)}`, phone: `+9197${rnd(8)}`, licenceNumber: `TN09${rnd(11)}`, licenceClass: 'HGV', licenceExpiry: isoDay(700) });
+  const dRes = await vijay.post('/carrier/drivers', { name: `Lr Driver ${rnd(4)}`, phone: `+9197${rnd(8)}`, licenceNumber: `TN09${2010 + Math.floor(Math.random() * 10)}${String(1 + Math.floor(Math.random() * 9e6)).padStart(7, '0')}`, licenceClass: 'HGV', licenceExpiry: isoDay(700) });
   expect(dRes.status(), await dRes.text()).toBe(201);
   return { truck: (await tRes.json()).truck as { id: string; number: string }, driver: (await dRes.json()).driver as { id: string; name: string } };
 }
@@ -56,12 +56,37 @@ export async function loadedTrip(request: APIRequestContext, client: Client, r: 
   return trip;
 }
 
+/** The SMS the consignee would get (development only, no SMS gateway), as the shipper's trip page shows it. */
+export async function deliverySms(request: APIRequestContext, tripId: string) {
+  const anita = await asUser(request, USERS.shipperHead);
+  return ((await (await anita.get(`/trips/${tripId}`)).json()).trip.deliveryCode?.devSms ?? '') as string;
+}
+
+/** The consignee's delivery code, read from the development SMS (the API never returns the code itself). */
+export async function deliveryCode(request: APIRequestContext, tripId: string) {
+  const sms = await deliverySms(request, tripId);
+  const code = /delivery code (\d{6})/.exec(sms)?.[1];
+  expect(code, `no code in the dev SMS: ${sms}`).toBeTruthy();
+  return code!;
+}
+
+/** The consignee's one-time link token, from the development SMS. */
+export async function deliveryLinkToken(request: APIRequestContext, tripId: string) {
+  const token = /\/deliver\/([A-Za-z0-9_-]+)/.exec(await deliverySms(request, tripId))?.[1];
+  expect(token).toBeTruthy();
+  return token!;
+}
+
+/** Packages booked on the helper trips (one line of 10 cartons). */
+export const BOOKED = 10;
+
 /** In transit, reached drop and delivered by the carrier. */
 export async function deliveredByCarrier(request: APIRequestContext, client: Client, r: Awaited<ReturnType<typeof refs>>, damaged = 0) {
   const trip = await loadedTrip(request, client, r);
   const divya = await asUser(request, USERS.carrierTraffic);
   expect((await divya.post(`/carrier/loads/${trip.id}/events`, { type: 'REACHED_DROP' })).status()).toBe(200);
-  const res = await divya.post(`/carrier/loads/${trip.id}/delivered`, { goodQty: 220 - damaged, damagedQty: damaged });
+  const otp = await deliveryCode(request, trip.id);
+  const res = await divya.post(`/carrier/loads/${trip.id}/delivered`, { goodQty: BOOKED - damaged, damagedQty: damaged, otp });
   expect(res.status(), await res.text()).toBe(200);
   return trip;
 }

@@ -54,10 +54,16 @@ interface Props {
   placeholder?: string;
   /** The trip's pickup and drop cities, shown first when they match. */
   tripCities?: string[];
+  required?: boolean;
+  optional?: boolean;
+  /** Fill only the place name ("Guntur"), not the full "Guntur, Andhra Pradesh" shown in the list. */
+  nameOnly?: boolean;
+  /** Called with the full suggestion when one is picked (e.g. to fill a city field too). */
+  onPick?: (label: string) => void;
 }
 
 /** Text field with place suggestions. Free text stays allowed; a suggestion only fills the field. */
-export function LocationField({ label, value, onChange, error, placeholder, tripCities }: Props) {
+export function LocationField({ label, value, onChange, error, placeholder, tripCities, required, optional, nameOnly, onPick }: Props) {
   const id = useId();
   const listId = `${id}-list`;
   const [open, setOpen] = useState(false);
@@ -66,7 +72,8 @@ export function LocationField({ label, value, onChange, error, placeholder, trip
   const show = open && options.length > 0;
 
   const pick = (s: string) => {
-    onChange(s);
+    onChange(nameOnly ? s.split(', ')[0]! : s);
+    onPick?.(s);
     setOpen(false);
     setActive(-1);
   };
@@ -100,6 +107,8 @@ export function LocationField({ label, value, onChange, error, placeholder, trip
         value={value}
         error={error}
         placeholder={placeholder}
+        required={required}
+        optional={optional}
         autoComplete="off"
         role="combobox"
         aria-autocomplete="list"

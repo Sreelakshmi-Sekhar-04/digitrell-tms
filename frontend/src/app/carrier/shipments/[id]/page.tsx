@@ -8,6 +8,7 @@ import { dateShort } from '@/utils/date.utils';
 import type { LoadDetail } from '@/types/carrier.types';
 import { Chip } from '@/components/ui/Chip';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Card';
+import { ReasonsCard } from '@/components/carrier/ReasonsCard';
 import { DriverAdvanceCard } from '@/components/carrier/execution/DriverAdvanceCard';
 import { ReadyExtras } from '@/components/carrier/execution/ReadyExtras';
 import { LoadStepper } from '@/components/carrier/load/LoadStepper';
@@ -67,6 +68,9 @@ export default function CarrierLoadPage() {
       )}
       {l.panel === 'ready' && <ReadyExtras load={l} onDone={res.reload} />}
       {l.execution?.truckId && l.execution.driverId && <DriverAdvanceCard tripId={l.id} />}
+      {l.execution && (
+        <ReasonsCard key={`${l.execution.tracking.events.length}-${l.execution.exception?.id ?? ''}-${l.label}`} loadId={l.id} shipper={l.shipper} />
+      )}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <LoadDetailsCard load={l} />

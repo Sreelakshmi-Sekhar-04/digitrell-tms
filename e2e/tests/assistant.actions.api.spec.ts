@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { API_URL } from '../test-env';
 import { USERS, apiLogin, asUser, uniq } from './helpers';
-import { PRIYA, deliveredByCarrier, freshFleet, loadedTrip, readyTrip } from './lr.helpers';
+import { PRIYA, deliveredByCarrier, deliveryCode, freshFleet, loadedTrip, readyTrip } from './lr.helpers';
 import {
   awardedTrip, book, bookPune, carrierAccepts, carrierPasses, deliveredTrip, expireQuotes, integration, refs, setPolicy,
 } from './trips.helpers';
@@ -322,7 +322,8 @@ test.describe('Carrier assistant actions (API)', () => {
     const trip = await loadedTrip(request, anita, await refs(anita));
     const divya = await asUser(request, USERS.carrierTraffic);
     expect((await divya.post(`/carrier/loads/${trip.id}/events`, { type: 'REACHED_DROP' })).status()).toBe(200);
-    const action = await prepare(divya, `MARK_DELIVERED: number=${trip.number}; goodQty=220; damagedQty=0`, 'MARK_DELIVERED');
+    const otp = await deliveryCode(request, trip.id);
+    const action = await prepare(divya, `MARK_DELIVERED: number=${trip.number}; goodQty=10; damagedQty=0; otp=${otp}`, 'MARK_DELIVERED');
     await confirmed(divya, action);
     expect((await shipperTrip(anita, trip.id)).status).toBe('DELIVERED');
   });

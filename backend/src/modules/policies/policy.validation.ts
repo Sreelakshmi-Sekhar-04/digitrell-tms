@@ -1,5 +1,6 @@
 import type { ShipperPolicy } from '@prisma/client';
 import { Validator } from '../../validation/validator';
+import { FREIGHT_TERMS, RISK_TYPES } from '../../constants/lr.constants';
 import { AUTONOMY_AGENTS, DEFAULT_AUTONOMY, MAX_AUTONOMY, POD_RULES, type Autonomy } from './policy.constants';
 
 /** Policy form; fields a client leaves out keep their value from `before`. */
@@ -18,6 +19,14 @@ export function parsePolicyUpdate(body: Record<string, unknown>, before: Shipper
   const hardCopyPodForPayment = v.has('hardCopyPodForPayment')
     ? body.hardCopyPodForPayment === true
     : before.hardCopyPodForPayment;
+  // LR defaults for new bookings; optional so older clients keep working.
+  const freightTerms = v.has('freightTerms')
+    ? v.oneOf('freightTerms', 'the freight terms', FREIGHT_TERMS)
+    : before.freightTerms;
+  const riskType = v.has('riskType') ? v.oneOf('riskType', "owner's or carrier's risk", RISK_TYPES) : before.riskType;
+  const insuranceNote = v.has('insuranceNote')
+    ? v.text('insuranceNote', 'the insurance details', { max: 120 })
+    : before.insuranceNote;
   const input = (body?.autonomy ?? {}) as Record<string, unknown>;
   const autonomy = { ...DEFAULT_AUTONOMY } as Autonomy;
   for (const agent of AUTONOMY_AGENTS) {
@@ -40,6 +49,9 @@ export function parsePolicyUpdate(body: Record<string, unknown>, before: Shipper
     freeWaitingHours: freeWaitingHours!,
     paymentTermsDays: paymentTermsDays!,
     hardCopyPodForPayment,
+    freightTerms: freightTerms!,
+    riskType: riskType!,
+    insuranceNote,
     autonomy,
   };
 }

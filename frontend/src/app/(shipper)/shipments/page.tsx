@@ -27,6 +27,7 @@ const VIEW_LABEL: Record<string, string> = {
   late: 'Delayed or at risk',
   exceptions: 'Shipment exceptions',
   pods_pending: 'PODs to review',
+  to_award: 'Quotes to award',
 };
 
 function TripsInner() {

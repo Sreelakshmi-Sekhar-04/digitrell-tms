@@ -2,7 +2,7 @@ import { Prisma, type Truck } from '@prisma/client';
 import { prisma } from '../../../lib/prisma';
 import { audit } from '../../../lib/audit';
 import { badRequest, conflict, notFound } from '../../../errors/http-error';
-import { formatTruckNumber } from '../../../utils/carrier.utils';
+import { formatTruckNumber, truckNumberVariants } from '../../../utils/carrier.utils';
 import { liveTruckFiles } from './document.service';
 import { TRUCK_STATUS_ORDER } from './fleet.constants';
 import { truckView } from './fleet.mapper';
@@ -10,7 +10,7 @@ import { busyTrips, driverNames } from './fleet.service';
 
 async function assertUniqueTruck(number: unknown, exceptId?: string) {
   if (typeof number !== 'string') return;
-  const dup = await prisma.truck.findFirst({ where: { number, NOT: exceptId ? { id: exceptId } : undefined } });
+  const dup = await prisma.truck.findFirst({ where: { number: { in: truckNumberVariants(number) }, NOT: exceptId ? { id: exceptId } : undefined } });
   if (dup)
     throw conflict(`${formatTruckNumber(number)} is already registered.`, {
       number: 'This truck is already added. Edit it instead.',

@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { latestReasons } from './trip-reason.service';
 import { prisma } from '../../lib/prisma';
 import { CARRIER_PRIVATE_ACTIONS } from '../../constants/carrier.constants';
 import { DAY_MS } from '../../constants/time.constants';
@@ -10,6 +11,7 @@ import { sourcingActions, toActivityRow, tripDetail, tripSummary } from './trip.
 import { GROUPS, PAGE_SIZE } from './trip.constants';
 import { isTripView, tripIdsForView } from './trip-attention';
 import type { TripListQuery } from './trip.validation';
+import { deliveryPhotos } from './delivery.service';
 
 /** Moves on any offers whose response time has passed, so lists and inboxes are current. */
 export async function syncDueTrips(_shipperId?: string) {
@@ -111,6 +113,8 @@ export async function getTripDetail(shipperId: string, role: string, id: string)
     edit: editRules(trip),
     canApprove: false,
     ...sourcingActions(trip),
+    reasons: (await latestReasons([trip.id])).get(trip.id)!,
+    deliveryPhotos: await deliveryPhotos(trip.id),
   };
   return {
     trip: {

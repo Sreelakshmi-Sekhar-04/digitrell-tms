@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { DEFAULT_LR_TERMS } from '../../../constants/lr.constants';
 import { prisma } from '../../../lib/prisma';
 import { audit } from '../../../lib/audit';
 
@@ -48,20 +49,26 @@ export async function lrSeriesView(carrierId: string) {
     nextNumber: s.nextNumber,
     preview: `${s.prefix}-${String(s.nextNumber).padStart(6, '0')}`,
     inUse: used > 0,
+    terms: s.terms,
+    defaultTerms: DEFAULT_LR_TERMS,
   };
 }
 
 export async function saveLrSeries(
   carrierId: string,
   userId: string,
-  input: { prefix: string; nextNumber: number | null },
+  input: { prefix: string; nextNumber: number | null; terms?: string | null },
 ) {
-  const { prefix, nextNumber } = input;
+  const { prefix, nextNumber, terms } = input;
   await prisma.lrSeries.upsert({
     where: { carrierId },
-    update: { prefix, ...(nextNumber != null ? { nextNumber } : {}) },
-    create: { carrierId, prefix, nextNumber: nextNumber ?? 1 },
+    update: { prefix, ...(nextNumber != null ? { nextNumber } : {}), ...(terms !== undefined ? { terms } : {}) },
+    create: { carrierId, prefix, nextNumber: nextNumber ?? 1, terms: terms ?? null },
   });
-  await audit(userId, 'LR_SERIES_SET', { prefix, nextNumber });
+  await audit(userId, 'LR_SERIES_SET', {
+    prefix,
+    nextNumber,
+    ...(terms !== undefined ? { terms: terms ? 'custom' : 'standard' } : {}),
+  });
   return lrSeriesView(carrierId);
 }

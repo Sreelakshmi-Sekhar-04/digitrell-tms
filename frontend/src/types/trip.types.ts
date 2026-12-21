@@ -1,4 +1,6 @@
+import type { LocationParty } from '@/types/master.types';
 import type { MaterialLine } from '@/types/booking.types';
+import type { DeliveryCodeStatus, DeliveryPhoto } from '@/types/carrier.types';
 
 export interface TripSummary {
   id: string;
@@ -52,6 +54,8 @@ export interface QuoteRow {
   isWinner: boolean;
   /** From a rate card: the carrier's fixed contract rate. */
   isContract?: boolean;
+  /** The carrier answered with a counter offer; amount is freight + additional charges. */
+  counter?: { freight: number | null; additionalCharges: number | null; reason: string } | null;
   includes?: string | null;
   truckTypeOffered?: string | null;
   canPickupAt?: string | null;
@@ -65,11 +69,31 @@ export interface QuoteRow {
   score?: number | null;
 }
 
+/** One reason from a side of the shipment, or the carrier's reported problem. `text` is ready to show. */
+export interface ReasonView {
+  id: string;
+  source: 'REASON' | 'PROBLEM';
+  side: 'SHIPPER' | 'CARRIER';
+  category: string;
+  label: string;
+  note: string | null;
+  eta: string | null;
+  createdAt: string;
+  text: string;
+}
+
 export interface TripDetail extends TripSummary {
-  pickup: { id: string; name: string; city: string; line1: string } | null;
-  drop: { id: string; name: string; city: string; line1: string } | null;
+  /** Latest reason from each side; carrier = newer of its latest reason and open reported problem. */
+  reasons?: { carrier: ReasonView | null; shipper: ReasonView | null };
+  /** party: the consignor at the pickup and the consignee at the delivery (Master data > Locations). */
+  pickup: { id: string; name: string; city: string; line1: string; party: LocationParty } | null;
+  drop: { id: string; name: string; city: string; line1: string; party: LocationParty } | null;
   laneId: string | null;
   receiverContact: string | null;
+  consignment: Consignment | null;
+  /** Delivery code sent to the receiver at Reached drop. Never the code; devSms only in development without SMS. */
+  deliveryCode: (DeliveryCodeStatus & { note: string | null; devSms: string | null }) | null;
+  deliveryPhotos: DeliveryPhoto[];
   reference: string | null;
   notes: string | null;
   quoteDeadline: string | null;
@@ -92,7 +116,16 @@ export interface TripDetail extends TripSummary {
   eta: string | null;
   lastLocation: string | null;
   lastUpdateAt: string | null;
-  delivery: { at: string; goodQty: number | null; damagedQty: number | null; remarks: string | null } | null;
+  delivery: {
+    at: string;
+    goodQty: number | null;
+    damagedQty: number | null;
+    shortQty: number;
+    remarks: string | null;
+    consigneeRemarks: string | null;
+    confirmedBy: DeliveryCodeStatus['confirmedBy'];
+    booked: number | null;
+  } | null;
   pod: {
     rule: 'DIGITAL' | 'HARD_COPY' | 'BOTH';
     photo: boolean;
@@ -180,4 +213,12 @@ export interface TripListRes {
   pageSize: number;
   total: number;
   counts: Record<TripTab, number>;
+}
+
+/** Consignment terms chosen at booking and printed on the LR. */
+export interface Consignment {
+  deliveryType: string | null;
+  freightTerms: string | null;
+  riskType: string | null;
+  insuranceNote: string | null;
 }

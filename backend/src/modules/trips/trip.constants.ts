@@ -42,6 +42,8 @@ export const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string>
   AWARD_REJECTED: () => 'Award not approved; choose another quote',
   QUOTES_CLOSED: (d) => `Quote window closed with ${d.quoted} ${Number(d.quoted) === 1 ? 'quote' : 'quotes'}`,
   QUOTE_SUBMITTED: (d) => `${d.carrier} quoted ₹${Number(d.amount).toLocaleString('en-IN')}`,
+  COUNTER_OFFER: (d) =>
+    `${d.carrier} sent a counter offer of ₹${Number(d.amount).toLocaleString('en-IN')}`,
   BROADCAST_SENT: (d) =>
     `Broadcast to ${d.carriers} carriers for quotes${Number(d.notJoined) ? ` (${d.notJoined} not on DigitRell yet)` : ''}`,
   OFFERS_RESTARTED: (d) =>
@@ -55,7 +57,15 @@ export const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string>
   TRACK_LOADED: () => 'Loaded; on the way',
   TRACK_LOCATION: (d) => `Location: ${d.location ?? 'shared'}`,
   TRACK_REACHED_DROP: () => 'Driver reached drop',
-  DELIVERED: (d) => `Delivered: ${d.goodQty} good${Number(d.damagedQty) ? `, ${d.damagedQty} damaged` : ''}`,
+  DELIVERED: (d) => `Delivered: ${d.goodQty} good${Number(d.damagedQty) ? `, ${d.damagedQty} damaged` : ''}${Number(d.shortQty) ? `, ${d.shortQty} missing` : ''}${d.consigneeRemarks ? ` — consignee: “${d.consigneeRemarks}”` : ''}`,
+  DELIVERY_CODE_SENT: (d) => `Delivery code sent to the receiver (${d.to})`,
+  DELIVERY_CODE_NOT_SENT: () => 'Delivery code could not be sent by SMS',
+  DELIVERY_CONFIRMED_BY_SHIPPER: (d) => `Shipper confirmed receipt without the code: “${d.note}”`,
+  DELIVERY_REFUSED: (d) => `Delivery refused: ${d.reason}`,
+  DELIVERY_REATTEMPT: (d) =>
+    d.decision === 'RETURN' ? 'Shipper decided: return the goods to the consignor' : 'Shipper decided: deliver again',
+  DELIVERY_HELD: () => 'Shipper decided: hold the goods for now',
+
   POD_RECEIVED: (d) =>
     `POD photo received${d.qrMatched ? ', QR matches LR' : ', QR did not match'}${d.remarks ? ` — “${d.remarks}”` : ''}`,
   POD_ACCEPTED: () => 'POD accepted',

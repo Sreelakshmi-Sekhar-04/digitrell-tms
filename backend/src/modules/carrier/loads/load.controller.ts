@@ -1,10 +1,10 @@
 import { asyncHandler } from '../../../utils/async-handler';
-import { bodyOf, companyOf, userOf } from '../../../utils/request.utils';
-import { acceptContractRate, submitQuote } from '../../tender/carrier-quote.service';
+import { actorOf, bodyOf, companyOf, userOf } from '../../../utils/request.utils';
+import { acceptContractRate, counterOffer, submitQuote } from '../../tender/carrier-quote.service';
 import { acceptOffer, declineOffer } from '../../tender/tender.service';
 import { getHome } from './home.service';
 import * as loadService from './load.service';
-import { parseDecline, parseQuote } from './load.validation';
+import { parseCounter, parseDecline, parseQuote } from './load.validation';
 
 export const list = asyncHandler(async (req, res) => {
   res.json(await loadService.listLoads(companyOf(req), String(req.query.group ?? 'all'), String(req.query.q ?? '')));
@@ -33,6 +33,14 @@ export const quote = asyncHandler(async (req, res) => {
   await submitQuote(req.params.id, carrierId, userOf(req).id, parseQuote(bodyOf(req)));
   res.json({ ok: true });
 });
+/** Contract carrier on a broadcast request proposes its own price instead of the contract rate. */
+export const counter = asyncHandler(async (req, res) => {
+  const carrierId = companyOf(req);
+  await loadService.loadFor(req.params.id, carrierId);
+  await counterOffer(req.params.id, carrierId, userOf(req).id, parseCounter(bodyOf(req)));
+  res.json({ ok: true });
+});
+
 /** Pass on the offer (optional reason); the shipper's list moves on to the next carrier. */
 export const decline = asyncHandler(async (req, res) => {
   const carrierId = companyOf(req);
@@ -43,5 +51,5 @@ export const decline = asyncHandler(async (req, res) => {
 });
 
 export const home = asyncHandler(async (req, res) => {
-  res.json(await getHome(companyOf(req), userOf(req).roles.includes('OWNER')));
+  res.json(await getHome(companyOf(req), actorOf(req)));
 });

@@ -1,4 +1,5 @@
 import type { TripSummary } from '@/types/trip.types';
+import type { ReasonView } from '@/types/trip.types';
 
 export type TripHealth = 'on-track' | 'at-risk' | 'delayed';
 
@@ -126,6 +127,10 @@ export interface HomeToday {
   /** Status IN_TRANSIT. */
   inTransit: number;
   movingAsExpected: number;
+  /** Trips with a quote in, no carrier awarded and no award approval pending (the Quotes to award tile). */
+  toAward: number;
+  /** Of those, how many have a quote window closing today (India time). */
+  toAwardClosingToday: number;
   /** Promised ETA falls today (India time), not yet delivered. */
   arrivingToday: number;
   deliveredToday: number;
@@ -151,10 +156,12 @@ export interface HomeExceptionRow {
   /** Whole hours since the last tracking update; null = none received yet. */
   trackingStaleHours: number | null;
   missingDocs: string[];
+  /** The carrier's latest reason or reported problem; null = none yet. */
+  carrierReason: ReasonView | null;
 }
 
 export type HomePriority = 'urgent' | 'high' | 'normal';
-export type HomeDecisionGroup = 'AWARD' | 'PAYMENT' | 'CLAIM' | 'EXCEPTION' | 'RATE_CARD' | 'POD';
+export type HomeDecisionGroup = 'AWARD' | 'PAYMENT' | 'CLAIM' | 'EXCEPTION' | 'RATE_CARD' | 'POD' | 'QUOTES_IN' | 'NO_QUOTES' | 'ALL_PASSED';
 
 export interface HomeDecision {
   id: string;

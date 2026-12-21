@@ -29,7 +29,7 @@ export const chooseMethod = (page: Page, mode: 'Contract' | 'Broadcast') => page
 
 export async function chooseRoute(page: Page, pickup: string, drop: string) {
   await field(page, 'Pickup').selectOption({ label: pickup });
-  await field(page, 'Drop').selectOption({ label: drop });
+  await field(page, 'Delivery').selectOption({ label: drop });
 }
 
 /** Step 3: a suggested truck type, e.g. "32ft MXL". */
@@ -40,7 +40,7 @@ export const suggestedTrucks = (page: Page) => page.getByTestId('truck-suggestio
 
 /** Weight, reporting time and one cargo line (step 4). The pickup date is already tomorrow. */
 export async function fillDetails(page: Page, weight = '14') {
-  await field(page, 'Weight').fill(weight);
+  await field(page, 'Total weight (declared)').fill(weight);
   await field(page, 'Reporting time').fill(reportAt());
   await field(page, 'Material name').fill('Biscuits (packed cartons)');
   await field(page, 'Qty').fill('10');

@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { LANGUAGES } from '../../../constants/master.constants';
 import { allTruckTypeNames, truckTypeNames } from '../../masters/vehicle-type.service';
 import { LICENCE_CLASSES, TRUCK_DOCUMENTS, TRUCK_OWNERSHIP } from '../../../constants/carrier.constants';
-import { normaliseTruckNumber } from '../../../utils/carrier.utils';
+import { checkLicenceNumber, checkTruckNumber } from '../../../utils/carrier.utils';
 import { Validator } from '../../../validation/validator';
 import { UPI_RE } from './fleet.constants';
 
@@ -18,9 +18,9 @@ export async function readTruck(
   if (req || v.has('number')) {
     const raw = v.text('number', 'the truck number', { required: true, max: 20 });
     if (raw) {
-      const n = normaliseTruckNumber(raw);
-      if (!n) v.fail('number', 'Enter the number as on the RC, e.g. TN 09 BX 4471.');
-      else out.number = n;
+      const check = checkTruckNumber(raw);
+      if (!check.ok) v.fail('number', check.error);
+      else out.number = check.number;
     }
   }
   if (req || v.has('truckType')) out.truckType = v.oneOf('truckType', 'truck type', partial ? allTruckTypeNames() : truckTypeNames())!;
@@ -64,11 +64,10 @@ export function readDriver(body: Record<string, unknown>, partial: boolean) {
   if (req || v.has('licenceNumber')) {
     const l = v.text('licenceNumber', 'the licence number', { required: true, max: 20 });
     if (l) {
-      const n = l.toUpperCase().replace(/[\s-]/g, '');
-      // State code + RTO (2) + year (4) + serial (7), e.g. TN0920190012345.
-      if (!/^[A-Z]{2}\d{13}$/.test(n))
-        v.fail('licenceNumber', 'Enter the 15-character licence number, e.g. TN09 2019 0012345.');
-      out.licenceNumber = n;
+      // Layouts differ by state and age (LICENCE_FORMATS), so the length is not fixed.
+      const check = checkLicenceNumber(l);
+      if (!check.ok) v.fail('licenceNumber', check.error);
+      out.licenceNumber = check.number;
     }
   }
   if (req || v.has('licenceClass'))

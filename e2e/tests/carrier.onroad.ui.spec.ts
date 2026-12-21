@@ -1,5 +1,5 @@
 import { USERS, asUser, expect, loginUi, test } from './helpers';
-import { assignedTrip, deliveredByCarrier, loadedTrip, readyTrip } from './lr.helpers';
+import { assignedTrip, deliveredByCarrier, deliveryCode, loadedTrip, readyTrip } from './lr.helpers';
 import { refs, setPolicy, shipperHead } from './trips.helpers';
 
 const status = (page: import('@playwright/test').Page, text: string | RegExp) => page.getByRole('status').filter({ hasText: text });
@@ -32,10 +32,11 @@ test.describe('Carrier on the road screens', () => {
 
     await page.getByRole('button', { name: 'Reached drop', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'At the drop' })).toBeVisible();
-    await page.getByLabel(/^Units in good order/).fill('220');
-    await page.getByLabel(/^Damaged or short/).fill('0');
+    await page.getByLabel(/^Units in good order/).fill('10');
+    await page.getByLabel(/^Damaged/).fill('0');
+    await page.getByLabel(/^Delivery code/).fill(await deliveryCode(request, trip.id));
     await page.getByRole('button', { name: 'Mark delivered' }).click();
-    await expect(status(page, /Delivered\. Next: upload the signed POD/)).toBeVisible();
+    await expect(status(page, /Delivered\. Next: upload the signed LR as the POD/)).toBeVisible();
 
     await page.getByLabel(/^LR number on the signed copy/).fill(trip.lrNumber);
     await page.getByRole('button', { name: 'Upload POD' }).click();

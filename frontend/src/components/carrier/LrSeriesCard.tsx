@@ -15,6 +15,7 @@ export function LrSeriesCard({ canManage }: { canManage: boolean }) {
   const res = useApi<{ lrSeries: LrSeries }>('/carrier/lr-series');
   const [prefix, setPrefix] = useState('');
   const [next, setNext] = useState('1');
+  const [terms, setTerms] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const series = res.data?.lrSeries ?? null;
@@ -23,6 +24,7 @@ export function LrSeriesCard({ canManage }: { canManage: boolean }) {
     if (res.data) {
       setPrefix(res.data.lrSeries?.prefix ?? '');
       setNext(String(res.data.lrSeries?.nextNumber ?? 1));
+      setTerms(res.data.lrSeries?.terms ?? res.data.lrSeries?.defaultTerms ?? '');
     }
   }, [res.data]);
 
@@ -33,7 +35,9 @@ export function LrSeriesCard({ canManage }: { canManage: boolean }) {
       </div>
     );
   const locked = !!series?.inUse;
-  const dirty = !series || prefix !== series.prefix || Number(next) !== series.nextNumber;
+  const savedTerms = series?.terms ?? series?.defaultTerms ?? '';
+  const termsDirty = terms.trim() !== savedTerms.trim();
+  const dirty = !series || prefix !== series.prefix || Number(next) !== series.nextNumber || termsDirty;
 
   const save = async () => {
     setBusy(true);
@@ -41,7 +45,12 @@ export function LrSeriesCard({ canManage }: { canManage: boolean }) {
     try {
       const out = await api<{ lrSeries: LrSeries }>('/carrier/lr-series', {
         method: 'PUT',
-        json: { prefix, nextNumber: next ? Number(next) : undefined },
+        // The standard text is saved as empty, so later changes to it reach this carrier too.
+        json: {
+          prefix,
+          nextNumber: next ? Number(next) : undefined,
+          terms: series && terms.trim() === series.defaultTerms.trim() ? '' : terms,
+        },
       });
       res.setData(out);
       toast({ tone: 'success', title: 'LR series saved.' });
@@ -96,14 +105,39 @@ export function LrSeriesCard({ canManage }: { canManage: boolean }) {
           LRs have been issued, so the series is locked. Numbers are never reused.
         </p>
       )}
+      <label className="flex flex-col gap-1.5 text-[13px]">
+        <span className="font-semibold text-ink-soft">
+          Terms of carriage <span className="font-normal text-ink-muted">(printed on every LR, one per line)</span>
+        </span>
+        <textarea
+          value={terms}
+          rows={4}
+          maxLength={1200}
+          disabled={!canManage}
+          onChange={(e) => {
+            setTerms(e.target.value);
+            setErrors({});
+          }}
+          aria-invalid={errors.terms ? true : undefined}
+          className={`rounded-btn border bg-white px-3 py-2 text-sm disabled:bg-[#F1F4F3] disabled:text-ink-muted ${errors.terms ? 'border-[#B91C1C]' : 'border-line-strong'}`}
+        />
+        {errors.terms && <span className="text-[12.5px] text-[#B91C1C]">{errors.terms}</span>}
+        {series && canManage && terms.trim() !== series.defaultTerms.trim() && (
+          <button
+            type="button"
+            className="self-start text-[13px] font-semibold text-brand underline"
+            onClick={() => setTerms(series.defaultTerms)}
+          >
+            Use the standard terms
+          </button>
+        )}
+      </label>
       {canManage ? (
-        !locked && (
-          <div>
-            <Button loading={busy} disabled={!dirty || !prefix} onClick={save}>
-              Save LR series
-            </Button>
-          </div>
-        )
+        <div>
+          <Button loading={busy} disabled={!dirty || !prefix} onClick={save}>
+            Save LR series
+          </Button>
+        </div>
       ) : (
         <p className="text-[13px] text-ink-muted">Only the owner can change the LR series.</p>
       )}

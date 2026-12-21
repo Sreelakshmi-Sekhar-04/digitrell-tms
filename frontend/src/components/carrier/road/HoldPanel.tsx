@@ -14,6 +14,7 @@ import { Chip } from '@/components/ui/Chip';
 import { Card } from '@/components/ui/Card';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { EventTimeline } from '@/components/carrier/road/EventTimeline';
+import { DeliveryPhotos } from '@/components/trips/DeliveryPhotos';
 
 /** On hold: the problem, the proposed fix and its state, a form to propose or change it, and Resume once it is done. */
 export function HoldPanel({ load, onDone }: { load: LoadDetail; onDone: () => void }) {
@@ -81,6 +82,27 @@ export function HoldPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
           : p?.label
             ? 'No approval needed (you carry the cost)'
             : 'Propose a fix';
+
+  if (ex?.kind === 'REFUSED')
+    return (
+      <Card className="p-5">
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+          <h2 className="text-lg font-bold">Delivery refused</h2>
+          <Chip tone="danger">{load.label}</Chip>
+        </div>
+        <p className="text-sm">{ex.description}</p>
+        <DeliveryPhotos side="carrier" tripId={load.id} photos={x.photos} kinds={['REFUSAL']} />
+        <p className="mt-3 rounded-xl bg-tone-action-bg px-4 py-2.5 text-sm">
+          {ex.decisionReason
+            ? `The shipper decided: ${ex.decisionReason}`
+            : 'Waiting for the shipper to decide: deliver again, return to the consignor, or hold. Keep the goods on the truck.'}
+        </p>
+        <div className="mt-4">
+          <h3 className="mb-2 text-sm font-bold">Events</h3>
+          <EventTimeline load={load} />
+        </div>
+      </Card>
+    );
 
   return (
     <Card className="border-[#E9B8B8] p-5">

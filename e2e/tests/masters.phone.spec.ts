@@ -7,10 +7,10 @@ test.describe('Masters on a phone (390 × 844)', () => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
 
-    await page.getByRole('button', { name: '+ Add address' }).click();
+    await page.getByRole('button', { name: '+ Add location' }).click();
     const box = await page.getByRole('dialog').boundingBox();
     expect(Math.round(box!.width)).toBe(390);
-    await expect(page.getByRole('dialog').getByRole('button', { name: 'Save address' })).toBeInViewport();
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Save location' })).toBeInViewport();
   });
 
   test('policies page has no sideways scroll', async ({ page }) => {

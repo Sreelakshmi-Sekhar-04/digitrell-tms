@@ -28,7 +28,7 @@ test.describe('Book a shipment', () => {
     await expect(page.getByTestId('finalize-carrier')).toHaveCount(0); // the method alone shows no carrier
     await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
     await pickTruck(page, '32ft MXL');
-    await field(page, 'Weight').fill('14');
+    await field(page, 'Total weight (declared)').fill('14');
     await field(page, 'Reporting time').fill(reportAt());
     await field(page, 'Material name').fill('Biscuits (packed cartons)');
     await field(page, 'Qty').fill('10');
@@ -42,7 +42,7 @@ test.describe('Book a shipment', () => {
     await expect(onContract).toContainText('₹43,800');
     await expect(onContract).not.toContainText('Sai Ganesh'); // no contract rate
     await expect(onContract.getByRole('checkbox', { name: /Kaveri Roadlines/ })).not.toBeChecked(); // covers the route, never added for the shipper
-    await page.getByRole('button', { name: '+ Receiver contact and notes' }).click();
+    await page.getByRole('button', { name: '+ Receiver, LR terms and notes' }).click();
     await field(page, 'Delivery order no.').fill('PO-77810');
     await page.getByRole('button', { name: 'Review and confirm' }).click();
 
@@ -89,7 +89,7 @@ test.describe('Book a shipment', () => {
     await chooseMethod(page, 'Broadcast');
     await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
     await pickTruck(page, '32ft MXL');
-    await field(page, 'Weight').fill('9.5');
+    await field(page, 'Total weight (declared)').fill('9.5');
     await field(page, 'Reporting time').fill(reportAt());
     await field(page, 'Material name').fill('Draft check');
     await field(page, 'Qty').fill('10');
@@ -97,7 +97,7 @@ test.describe('Book a shipment', () => {
     await page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('link', { name: /^Shipments/ }).click();
     await page.getByRole('link', { name: '+ Book a shipment' }).click(); // from the Trips page; no longer in the menu
     await expect(field(page, 'Material name')).toHaveValue('Draft check');
-    await expect(field(page, 'Weight')).toHaveValue('9.5');
+    await expect(field(page, 'Total weight (declared)')).toHaveValue('9.5');
     // The draft keeps the method, route and truck: the truck is still suggested, so it stays chosen.
     await expect(page.getByRole('radio', { name: /^Broadcast/ })).toBeChecked();
     await expect(truckSuggestion(page, '32ft MXL').getByRole('radio')).toBeChecked();

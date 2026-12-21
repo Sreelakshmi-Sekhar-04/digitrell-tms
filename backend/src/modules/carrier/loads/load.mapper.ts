@@ -1,5 +1,6 @@
 import { inr, isoDate } from '../../../utils/format.utils';
 import { toNumber } from '../../../utils/number.utils';
+import { counterOf } from '../../tender/carrier-quote.service';
 import { toMaterialDtos } from '../../trips/material.mapper';
 import { carrierState } from './load-state.mapper';
 import type { ExtrasMap } from './load.types';
@@ -18,7 +19,8 @@ export function summary(t: CarrierTrip, carrierId: string, extras?: ExtrasMap) {
     pickupDate: isoDate(t.pickupDate),
     reportingAt: t.reportingAt ? t.reportingAt.toISOString() : null,
     material: t.material,
-    materials: toMaterialDtos(t.materials),
+    // Invoice numbers, values and line weights are the shipper's: only the carrier that won the load sees them (LR, e-way bill).
+    materials: toMaterialDtos(t.materials).map((m) => (mine ? m : { ...m, weightKg: null, invoice: null })),
     oversized: t.oversized,
     weightTonnes: t.weightKg != null ? toNumber(t.weightKg)! / 1000 : null,
     truckType: t.truckType,
@@ -37,7 +39,15 @@ const VISIBLE: Record<string, (d: Record<string, unknown>) => string> = {
   TRACK_LOADED: () => 'Loaded; on the road',
   TRACK_LOCATION: (d) => `Location: ${d.location ?? 'shared'}`,
   TRACK_REACHED_DROP: () => 'Reached drop',
-  DELIVERED: (d) => `Delivered: ${d.goodQty} good, ${d.damagedQty} damaged`,
+  DELIVERED: (d) => `Delivered: ${d.goodQty} good${Number(d.damagedQty) ? `, ${d.damagedQty} damaged` : ''}${Number(d.shortQty) ? `, ${d.shortQty} missing` : ''}`,
+  DELIVERY_CODE_SENT: (d) => `Delivery code sent to the receiver (${d.to})`,
+  DELIVERY_CODE_NOT_SENT: () => 'Delivery code could not be sent by SMS',
+  DELIVERY_CONFIRMED_BY_SHIPPER: (d) => `Shipper confirmed receipt without the code: “${d.note}”`,
+  DELIVERY_REFUSED: (d) => `Delivery refused: ${d.reason}`,
+  DELIVERY_REATTEMPT: (d) =>
+    d.decision === 'RETURN' ? 'Shipper decided: return the goods to the consignor' : 'Shipper decided: deliver again',
+  DELIVERY_HELD: () => 'Shipper decided: hold the goods for now',
+
   POD_RECEIVED: () => 'POD photo received',
   POD_ACCEPTED: () => 'POD accepted',
   EXCEPTION_REPORTED: (d) => `Problem reported: ${d.description}`,
@@ -88,8 +98,12 @@ export function toActivity(
   // This carrier's own offer timeline, from its own quote row (never other carriers').
   const q = t.quotes.find((x) => x.carrierId === carrierId);
   if (q?.offeredAt) {
-    out.push({ at: q.offeredAt, text: `Quote request received${q.amount != null && q.rateCardLineId ? ` at ${inr(Number(q.amount))}` : ''}` });
-    if (q.status === 'AWARDED') out.push({ at: q.quotedAt ?? q.offeredAt, text: 'You accepted the quote request and won it' });
+    out.push({
+      at: q.offeredAt,
+      text: `Quote request received${q.amount != null && q.rateCardLineId ? ` at ${inr(Number(q.amount))}` : ''}`,
+    });
+    if (q.status === 'AWARDED')
+      out.push({ at: q.quotedAt ?? q.offeredAt, text: 'You accepted the quote request and won it' });
     if (q.status === 'ACCEPTED' || q.status === 'REJECTED_BY_SHIPPER')
       out.push({ at: q.quotedAt ?? q.offeredAt, text: 'You accepted the quote request' }); // legacy rows
     if (q.status === 'REJECTED_BY_SHIPPER')
@@ -99,7 +113,9 @@ export function toActivity(
     if (q.status === 'EXPIRED')
       out.push({
         at: q.respondBy ?? q.offeredAt,
-        text: t.sourcingMode ? 'No answer in time; the request closed for you' : 'No answer in time; the offer moved to the next carrier',
+        text: t.sourcingMode
+          ? 'No answer in time; the request closed for you'
+          : 'No answer in time; the offer moved to the next carrier',
       });
     if (q.status === 'QUOTED' || q.status === 'LOST')
       out.push({ at: q.quotedAt ?? q.offeredAt, text: `You sent a quote of ${inr(Number(q.amount))}` });
@@ -120,5 +136,6 @@ export function myQuoteOf(q: CarrierTrip['quotes'][number]) {
     transitDays: q.transitDays,
     note: q.note,
     quotedAt: q.quotedAt,
+    counter: counterOf(q),
   };
 }
