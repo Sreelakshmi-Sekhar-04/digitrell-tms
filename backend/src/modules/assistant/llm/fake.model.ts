@@ -72,6 +72,7 @@ const BOOKING_LABELS: Record<string, string> = {
   'how to find a carrier': 'sourcingMode',
   'contract carriers': 'carriers',
   'quote window': 'quoteWindowHours',
+  'carrier response time': 'quoteWindowHours',
   budget: 'budget',
   'reporting time': 'reportingAt',
   reference: 'reference',

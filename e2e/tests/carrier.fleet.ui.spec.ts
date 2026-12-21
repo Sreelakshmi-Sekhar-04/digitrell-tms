@@ -37,10 +37,12 @@ test.describe('Carrier management: trucks', () => {
     const drawer = page.getByRole('dialog', { name: 'Add truck' });
     await drawer.getByRole('button', { name: 'Save truck' }).click();
     await expect(drawer.getByText('Enter the truck number.')).toBeVisible();
-    await expect(drawer.getByText('Enter the RC expiry date.')).toBeVisible();
 
     const n = truckNo();
     await drawer.getByRole('textbox', { name: 'Truck number' }).fill(n.toLowerCase());
+    await drawer.getByText('32 ft MXL', { exact: true }).click();
+    await drawer.getByRole('button', { name: 'Save truck' }).click();
+    await expect(drawer.getByText('Enter the RC expiry date.')).toBeVisible();
     await drawer.getByText('32 ft MXL', { exact: true }).click();
     await drawer.getByLabel('RC valid to').fill(day(900));
     await drawer.getByLabel('Insurance valid to').fill(day(5));
@@ -103,7 +105,7 @@ test.describe('Carrier management: drivers', () => {
     const drawer = page.getByRole('dialog', { name: 'Add driver' });
     await drawer.getByRole('textbox', { name: 'Name' }).fill(name);
     await drawer.getByRole('textbox', { name: 'Mobile (WhatsApp)' }).fill(mobileDigits());
-    await drawer.getByRole('textbox', { name: 'Licence number' }).fill(`TN09${String(Math.floor(Math.random() * 1e11)).padStart(11, '0')}`);
+    await drawer.getByRole('textbox', { name: 'Licence number' }).fill(`TN09${2010 + Math.floor(Math.random() * 10)}${String(1 + Math.floor(Math.random() * 9e6)).padStart(7, '0')}`);
     await drawer.getByLabel(/^Vehicle class/).selectOption('HGV');
     await drawer.getByLabel('Licence valid to').fill(day(800));
     await drawer.getByRole('textbox', { name: 'UPI ID for advances' }).fill('first@okaxis');
@@ -156,9 +158,9 @@ test.describe('Carrier management: rate cards, users and profile', () => {
     await page.getByRole('button', { name: '+ Add rate' }).click();
     const drawer = page.getByRole('dialog', { name: 'Add rate' });
     const city = `Trichy${uniq()}`;
-    await drawer.getByRole('textbox', { name: 'From city' }).fill('Chennai');
-    await drawer.getByRole('textbox', { name: 'To city' }).fill(city);
-    await drawer.getByText('20 ft SXL', { exact: true }).click();
+    await drawer.getByRole('combobox', { name: 'From city' }).fill('Chennai');
+    await drawer.getByRole('combobox', { name: 'To city' }).fill(city);
+    await drawer.getByText('32 ft SXL', { exact: true }).click();
     await drawer.getByRole('textbox', { name: 'Rate per shipment (₹)' }).fill('30000');
     await expect(drawer.getByRole('textbox', { name: 'Rate per shipment (₹)' })).toHaveValue('30,000');
     await expect(drawer.getByText('Quotes from ₹28,500 to ₹31,500 go without you.')).toBeVisible();

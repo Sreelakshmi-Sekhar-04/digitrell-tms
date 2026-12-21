@@ -6,17 +6,17 @@ import { api, ApiError } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { Chip } from '@/components/ui/Chip';
-import { SectionCard } from '@/components/dashboard/HomeParts';
+import { PriorityPill, SectionCard } from '@/components/dashboard/HomeParts';
 import { rupees } from '@/utils/format.utils';
 import { ago } from '@/utils/date.utils';
-import type { CarrierActiveRow, CarrierApproval } from '@/types/carrier.types';
+import type { CarrierAction, CarrierActiveRow } from '@/types/carrier.types';
 
 const ROWS = 5;
 
 const outlineBtn =
   'inline-flex min-h-[44px] items-center justify-center rounded-lg border border-line-strong bg-white px-3 text-[12.5px] font-semibold text-ink hover:bg-[#F1F5F4] sm:min-h-[36px]';
 
-const when = (iso: string | null) =>
+const when = (iso: string | null | undefined) =>
   iso
     ? new Date(iso).toLocaleString('en-IN', {
         day: 'numeric',
@@ -28,27 +28,31 @@ const when = (iso: string | null) =>
       })
     : '';
 
+const APPROVAL_KINDS = ['INVOICE', 'DRIVER_ADVANCE'];
+
 /**
- * Needs your OK: invoices and driver advances above the limit, top 5 in the order the API sends them. A row is
- * [ref] [summary] [amount] [waiting] [Approve, Review]. Rejecting needs a reason, so it stays on the approvals page.
+ * Needs your action: every to-do for this user in one list (quote requests, trucks to assign, PODs, invoices, claims,
+ * approvals), urgent first, in the order the API sends them. A row is [ref+title] [detail] [amount] [button].
+ * Approve shows only on approval rows. Rejecting needs a reason, so it stays on the approvals page.
  */
 export function CarrierDecisions({
   items,
   count,
   onDecided,
 }: {
-  items: CarrierApproval[];
+  items: CarrierAction[];
   count: number;
   onDecided: () => void;
 }) {
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const rows = items.slice(0, ROWS);
+  const onlyApprovals = rows.every((a) => APPROVAL_KINDS.includes(a.kind));
 
-  const approve = async (a: CarrierApproval) => {
+  const approve = async (a: CarrierAction) => {
     setBusy(a.id);
     try {
-      await api(`/carrier/approvals/${a.id}/approve`, { method: 'POST' });
+      await api(`/carrier/approvals/${a.approvalId}/approve`, { method: 'POST' });
       toast({
         tone: 'success',
         title: a.kind === 'DRIVER_ADVANCE' ? 'Approved. The advance now counts as paid.' : 'Approved. The invoice went to the shipper.',
@@ -64,7 +68,7 @@ export function CarrierDecisions({
   return (
     <SectionCard
       id="ok-title"
-      title="Needs your OK"
+      title="Needs your action"
       subtitle="Waiting for you to act"
       link={
         count > 0 ? (
@@ -75,8 +79,11 @@ export function CarrierDecisions({
       }
       footer={
         count > rows.length ? (
-          <Link href="/carrier/approvals" className="inline-flex min-h-[44px] items-center gap-1 text-[13.5px] font-semibold text-brand-dark hover:underline">
-            View all {count} decision{count === 1 ? '' : 's'}
+          <Link
+            href={onlyApprovals ? '/carrier/approvals' : '/carrier/shipments?tab=action'}
+            className="inline-flex min-h-[44px] items-center gap-1 text-[13.5px] font-semibold text-brand-dark hover:underline"
+          >
+            View all {count} action{count === 1 ? '' : 's'}
             <span aria-hidden="true">→</span>
           </Link>
         ) : undefined
@@ -84,39 +91,55 @@ export function CarrierDecisions({
     >
       {rows.length === 0 ? (
         <p className="px-4 py-5 text-[13.5px] text-ink-muted">
-          <span className="font-semibold text-ink">All clear.</span> Invoices and driver advances above your limit appear here.
+          <span className="font-semibold text-ink">All clear.</span> New quote requests, trucks to assign, PODs and approvals appear here.
         </p>
       ) : (
         <ul className="divide-y divide-line-faint">
           {rows.map((a) => {
-            const canApprove = a.kind === 'INVOICE' || (a.kind === 'DRIVER_ADVANCE' && !a.ownRequest);
+            const isApproval = a.approvalId != null;
+            const canApprove = isApproval && !a.ownRequest;
             return (
               <li
                 key={a.id}
-                data-testid="approval-card"
-                className="flex min-h-[56px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 md:grid md:grid-cols-[minmax(0,150px)_minmax(0,1fr)_88px_104px_auto]"
+                data-testid={isApproval ? 'approval-card' : 'action-row'}
+                data-kind={a.kind}
+                data-priority={a.priority}
+                className="flex min-h-[56px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 md:grid md:grid-cols-[minmax(0,1fr)_88px_auto]"
               >
-                <span className="min-w-0 max-w-full truncate rounded bg-brand-tint px-1.5 py-0.5 text-[12px] font-semibold text-brand-dark md:justify-self-start" title={a.kindLabel}>
-                  {a.ref}
-                </span>
-                <span className="min-w-0 flex-1 basis-[180px] truncate text-[14px] font-semibold md:basis-auto" title={`${a.summary} · ${a.reason}`}>
-                  {a.summary}
-                </span>
+                <div className="min-w-0 flex-1 basis-[200px] md:basis-auto">
+                  <span className="flex items-center gap-2">
+                    <PriorityPill priority={a.priority} />
+                    <span className="min-w-0 truncate text-[14px] font-semibold" title={a.title}>
+                      {a.title}
+                    </span>
+                  </span>
+                  <span className="block truncate text-[12.5px] text-ink-muted" title={a.detail}>
+                    {a.detail}
+                    {a.waitingSince && !a.dueAt ? ` · waiting ${ago(a.waitingSince)}` : ''}
+                  </span>
+                </div>
                 <span className="tabular text-right text-[13.5px] font-semibold">{a.amount != null ? rupees(a.amount) : ''}</span>
-                <span className="text-[12.5px] text-ink-muted">Waiting {ago(a.createdAt)}</span>
                 <div className="ml-auto flex shrink-0 items-center justify-end gap-2">
-                  <Button
-                    size="sm"
-                    onClick={() => approve(a)}
-                    loading={busy === a.id}
-                    disabled={!canApprove}
-                    title={canApprove ? undefined : 'You gave this advance, so the owner or accounts must approve it'}
-                  >
-                    Approve
-                  </Button>
-                  <Link href="/carrier/approvals" className={outlineBtn}>
-                    Review
-                  </Link>
+                  {isApproval ? (
+                    <>
+                      <Button
+                        size="sm"
+                        onClick={() => approve(a)}
+                        loading={busy === a.id}
+                        disabled={!canApprove}
+                        title={canApprove ? undefined : 'You gave this advance, so the owner or accounts must approve it'}
+                      >
+                        Approve
+                      </Button>
+                      <Link href={a.href} className={outlineBtn}>
+                        Review
+                      </Link>
+                    </>
+                  ) : (
+                    <Link href={a.href} className={outlineBtn}>
+                      {a.cta}
+                    </Link>
+                  )}
                 </div>
               </li>
             );
@@ -154,7 +177,7 @@ export function PaymentsToCollect({ amount, invoices, onRoad }: { amount: number
  * time on the right (red when late). There is no carrier-side action endpoint, so every row just opens the shipment.
  */
 export function CarrierExceptions({ trips, total }: { trips: CarrierActiveRow[]; total: number }) {
-  const rows = trips.filter((t) => t.health === 'delayed' || t.health === 'at-risk').slice(0, ROWS);
+  const rows = trips.filter((t) => t.health === 'delayed' || t.health === 'at-risk' || t.pickupMissed).slice(0, ROWS);
   return (
     <SectionCard
       id="exceptions-title"
@@ -174,20 +197,27 @@ export function CarrierExceptions({ trips, total }: { trips: CarrierActiveRow[];
       ) : (
         <ul className="divide-y divide-line-faint">
           {rows.map((t) => {
-            const late = t.health === 'delayed';
-            const sentence = late
-              ? t.promisedEta
-                ? `Was due ${when(t.promisedEta)}.`
-                : 'It is past its expected delivery time.'
-              : t.eta && t.promisedEta
-                ? `Now expected ${when(t.eta)}, promised ${when(t.promisedEta)}.`
-                : 'The latest update puts it close to its promised time.';
+            const late = t.health === 'delayed' || t.pickupMissed;
+            const chip = t.pickupMissed ? 'Pickup missed' : t.health === 'delayed' ? 'Running late' : t.noTracking ? 'No tracking update' : 'May run late';
+            const sentence = t.pickupMissed
+              ? `Truck ${t.truckNumber ?? ''} was due at pickup ${when(t.pickupDueAt)}.`
+              : t.health === 'delayed'
+                ? t.promisedEta
+                  ? `Was due ${when(t.promisedEta)}.`
+                  : 'It is past its expected delivery time.'
+                : t.noTracking
+                  ? t.staleHours != null
+                    ? `No location update for ${t.staleHours} ${t.staleHours === 1 ? 'hour' : 'hours'}.`
+                    : 'No location update yet.'
+                  : t.eta && t.promisedEta
+                    ? `Now expected ${when(t.eta)}, promised ${when(t.promisedEta)}.`
+                    : 'The latest update puts it close to its promised time.';
             return (
               <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 hover:bg-[#F6F9F8]">
                 <Link href={`/carrier/shipments/${t.id}`} className="min-w-0 flex-1 basis-[240px] outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="whitespace-nowrap text-[14px] font-bold">{t.number}</span>
-                    <Chip tone={late ? 'danger' : 'action'}>{late ? 'Running late' : 'May run late'}</Chip>
+                    <Chip tone={late ? 'danger' : 'action'}>{chip}</Chip>
                   </span>
                   <span className="mt-1 block truncate text-[12.5px] text-ink-muted">
                     {t.origin ?? '?'} → {t.destination ?? '?'} · {t.shipper}

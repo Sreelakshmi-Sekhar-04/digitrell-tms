@@ -2,6 +2,7 @@ import { ApiError, api } from '@/lib/api';
 import { dateShort, dateTimeIST } from '@/utils/date.utils';
 import { rupees, tonnes } from '@/utils/format.utils';
 import { TRIP_TABS } from '@/constants/trip.constants';
+import { ANY_TRUCK } from '@/hooks/useVehicleTypes';
 import {
   ASSISTANT_STARTERS,
   CARRIER_ASSISTANT_STARTERS,
@@ -343,6 +344,7 @@ async function carrierDetail(id: string): Promise<GuideReply> {
 }
 
 const laneTitle = (l: Lane) => `${l.origin} → ${l.destination}`;
+const laneTruck = (l: Lane) => (l.truckType === ANY_TRUCK ? 'any truck type' : l.truckType);
 
 async function lanes(): Promise<GuideReply> {
   const { lanes: all } = await api<{ lanes: Lane[] }>('/lanes');
@@ -362,7 +364,7 @@ async function lanes(): Promise<GuideReply> {
       records: active.slice(0, 12).map((l) => ({
         id: l.id,
         title: laneTitle(l),
-        subtitle: l.truckType,
+        subtitle: laneTruck(l),
         meta: `${l.carriers.length} carrier${l.carriers.length === 1 ? '' : 's'}`,
         intent: { kind: 'lane', id: l.id },
       })),
@@ -378,8 +380,8 @@ async function lane(id: string): Promise<GuideReply> {
     return { content: 'That route is not there any more. Would you like to see the others?', guide: { options: [{ label: 'See routes', intent: { kind: 'lanes' } }], nav: [MENU_NAV] } };
   return {
     content: l.carriers.length
-      ? `${laneTitle(l)} (${l.truckType}) has ${l.carriers.length} carrier${l.carriers.length === 1 ? '' : 's'}. Tap one for details.`
-      : `${laneTitle(l)} (${l.truckType}) has no carriers yet. You could book it and ask carriers to quote.`,
+      ? `${laneTitle(l)} (${laneTruck(l)}) has ${l.carriers.length} carrier${l.carriers.length === 1 ? '' : 's'}. Tap one for details.`
+      : `${laneTitle(l)} (${laneTruck(l)}) has no carriers yet. You could book it and ask carriers to quote.`,
     guide: {
       records: l.carriers.map((c) => ({
         id: c.id,

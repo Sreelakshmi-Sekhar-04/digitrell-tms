@@ -6,6 +6,10 @@ export interface CarrierRef {
 /** A carrier in the shipper's carrier master. */
 export interface Carrier extends CarrierRef {
   phone: string | null;
+  /** Derived: CONTRACT when a rate card with this shipper has not ended. */
+  relationship?: 'CONTRACT' | 'NON_CONTRACT';
+  /** Non-contract only: the carrier had a rate card, but it expired. */
+  contractEnded?: boolean;
   contactName: string | null;
   contactPhone: string | null;
   email: string | null;
@@ -54,6 +58,8 @@ export interface Lane {
   destination: string;
   truckType: string;
   awardRule: string;
+  /** Road distance in km, printed on the LR. */
+  distanceKm: number | null;
   isActive: boolean;
   carriers: CarrierRef[];
 }
@@ -63,6 +69,11 @@ export interface Address {
   city: string;
   line1: string;
   kind: string;
+  /** Company / consignee at this location; null on locations saved before it was asked. */
+  consigneeName: string | null;
+  gstin: string | null;
+  state: string | null;
+  pincode: string | null;
   contactName: string | null;
   contactPhone: string | null;
   hours: string | null;
@@ -108,16 +119,66 @@ export type UserForm = {
   language: string;
 };
 
-export type MasterTabId = 'carriers' | 'rate-cards' | 'lanes' | 'addresses' | 'users';
+export type MasterTabId = 'carriers' | 'rate-cards' | 'capacity' | 'lanes' | 'addresses' | 'users';
+
+/** A contract carrier's capacity commitment, with what is allocated in the period shown (GET /capacity-commitments). */
+export interface CapacityCommitment {
+  id: string;
+  carrierId: string;
+  carrierName: string;
+  origin: string;
+  destination: string;
+  truckType: string;
+  bodyType: string | null;
+  unit: 'TRUCKS' | 'SHIPMENTS';
+  period: 'DAILY' | 'WEEKLY' | 'MONTHLY';
+  minQty: number;
+  maxQty: number;
+  validFrom: string;
+  validTo: string;
+  allowExtra: boolean;
+  status: 'CURRENT' | 'NOT_STARTED' | 'EXPIRED';
+  tracking: { from: string; to: string; minQty: number; committed: number; allocated: number; remaining: number };
+}
+
+export type CapacityForm = {
+  carrierId: string;
+  origin: string;
+  destination: string;
+  truckType: string;
+  bodyType: string;
+  unit: string;
+  period: string;
+  minQty: string;
+  maxQty: string;
+  validFrom: string;
+  validTo: string;
+  allowExtra: boolean;
+};
 export type AddressForm = {
   name: string;
-  city: string;
-  line1: string;
   kind: string;
+  consigneeName: string;
+  gstin: string;
   contactName: string;
   contactPhone: string;
-  hours: string;
+  line1: string;
+  city: string;
+  state: string;
+  pincode: string;
 };
+
+/** The company at a location (consignor at a pickup, consignee at a delivery), as trips and loads show it. */
+export interface LocationParty {
+  name: string | null;
+  gstin: string | null;
+  line1: string;
+  city: string;
+  state: string | null;
+  pincode: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+}
 export type CarrierForm = {
   name: string;
   phone: string;
@@ -139,6 +200,7 @@ export interface LaneForm {
   destination: string;
   truckType: string;
   awardRule: string;
+  distanceKm: string;
   carrierIds: string[];
   isActive: boolean;
 }

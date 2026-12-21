@@ -58,6 +58,10 @@ async function address(
     city: string;
     line1: string;
     kind: string;
+    consigneeName?: string;
+    gstin?: string;
+    state?: string;
+    pincode?: string;
     contactName?: string;
     contactPhone?: string;
     hours?: string;
@@ -71,6 +75,17 @@ async function address(
 }
 
 // The budget is entered on each booking, not on the lane.
+/** Approximate road distances printed on the LR (km). */
+const ROAD_KM: Record<string, number> = {
+  'Chennai-Bengaluru': 350,
+  'Pune-Hyderabad': 560,
+  'Chennai-Hyderabad': 630,
+  'Chennai-Vijayawada': 450,
+  'Chennai-Madurai': 460,
+  'Chennai-Kochi': 690,
+  'Bengaluru-Hyderabad': 570,
+};
+
 async function lane(
   shipperId: string,
   origin: string,
@@ -81,8 +96,15 @@ async function lane(
 ) {
   const l = await prisma.lane.upsert({
     where: { shipperId_origin_destination_truckType: { shipperId, origin, destination, truckType } },
-    update: { awardRule },
-    create: { shipperId, origin, destination, truckType, awardRule },
+    update: { awardRule, distanceKm: ROAD_KM[`${origin}-${destination}`] ?? null },
+    create: {
+      shipperId,
+      origin,
+      destination,
+      truckType,
+      awardRule,
+      distanceKm: ROAD_KM[`${origin}-${destination}`] ?? null,
+    },
   });
   await prisma.laneCarrier.deleteMany({ where: { laneId: l.id } });
   await prisma.laneCarrier.createMany({ data: carrierIds.map((carrierId) => ({ laneId: l.id, carrierId })) });
@@ -395,6 +417,10 @@ async function main() {
     city: 'Chennai',
     line1: 'Plot 14, SIDCO Industrial Estate, Ambattur',
     kind: 'PICKUP',
+    consigneeName: 'Sunrise Foods Pvt Ltd',
+    gstin: '33AABCS1234F1Z5',
+    state: 'Tamil Nadu',
+    pincode: '600058',
     contactName: 'Selvam',
     contactPhone: '+919400000010',
     hours: '08:00–20:00',
@@ -404,6 +430,10 @@ async function main() {
     city: 'Bengaluru',
     line1: 'SIPCOT Phase 2, Hosur Road',
     kind: 'BOTH',
+    consigneeName: 'Sunrise Foods Pvt Ltd',
+    gstin: '29AABCS1234F1Z1',
+    state: 'Karnataka',
+    pincode: '560100',
     contactName: 'Gate office',
     contactPhone: '+918000000055',
     hours: '24 h',
@@ -413,6 +443,10 @@ async function main() {
     city: 'Pune',
     line1: 'Gat 112, Chakan MIDC',
     kind: 'PICKUP',
+    consigneeName: 'Sunrise Foods Pvt Ltd',
+    gstin: '27AABCS1234F1Z9',
+    state: 'Maharashtra',
+    pincode: '410501',
     contactName: 'Prakash',
     contactPhone: '+919400000020',
   });
@@ -421,10 +455,22 @@ async function main() {
     city: 'Hyderabad',
     line1: 'Survey 45, Medchal Industrial Area',
     kind: 'DROP',
+    consigneeName: 'Deccan Fresh Retail Pvt Ltd',
+    gstin: '36AAFCD7710M1Z8',
+    state: 'Telangana',
+    pincode: '501401',
     contactName: 'Ravi',
     contactPhone: '+919400000030',
   });
-  await address(coastal.id, { name: 'Kochi Depot', city: 'Kochi', line1: 'Kalamassery Industrial Area', kind: 'BOTH' });
+  await address(coastal.id, {
+    name: 'Kochi Depot',
+    city: 'Kochi',
+    line1: 'Kalamassery Industrial Area',
+    kind: 'BOTH',
+    consigneeName: 'Coastal Paints',
+    state: 'Kerala',
+    pincode: '683104',
+  });
 
   // Carrier master: each shipper's own record of the carriers it works with.
   await listCarrier(sunrise.id, kaveri.id, {

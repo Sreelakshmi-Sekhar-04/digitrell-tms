@@ -1,4 +1,6 @@
 import { prisma } from '../../../lib/prisma';
+import { checkDeliveryCode } from '../../trips/delivery-code.service';
+import { checkQuantities, savePhotos, type Photo } from '../../trips/delivery.service';
 import { HttpError, badRequest, forbidden, notFound } from '../../../errors/http-error';
 import { formatTruckNumber } from '../../../utils/carrier.utils';
 import { loadTrip } from '../../tender/tender.service';
@@ -35,11 +37,18 @@ async function ownTrip(tripId: string, carrierId: string, db: Db = prisma) {
   return trip;
 }
 
-/** Which driver steps are already recorded (from the audit log; there is no separate event table). */
+/**
+ * Which driver steps are already recorded (from the audit log; there is no separate event table). After a refused
+ * delivery the shipper's "deliver again" or "return" (DELIVERY_REATTEMPT) means Reached drop is due again.
+ */
 export async function trackFlags(tripIds: string[], db: Db = prisma) {
   const rows = tripIds.length
     ? await db.auditLog.findMany({
-        where: { tripId: { in: tripIds }, action: { in: ['TRACK_REACHED_PICKUP', 'TRACK_REACHED_DROP'] } },
+        where: {
+          tripId: { in: tripIds },
+          action: { in: ['TRACK_REACHED_PICKUP', 'TRACK_REACHED_DROP', 'DELIVERY_REATTEMPT'] },
+        },
+        orderBy: { createdAt: 'asc' },
         select: { tripId: true, action: true },
       })
     : [];
@@ -47,7 +56,7 @@ export async function trackFlags(tripIds: string[], db: Db = prisma) {
   for (const r of rows) {
     const f = out.get(r.tripId!) ?? { pickup: false, drop: false };
     if (r.action === 'TRACK_REACHED_PICKUP') f.pickup = true;
-    else f.drop = true;
+    else f.drop = r.action === 'TRACK_REACHED_DROP';
     out.set(r.tripId!, f);
   }
   return out;
@@ -71,7 +80,7 @@ export async function eventTimeline(tripId: string) {
     const d = (r.data ?? {}) as Record<string, unknown>;
     const detail =
       r.action === 'DELIVERED'
-        ? `${d.goodQty ?? 0} good, ${d.damagedQty ?? 0} damaged${d.remarks ? `: ${d.remarks}` : ''}`
+        ? `${d.goodQty ?? 0} good, ${d.damagedQty ?? 0} damaged${Number(d.shortQty) ? `, ${d.shortQty} missing` : ''}${d.remarks ? `: ${d.remarks}` : ''}`
         : null;
     return {
       type: r.action.replace('TRACK_', ''),
@@ -129,7 +138,13 @@ export async function recordEventTx(
   const after = await trackingEventTx(db, trip.id, d.type, location, eta, by.id);
   // The reason commits with the event; the shipper is told once the transaction has committed.
   const reason = d.reason
-    ? await recordReasonTx(db, trip, 'CARRIER', { id: by.id, name: by.name, companyId: carrierId }, { ...d.reason, eta: d.eta })
+    ? await recordReasonTx(
+        db,
+        trip,
+        'CARRIER',
+        { id: by.id, name: by.name, companyId: carrierId },
+        { ...d.reason, eta: d.eta },
+      )
     : null;
   if (d.type === 'LOADED' && !trip.promisedEta && !d.eta && trip.eta)
     await db.trip.update({ where: { id: trip.id }, data: { promisedEta: trip.eta } });
@@ -143,7 +158,18 @@ export async function recordEventTx(
 export const recordEvent = (tripId: string, carrierId: string, by: Actor, d: EventInput) =>
   inTx((db) => recordEventTx(db, tripId, carrierId, by, d));
 
-export type DeliveredInput = { goodQty: number; damagedQty: number; remarks: string | null };
+/**
+ * `otp`: the delivery code the consignee received at Reached drop (not needed once the shipper confirmed receipt).
+ * Good + damaged + missing must equal the packages booked. Photos are optional (damage, short-landing).
+ */
+export type DeliveredInput = {
+  goodQty: number;
+  damagedQty: number;
+  shortQty?: number;
+  remarks: string | null;
+  otp?: string | null;
+  photos?: Photo[];
+};
 
 /** The checks of the delivery (reached drop, units entered), with nothing written. */
 export async function checkDelivered(tripId: string, carrierId: string, d: DeliveredInput, db: Db = prisma) {
@@ -152,10 +178,7 @@ export async function checkDelivered(tripId: string, carrierId: string, d: Deliv
     const flags = (await trackFlags([trip.id], db)).get(trip.id);
     if (!flags?.drop) throw wrongState('OUT_OF_ORDER', 'Record “Reached drop” before delivery.');
   }
-  if (d.goodQty + d.damagedQty <= 0)
-    throw badRequest('Enter the units received.', {
-      goodQty: 'Enter the units received in good order, or the damaged ones.',
-    });
+  checkQuantities(trip.materials, { goodQty: d.goodQty, damagedQty: d.damagedQty, shortQty: d.shortQty ?? 0 });
   return trip;
 }
 
@@ -167,7 +190,15 @@ export async function markDeliveredTx(
   d: DeliveredInput,
 ): Promise<After> {
   const trip = await checkDelivered(tripId, carrierId, d, db);
-  return deliveredTx(db, trip.id, d, by.id);
+  await checkDeliveryCode(db, trip.id, d.otp ?? null);
+  const after = await deliveredTx(
+    db,
+    trip.id,
+    { goodQty: d.goodQty, damagedQty: d.damagedQty, shortQty: d.shortQty ?? 0, remarks: d.remarks },
+    by.id,
+  );
+  if (d.photos?.length) await savePhotos(db, trip.id, carrierId, 'DELIVERY', d.photos, by.id);
+  return after;
 }
 
 export const markDelivered = (tripId: string, carrierId: string, by: Actor, d: DeliveredInput) =>
@@ -312,6 +343,8 @@ async function ownException(exceptionId: string, carrierId: string, db: Db = pri
   const ex = await db.tripException.findUnique({ where: { id: exceptionId } });
   if (!ex) throw notFound('No such problem.');
   const trip = await ownTrip(ex.tripId, carrierId, db);
+  if (ex.kind === 'REFUSED')
+    throw wrongState('SHIPPER_DECIDES', 'The shipper decides what happens after a refused delivery.');
   return { ex, trip };
 }
 
@@ -402,7 +435,8 @@ export type PodInput = {
 /** The checks of a POD upload (delivered, none yet) and whether the LR number matches, with nothing written. */
 export async function checkPod(tripId: string, carrierId: string, lrNumber: string, db: Db = prisma) {
   const trip = await ownTrip(tripId, carrierId, db);
-  if (trip.status !== 'DELIVERED') throw wrongState('WRONG_STATE', 'A POD can be uploaded once the shipment is delivered.');
+  if (trip.status !== 'DELIVERED')
+    throw wrongState('WRONG_STATE', 'A POD can be uploaded once the shipment is delivered.');
   if (trip.documents.some((x) => x.kind === 'POD' && !x.isVoid))
     throw wrongState('DUPLICATE', 'The POD is already uploaded and with the shipper.');
   const lr = trip.documents.find((x) => x.kind === 'LR' && !x.isVoid);

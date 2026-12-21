@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { USERS, expect, loginUi, test, uniq } from './helpers';
+import { USERS, asUser, expect, loginUi, test, uniq } from './helpers';
 
 async function openMasters(page: Page, user = USERS.shipperHead, tab?: string) {
   await loginUi(page, user, tab ? `/masters?tab=${tab}` : '/masters');
@@ -9,6 +9,30 @@ const drawer = (page: Page) => page.getByRole('dialog');
 /** A drawer field by its visible label, ignoring the required "*" or "(optional)" suffix. */
 const field = (page: Page, label: string) =>
   drawer(page).getByLabel(new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\*| \\(optional\\))?$`));
+
+test.describe('Carriers type filter', () => {
+  test('Contract / Non-contract narrows the table and is kept in the URL', async ({ page, request }) => {
+    const anita = await asUser(request, USERS.shipperHead);
+    const name = `Filter Probe ${uniq()}`;
+    const phone = `98${Math.floor(10000000 + Math.random() * 89999999)}`;
+    expect((await anita.post('/carriers', { name, phone })).status()).toBe(201);
+    await openMasters(page, USERS.shipperHead, 'carriers');
+    const group = page.getByRole('group', { name: 'Filter by carrier type' });
+    const rows = page.getByRole('table', { name: 'Carriers' }).locator('tbody tr');
+    await expect(group.getByRole('button', { name: /^All \(\d+\)$/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText('Non-contract');
+
+    await group.getByRole('button', { name: /^Contract \(\d+\)$/ }).click();
+    await expect(page).toHaveURL(/tab=carriers&type=contract/);
+    await expect(page.getByRole('row', { name: new RegExp(name) })).toHaveCount(0);
+    expect(await rows.count()).toBeGreaterThan(0);
+    await expect(rows.filter({ hasText: 'Non-contract' })).toHaveCount(0);
+
+    await group.getByRole('button', { name: /^Non-contract \(\d+\)$/ }).click();
+    await expect(page.getByRole('row', { name: new RegExp(name) })).toBeVisible();
+    await expect(rows.filter({ hasText: /Contract/ }).filter({ hasNotText: 'Non-contract' })).toHaveCount(0);
+  });
+});
 
 test.describe('Lanes (logistics head)', () => {
   test('lists seeded lanes with carriers and status; no budget column and no award rule', async ({ page }) => {
@@ -99,30 +123,36 @@ test.describe('Lanes (logistics head)', () => {
   });
 });
 
-test.describe('Addresses', () => {
+test.describe('Locations', () => {
   test('add with a bad phone, fix it, then a duplicate name keeps the input', async ({ page }) => {
     await openMasters(page, USERS.shipperHead, 'addresses');
-    await expect(page.getByRole('tab', { name: 'Addresses' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: 'Locations' })).toHaveAttribute('aria-selected', 'true');
     const name = `Oragadam Yard ${uniq()}`;
-    await page.getByRole('button', { name: '+ Add address' }).click();
-    await field(page, 'Short name').fill(name);
+    await page.getByRole('button', { name: '+ Add location' }).click();
+    await field(page, 'Location name').fill(name);
     await field(page, 'City').fill('Chennai');
     await field(page, 'Street address').fill('SIPCOT Oragadam');
-    await drawer(page).getByText('Pickup and drop', { exact: true }).click();
-    await field(page, 'Contact mobile').fill('555');
-    await drawer(page).getByRole('button', { name: 'Save address' }).click();
+    await drawer(page).getByText('Both', { exact: true }).click();
+    await field(page, 'Company / consignee name').fill('Test Consignee Pvt Ltd');
+    await drawer(page).getByLabel(/^State/).selectOption('Tamil Nadu');
+    await field(page, 'PIN code').fill('600058');
+    await field(page, 'Mobile number').fill('555');
+    await drawer(page).getByRole('button', { name: 'Save location' }).click();
     await expect(drawer(page).getByText('Enter a 10-digit Indian mobile number, e.g. 98765 43210.')).toBeVisible();
-    await field(page, 'Contact mobile').fill('98765 43210');
-    await drawer(page).getByRole('button', { name: 'Save address' }).click();
+    await field(page, 'Mobile number').fill('98765 43210');
+    await drawer(page).getByRole('button', { name: 'Save location' }).click();
     await expect(page.getByRole('status').filter({ hasText: `${name} added.` })).toBeVisible();
     await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText('+91 98765 43210');
 
-    await page.getByRole('button', { name: '+ Add address' }).click();
-    await field(page, 'Short name').fill('Hosur Plant');
+    await page.getByRole('button', { name: '+ Add location' }).click();
+    await field(page, 'Location name').fill('Hosur Plant');
     await field(page, 'City').fill('Bengaluru');
     await field(page, 'Street address').fill('Somewhere');
-    await drawer(page).getByText('Drop', { exact: true }).click();
-    await drawer(page).getByRole('button', { name: 'Save address' }).click();
+    await drawer(page).getByText('Delivery', { exact: true }).click();
+    await field(page, 'Company / consignee name').fill('Test Consignee Pvt Ltd');
+    await drawer(page).getByLabel(/^State/).selectOption('Tamil Nadu');
+    await field(page, 'PIN code').fill('600058');
+    await drawer(page).getByRole('button', { name: 'Save location' }).click();
     await expect(drawer(page).getByText('This name is already used. Pick another or edit the existing one.')).toBeVisible();
     await expect(field(page, 'Street address')).toHaveValue('Somewhere');
   });
@@ -214,8 +244,8 @@ test.describe('Booking executive view', () => {
     await page.getByRole('tab', { name: 'Users and roles' }).click();
     await expect(page.getByRole('row', { name: /Anita Rao/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Edit / })).toHaveCount(0);
-    await page.getByRole('tab', { name: 'Addresses' }).click();
-    await expect(page.getByRole('button', { name: '+ Add address' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Locations' }).click();
+    await expect(page.getByRole('button', { name: '+ Add location' })).toBeVisible();
   });
 
   test('policies are visible but cannot be changed', async ({ page }) => {
@@ -248,11 +278,11 @@ test.describe('Policies (logistics head)', () => {
 
   test('invalid values show field errors; Discard restores saved values', async ({ page }) => {
     await loginUi(page, USERS.shipperHead, '/policies');
-    const hours = page.getByRole('textbox', { name: 'Carrier response time (hours)' });
+    const hours = page.getByRole('textbox', { name: 'Free waiting time at plant / consignee (hours)' });
     const before = await hours.inputValue();
     await hours.fill('99');
     await page.getByRole('button', { name: 'Save changes' }).click();
-    await expect(page.getByText('Enter the quote window in hours between 1 and 48.')).toBeVisible();
+    await expect(page.getByText('Enter free waiting hours between 0 and 72.')).toBeVisible();
     await page.getByRole('button', { name: 'Discard' }).click();
     await expect(hours).toHaveValue(before);
   });

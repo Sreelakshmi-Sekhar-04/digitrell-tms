@@ -1,3 +1,5 @@
+import type { LocationParty } from '@/types/master.types';
+import type { Consignment } from '@/types/trip.types';
 import type { Tone } from '@/components/ui/Chip';
 import { lrNumber } from '@/utils/format.utils';
 import type { ReasonView } from '@/types/trip.types';
@@ -120,6 +122,9 @@ export interface LoadMaterial {
   packageQty: number;
   packageUnit: string;
   dimensions: { length: number; width: number; height: number; unit: string } | null;
+  /** Only on the carrier's own (won) loads. */
+  weightKg?: number | null;
+  invoice?: { number: string; date: string | null; value: number | null } | null;
 }
 
 export interface LoadSummary {
@@ -218,9 +223,31 @@ export interface InvoiceDraft {
   queryReason: string | null;
 }
 
+/** Status of the code sent to the receiver at Reached drop (shared by both sides; the code is never included). */
+export interface DeliveryCodeStatus {
+  sentAt: string | null;
+  expiresAt: string | null;
+  to: string | null;
+  recipient: 'CONSIGNEE' | 'CONSIGNOR';
+  locked: boolean;
+  triesLeft: number;
+  confirmedAt: string | null;
+  confirmedBy: 'OTP' | 'SHIPPER' | 'CONSIGNEE_LINK' | 'INTEGRATION' | null;
+}
+
+/** A photo taken at the drop: REFUSAL (driver, refused delivery), DELIVERY (driver) or CONSIGNEE (delivery link). */
+export interface DeliveryPhoto {
+  id: string;
+  kind: 'REFUSAL' | 'DELIVERY' | 'CONSIGNEE';
+  fileName: string;
+  mimeType: string;
+  at: string;
+}
+
 export interface LoadDetail extends LoadSummary {
-  pickup: { name: string; city: string; line1: string } | null;
-  drop: { name: string; city: string; line1: string | null } | null;
+  /** party (consignor / consignee) only once the load is this carrier's: for the LR, e-way bill and delivery. */
+  pickup: { name: string; city: string; line1: string; party: LocationParty | null } | null;
+  drop: { name: string; city: string; line1: string | null; party: LocationParty | null } | null;
   /** Present while the offer awaits an answer, or after a quote that can still be revised. */
   offer: LoadOffer | null;
   execution: {
@@ -234,14 +261,22 @@ export interface LoadDetail extends LoadSummary {
     pickupEta: string | null;
     /** Choices for the assign form (won and truck-assigned states only). */
     assignment: { trucks: AssignTruck[]; drivers: AssignDriver[] } | null;
-    lr: { number: string | null; issuedAt: string; ewayBill: string | null } | null;
+    lr: ({ number: string | null; issuedAt: string; ewayBill: string | null } & LrEntry) | null;
+    consignment: Consignment | null;
+    /** The consignee's delivery code: status only, never the code. */
+    deliveryCode: DeliveryCodeStatus | null;
     eta: string | null;
     lastLocation: string | null;
     lastUpdateAt: string | null;
     deliveredAt: string | null;
     goodQty: number | null;
     damagedQty: number | null;
+    shortQty: number;
     deliveryRemarks: string | null;
+    consigneeRemarks: string | null;
+    /** Packages on the booking (good + damaged + missing must add up to it); null without material lines. */
+    booked: number | null;
+    photos: DeliveryPhoto[];
     tracking: {
       events: TrackEvent[];
       reachedPickup: boolean;
@@ -311,6 +346,12 @@ export interface LoadDetail extends LoadSummary {
 export interface CarrierActiveRow extends LoadSummary {
   status: string;
   health: 'on-track' | 'at-risk' | 'delayed' | null;
+  /** Truck and driver assigned but the pickup time has passed. */
+  pickupMissed: boolean;
+  pickupDueAt: string | null;
+  /** At risk only because there was no location update for 12 hours or more. */
+  noTracking: boolean;
+  staleHours: number | null;
   eta: string | null;
   promisedEta: string | null;
   lastLocation: string | null;
@@ -332,6 +373,9 @@ export interface CarrierActiveStats {
   onTrack: number;
   atRisk: number;
   delayed: number;
+  inTransit: number;
+  inTransitOnTime: number;
+  pickupMissed: number;
   avgDelayHours: number | null;
 }
 
@@ -342,14 +386,41 @@ export interface CarrierHomeRes {
   stats: {
     openRequests: { count: number; firstClosesAt: string | null };
     freeTomorrow: { count: number; of: number };
+    margin: { pct: number | null; floorPct: number; trips: number };
+    activeShipments: { count: number; onTime: number };
     unbilled: { amount: number; trips: number };
     unpaid: { amount: number; trips: number };
-    margin: { pct: number | null; floorPct: number; trips: number };
     onRoad: number;
   };
-  approvals: CarrierApproval[];
-  approvalsCount: number;
+  actions: CarrierAction[];
+  actionsCount: number;
   active: LoadSummary[];
+}
+
+export type CarrierActionKind =
+  | 'QUOTE_REQUEST'
+  | 'ASSIGN_TRUCK'
+  | 'UPLOAD_POD'
+  | 'CREATE_INVOICE'
+  | 'CLAIM_RESPONSE'
+  | 'INVOICE'
+  | 'DRIVER_ADVANCE';
+
+/** One row of Home "Needs your action". Approve applies only when approvalId is set. */
+export interface CarrierAction {
+  id: string;
+  kind: CarrierActionKind;
+  ref: string;
+  title: string;
+  detail: string;
+  amount: number | null;
+  priority: 'urgent' | 'high' | 'normal';
+  dueAt: string | null;
+  waitingSince: string | null;
+  href: string;
+  cta: string;
+  approvalId: string | null;
+  ownRequest: boolean;
 }
 
 export type FleetTabId = 'trucks' | 'drivers' | 'rates' | 'users' | 'profile';
@@ -376,7 +447,23 @@ export type PolicyForm = {
   autonomy: Record<PolicyAgent, number>;
 };
 
-export type LrSeries = { prefix: string; nextNumber: number; preview: string; inUse: boolean } | null;
+/** What the carrier adds when issuing the LR. */
+export interface LrEntry {
+  ewayValidUntil: string | null;
+  chargedWeightKg: number | null;
+  branch: string | null;
+  remarks: string | null;
+}
+
+export type LrSeries = {
+  prefix: string;
+  nextNumber: number;
+  preview: string;
+  inUse: boolean;
+  /** Terms of carriage printed on the LR; null = the standard text in defaultTerms. */
+  terms: string | null;
+  defaultTerms: string;
+} | null;
 
 export type CarrierUserForm = { name: string; phone: string; email: string; roles: string[]; language: string };
 export type DriverForm = {
@@ -432,6 +519,13 @@ export interface DocPick {
   paper: string;
 }
 
+/** A non-contract carrier's counter offer on a broadcast request. */
+export interface CounterOffer {
+  freight: number | null;
+  additionalCharges: number | null;
+  reason: string;
+}
+
 /** Offer block on the load page (sourcing modes). WATERFALL = older one-by-one offers. */
 export interface LoadOffer {
   amount: number | null;
@@ -449,6 +543,8 @@ export interface LoadOffer {
     transitDays: number | null;
     note: string | null;
     quotedAt: string | null;
+    /** Set when the carrier sent a counter offer; amount is freight + additional charges. */
+    counter: CounterOffer | null;
   } | null;
 }
 

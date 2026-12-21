@@ -14,6 +14,14 @@ import { Card } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
 import { AssignForm } from '@/components/carrier/execution/AssignForm';
 import { NoSeries } from '@/components/carrier/execution/NoSeries';
+import {
+  LrEntryFields,
+  LrWeightConfirm,
+  lrEntryBody,
+  lrEntryForm,
+  lrWeightWarning,
+  lrWeights,
+} from '@/components/carrier/execution/LrEntryFields';
 
 /** Truck assigned: issue the LR (the carrier numbers it from its own series), or change the truck and driver until then. */
 export function AssignedPanel({ load, onDone }: { load: LoadDetail; onDone: () => void }) {
@@ -21,13 +29,23 @@ export function AssignedPanel({ load, onDone }: { load: LoadDetail; onDone: () =
   const x = load.execution!;
   const [changing, setChanging] = useState(false);
   const [eway, setEway] = useState('');
+  const [entry, setEntry] = useState(lrEntryForm);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { busy, error, call } = useLrCall(load, onDone);
   const can = hasRole(user, 'OWNER', 'TRAFFIC_MANAGER');
-  const generate = async () =>
+  const weights = lrWeights(load);
+  const warning = lrWeightWarning(entry.chargedWeightKg, weights);
+  const [confirming, setConfirming] = useState(false);
+  const generate = async () => {
+    setConfirming(false);
     setErrors(
-      await call('lr', { ewayBill: eway || undefined }, { title: 'LR issued.', text: 'The shipment is ready for pickup.' }),
+      await call(
+        'lr',
+        { ewayBill: eway || undefined, ...lrEntryBody(entry, !!eway) },
+        { title: 'LR issued.', text: 'The shipment is ready for pickup.' },
+      ),
     );
+  };
 
   return (
     <Card className="p-5">
@@ -82,10 +100,31 @@ export function AssignedPanel({ load, onDone }: { load: LoadDetail; onDone: () =
                 help="12 digits. You can add it later by voiding and reissuing."
               />
             </div>
-            <Button className="mt-[26px]" loading={busy} disabled={!can} onClick={generate}>
+          </div>
+          <div className="mt-3">
+            <LrEntryFields
+              value={entry}
+              onChange={(v) => {
+                setEntry(v);
+                setErrors({});
+              }}
+              errors={errors}
+              disabled={!can}
+              hasEway={eway.length > 0}
+              weights={weights}
+            />
+          </div>
+          <LrWeightConfirm
+            warning={confirming ? warning : null}
+            onCancel={() => setConfirming(false)}
+            onConfirm={generate}
+            confirmLabel="Generate LR anyway"
+          />
+          <div className="mt-3 flex flex-wrap gap-3">
+            <Button loading={busy} disabled={!can} onClick={() => (warning ? setConfirming(true) : generate())}>
               Generate LR
             </Button>
-            <Button className="mt-[26px]" variant="secondary" onClick={() => setChanging(true)}>
+            <Button variant="secondary" onClick={() => setChanging(true)}>
               Change truck or driver
             </Button>
           </div>

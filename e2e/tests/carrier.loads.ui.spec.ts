@@ -88,16 +88,24 @@ test.describe('Carrier loads screens', () => {
     await expect(page.getByText('Awarded to you at ₹38,500')).toBeVisible();
   });
 
-  test('Home shows stats and active loads, with no approvals to decide', async ({ page, request }) => {
+  test('Home shows stats and the Needs your action card', async ({ page, request }) => {
     const { trip } = await newOffer(request);
     await loginUi(page, USERS.carrier);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Good (morning|afternoon|evening), Vijay/);
-    const stats = page.getByRole('region', { name: 'This month' });
+    const stats = page.getByRole('group', { name: 'Today' });
     await expect(stats).toContainText('Quote requests open');
-    await expect(stats).toContainText('Trucks free tomorrow');
-    await expect(stats).toContainText('Average margin');
-    await expect(page.getByTestId('approval-card')).toHaveCount(0);
-    await expect(page.getByRole('region', { name: 'Active shipments' }).getByRole('link', { name: new RegExp(trip.number) })).toBeVisible();
+    await expect(stats).toContainText('Active shipments');
+    await expect(stats).toContainText('Delayed / at risk');
+    await expect(stats).toContainText('Invoice pending');
+    await expect(stats).not.toContainText('Trucks free tomorrow');
+    await expect(stats).not.toContainText('Average margin');
+    await expect(stats.getByRole('link', { name: /Invoice pending/ })).toHaveAttribute('href', '/carrier/shipments?tab=delivered');
+    await expect(stats.getByRole('link', { name: /Active shipments/ })).toHaveAttribute('href', '/carrier/shipments?tab=transit');
+    const card = page.getByRole('region', { name: 'Needs your action' });
+    await expect(card).toContainText('Waiting for you to act');
+    // The card shows 5 rows; the new request is one of them, or the footer says there are more.
+    await expect(card.getByTestId('action-row').filter({ hasText: trip.number }).or(card.getByText(/View all \d+ actions?/)).first()).toBeVisible();
+    await expect(page.getByText('Needs your OK')).toHaveCount(0);
     await page.getByRole('link', { name: 'Open quote requests' }).click();
     await expect(page).toHaveURL(/\/carrier\/shipments\?tab=action/);
   });

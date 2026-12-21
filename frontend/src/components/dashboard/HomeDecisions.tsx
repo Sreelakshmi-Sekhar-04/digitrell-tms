@@ -18,7 +18,13 @@ const LOOK: Record<HomeDecisionGroup, { icon: GlyphName; tint: Tint; tag: string
   PAYMENT: { icon: 'receipt', tint: 'teal', tag: 'Invoice', allHref: '/approvals', allLabel: 'Review invoices' },
   RATE_CARD: { icon: 'document', tint: 'orange', tag: 'Rate card', allHref: '/masters?tab=rate-cards', allLabel: 'Open rate cards' },
   POD: { icon: 'document', tint: 'purple', tag: 'POD', allHref: '/shipments?view=pods_pending', allLabel: 'Review POD' },
+  QUOTES_IN: { icon: 'gavel', tint: 'green', tag: 'Quotes', allHref: '/shipments?view=to_award', allLabel: 'Compare & award' },
+  NO_QUOTES: { icon: 'alert', tint: 'orange', tag: 'No quotes', allHref: '/shipments', allLabel: 'Open shipment' },
+  ALL_PASSED: { icon: 'alert', tint: 'red', tag: 'All passed', allHref: '/shipments', allLabel: 'Open shipment' },
 };
+
+/** Quote-stage rows have no approval; their button opens the shipment, where quotes are compared and awarded. */
+const SHIPMENT_LINK: ReadonlySet<HomeDecisionGroup> = new Set(['POD', 'QUOTES_IN', 'NO_QUOTES', 'ALL_PASSED']);
 
 const outlineBtn =
   'inline-flex min-h-[44px] items-center justify-center rounded-lg border border-line-strong bg-white px-3 text-[12.5px] font-semibold text-ink hover:bg-[#F1F5F4] sm:min-h-[36px]';
@@ -33,7 +39,7 @@ function timing(d: HomeDecision) {
 }
 
 /**
- * Needs your decision: one flat list, most urgent first (approvals, invoices, rate card expiry, PODs), top 5, with a
+ * Needs your action: one flat list, most urgent first (approvals, invoices, rate card expiry, PODs), top 5, with a
  * footer link to all when more are waiting. Same limit and claim rules as before. A row is [ref] [title] [amount] [when]
  * [actions]; the title takes the remaining width and the actions wrap underneath only when space is short.
  */
@@ -54,13 +60,11 @@ export function HomeDecisions({
   // Top 5 on Home. When more are waiting, the badge reads "5 of 7" so it always matches the rows on screen, and the
   // footer links to the full list.
   const rows = sorted.slice(0, ROWS);
-  // The pill only says something when some items are urgent and others are not.
-  const allUrgent = sorted.every((r) => r.priority === 'urgent');
 
   return (
     <SectionCard
       id="decisions-title"
-      title="Needs your decision"
+      title="Needs your action"
       subtitle="Waiting for you to act"
       link={
         data.count > 0 ? (
@@ -70,7 +74,7 @@ export function HomeDecisions({
       footer={
         data.count > rows.length ? (
           <Link href="/approvals" className="inline-flex min-h-[44px] items-center gap-1 text-[13.5px] font-semibold text-brand-dark hover:underline">
-            View all {data.count} decision{data.count === 1 ? '' : 's'}
+            View all {data.count} item{data.count === 1 ? '' : 's'}
             <span aria-hidden="true">→</span>
           </Link>
         ) : undefined
@@ -100,7 +104,7 @@ export function HomeDecisions({
                 <span className="min-w-0 flex-1 basis-[180px] truncate text-[14px] font-semibold md:basis-auto" title={sub ? `${d.title} · ${sub}` : d.title}>
                   {d.title}
                 </span>
-                <span>{d.priority === 'urgent' && !allUrgent && <PriorityPill priority="urgent" />}</span>
+                <span><PriorityPill priority={d.priority} /></span>
                 <span className="tabular text-right text-[13.5px] font-semibold">{d.amount != null ? rupees(d.amount) : ''}</span>
                 <span className={`text-[12.5px] ${hot ? 'font-semibold text-tone-danger' : 'text-ink-muted'}`}>{when ?? ''}</span>
                 <div className="ml-auto flex shrink-0 items-center justify-end gap-2">
@@ -128,7 +132,7 @@ export function HomeDecisions({
                       </Link>
                     </>
                   ) : (
-                    <Link href={d.group === 'POD' ? `/shipments/${d.tripId}` : look.allHref} className={outlineBtn}>
+                    <Link href={SHIPMENT_LINK.has(d.group) && d.tripId ? `/shipments/${d.tripId}` : look.allHref} className={outlineBtn}>
                       {look.allLabel}
                     </Link>
                   )}

@@ -1,6 +1,18 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { USERS, asUser } from './helpers';
+import { execSync } from 'child_process';
+import path from 'path';
+import { testDatabaseUrl } from '../test-env';
 import { awardedTrip, bookPune, carrierAccepts, carrierPasses, expireQuotes, integration, refs, shipperHead } from './trips.helpers';
+
+const backend = path.join(__dirname, '..', '..', 'backend');
+/** Runs a few lines against the test database with the Prisma client. */
+const db = (code: string) =>
+  execSync(`node -e "const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{${code}})().finally(()=>p.$disconnect())"`, {
+    cwd: backend,
+    env: { ...process.env, DATABASE_URL: testDatabaseUrl() },
+    stdio: 'pipe',
+  }).toString();
 
 type Client = Awaited<ReturnType<typeof asUser>>;
 
@@ -133,15 +145,70 @@ test.describe('Carrier loads API: won and Home', () => {
     expect(body).not.toContain('39000');
   });
 
-  test('Home: stats, open offers and active loads; no approvals', async ({ request }) => {
+  test('Home: stats, open offers, active loads and the new request as a Needs-your-action item', async ({ request }) => {
     const { trip } = await newOffer(request);
     const vijay = await asUser(request, USERS.carrier);
     const home = await (await vijay.get('/carrier/home')).json();
     expect(home.stats.openRequests.count).toBeGreaterThanOrEqual(1);
-    expect(home.stats.freeTomorrow.of).toBeGreaterThanOrEqual(5);
-    expect(home.approvalsCount).toBe(0);
+    expect(home.stats.activeShipments.count).toBeGreaterThanOrEqual(0);
+    expect(home.stats.activeShipments.onTime).toBeLessThanOrEqual(home.stats.activeShipments.count);
+    expect(home.stats.unbilled).toMatchObject({ amount: expect.any(Number), trips: expect.any(Number) });
+    expect(home).not.toHaveProperty('approvals');
+    expect(home.actionsCount).toBeGreaterThanOrEqual(1);
+    expect(home.actionsCount).toBeGreaterThanOrEqual(home.actions.length);
     expect(home.active.some((l: { id: string }) => l.id === trip.id)).toBe(true);
-    expect(await (await vijay.get('/carrier/approvals')).json()).toEqual({ count: 0, items: [] });
+    // The list is capped; when it is complete the new request must be in it.
+    if (home.actionsCount === home.actions.length) {
+      const quote = home.actions.find((a: { id: string }) => a.id === `quote-${trip.id}`);
+      expect(quote).toMatchObject({ kind: 'QUOTE_REQUEST', ref: trip.number, cta: 'Quote', href: `/carrier/shipments/${trip.id}`, approvalId: null });
+      expect(quote.title).toContain('Pune → Hyderabad');
+      expect(quote.detail).toMatch(/^closes /);
+      expect(quote.dueAt).toBeTruthy();
+    }
+    // Urgent first, then high, then normal.
+    const rank: Record<string, number> = { urgent: 0, high: 1, normal: 2 };
+    const ranks: number[] = home.actions.map((a: { priority: string }) => rank[a.priority]);
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+    // Carrier visibility: no shipper budget, no other carrier's quote.
+    expect(JSON.stringify(home.actions)).not.toMatch(/budget|NorthStar|39000/i);
+  });
+
+  test('Home actions follow the role: no approvals for traffic, only billing rows for accounts', async ({ request }) => {
+    await newOffer(request);
+    const divya = await asUser(request, USERS.carrierTraffic);
+    const suresh = await asUser(request, USERS.carrierAccounts);
+    type Row = { kind: string; approvalId: string | null };
+    const traffic: Row[] = (await (await divya.get('/carrier/home')).json()).actions;
+    const accounts: Row[] = (await (await suresh.get('/carrier/home')).json()).actions;
+    expect(traffic.some((a) => a.approvalId || a.kind === 'INVOICE' || a.kind === 'CREATE_INVOICE')).toBe(false);
+    expect(accounts.some((a) => ['QUOTE_REQUEST', 'ASSIGN_TRUCK', 'UPLOAD_POD', 'CLAIM_RESPONSE', 'INVOICE'].includes(a.kind))).toBe(false);
+  });
+
+  test('Home: pickup missed shows only for a trip with truck and driver; a no-truck trip stays an ASSIGN_TRUCK action', async ({ request }) => {
+    const anita = await shipperHead(request);
+    const r = await refs(anita);
+    const withTruck = await awardedTrip(request, anita, r, { pune: true });
+    await integration.truck(request, withTruck.number);
+    const noTruck = await awardedTrip(request, anita, r, { pune: true });
+    // The pickup time of both passed an hour ago (the API refuses a past time, so set it in the test database).
+    db(`await p.trip.updateMany({ where: { number: { in: ['${withTruck.number}', '${noTruck.number}'] } }, data: { reportingAt: new Date(Date.now() - 3600000) } });`);
+
+    const vijay = await asUser(request, USERS.carrier);
+    const home = await (await vijay.get('/carrier/home')).json();
+    type Row = { id: string; pickupMissed: boolean; noTracking: boolean };
+    const missed = home.activeTrips.find((t: Row) => t.id === withTruck.id);
+    expect(missed).toMatchObject({ pickupMissed: true, noTracking: false });
+    expect(home.activeStats.pickupMissed).toBeGreaterThanOrEqual(1);
+    const none = home.activeTrips.find((t: Row) => t.id === noTruck.id);
+    expect(none?.pickupMissed ?? false).toBe(false);
+    const kinds = (id: string) => home.actions.filter((a: { id: string }) => a.id.endsWith(id)).map((a: { kind: string }) => a.kind);
+    if (home.actionsCount === home.actions.length) {
+      expect(kinds(noTruck.id)).toEqual(['ASSIGN_TRUCK']);
+      expect(kinds(withTruck.id)).toEqual([]);
+    }
+    const ids: string[] = home.actions.map((a: { id: string }) => a.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(JSON.stringify(home)).not.toMatch(/budget|NorthStar|39000/i);
   });
 
   test('shippers cannot use carrier load routes', async ({ request }) => {

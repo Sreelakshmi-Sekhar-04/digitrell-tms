@@ -13,7 +13,7 @@ test.describe('Booking form: materials', () => {
     await chooseMethod(page, 'Contract');
     await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
     await pickTruck(page, '32ft MXL');
-    await field(page, 'Weight').fill('12');
+    await field(page, 'Total weight (declared)').fill('12');
     await field(page, 'Reporting time').fill(reportAt());
     await tickContract(page, 'Kaveri Roadlines');
 

@@ -44,7 +44,7 @@ test.describe('Sourcing modes in the browser', () => {
     await fillChennaiBooking(page, 'Broadcast');
     await expect(page.getByText('This request will be sent to 4 carriers')).toBeVisible();
     await expect(page.getByText('(3 on contract)')).toBeVisible();
-    await field(page, 'Quote window').selectOption('4');
+    await field(page, 'Carrier response time').selectOption('4');
     await page.getByRole('button', { name: 'Review and confirm' }).click();
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
     await expect(page.getByText('Broadcast: every eligible carrier is asked for a price')).toBeVisible();

@@ -21,15 +21,15 @@ test.describe('Home dashboard', () => {
     await integration.pod(request, billed.number);
     await integration.invoice(request, billed.number, { number: `INV-H${Date.now() % 100000}`, freight: 43800 });
     await loginUi(page, USERS.shipperHead);
-    await expect(page.getByText(/decisions? (is|are) waiting for you\./)).toBeVisible();
+    await expect(page.getByText(/items? (is|are) waiting for you to act\./)).toBeVisible();
     const today = page.getByRole('group', { name: 'Today' });
-    for (const tile of ['In transit', 'Arriving today', 'Delayed / at risk', 'PODs to review']) await expect(today.getByText(tile, { exact: true })).toBeVisible();
+    for (const tile of ['Quotes to award', 'In transit', 'Delayed / at risk', 'PODs to review']) await expect(today.getByText(tile, { exact: true })).toBeVisible();
     // The month tiles, the month selector and the Active shipments table are gone.
     for (const gone of ['Shipments booked', 'Freight awarded']) await expect(page.getByText(gone, { exact: true })).toHaveCount(0);
     await expect(page.getByRole('table', { name: 'Active shipments' })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Shipment exceptions' })).toBeVisible();
 
-    const decisions = page.getByRole('region', { name: 'Needs your decision' });
+    const decisions = page.getByRole('region', { name: 'Needs your action' });
     const badge = page.getByRole('navigation', { name: 'Main', exact: true }).getByTestId('approvals-badge');
     const before = Number(await badge.textContent());
     // The list mixes PODs, rate cards and approvals; only an approval row has an Approve button.

@@ -21,7 +21,7 @@ import type {
 } from '@/types/intelligence.types';
 
 /**
- * Insight kinds left out of the rail because Needs your decision already lists them: approvals waiting
+ * Insight kinds left out of the rail because Needs your action already lists them: approvals waiting
  * (APPROVALS_WAITING, CLAIMS_OPEN, EXCEPTIONS_OPEN), a POD waiting for review (PODS_PENDING) and a rate card
  * expiring (RATE_CARDS_EXPIRING). They stay reachable through /?insight=<id>.
  */
@@ -37,7 +37,7 @@ const SHIPPER_DUPLICATES = new Set([
  * Carrier: left out because a Home card already lists them: delayed and at-risk trips (Shipments that may not
  * arrive on time) and driver advances waiting (Needs your OK). They stay reachable through /carrier?insight=<id>.
  */
-const CARRIER_DUPLICATES = new Set(['DELAYED_TRIPS', 'AT_RISK_TRIPS', 'ADVANCES_WAITING']);
+const CARRIER_DUPLICATES = new Set(['DELAYED_TRIPS', 'AT_RISK_TRIPS', 'ADVANCES_WAITING', 'PODS_PENDING']);
 
 export type RailSide = 'shipper' | 'carrier';
 const SIDE = {

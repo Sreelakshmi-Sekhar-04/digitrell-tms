@@ -186,7 +186,7 @@ test.describe('Book a shipment page', () => {
     await expect(page.getByTestId('booking-group').locator('h2')).toHaveText(['How would you like to book your shipment?', 'Route']);
 
     await pageField(page, 'Pickup').selectOption({ label: 'Sriperumbudur Plant, Chennai' });
-    await pageField(page, 'Drop').selectOption({ label: 'Kompally DC, Hyderabad' });
+    await pageField(page, 'Delivery').selectOption({ label: 'Kompally DC, Hyderabad' });
     await expect(page.getByTestId('booking-group').locator('h2')).toHaveText(['How would you like to book your shipment?', 'Route', 'Truck type']);
     await page.locator('[data-testid="truck-suggestion"][data-truck="32ft SXL"]').click();
     await page.getByTestId('booking-day-pick').filter({ hasText: 'Tomorrow' }).click();
@@ -195,7 +195,7 @@ test.describe('Book a shipment page', () => {
     const reporting = await pageField(page, 'Reporting time').inputValue();
     expect(reporting).toMatch(/T09:00$/);
     expect(reporting.slice(0, 10)).toBe(await pageField(page, 'Pickup date').inputValue());
-    await pageField(page, 'Weight').fill('12');
+    await pageField(page, 'Total weight (declared)').fill('12');
     await pageField(page, 'Material name').fill('Wheat atta');
     await pageField(page, 'Qty').fill('150');
     await page.getByLabel(/^Unit/).first().selectOption('Bags');

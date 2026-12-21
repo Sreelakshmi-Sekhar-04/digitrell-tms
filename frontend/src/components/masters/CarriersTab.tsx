@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { formErrors, useApi } from '@/hooks/useApi';
 import { prettyPhone } from '@/utils/format.utils';
@@ -17,6 +18,13 @@ import { DataTable, td } from '@/components/masters/Table';
 import { CarrierStatusChip } from '@/components/masters/CarrierStatusChip';
 import type { Carrier, CarrierForm } from '@/types/master.types';
 
+type TypeFilter = 'all' | 'contract' | 'non-contract';
+const TYPE_FILTERS: { id: TypeFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'contract', label: 'Contract' },
+  { id: 'non-contract', label: 'Non-contract' },
+];
+
 /** Carrier master: the carriers this shipper works with, their contacts, and a link to each rate card. */
 export function CarriersTab({
   canManage,
@@ -29,6 +37,11 @@ export function CarriersTab({
 }) {
   const list = useApi<{ carriers: Carrier[] }>('/carriers');
   const toast = useToast();
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const typeParam = params.get('type');
+  const typeFilter: TypeFilter = TYPE_FILTERS.find((f) => f.id === typeParam)?.id ?? 'all';
   const [editing, setEditing] = useState<Carrier | 'new' | null>(null);
   const [form, setForm] = useState<CarrierForm>(EMPTY_CARRIER_FORM);
   const [initial, setInitial] = useState<CarrierForm>(EMPTY_CARRIER_FORM);
@@ -114,11 +127,51 @@ export function CarriersTab({
         {list.error}
       </EmptyState>
     );
-  const rows = list.data?.carriers ?? [];
+  const all = list.data?.carriers ?? [];
+  const nContract = all.filter((c) => c.relationship === 'CONTRACT').length;
+  const counts: Record<TypeFilter, number> = {
+    all: all.length,
+    contract: nContract,
+    'non-contract': all.length - nContract,
+  };
+  const rows =
+    typeFilter === 'all' ? all : all.filter((c) => (c.relationship === 'CONTRACT') === (typeFilter === 'contract'));
+  const setType = (t: TypeFilter) => {
+    const p = new URLSearchParams(params.toString());
+    if (!p.get('tab')) p.set('tab', 'carriers');
+    if (t === 'all') p.delete('type');
+    else p.set('type', t);
+    router.replace(`${pathname}?${p.toString()}`, { scroll: false });
+  };
 
   return (
     <>
-      {rows.length === 0 ? (
+      {all.length > 0 && (
+        <div role="group" aria-label="Filter by carrier type" className="flex flex-wrap gap-1.5 px-4 pt-4">
+          {TYPE_FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={typeFilter === f.id}
+              onClick={() => setType(f.id)}
+              className={`h-9 rounded-full border px-3 text-[12.5px] font-semibold ${
+                typeFilter === f.id
+                  ? 'border-brand bg-brand text-white'
+                  : 'border-line-strong bg-white text-ink-soft hover:border-brand'
+              }`}
+            >
+              {f.label} ({counts[f.id]})
+            </button>
+          ))}
+        </div>
+      )}
+      {all.length > 0 && rows.length === 0 ? (
+        <EmptyState title={typeFilter === 'contract' ? 'No contract carriers' : 'No non-contract carriers'}>
+          {typeFilter === 'contract'
+            ? 'No contract carriers yet. Add a rate card to make a carrier a contract carrier.'
+            : 'No non-contract carriers.'}
+        </EmptyState>
+      ) : rows.length === 0 ? (
         <EmptyState
           title="No carriers yet"
           action={canManage ? <Button onClick={() => open('new')}>Add your first carrier</Button> : undefined}
@@ -128,13 +181,20 @@ export function CarriersTab({
       ) : (
         <DataTable
           label="Carriers"
-          headers={['Carrier', 'Contact', 'City', 'GSTIN', 'Lanes', 'Rate card', 'Status', '']}
+          headers={['Carrier', 'Type', 'Contact', 'City', 'GSTIN', 'Lanes', 'Rate card', 'Status', '']}
         >
           {rows.map((c) => (
             <tr key={c.id} className={c.isActive ? '' : 'text-ink-muted'}>
               <td className={td}>
                 <span className="block font-semibold">{c.name}</span>
                 <span className="block text-xs text-ink-muted">Owner {prettyPhone(c.phone)}</span>
+              </td>
+              <td className={td}>
+                {c.relationship === 'CONTRACT' ? (
+                  <Chip tone="progress">Contract</Chip>
+                ) : (
+                  <Chip tone="neutral">Non-contract{c.contractEnded ? ' · contract ended' : ''}</Chip>
+                )}
               </td>
               <td className={td}>
                 {c.contactName || c.contactPhone ? (

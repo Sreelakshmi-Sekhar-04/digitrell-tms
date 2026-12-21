@@ -19,6 +19,9 @@ export const USERS = {
 };
 
 // New booking is started from Trips (and Home), not the menu; master data lives under one item.
+/** Consignee details a location needs (Master data > Locations); spread into test addresses. */
+export const LOC = { consigneeName: 'Test Consignee Pvt Ltd', state: 'Tamil Nadu', pincode: '625008' };
+
 export const NAV = ['Home', 'Shipments', 'Approvals', 'Master data', 'Reports', 'Policies'];
 export const CARRIER_NAV = ['Home', 'Shipments', 'Approvals', 'Carrier management', 'Reports', 'Policies'];
 

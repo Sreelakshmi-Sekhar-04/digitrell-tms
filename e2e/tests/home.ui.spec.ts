@@ -1,5 +1,5 @@
 import { USERS, asUser, expect, loginUi, test } from './helpers';
-import { refs } from './trips.helpers';
+import { integration, refs } from './trips.helpers';
 import { deliveredTrip, homeOf, tripOnTheRoad, tripsInView, type HomeResponse } from './home.helpers';
 
 const PAGE_SIZE = 20;
@@ -8,7 +8,7 @@ const PAGE_SIZE = 20;
 const EMPTY_HOME: HomeResponse & Record<string, unknown> = {
   firstTime: false,
   setup: [],
-  today: { inTransit: 0, movingAsExpected: 0, arrivingToday: 0, deliveredToday: 0, delayed: 0, atRisk: 0, podsPending: 0 },
+  today: { inTransit: 0, movingAsExpected: 0, toAward: 0, toAwardClosingToday: 0, arrivingToday: 0, deliveredToday: 0, delayed: 0, atRisk: 0, podsPending: 0 },
   exceptions: { total: 0, items: [] },
   decisions: { count: 0, approvalsCount: 0, approvalsByKind: {}, rateCardCount: 0, podsPending: 0, items: [] },
   activity: [],
@@ -25,13 +25,14 @@ test.describe('Home: live tiles, exceptions, AI preview', () => {
     const r = await refs(anita);
     delayedNumber = (await tripOnTheRoad(ctx, anita, r, 'delayed')).number;
     await tripOnTheRoad(ctx, anita, r, 'at_risk');
-    await deliveredTrip(ctx, anita, r);
+    const delivered = await deliveredTrip(ctx, anita, r);
+    await integration.pod(ctx, delivered.number, { qrMatched: false }); // a POD only counts once uploaded; QR mismatch keeps it waiting for review
     await ctx.dispose();
   });
 
   const TILES = [
+    { label: /^Quotes to award/, view: 'to_award', chip: 'Quotes to award', count: (h: HomeResponse) => h.today!.toAward },
     { label: /^In transit/, view: 'in_transit', chip: 'In transit', count: (h: HomeResponse) => h.today!.inTransit },
-    { label: /^Arriving today/, view: 'arriving_today', chip: 'Arriving today', count: (h: HomeResponse) => h.today!.arrivingToday },
     { label: /^Delayed \/ at risk/, view: 'late', chip: 'Delayed or at risk', count: (h: HomeResponse) => h.today!.delayed + h.today!.atRisk },
     { label: /^PODs to review/, view: 'pods_pending', chip: 'PODs to review', count: (h: HomeResponse) => h.today!.podsPending },
   ];
@@ -51,8 +52,9 @@ test.describe('Home: live tiles, exceptions, AI preview', () => {
       await expect(page).toHaveURL(new RegExp(`/shipments\\?view=${tile.view}$`));
       await expect(page.getByText(`Showing: ${tile.chip}`)).toBeVisible();
       const rows = page.getByRole('table', { name: 'Shipments' }).getByRole('row');
-      await expect(rows).toHaveCount(Math.min(total, PAGE_SIZE) + 1); // + header row
-      await page.getByRole('button', { name: 'Clear' }).click();
+      // With nothing behind the tile (no quoted trip right now) the page shows its empty state, not a table.
+      if (total > 0) await expect(rows).toHaveCount(Math.min(total, PAGE_SIZE) + 1); // + header row
+      await page.getByRole('button', { name: 'Clear' }).first().click();
       await expect(page).not.toHaveURL(/view=/);
       await expect(page.getByText(/^Showing:/)).toHaveCount(0);
     });
@@ -102,7 +104,7 @@ test.describe('Home: empty states', () => {
     const today = page.getByRole('group', { name: 'Today' });
     await expect(today.getByRole('link')).toHaveCount(4);
     for (const note of ['Nothing on the road', 'None late or at risk', 'All reviewed']) await expect(today.getByText(note)).toBeVisible();
-    await expect(today.getByText('0 delivered today')).toBeVisible();
+    await expect(today.getByText('Nothing to award')).toBeVisible();
     await expect(page.getByText('Nothing waiting for you.')).toBeVisible();
     await expect(page.getByText('Nothing needs you right now.')).toBeVisible();
     const exceptions = page.getByRole('region', { name: 'Shipment exceptions' });

@@ -69,13 +69,13 @@ export default function HomePage() {
       : !d.decisions
         ? overview
         : count
-          ? `${overview} ${count} decision${count === 1 ? ' is' : 's are'} waiting for you.`
+          ? `${overview} ${count} item${count === 1 ? ' is' : 's are'} waiting for you to act.`
           : `${overview} Nothing needs you right now.`;
 
   const decisions = loading ? (
-    <SectionSkeleton title="Needs your decision" lines={4} />
+    <SectionSkeleton title="Needs your action" lines={4} />
   ) : failed('decisions') || !d?.decisions ? (
-    <SectionError title="Needs your decision" onRetry={res.reload} />
+    <SectionError title="Needs your action" onRetry={res.reload} />
   ) : (
     <HomeDecisions data={d.decisions} role={user?.role} limit={limit} busy={busy} onApprove={approve} />
   );

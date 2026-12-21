@@ -19,7 +19,7 @@ import { LaneStatusChip } from '@/components/masters/LaneStatusChip';
 import type { Address, Carrier, Lane, LaneForm } from '@/types/master.types';
 
 export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSignal: number }) {
-  const { truckChipsFor, truckLabel } = useVehicleTypes();
+  const { laneTruckChipsFor, truckLabel } = useVehicleTypes();
   const lanes = useApi<{ lanes: Lane[] }>('/lanes');
   const carriers = useApi<{ carriers: Carrier[] }>('/carriers');
   const addresses = useApi<{ addresses: Address[] }>('/addresses');
@@ -67,7 +67,7 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
     e.preventDefault();
     setBusy(true);
     setFormError('');
-    const body = form;
+    const body = { ...form, distanceKm: form.distanceKm ? Number(form.distanceKm) : null };
     try {
       const isNew = editing === 'new';
       const { lane } = await api<{ lane: Lane }>(isNew ? '/lanes' : `/lanes/${(editing as Lane).id}`, {
@@ -225,11 +225,22 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
         <ChoiceChips
           label="Truck type"
           required
-          options={truckChipsFor(form.truckType)}
+          options={laneTruckChipsFor(form.truckType)}
           value={form.truckType}
           onChange={(v) => set('truckType', v)}
           error={errors.truckType}
         />
+        <div className="max-w-[200px]">
+          <TextField
+            label="Distance (km)"
+            optional
+            inputMode="numeric"
+            value={form.distanceKm}
+            onChange={(e) => set('distanceKm', e.target.value.replace(/\D/g, '').slice(0, 4))}
+            error={errors.distanceKm}
+            help="Printed on the LR."
+          />
+        </div>
         <fieldset>
           <legend className="mb-1.5 text-[13px] font-semibold text-ink-soft">Approved carriers</legend>
           <div className="flex flex-col gap-1.5">

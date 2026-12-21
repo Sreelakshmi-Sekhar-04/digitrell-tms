@@ -9,6 +9,7 @@ import { Card } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
 import type { TripPanelProps } from '@/types/trip.types';
+import { RefusedPanel } from '@/components/trips/panels/RefusedPanel';
 
 export function OnHoldPanel({ trip, onChanged }: TripPanelProps) {
   const { user } = useAuth();
@@ -48,6 +49,8 @@ export function OnHoldPanel({ trip, onChanged }: TripPanelProps) {
     window.dispatchEvent(new Event('dtms:approvals-changed'));
     onChanged();
   };
+
+  if (ex?.kind === 'REFUSED') return <RefusedPanel trip={trip} onChanged={onChanged} />;
 
   return (
     <Card className="border-[#E9B8B8] p-5">

@@ -70,6 +70,8 @@ export function useDrawerForm<Row extends { id: string }, Form extends Record<st
     set,
     setForm,
     errors,
+    /** Field errors found before sending (the server checks again). */
+    setErrors,
     formError,
     busy,
     open,

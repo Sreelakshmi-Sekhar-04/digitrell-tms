@@ -8,5 +8,8 @@ export const policyToForm = (p: Policy): PolicyForm => ({
   freeWaitingHours: String(p.freeWaitingHours),
   hardCopyPodForPayment: p.hardCopyPodForPayment,
   paymentTermsDays: String(p.paymentTermsDays),
+  freightTerms: p.freightTerms,
+  riskType: p.riskType,
+  insuranceNote: p.insuranceNote ?? '',
   autonomy: { ...p.autonomy },
 });

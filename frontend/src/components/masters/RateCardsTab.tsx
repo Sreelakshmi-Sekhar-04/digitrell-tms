@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
 import { formErrors, useApi } from '@/hooks/useApi';
 import { blankRateLine, rateCardSnapshot, rateCardToForm } from '@/utils/master.utils';
+import { ANY_TRUCK } from '@/hooks/useVehicleTypes';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, Skeleton } from '@/components/ui/Card';
 import { Drawer } from '@/components/ui/Drawer';
@@ -60,7 +61,12 @@ export function RateCardsTab({
             notes: '',
             lines: approvedOn.length
               ? approvedOn.map((l) =>
-                  blankRateLine({ origin: l.origin, destination: l.destination, truckType: l.truckType }),
+                  // A rate is always for one truck type: an "Any truck type" lane leaves it for the user to pick.
+                  blankRateLine({
+                    origin: l.origin,
+                    destination: l.destination,
+                    truckType: l.truckType === ANY_TRUCK ? '' : l.truckType,
+                  }),
                 )
               : [blankRateLine()],
           }

@@ -192,16 +192,16 @@ test.describe('Bulk upload: masters screens', () => {
     const t = uniq();
     const ok = `UI Addr ${t}`;
     await openMasters(page, USERS.shipperExec, 'addresses');
-    await openBulk(page, 'Bulk upload addresses');
+    await openBulk(page, 'Bulk upload locations');
     await choose(page, 'addresses.xlsx', await xlsxFile(HEAD.addresses, [
-      [ok, 'Salem', 'Plot 1 Estate', 'Pickup and drop', 'S Rao', mobile(), '9-6'],
-      [`UI Addr Bad ${t}`, 'Salem', 'Plot 2', 'Sideways'],
-      ['Ambattur DC', 'Chennai', 'Anywhere', 'Pickup'],
+      [ok, 'Both', 'Salem Steels', '', 'S Rao', mobile(), 'Plot 1 Estate', 'Salem', 'Tamil Nadu', '636005'],
+      [`UI Addr Bad ${t}`, 'Sideways', 'Salem Steels', '', '', '', 'Plot 2', 'Salem', 'Tamil Nadu', '636005'],
+      ['Ambattur DC', 'Pickup', 'Sunrise Foods Pvt Ltd', '', '', '', 'Anywhere', 'Chennai', 'Tamil Nadu', '600058'],
     ]));
     await expect(chip(page, 'Ready to add: 1')).toBeVisible();
     await expect(chip(page, 'Need fixing: 1')).toBeVisible();
     await expect(chip(page, 'Already exist, skipped: 1')).toBeVisible();
-    await expect(drawer(page)).toContainText('Type:');
+    await expect(drawer(page)).toContainText('Location type:');
     await drawer(page).getByRole('button', { name: 'Import 1 row', exact: true }).click();
     await expect(chip(page, 'Added: 1')).toBeVisible();
     await expect(chip(page, 'Not imported: 1')).toBeVisible();
@@ -210,13 +210,16 @@ test.describe('Bulk upload: masters screens', () => {
 
     // Manual creation is unchanged.
     const manual = `UI Manual ${t}`;
-    await page.getByRole('button', { name: '+ Add address' }).click();
+    await page.getByRole('button', { name: '+ Add location' }).click();
     const f = (l: string) => drawer(page).getByLabel(new RegExp(`^${l}( \\*| \\(optional\\))?$`));
-    await f('Short name').fill(manual);
+    await f('Location name').fill(manual);
     await f('City').fill('Chennai');
     await f('Street address').fill('SIPCOT Oragadam');
-    await drawer(page).getByText('Pickup and drop', { exact: true }).click();
-    await drawer(page).getByRole('button', { name: 'Save address' }).click();
+    await drawer(page).getByText('Both', { exact: true }).click();
+    await f('Company / consignee name').fill('Test Consignee Pvt Ltd');
+    await drawer(page).getByLabel(/^State/).selectOption('Tamil Nadu');
+    await f('PIN code').fill('600058');
+    await drawer(page).getByRole('button', { name: 'Save location' }).click();
     await expect(page.getByRole('status').filter({ hasText: `${manual} added.` })).toBeVisible();
     await expect(page.getByRole('row', { name: new RegExp(manual) })).toBeVisible();
   });
@@ -230,7 +233,7 @@ test.describe('Bulk upload: permissions in the UI', () => {
       await page.getByRole('tab', { name: tab }).click();
       await expect(page.getByRole('button', { name: 'Bulk upload' })).toHaveCount(0);
     }
-    await page.getByRole('tab', { name: 'Addresses' }).click();
+    await page.getByRole('tab', { name: 'Locations' }).click();
     await expect(page.getByRole('button', { name: 'Bulk upload' })).toBeVisible();
   });
 

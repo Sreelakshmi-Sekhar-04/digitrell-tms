@@ -257,6 +257,46 @@ test.describe('BROADCAST mode', () => {
     }
   });
 
+  test('counter offer: only a carrier without a contract rate may send one; shipper sees it; a quote replaces it; award uses it', async ({ request }) => {
+    const { anita, vijay, arjun } = await people(request);
+    const r = await refs(anita);
+    const lane = await sourcingLane(anita, { laneCarriers: [r.kaveri, r.northstar, r.deccan], contract: [{ carrierId: r.northstar, rate: 19000 }] });
+    try {
+      const trip = (await (await lane.book('BROADCAST')).json()).trip;
+      const counter = (body: Record<string, unknown>, who: Client = vijay) => who.post(`/carrier/loads/${trip.id}/counter`, body);
+
+      // Freight and reason are required; extra charges must be an amount.
+      const bad = await counter({ freight: '', reason: '', additionalCharges: 'lots' });
+      expect(bad.status()).toBe(400);
+      expect(Object.keys((await bad.json()).error.fields).sort()).toEqual(['additionalCharges', 'freight', 'reason']);
+      // A contract carrier only accepts or passes.
+      expect(await errCode(await counter({ freight: 20000, reason: 'Diesel up' }, arjun))).toBe('CONTRACT_RATE_ONLY');
+
+      const ok = await counter({ freight: 20000, additionalCharges: 1500, reason: 'Ghat section', remarks: 'Loading at Hosur extra' });
+      expect(ok.status(), await ok.text()).toBe(200);
+      const mine = (await (await vijay.get(`/carrier/loads/${trip.id}`)).json()).load;
+      expect(mine.offer).toMatchObject({ action: 'QUOTE', myQuote: { amount: 21500, note: 'Loading at Hosur extra', counter: { freight: 20000, additionalCharges: 1500, reason: 'Ghat section' } } });
+      let kav = quoteOf(await getTrip(anita, trip.id), 'Kaveri Roadlines');
+      expect(kav).toMatchObject({ status: 'QUOTED', amount: 21500, counter: { freight: 20000, additionalCharges: 1500, reason: 'Ghat section' } });
+
+      // A plain quote afterwards replaces the counter offer.
+      expect((await vijay.post(`/carrier/loads/${trip.id}/quote`, { amount: 19500 })).status()).toBe(200);
+      kav = quoteOf(await getTrip(anita, trip.id), 'Kaveri Roadlines');
+      expect(kav).toMatchObject({ amount: 19500, counter: null });
+
+      // Counter again, then the shipper awards it at the counter price.
+      expect((await counter({ freight: 19800, reason: 'Toll increase' })).status()).toBe(200);
+      kav = quoteOf(await getTrip(anita, trip.id), 'Kaveri Roadlines');
+      expect(kav).toMatchObject({ amount: 19800, counter: { freight: 19800, additionalCharges: null, reason: 'Toll increase' } });
+      const award = await anita.post(`/trips/${trip.id}/award`, { quoteId: kav.id });
+      expect(award.status(), await award.text()).toBe(200);
+      expect(await getTrip(anita, trip.id)).toMatchObject({ status: 'AWARDED', carrier: 'Kaveri Roadlines', amount: 19800 });
+      expect((await counter({ freight: 21000, reason: 'Too late' })).status()).toBe(409);
+    } finally {
+      await lane.restore();
+    }
+  });
+
   test('award refuses a lapsed quote with 409 QUOTE_LAPSED', async ({ request }) => {
     const { anita, vijay } = await people(request);
     const r = await refs(anita);

@@ -3,7 +3,7 @@ import { conflict, notFound } from '../../errors/http-error';
 import { audit } from '../../lib/audit';
 import type { Prisma } from '@prisma/client';
 import { Validator } from '../../validation/validator';
-import { truckOptions } from './vehicle-type.service';
+import { ANY_TRUCK, truckOptions } from './vehicle-type.service';
 import { cityCase } from './master.utils';
 import { laneInclude, toLaneView, type LaneRow } from './lane.mapper';
 
@@ -23,14 +23,25 @@ export async function readLane(
 ) {
   const v = new Validator(body);
   const partial = !!current;
-  const out: { origin?: string; destination?: string; truckType?: string; isActive?: boolean; carrierIds?: string[] } =
-    {};
+  const out: {
+    origin?: string;
+    destination?: string;
+    truckType?: string;
+    isActive?: boolean;
+    carrierIds?: string[];
+    distanceKm?: number | null;
+  } = {};
   if (!partial || v.has('origin'))
     out.origin = v.text('origin', 'the pickup city', { required: true, max: 60 }) ?? undefined;
   if (!partial || v.has('destination'))
     out.destination = v.text('destination', 'the drop city', { required: true, max: 60 }) ?? undefined;
-  if (!partial || v.has('truckType')) out.truckType = v.oneOf('truckType', 'truck type', truckOptions(current?.truckType)) ?? undefined;
+  if (!partial || v.has('truckType'))
+    out.truckType = v.oneOf('truckType', 'truck type', [ANY_TRUCK, ...truckOptions(current?.truckType)]) ?? undefined;
   if (v.has('isActive')) out.isActive = Boolean(body.isActive);
+  // Road distance, printed on the LR (optional; empty clears it).
+  if (v.has('distanceKm'))
+    out.distanceKm =
+      body.distanceKm == null || body.distanceKm === '' ? null : v.int('distanceKm', 'the distance in km', 1, 5000);
   if (!partial || v.has('carrierIds')) {
     const ids = Array.isArray(body.carrierIds) ? [...new Set(body.carrierIds.map(String))] : [];
     if (ids.length) {
@@ -107,6 +118,7 @@ export async function createLane(shipperId: string, actorId: string, body: Recor
       origin: d.origin!,
       destination: d.destination!,
       truckType: d.truckType!,
+      distanceKm: d.distanceKm ?? null,
       carriers: { create: d.carrierIds!.map((carrierId) => ({ carrierId })) },
     },
     include: laneInclude,
@@ -144,6 +156,7 @@ export async function updateLane(shipperId: string, actorId: string, id: string,
         destination: d.destination,
         truckType: d.truckType,
         isActive: d.isActive,
+        distanceKm: d.distanceKm,
       },
       include: laneInclude,
     });

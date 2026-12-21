@@ -10,7 +10,7 @@ test.describe('Demo data on screen', () => {
     const home = await (await lakshmi.get('/insights/home')).json();
     await loginUi(page, USERS.demoHead);
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Lakshmi');
-    await expect(page.getByRole('heading', { name: 'Needs your decision' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Needs your action' })).toBeVisible();
     await expect(page.getByText('Nothing waiting for you')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Set up in five steps' })).toHaveCount(0);
     // Each tile shows the number the API reports for today.

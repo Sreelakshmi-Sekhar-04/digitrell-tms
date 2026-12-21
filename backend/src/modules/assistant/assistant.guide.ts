@@ -65,7 +65,7 @@ const optionalFields = (): FormField[] => [
     : []),
   {
     key: 'quoteWindow',
-    label: 'Quote window',
+    label: 'Carrier response time',
     kind: 'choice',
     options: QUOTE_WINDOWS.map(windowLabel),
     required: false,

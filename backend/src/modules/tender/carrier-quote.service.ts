@@ -58,7 +58,7 @@ export async function submitQuote(tripId: string, carrierId: string, userId: str
       throw badRequest('Check the fields below.', { validUntil: 'Quote valid until must be in the future.' });
     const upd = await tx.quote.updateMany({
       where: { id: q.id, status: { in: ['REQUESTED', 'QUOTED'] } },
-      data: { status: 'QUOTED', ...input, quotedAt: now, respondedById: userId, declineReason: null },
+      data: { status: 'QUOTED', ...input, ...NO_COUNTER, quotedAt: now, respondedById: userId, declineReason: null },
     });
     if (upd.count === 0) throw OFFER_CLOSED();
     const t = await tx.trip.findUniqueOrThrow({ where: { id: tripId }, select: { number: true, shipperId: true } });
@@ -78,6 +78,81 @@ export async function submitQuote(tripId: string, carrierId: string, userId: str
     userId,
     'QUOTE_SUBMITTED',
     { carrier: r.carrier, amount: input.amount, revised: r.revised, ...(r.previousAmount != null ? { previousAmount: r.previousAmount } : {}) },
+    { tripId },
+  );
+  await afterRoundClosed(tripId, r.round);
+}
+
+/** What a non-contract carrier proposes as a counter offer (already validated). */
+export interface CounterInput {
+  freight: number;
+  reason: string;
+  additionalCharges: number | null;
+  remarks: string | null;
+}
+
+type Money = { toString(): string } | null;
+
+/** A counter offer's parts for the carrier's and the shipper's views, or null for a plain quote. */
+export function counterOf(q: { counterReason: string | null; counterFreight: Money; additionalCharges: Money }) {
+  if (q.counterReason == null) return null;
+  return { freight: toNumber(q.counterFreight), additionalCharges: toNumber(q.additionalCharges), reason: q.counterReason };
+}
+
+/** Fields that clear a counter offer when the carrier sends a plain quote instead. */
+const NO_COUNTER = { counterFreight: null, additionalCharges: null, counterReason: null };
+
+/**
+ * Non-contract carrier on a BROADCAST trip answers with a counter offer instead of a plain quote: freight,
+ * optional additional charges, a reason and remarks. It is QUOTED at freight + charges, which the shipper
+ * compares and awards like any quote. Contract carriers only accept or pass. Sending again while the round
+ * is open revises it; a plain quote afterwards replaces it.
+ */
+export async function counterOffer(tripId: string, carrierId: string, userId: string, input: CounterInput) {
+  const now = new Date();
+  const total = Math.round((input.freight + (input.additionalCharges ?? 0)) * 100) / 100;
+  const r = await prisma.$transaction(async (tx) => {
+    await lockOpenTrip(tx, tripId, now);
+    const q = await openRow(tx, tripId, carrierId, now);
+    if (q.rateCardLineId) throw CONTRACT_ONLY();
+    const upd = await tx.quote.updateMany({
+      where: { id: q.id, status: { in: ['REQUESTED', 'QUOTED'] } },
+      data: {
+        status: 'QUOTED',
+        amount: total,
+        counterFreight: input.freight,
+        additionalCharges: input.additionalCharges,
+        counterReason: input.reason,
+        note: input.remarks,
+        // Terms of an earlier plain quote do not carry over to the counter offer.
+        includes: null,
+        truckTypeOffered: null,
+        canPickupAt: null,
+        validUntil: null,
+        transitDays: null,
+        quotedAt: now,
+        respondedById: userId,
+        declineReason: null,
+      },
+    });
+    if (upd.count === 0) throw OFFER_CLOSED();
+    const t = await tx.trip.findUniqueOrThrow({ where: { id: tripId }, select: { number: true, shipperId: true } });
+    await notifyShipper(
+      t.shipperId,
+      {
+        kind: 'QUOTE_RECEIVED',
+        tripId,
+        title: `${q.carrier.name} sent a counter offer on ${t.number}: ${inr(total)}`,
+        body: input.reason,
+      },
+      tx,
+    );
+    return { carrier: q.carrier.name, round: await closeRoundIfDone(tx, { id: tripId, sourcingMode: 'BROADCAST' }, now) };
+  });
+  await audit(
+    userId,
+    'COUNTER_OFFER',
+    { carrier: r.carrier, amount: total, freight: input.freight, additionalCharges: input.additionalCharges, reason: input.reason },
     { tripId },
   );
   await afterRoundClosed(tripId, r.round);

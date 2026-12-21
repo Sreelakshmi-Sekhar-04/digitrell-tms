@@ -16,6 +16,7 @@ import { LIST_LIMIT, RANK } from './load.constants';
 import { toLoadDetail } from './load-detail.mapper';
 import { myQuoteOf, summary, toActivity } from './load.mapper';
 import type { ExtrasMap } from './load.types';
+import { deliveryPhotos } from '../../trips/delivery.service';
 
 /**
  * The carrier's view of a trip. Built from the shared trip, but never exposes the shipper's budget,
@@ -191,6 +192,7 @@ export async function getLoadDetail(carrierId: string, id: string) {
     mine && (base.panel === 'won' || base.panel === 'assigned') ? await assignmentOptions(carrierId, t) : null;
   const swapOptions = mine && base.panel === 'hold' ? await assignmentOptions(carrierId, t) : null;
   const timeline = mine ? await eventTimeline(t.id) : [];
+  const photos = mine ? await deliveryPhotos(t.id) : [];
   const billing = mine ? await draftFor(t, carrierId) : null;
   const podRule = mine ? (await getPolicy(t.shipperId)).podRule : 'DIGITAL';
   const pod = mine ? podState(t, podRule) : null;
@@ -213,6 +215,7 @@ export async function getLoadDetail(carrierId: string, id: string) {
       assign,
       swapOptions,
       timeline,
+      photos,
       billing,
       pod,
       inv,

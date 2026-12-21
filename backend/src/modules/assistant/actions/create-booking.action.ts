@@ -71,7 +71,7 @@ const FIELDS = {
       'How to find a carrier: CONTRACT (offer at the contract rate, first to accept wins) or BROADCAST (carriers quote, the user awards). Omit unless the user said it',
   },
   carriers: { type: 'string', description: 'CONTRACT only: the carriers to offer to (names, or "All"); omit for all' },
-  quoteWindowHours: { type: 'number', description: `BROADCAST only: hours carriers have to quote, one of ${QUOTE_WINDOWS.join(', ')}; omit for the default` },
+  quoteWindowHours: { type: 'number', description: `Carrier response time: hours the carriers have to accept (CONTRACT) or quote (BROADCAST), one of ${QUOTE_WINDOWS.join(', ')}; omit for the default` },
   budget: { type: 'number', description: 'Optional budget in rupees' },
   receiverContact: { type: 'string' },
   reference: { type: 'string', description: "The shipper's own reference" },
@@ -179,21 +179,19 @@ export const createBookingAction: ActionDefinition = {
       if (list.length === 1 || (!str(args.carriers) && modeSaid(ctx.userText))) chosen = list;
       else askCarriers = true;
     }
-    // BROADCAST: the quote window, one of the page's choices; the policy default when not given.
+    // Carrier response time (both modes), one of the page's choices; the policy default when not given.
     const windowRaw = str(args.quoteWindowHours);
     const hours = windowRaw ? parseWindow(windowRaw) : undefined;
-    if (mode === 'BROADCAST' && windowRaw && hours === undefined)
-      return { prepared: false, error: `The quote window must be one of ${QUOTE_WINDOWS.join(', ')} hours.`, fields: { quoteWindow: 'Choose from the list.' } };
+    if (windowRaw && hours === undefined)
+      return { prepared: false, error: `The carrier response time must be one of ${QUOTE_WINDOWS.join(', ')} hours.`, fields: { quoteWindow: 'Choose from the list.' } };
     const budget = Number(str(args.budget).replace(/[,₹\s]/g, ''));
 
     // Sourcing to validate with: what was chosen, or (while still asking) any one that works, so other errors show first.
     const probe: Mode | undefined = mode ?? modes[0];
     const sourcing: Record<string, unknown> = {};
     if (probe === 'CONTRACT') (sourcing.sourcingMode = 'CONTRACT'), (sourcing.carrierIds = (chosen ?? list).map((c) => c.id));
-    if (probe === 'BROADCAST') {
-      sourcing.sourcingMode = 'BROADCAST';
-      if (mode === 'BROADCAST' && hours) sourcing.quoteWindowHours = hours;
-    }
+    if (probe === 'BROADCAST') sourcing.sourcingMode = 'BROADCAST';
+    if (mode && hours) sourcing.quoteWindowHours = hours;
     const body = {
       pickupAddressId: pickup!.id,
       dropAddressId: drop!.id,
@@ -254,7 +252,7 @@ export const createBookingAction: ActionDefinition = {
           ...(askCarriers ? [{ key: 'carriers', label: 'Contract carriers', kind: 'multi', options: carrierOptions(list) }] : []),
           {
             key: 'quoteWindow',
-            label: 'Quote window',
+            label: 'Carrier response time',
             kind: 'choice',
             required: false,
             options: QUOTE_WINDOWS.map(windowLabel),
@@ -302,7 +300,7 @@ export const createBookingAction: ActionDefinition = {
     lines.push({ label: AVAILABILITY_LABEL, value: preview.availability.text });
     let offerSnapshot: string;
     if ('offeredTo' in preview) {
-      lines.push({ label: 'Carrier search', value: contractText(preview.offeredTo) });
+      lines.push({ label: 'Carrier search', value: contractText(preview.offeredTo, preview.respondHours) });
       offerSnapshot = `contract:${preview.offeredTo.map((c) => `${c.id}@${c.rate}`).join(',')}`;
     } else {
       lines.push({ label: 'Carrier search', value: broadcastText(preview.respondHours) });

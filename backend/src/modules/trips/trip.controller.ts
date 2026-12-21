@@ -1,4 +1,9 @@
 import { asyncHandler } from '../../utils/async-handler';
+import { badRequest } from '../../errors/http-error';
+import { confirmWithoutCode, resendDeliveryCode } from './delivery-code.service';
+import { decideRefusal, sendDeliveryPhoto } from './delivery.service';
+import { REFUSAL_DECISIONS } from '../../constants/delivery.constants';
+import { Validator } from '../../validation/validator';
 import { bodyOf, companyOf, userOf } from '../../utils/request.utils';
 import { awardQuote, broadcastNow, loadTrip, sendAgain } from '../tender/tender.service';
 import {
@@ -48,6 +53,40 @@ export const lr = asyncHandler(async (req, res) => {
 export const podPhoto = asyncHandler(async (req, res) => {
   await loadTrip(req.params.id, companyOf(req));
   await sendPodPhoto(res, req.params.id);
+});
+
+/** Send the consignee a new delivery code. */
+export const resendCodeOn = asyncHandler(async (req, res) => {
+  await resendDeliveryCode(req.params.id, roleActorOf(req).id, { shipperId: companyOf(req) });
+  res.json({ ok: true });
+});
+
+/** Confirm the goods reached the consignee without the code (note required). */
+export const confirmDeliveryOn = asyncHandler(async (req, res) => {
+  const body = bodyOf(req);
+  const note = typeof body.note === 'string' ? body.note.trim().replace(/\s+/g, ' ') : '';
+  if (!note || note.length > 200)
+    throw badRequest('Say how you know the goods arrived.', {
+      note: note ? 'Keep the note under 200 characters.' : 'Say how you know the goods arrived, e.g. consignee called.',
+    });
+  await confirmWithoutCode(req.params.id, companyOf(req), roleActorOf(req), note);
+  res.json({ ok: true });
+});
+
+/** After a refused delivery: { decision: REDELIVER | RETURN | HOLD, note? }. */
+export const decideRefusalOn = asyncHandler(async (req, res) => {
+  const v = new Validator(bodyOf(req));
+  const decision = v.oneOf('decision', 'what happens next', REFUSAL_DECISIONS);
+  const note = v.text('note', 'the note for the carrier', { max: 200 });
+  v.done();
+  await decideRefusal(req.params.id, companyOf(req), roleActorOf(req), decision!, note);
+  res.json({ ok: true });
+});
+
+/** A delivery photo (refusal, damage or the consignee's) of this shipper's trip. */
+export const deliveryPhoto = asyncHandler(async (req, res) => {
+  await loadTrip(req.params.id, companyOf(req));
+  await sendDeliveryPhoto(res, req.params.id, req.params.photoId);
 });
 
 export const acceptPodDoc = asyncHandler(async (req, res) => {
@@ -140,11 +179,17 @@ export const addReason = asyncHandler(async (req, res) => {
   const eta = typeof body.eta === 'string' && body.eta ? new Date(body.eta) : null;
   await loadTrip(req.params.id, companyOf(req));
   const { reason } = await inTxValue((db) =>
-    recordReasonTx(db, { id: req.params.id! }, 'SHIPPER', { id: u.id, name: u.name, companyId: companyOf(req) }, {
-      category: String(body.category ?? ''),
-      note: typeof body.note === 'string' ? body.note : null,
-      eta,
-    }),
+    recordReasonTx(
+      db,
+      { id: req.params.id! },
+      'SHIPPER',
+      { id: u.id, name: u.name, companyId: companyOf(req) },
+      {
+        category: String(body.category ?? ''),
+        note: typeof body.note === 'string' ? body.note : null,
+        eta,
+      },
+    ),
   );
   res.status(201).json({ reason });
 });

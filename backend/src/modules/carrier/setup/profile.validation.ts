@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { MAX_LR_TERMS } from '../../../constants/lr.constants';
 import { GST_OPTIONS } from '../../../constants/carrier.constants';
 import { Validator } from '../../../validation/validator';
 
@@ -77,6 +78,17 @@ export function parseLrSeries(
   if (cur?.inUse && (cur.prefix !== prefix || (nextNumber != null && nextNumber !== cur.nextNumber))) {
     v.fail('prefix', 'LRs have been issued, so the series is locked. Numbers are never reused.');
   }
+  // Terms of carriage can change at any time, even once the series is locked; empty = the standard text.
+  let terms: string | null | undefined;
+  if (v.has('terms')) {
+    const t = String(body.terms ?? '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .join('\n');
+    if (t.length > MAX_LR_TERMS) v.fail('terms', `Keep the terms under ${MAX_LR_TERMS} characters.`);
+    terms = t || null;
+  }
   v.done();
-  return { prefix, nextNumber };
+  return { prefix, nextNumber, terms };
 }

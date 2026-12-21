@@ -5,7 +5,7 @@ export const HEAD = {
   carriers: ['Carrier name', "Owner's mobile", 'Contact person', 'Contact mobile', 'Email', 'City', 'Office address', 'GSTIN', 'PAN', 'Notes'],
   rateCards: ['Carrier', 'Pickup city', 'Drop city', 'Truck type', 'Freight per shipment (₹)', 'Detention per day (₹)', 'Transit days', 'Valid from', 'Valid till'],
   lanes: ['Pickup city', 'Drop city', 'Truck type', 'Approved carriers'],
-  addresses: ['Short name', 'City', 'Street address', 'Type', 'Contact name', 'Contact mobile', 'Working hours'],
+  addresses: ['Location name', 'Location type', 'Company / consignee name', 'GSTIN', 'Contact person', 'Mobile number', 'Street address', 'City', 'State', 'PIN code'],
   bookings: ['Your reference', 'Pickup address', 'Drop address', 'Pickup date', 'Truck type', 'Material', 'Package qty', 'Package unit', 'Length', 'Width', 'Height', 'Dimension unit', 'Oversized', 'Weight (tonnes)', 'Receiver contact', 'Notes for carrier'],
 };
 

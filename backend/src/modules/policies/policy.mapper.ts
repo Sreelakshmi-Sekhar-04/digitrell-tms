@@ -9,6 +9,9 @@ export const toPolicyView = (p: ShipperPolicy) => ({
   freeWaitingHours: p.freeWaitingHours,
   hardCopyPodForPayment: p.hardCopyPodForPayment,
   paymentTermsDays: p.paymentTermsDays,
+  freightTerms: p.freightTerms,
+  riskType: p.riskType,
+  insuranceNote: p.insuranceNote,
   // Only the current agents: older rows may still hold keys of removed agents.
   autonomy: Object.fromEntries(
     AUTONOMY_AGENTS.map((a) => [a, (p.autonomy as Partial<Autonomy>)[a] ?? DEFAULT_AUTONOMY[a]]),

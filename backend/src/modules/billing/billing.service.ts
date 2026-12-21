@@ -8,9 +8,10 @@ import { audit } from '../../lib/audit';
 import { getPolicy } from '../policies/policy.service';
 import { DEFAULT_AUTONOMY, type Autonomy } from '../policies/policy.constants';
 import { loadTrip, type TripFull } from '../tender/tender.service';
-import { notifyCarrier } from '../notifications/notification.service';
+import { notifyCarrier, notifyShipper } from '../notifications/notification.service';
 import { TRACKING_EVENTS } from '../../constants/trip.constants';
 import { issueLr } from '../documents/lr.service';
+import { sendDeliveryCodeTx } from '../trips/delivery-code.service';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../trips/trip.tx';
 
 /*
@@ -156,8 +157,11 @@ export async function trackingEventTx(
       promisedEta: type === 'LOADED' && eta && !trip.promisedEta ? eta : undefined,
     },
   });
+  // At the drop the consignee gets the delivery code the driver needs to mark the shipment delivered.
+  const code = type === 'REACHED_DROP' && !trip.deliveryCheckedAt ? await sendDeliveryCodeTx(db, trip, by) : null;
   return async (meta) => {
     await auditWith(meta)(by, `TRACK_${type}`, { location, eta }, { tripId: trip.id });
+    await code?.(meta);
   };
 }
 
@@ -169,11 +173,20 @@ export const trackingEvent = (
   by?: string,
 ) => inTx((db) => trackingEventTx(db, tripId, type, location, eta, by));
 
-/** Receiver confirms with the delivery code: quantities received in good order and damaged. */
+/**
+ * Delivered: units received in good order, damaged and missing, the driver's remarks and the consignee's own
+ * remarks (from the delivery link). Callers check the delivery code or link first.
+ */
 export async function deliveredTx(
   db: Db,
   tripId: string,
-  d: { goodQty: number; damagedQty: number; remarks: string | null },
+  d: {
+    goodQty: number;
+    damagedQty: number;
+    shortQty?: number;
+    remarks: string | null;
+    consigneeRemarks?: string | null;
+  },
   by = 'pod-agent',
 ): Promise<After> {
   const trip = await loadTrip(tripId, undefined, db);
@@ -185,7 +198,9 @@ export async function deliveredTx(
       deliveredAt: new Date(),
       goodQty: d.goodQty,
       damagedQty: d.damagedQty,
+      shortQty: d.shortQty ?? 0,
       deliveryRemarks: d.remarks,
+      consigneeRemarks: d.consigneeRemarks ?? null,
       lastUpdateAt: new Date(),
     },
   });
@@ -193,7 +208,13 @@ export async function deliveredTx(
     await auditWith(meta)(
       by,
       'DELIVERED',
-      { goodQty: d.goodQty, damagedQty: d.damagedQty, remarks: d.remarks },
+      {
+        goodQty: d.goodQty,
+        damagedQty: d.damagedQty,
+        shortQty: d.shortQty ?? 0,
+        remarks: d.remarks,
+        consigneeRemarks: d.consigneeRemarks ?? null,
+      },
       { tripId: trip.id },
     );
   };
@@ -204,7 +225,8 @@ export const delivered = (tripId: string, d: Parameters<typeof deliveredTx>[2], 
 
 /**
  * Driver sends the signed-LR photo. The POD agent checks the QR matches the LR. A clean, matching
- * POD is accepted by rule; a POD with remarks or no QR match waits for a person (BRD §4.10).
+ * POD is accepted by rule; a POD with remarks, no QR match, or goods damaged or missing at delivery (or remarks
+ * from the consignee) waits for the shipper's review (BRD §4.10).
  */
 export async function podReceivedTx(
   db: Db,
@@ -218,7 +240,8 @@ export async function podReceivedTx(
   await db.document.create({
     data: { tripId: trip.id, kind: 'POD', number: lr?.number ?? null, fileUrl: d.photoUrl },
   });
-  const clean = d.qrMatched && !d.remarks && (trip.damagedQty ?? 0) === 0;
+  const clean =
+    d.qrMatched && !d.remarks && (trip.damagedQty ?? 0) === 0 && (trip.shortQty ?? 0) === 0 && !trip.consigneeRemarks;
   if (clean)
     await db.trip.update({ where: { id: trip.id }, data: { status: 'POD_RECEIVED', podAcceptedAt: new Date() } });
   return async (meta) => {
@@ -232,11 +255,17 @@ export async function podReceivedTx(
         title: `POD accepted for ${trip.number}`,
         body: 'You can raise the invoice.',
       });
+      await notifyShipper(trip.shipperId, {
+        kind: 'POD_AUTO_ACCEPTED',
+        tripId: trip.id,
+        title: `POD accepted automatically for ${trip.number}`,
+        body: "LR matched, no remarks or damage. Ready for the carrier's invoice.",
+      });
     }
   };
 }
 
-export const podReceived = (tripId: string, d: Parameters<typeof podReceivedTx>[2], by?: string) =>
+export const podReceived= (tripId: string, d: Parameters<typeof podReceivedTx>[2], by?: string) =>
   inTx((db) => podReceivedTx(db, tripId, d, by));
 
 /** Carrier accepts or disputes a claim. */

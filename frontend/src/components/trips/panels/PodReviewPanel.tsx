@@ -8,7 +8,25 @@ import { Chip } from '@/components/ui/Chip';
 import { Card } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
 import { ChoiceChips, fromRupeeInput, toRupeeInput } from '@/components/ui/Choice';
-import type { TripPanelProps } from '@/types/trip.types';
+import type { TripDetail, TripPanelProps } from '@/types/trip.types';
+import { DeliveryPhotos } from '@/components/trips/DeliveryPhotos';
+import { CONFIRMED_BY_LABEL } from '@/constants/delivery.constants';
+
+/** "Received 480 good, 5 damaged, 15 missing of 500 booked. Consignee: “…”." */
+function Received({ d }: { d: TripDetail['delivery'] }) {
+  if (!d) return null;
+  const parts = [`${d.goodQty ?? 0} good`];
+  if (d.damagedQty) parts.push(`${d.damagedQty} damaged`);
+  if (d.shortQty) parts.push(`${d.shortQty} missing`);
+  return (
+    <>
+      Received {parts.join(', ')}
+      {d.booked != null ? ` of ${d.booked} booked` : ''}.
+      {d.consigneeRemarks ? ` Consignee: “${d.consigneeRemarks}”.` : ''}
+      {d.confirmedBy ? ` ${CONFIRMED_BY_LABEL[d.confirmedBy] ?? ''}.` : ''}
+    </>
+  );
+}
 
 /** Delivered: wait for the POD photo, or review a POD that shows a problem and raise a claim. */
 export function PodReviewPanel({ trip, onChanged }: TripPanelProps) {
@@ -17,9 +35,10 @@ export function PodReviewPanel({ trip, onChanged }: TripPanelProps) {
   const pod = trip.documents.find((x) => x.kind === 'POD');
   const remarks = trip.activity.find((a) => a.action === 'POD_RECEIVED')?.text;
   const open = trip.claims.filter((c) => c.status === 'RAISED');
+  const short = !d?.damagedQty && !!d?.shortQty;
   const [form, setForm] = useState({
-    kind: 'DAMAGE',
-    qty: String(d?.damagedQty || ''),
+    kind: short ? 'SHORTAGE' : 'DAMAGE',
+    qty: String((short ? d?.shortQty : d?.damagedQty) || ''),
     unitValue: '',
     description: d?.remarks ?? '',
   });
@@ -31,9 +50,9 @@ export function PodReviewPanel({ trip, onChanged }: TripPanelProps) {
       <Card className="p-5">
         <h2 className="text-lg font-semibold">Delivered · waiting for the POD photo</h2>
         <p className="mt-1.5 text-sm text-ink-muted">
-          Receiver confirmed {d?.goodQty} received in good order{d?.damagedQty ? `, ${d.damagedQty} damaged` : ''}. The
-          driver has been asked for a photo of the signed LR.
+          <Received d={d} /> The driver has been asked for a photo of the signed LR.
         </p>
+        <DeliveryPhotos side="shipper" tripId={trip.id} photos={trip.deliveryPhotos} />
       </Card>
     );
   }
@@ -56,8 +75,9 @@ export function PodReviewPanel({ trip, onChanged }: TripPanelProps) {
         <Chip tone="action">Your decision</Chip>
       </div>
       <p className="mt-1.5 text-sm text-ink-muted">
-        Receiver confirmed {d?.goodQty} good{d?.damagedQty ? `, ${d.damagedQty} damaged` : ''}. {remarks}
+        <Received d={d} /> {remarks}
       </p>
+      <DeliveryPhotos side="shipper" tripId={trip.id} photos={trip.deliveryPhotos} />
       <div className="mt-4 flex flex-wrap items-start gap-4">
         {pod.fileUrl === STORED_POD_PHOTO ? (
           <button

@@ -1,3 +1,4 @@
+import type { Consignment } from '@/types/trip.types';
 /** One cargo line as typed in the form: everything is a string until it is sent. */
 export interface MaterialRow {
   name: string;
@@ -7,6 +8,11 @@ export interface MaterialRow {
   width: string;
   height: string;
   dimUnit: string;
+  /** For the LR and e-way bill (optional; old drafts may lack them). */
+  weightKg?: string;
+  invoiceNo?: string;
+  invoiceDate?: string;
+  invoiceValue?: string;
 }
 
 /** One cargo line as the API returns it. */
@@ -15,6 +21,8 @@ export interface MaterialLine {
   packageQty: number;
   packageUnit: string;
   dimensions: { length: number; width: number; height: number; unit: string } | null;
+  weightKg?: number | null;
+  invoice?: { number: string; date: string | null; value: number | null } | null;
 }
 
 export interface BookingForm {
@@ -36,6 +44,11 @@ export interface BookingForm {
   receiverName: string;
   receiverPhone: string;
   notes: string;
+  /** Consignment terms for the LR; '' = the policy default (old drafts may lack them). */
+  deliveryType?: string;
+  freightTerms?: string;
+  riskType?: string;
+  insuranceNote?: string;
   /** Optional budget in rupees, as typed (Indian grouping). */
   budget: string;
   /** How to find a carrier; '' until chosen. */
@@ -73,7 +86,13 @@ export interface RecentBooking {
 
 /** The user's usual goods, routes and time (GET /bookings/suggestions); empty lists without history. */
 export interface BookingHabitsData {
-  goods: { material: string; packageUnit: string | null; packageQty: number | null; weightTonnes: number | null; times: number }[];
+  goods: {
+    material: string;
+    packageUnit: string | null;
+    packageQty: number | null;
+    weightTonnes: number | null;
+    times: number;
+  }[];
   routes: {
     pickupAddressId: string;
     dropAddressId: string;
@@ -100,6 +119,23 @@ export interface ContractCarrier {
   recommended: boolean;
   reason: string | null;
   overBudget: boolean;
+  /** Room left on its capacity commitment for this lane, vehicle and period; null = no commitment (older servers: absent). */
+  capacity?: CarrierCapacity | null;
+}
+
+/** A contract carrier's capacity commitment as it stands for a booking's pickup day. */
+export interface CarrierCapacity {
+  unit: 'TRUCKS' | 'SHIPMENTS' | string;
+  period: 'DAILY' | 'WEEKLY' | 'MONTHLY' | string;
+  from: string;
+  to: string;
+  committed: number;
+  allocated: number;
+  remaining: number;
+  /** Used up, but the commitment allows extra: still offered. */
+  extra: boolean;
+  /** Used up: not offered. */
+  full: boolean;
 }
 
 /** An older (waterfall) carrier row, still returned by the preview when no mode is sent. */
@@ -114,12 +150,17 @@ export interface OfferCarrier {
 
 export interface BookingPreview {
   mode: SourcingMode | null;
+  /** Consignment terms for the LR after policy defaults (older servers may leave it out). */
+  consignment?: Consignment;
   respondHours: number;
   respondBy: string;
   budget: number | null;
   warnings: { code: 'OVER_BUDGET'; budget?: number; carriers: string[] }[];
   /** Free trucks at the carriers being asked, for the chosen truck type and day. */
-  availability?: { carriers: { id: string; name: string; fleet: FleetState; freeCount: number | null }[]; text: string };
+  availability?: {
+    carriers: { id: string; name: string; fleet: FleetState; freeCount: number | null }[];
+    text: string;
+  };
   /** CONTRACT */
   offeredTo?: { id: string; name: string; rate: number; transitDays: number | null }[];
   /** BROADCAST */
@@ -133,9 +174,12 @@ export interface BookingPreview {
 export interface LaneInfo {
   ready: boolean;
   route?: { origin: string; destination: string; truckType: string };
-  contract: { carriers: ContractCarrier[] };
+  /** `full`: contract carriers left out because their capacity commitment for the period is used up. */
+  contract: { carriers: ContractCarrier[]; full?: { id: string; name: string; capacity: CarrierCapacity }[] };
   broadcast: { count: number; contractCount: number; notJoined: number };
   noContractRate?: boolean;
+  /** Every contract carrier on this route is at full capacity for the period. */
+  noCapacity?: boolean;
   message?: string | null;
 }
 /** The trip a confirmed booking returns. */
@@ -205,7 +249,13 @@ export interface RouteAvailabilityData {
   carriers: AvailabilityCarrier[];
   otherContracts: AvailabilityCarrier[];
   uncovered: { id: string; name: string; reason: string }[];
-  summary: { carriers: number; withMatchingTruck: number; withFreeTruck: number; freeTrucks: number; unknownFleet: number };
+  summary: {
+    carriers: number;
+    withMatchingTruck: number;
+    withFreeTruck: number;
+    freeTrucks: number;
+    unknownFleet: number;
+  };
   message: string | null;
   otherMode: { mode: SourcingMode; carriers: number } | null;
   alternatives: { origin: string; destination: string; carriers: number; truckTypes: string[] }[];

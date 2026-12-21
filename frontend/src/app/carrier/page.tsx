@@ -18,7 +18,7 @@ const todayLabel = () =>
   new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 
 /**
- * Carrier Home, same layout as the shipper's: header row, then a left column (4 tiles, Needs your OK, exceptions)
+ * Carrier Home, same layout as the shipper's: header row, then a left column (4 tiles, Needs your action, exceptions)
  * beside the AI insights rail. One call to GET /carrier/home.
  */
 export default function CarrierHomePage() {
@@ -27,6 +27,7 @@ export default function CarrierHomePage() {
   const first = user?.name.split(/\s+/)[0] ?? '';
   const d = res.data;
   const s = d?.stats;
+  const late = d ? d.activeStats.delayed + d.activeStats.atRisk : 0;
 
   const decided = () => {
     res.reload();
@@ -42,9 +43,9 @@ export default function CarrierHomePage() {
         <p className="mt-1 text-sm text-ink-muted">
           Here is your trip and fleet overview for today.{' '}
           {d &&
-            (d.approvalsCount
-              ? `${d.approvalsCount} ${d.approvalsCount === 1 ? 'decision is' : 'decisions are'} waiting for you.`
-              : 'Nothing needs your decision right now.')}
+            (d.actionsCount
+              ? `${d.actionsCount} ${d.actionsCount === 1 ? 'action is' : 'actions are'} waiting for you.`
+              : 'Nothing needs your action right now.')}
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2.5 xl:w-max xl:flex-nowrap xl:justify-end xl:self-end xl:justify-self-end">
@@ -79,7 +80,7 @@ export default function CarrierHomePage() {
           <>
             <KpiGrid>
               <KpiTile
-                href="/carrier/shipments"
+                href="/carrier/shipments?tab=action"
                 icon="inbox"
                 tint="teal"
                 label="Quote requests open"
@@ -90,37 +91,37 @@ export default function CarrierHomePage() {
                 tone={s.openRequests.count ? 'warn' : 'muted'}
               />
               <KpiTile
-                href="/carrier/fleet"
+                href="/carrier/shipments?tab=transit"
                 icon="truck"
                 tint="blue"
-                label="Trucks free tomorrow"
-                value={String(s.freeTomorrow.count)}
-                note={`of ${s.freeTomorrow.of}, with valid documents`}
+                label="Active shipments"
+                value={String(s.activeShipments.count)}
+                note={`${s.activeShipments.onTime} on time`}
                 tone="muted"
               />
               <KpiTile
-                href="/carrier/shipments"
+                href="/carrier/shipments?tab=transit"
+                icon="clock"
+                tint="purple"
+                label="Delayed / at risk"
+                value={String(late)}
+                note={`${d.activeStats.delayed} delayed, ${d.activeStats.atRisk} at risk`}
+                tone={late ? 'warn' : 'muted'}
+              />
+              <KpiTile
+                href="/carrier/shipments?tab=delivered"
                 icon="receipt"
                 tint="green"
-                label="Unbilled after POD"
+                label="Invoice pending"
                 value={lakh(s.unbilled.amount)}
                 note={`${s.unbilled.trips} ${s.unbilled.trips === 1 ? 'shipment' : 'shipments'}`}
                 tone={s.unbilled.trips ? 'warn' : 'muted'}
               />
-              <KpiTile
-                href="/carrier/reports"
-                icon="percent"
-                tint="purple"
-                label="Average margin"
-                value={s.margin.pct != null ? `${s.margin.pct}%` : '—'}
-                note={`Floor ${s.margin.floorPct}%${s.margin.trips ? ` · ${s.margin.trips} shipments` : ''}`}
-                tone={s.margin.pct != null && s.margin.pct >= s.margin.floorPct ? 'good' : 'warn'}
-              />
             </KpiGrid>
 
-            <CarrierDecisions items={d.approvals} count={d.approvalsCount} onDecided={decided} />
+            <CarrierDecisions items={d.actions} count={d.actionsCount} onDecided={decided} />
 
-            <CarrierExceptions trips={d.activeTrips} total={d.activeStats.delayed + d.activeStats.atRisk} />
+            <CarrierExceptions trips={d.activeTrips} total={late + d.activeStats.pickupMissed} />
 
             {s.unpaid.trips > 0 && <PaymentsToCollect amount={s.unpaid.amount} invoices={s.unpaid.trips} onRoad={s.onRoad} />}
           </>

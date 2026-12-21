@@ -103,14 +103,16 @@ export const markDeliveredAction: ActionDefinition = {
     name: 'prepare_mark_delivered',
     label: 'Preparing the delivery',
     description:
-      'Prepare marking a shipment delivered with the units received in good order and the damaged or short ones. Changes nothing: the user must press Confirm on the card. Ask the user for both quantities.',
+      'Prepare marking a shipment delivered with the units received in good order, damaged and missing (the three must add up to the packages booked), and the delivery code the consignee received at Reached drop. Changes nothing: the user must press Confirm on the card. Ask the user for the quantities and the code (not needed when the shipper already confirmed receipt). If the consignee refused the goods, the delivery cannot be marked here: record the refusal on the load page.',
     parameters: {
       type: 'object',
       properties: {
         number: { type: 'string', description: 'Shipment number, e.g. SH-1042' },
         goodQty: { type: 'number', description: 'Units received in good order' },
-        damagedQty: { type: 'number', description: 'Damaged or short units (0 if none)' },
+        damagedQty: { type: 'number', description: 'Damaged units (0 if none)' },
+        shortQty: { type: 'number', description: 'Missing units (0 if none)' },
         remarks: { type: 'string', description: 'Optional, up to 200 characters' },
+        otp: { type: 'string', description: 'The delivery code the consignee received (6 digits)' },
       },
       required: ['number', 'goodQty', 'damagedQty'],
     },
@@ -122,15 +124,20 @@ export const markDeliveredAction: ActionDefinition = {
     const d = {
       goodQty: qty(args.goodQty, 'goodQty'),
       damagedQty: qty(args.damagedQty, 'damagedQty'),
+      shortQty: args.shortQty == null || args.shortQty === '' ? 0 : qty(args.shortQty, 'shortQty'),
       remarks: str(args.remarks).slice(0, 200) || null,
+      otp: str(args.otp).replace(/\D/g, '').slice(0, 12) || null,
     };
     await checkDelivered(trip.id, ctx.companyId, d);
     const lines = [
       ...loadLines(state),
       { label: 'Good order', value: `${d.goodQty} units` },
-      { label: 'Damaged or short', value: `${d.damagedQty} units` },
+      { label: 'Damaged', value: `${d.damagedQty} units` },
     ];
+    if (d.shortQty) lines.push({ label: 'Missing', value: `${d.shortQty} units` });
     if (d.remarks) lines.push({ label: 'Remarks', value: d.remarks });
+    // The code is checked on Confirm; the card never shows it.
+    lines.push({ label: 'Delivery code', value: d.otp ? 'Entered' : 'Not entered' });
     return { payload: { tripId: trip.id, number: trip.number, ...d }, lines, offerSnapshot: stateSignature(state) };
   },
   stale: (ctx, payload, snapshot, db) => staleLoad(ctx, payload, snapshot, undefined, db),
@@ -139,7 +146,9 @@ export const markDeliveredAction: ActionDefinition = {
     const after = await markDeliveredTx(tx, String(payload.tripId), ctx.companyId, actorOf(ctx), {
       goodQty: Number(payload.goodQty),
       damagedQty: Number(payload.damagedQty),
+      shortQty: Number(payload.shortQty ?? 0),
       remarks: str(payload.remarks) || null,
+      otp: str(payload.otp) || null,
     });
     return {
       afterCommit: after,

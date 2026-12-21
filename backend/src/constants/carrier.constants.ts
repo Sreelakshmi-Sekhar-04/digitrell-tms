@@ -15,6 +15,46 @@ export const DEFAULT_CARRIER_AUTONOMY = { quote: 1, truckAssignment: 1, document
 export const TRUCK_OWNERSHIP = ['OWN', 'ATTACHED'] as const;
 /** Goods-vehicle licence classes: Light, Medium, Heavy, Extra Heavy. */
 export const LICENCE_CLASSES = ['LGV', 'MGV', 'HGV', 'EHV'] as const;
+
+/** State and UT codes that driving licences and vehicle registrations start with, old and new spellings (OR/OD, UA/UK, CG/CT, TS/TG). */
+export const INDIAN_STATE_CODES = [
+  'AN', 'AP', 'AR', 'AS', 'BR', 'CG', 'CH', 'CT', 'DD', 'DL', 'DN', 'GA', 'GJ', 'HP', 'HR', 'JH', 'JK', 'KA',
+  'KL', 'LA', 'LD', 'MH', 'ML', 'MN', 'MP', 'MZ', 'NL', 'OD', 'OR', 'PB', 'PY', 'RJ', 'SK', 'TG', 'TN', 'TR',
+  'TS', 'UA', 'UK', 'UP', 'WB',
+] as const;
+
+/**
+ * Licence number layouts accepted, checked after spaces and hyphens are removed and letters are capitalised.
+ * Named groups: state (or impliedState when the layout has none), rto, year, serial. `states` limits a
+ * layout to those states. To support another state's older layout, add a row here.
+ */
+export const LICENCE_FORMATS: {
+  name: string;
+  pattern: RegExp;
+  example: string;
+  states?: readonly string[];
+  impliedState?: string;
+}[] = [
+  {
+    name: 'Current (Sarathi), all states',
+    pattern: /^(?<state>[A-Z]{2})(?<rto>\d{2})(?<year>\d{4})(?<serial>\d{7})$/,
+    example: 'TN09 2019 0012345',
+  },
+  {
+    name: 'Older, state + RTO / serial / year',
+    pattern: /^(?<state>[A-Z]{2})(?<rto>\d{1,3})\/(?<serial>\d{1,7})\/(?<year>\d{4})$/,
+    example: 'KL07/12345/2010',
+  },
+  {
+    name: 'Older Kerala, RTO / serial / year',
+    pattern: /^(?<rto>\d{1,3})\/(?<serial>\d{1,7})\/(?<year>\d{4})$/,
+    example: '5/1234/2005',
+    states: ['KL'],
+    impliedState: 'KL',
+  },
+];
+/** Earliest issue year a licence number may carry. */
+export const LICENCE_MIN_YEAR = 1950;
 export const GST_OPTIONS = ['FCM', 'RCM'] as const;
 
 /** Days before a document's expiry when the truck shows "Expiring" (carrier spec C5: alerts at 15 and 1 days). */

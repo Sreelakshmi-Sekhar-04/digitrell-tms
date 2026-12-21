@@ -13,11 +13,11 @@ const day = (n: number) => {
 const validDocs = { rcExpiry: day(900), insuranceExpiry: day(300), permitExpiry: day(300), fitnessExpiry: day(300), pucExpiry: day(100) };
 const truckNo = () => `TN${String(10 + Math.floor(Math.random() * 89))}ZY${String(1000 + Math.floor(Math.random() * 8999))}`;
 const mobile = () => `+9196${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
-const licence = () => `TN09${String(Math.floor(Math.random() * 1e11)).padStart(11, '0')}`;
+const licence = () => `TN09${2010 + Math.floor(Math.random() * 10)}${String(1 + Math.floor(Math.random() * 9e6)).padStart(7, '0')}`;
 
 /** Fresh truck and driver per test (shared seed trucks stay "busy" once assigned, which would couple tests). */
 async function truck(c: Client, over: Record<string, unknown> = {}) {
-  const res = await c.post('/carrier/trucks', { number: truckNo(), truckType: '20ft SXL', ownership: 'OWN', capacityKg: 9000, ...validDocs, ...over });
+  const res = await c.post('/carrier/trucks', { number: truckNo(), truckType: '32ft SXL', ownership: 'OWN', capacityKg: 9000, ...validDocs, ...over });
   expect(res.status(), await res.text()).toBe(201);
   return (await res.json()).truck as { id: string; number: string };
 }
@@ -109,8 +109,8 @@ test.describe('Carrier execution API: assign truck and driver', () => {
     const cases: [string, { truckId: string; driverId: string }, RegExp][] = [
       ['expired truck paper', { truckId: (await truck(vijay, { pucExpiry: day(-3) })).id, driverId: goodDriver.id }, /PUC expired/i],
       ['expired licence', { truckId: goodTruck.id, driverId: (await driver(vijay, { licenceExpiry: day(-10) })).id }, /licence expired/],
-      ['LGV driver on a 20ft truck', { truckId: goodTruck.id, driverId: (await driver(vijay, { licenceClass: 'LGV' })).id }, /LGV licence does not cover a 20ft SXL truck/],
-      ['truck type mismatch', { truckId: (await truck(vijay, { truckType: '32ft MXL', capacityKg: 18000 })).id, driverId: goodDriver.id }, /32ft MXL; the shipment needs 20ft SXL/],
+      ['LGV driver on a 32ft truck', { truckId: goodTruck.id, driverId: (await driver(vijay, { licenceClass: 'LGV' })).id }, /LGV licence does not cover a 32ft SXL truck/],
+      ['truck type mismatch', { truckId: (await truck(vijay, { truckType: '32ft MXL', capacityKg: 18000 })).id, driverId: goodDriver.id }, /32ft MXL; the shipment needs 32ft SXL/],
     ];
     for (const [label, ids, issue] of cases) {
       const res = await vijay.post(`/carrier/loads/${trip.id}/assign`, ids);
@@ -199,5 +199,76 @@ test.describe('Carrier execution API: the carrier issues the LR', () => {
     const res = await vijay.put('/carrier/profile', { lrPrefix: 'KV' });
     expect(res.status(), await res.text()).toBeLessThan(500);
     expect((await (await vijay.get('/carrier/profile')).json()).profile).not.toHaveProperty('lrSeries');
+  });
+
+  test('quick-add support: options endpoint is role-checked; duplicate truck number and licence return field errors', async ({ request }) => {
+    const { trip } = await wonLoad(request);
+    const vijay = await asUser(request, USERS.carrier);
+    const t = await truck(vijay);
+    const d = await driver(vijay);
+    const opts = await vijay.get(`/carrier/loads/${trip.id}/assignment-options`);
+    expect(opts.status(), await opts.text()).toBe(200);
+    const body = (await opts.json()).assignment;
+    expect(body.trucks.find((x: { id: string }) => x.id === t.id)).toMatchObject({ matchesType: true, status: 'READY' });
+    expect(body.drivers.find((x: { id: string }) => x.id === d.id)).toMatchObject({ status: 'FREE' });
+    expect((await (await asUser(request, USERS.carrierAccounts)).get(`/carrier/loads/${trip.id}/assignment-options`)).status()).toBe(403);
+    expect((await (await asUser(request, USERS.otherCarrier)).get(`/carrier/loads/${trip.id}/assignment-options`)).status()).toBe(404);
+
+    const dupTruck = await vijay.post('/carrier/trucks', { number: t.number, truckType: '32ft SXL', ownership: 'OWN', capacityKg: 9000, ...validDocs });
+    expect(dupTruck.status()).toBe(409);
+    expect((await dupTruck.json()).error.fields.number).toBeTruthy();
+    const dupLicence = await vijay.post('/carrier/drivers', { name: 'Dup Licence', phone: mobile(), licenceNumber: (await (await vijay.get('/carrier/drivers')).json()).drivers.find((x: { id: string }) => x.id === d.id).licenceNumber, licenceClass: 'HGV', licenceExpiry: day(700) });
+    expect(dupLicence.status()).toBe(409);
+    expect((await dupLicence.json()).error.fields.licenceNumber).toBeTruthy();
+  });
+
+  test('a stale page cannot assign a deactivated truck or driver', async ({ request }) => {
+    const { trip } = await wonLoad(request);
+    const vijay = await asUser(request, USERS.carrier);
+    const t = await truck(vijay);
+    const d = await driver(vijay);
+    expect((await vijay.patch(`/carrier/trucks/${t.id}`, { isActive: false })).status()).toBe(200);
+    const noTruck = await vijay.post(`/carrier/loads/${trip.id}/assign`, { truckId: t.id, driverId: d.id });
+    expect(noTruck.status()).toBe(400);
+    expect((await noTruck.json()).error.fields.truckId).toBeTruthy();
+    const t2 = await truck(vijay);
+    expect((await vijay.patch(`/carrier/drivers/${d.id}`, { isActive: false })).status()).toBe(200);
+    const noDriver = await vijay.post(`/carrier/loads/${trip.id}/assign`, { truckId: t2.id, driverId: d.id });
+    expect(noDriver.status()).toBe(400);
+    expect((await noDriver.json()).error.fields.driverId).toBeTruthy();
+    expect((await detail(vijay, trip.id)).panel).toBe('won');
+  });
+
+  test('the same truck or driver assigned to two loads at once: exactly one succeeds, the other is TRUCK_BUSY / DRIVER_BUSY', async ({ request }) => {
+    const vijay = await asUser(request, USERS.carrier);
+    const a = await wonLoad(request);
+    const b = await wonLoad(request);
+    const t = await truck(vijay);
+    const d = await driver(vijay);
+    const race = async (x: { truckId: string; driverId: string }, y: { truckId: string; driverId: string }) => {
+      const [r1, r2] = await Promise.all([
+        vijay.post(`/carrier/loads/${a.trip.id}/assign`, x),
+        vijay.post(`/carrier/loads/${b.trip.id}/assign`, y),
+      ]);
+      return [r1, r2];
+    };
+    // Same truck, different drivers.
+    const d2 = await driver(vijay);
+    const same = await race({ truckId: t.id, driverId: d.id }, { truckId: t.id, driverId: d2.id });
+    expect(same.map((r) => r.status()).sort()).toEqual([200, 409]);
+    const loser = same.find((r) => r.status() === 409)!;
+    expect((await loser.json()).error.code).toBe('TRUCK_BUSY');
+    // Same driver, different trucks: a third load, since one of the first two now has the truck.
+    const c = await wonLoad(request);
+    const e = await wonLoad(request);
+    const t3 = await truck(vijay);
+    const t4 = await truck(vijay);
+    const d3 = await driver(vijay);
+    const [r1, r2] = await Promise.all([
+      vijay.post(`/carrier/loads/${c.trip.id}/assign`, { truckId: t3.id, driverId: d3.id }),
+      vijay.post(`/carrier/loads/${e.trip.id}/assign`, { truckId: t4.id, driverId: d3.id }),
+    ]);
+    expect([r1.status(), r2.status()].sort()).toEqual([200, 409]);
+    expect((await (r1.status() === 409 ? r1 : r2).json()).error.code).toBe('DRIVER_BUSY');
   });
 });

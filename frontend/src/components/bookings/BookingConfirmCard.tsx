@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { rupees } from '@/utils/format.utils';
 import { timeIST } from '@/utils/date.utils';
+import { consignmentLine } from '@/utils/lr.utils';
 import { budgetNumber, materialRowLine, prettyDay, receiverLine, weightLabel } from '@/utils/booking.utils';
 import type { BookingForm, BookingPreview } from '@/types/booking.types';
 import type { Address } from '@/types/master.types';
@@ -136,7 +137,6 @@ export function BookingConfirmCard({ form, preview, pickup, drop, busy, onConfir
           </ul>
           <span className="block">
             {weightLabel(form)} · {truckLabel(form.truckType)}
-            {form.bodyType ? ` · ${form.bodyType} body` : ''}
             {form.oversized ? ' · Oversized' : ''}
           </span>
         </dd>
@@ -162,8 +162,14 @@ export function BookingConfirmCard({ form, preview, pickup, drop, busy, onConfir
           {hours} hour{hours > 1 ? 's' : ''}
           {preview.mode === 'BROADCAST'
             ? ` (by ${timeIST(preview.respondBy)}).`
-            : ` per carrier (first one by ${timeIST(preview.respondBy)}). Set in Policies.`}
+            : ` per carrier (first one by ${timeIST(preview.respondBy)}).`}
         </dd>
+        {preview.consignment && (
+          <>
+            <dt className="text-ink-muted">LR terms</dt>
+            <dd>{consignmentLine(preview.consignment)}</dd>
+          </>
+        )}
         {receiverLine(form) && (
           <>
             <dt className="text-ink-muted">Receiver</dt>

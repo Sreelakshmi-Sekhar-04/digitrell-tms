@@ -15,6 +15,10 @@ tripsRouter.get('/:id/reasons', tripController.reasons);
 tripsRouter.post('/:id/reasons', tripController.addReason);
 
 // POD, claims and billing (shipper decisions)
+tripsRouter.post('/:id/delivery-code/resend', tripController.resendCodeOn);
+tripsRouter.post('/:id/delivery-code/confirm', tripController.confirmDeliveryOn);
+tripsRouter.post('/:id/refusal/decide', tripController.decideRefusalOn);
+tripsRouter.get('/:id/delivery-photos/:photoId', tripController.deliveryPhoto);
 tripsRouter.post('/:id/pod/accept', tripController.acceptPodDoc);
 tripsRouter.post('/:id/pod/hard-copy', tripController.hardCopy);
 tripsRouter.post('/:id/claims', tripController.raiseClaimOn);

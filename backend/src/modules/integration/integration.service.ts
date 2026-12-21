@@ -11,6 +11,7 @@ import {
   truckConfirmed,
 } from '../billing/billing.service';
 import { proposeFix, reportException, resolveException, type Proposal } from '../trips/exception.service';
+import { CLEARED } from '../trips/delivery-code.service';
 
 async function tripByNumber(number: string) {
   const trip = await prisma.trip.findUnique({ where: { number } });
@@ -62,9 +63,17 @@ export async function recordTracking(
   await trackingEvent(trip.id, input.type, input.location, input.eta);
 }
 
-/** Receiver confirms delivery with the one-time code. */
+/**
+ * Test tool (non-production only): delivered without the consignee's code. In production a delivery is only
+ * recorded with the code, the consignee's link, or the shipper's own confirmation (delivery-code.service.ts).
+ */
 export async function confirmDelivery(number: string, input: Parameters<typeof delivered>[1]) {
+  if (env.isProduction) throw notFound();
   const trip = await tripByNumber(number);
+  await prisma.trip.update({
+    where: { id: trip.id },
+    data: { ...CLEARED, deliveryCheckedAt: new Date(), deliveryCheckedBy: 'INTEGRATION' },
+  });
   await delivered(trip.id, input);
 }
 

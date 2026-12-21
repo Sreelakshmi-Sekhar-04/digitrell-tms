@@ -7,6 +7,7 @@ import { docState, formatTruckNumber } from '../../../utils/carrier.utils';
 import type { Actor } from '../../../types/auth.types';
 import { loadTrip } from '../../tender/tender.service';
 import { auditWith, inTx, type After, type Db } from '../../trips/trip.tx';
+import { notifyTruckAssigned } from '../../notifications/shipper-trip.notices';
 import { truckStatus } from '../fleet/fleet.mapper';
 import { BUSY } from '../fleet/fleet.constants';
 
@@ -212,6 +213,11 @@ export async function assignTruckTx(
   by: Actor,
   d: AssignInput,
 ): Promise<After> {
+  // Two trips may be assigned the same truck or driver at the same moment. "Busy" is read from the trips, so
+  // lock the truck and driver rows (truck first, then driver, everywhere) before the busy check: the second
+  // transaction waits here, then sees the first one's trip and fails with TRUCK_BUSY / DRIVER_BUSY.
+  await db.$queryRaw`SELECT id FROM "Truck" WHERE id = ${d.truckId} AND "carrierId" = ${carrierId} FOR UPDATE`;
+  await db.$queryRaw`SELECT id FROM "Driver" WHERE id = ${d.driverId} AND "carrierId" = ${carrierId} FOR UPDATE`;
   const { trip, truck, driver, issues } = await checkAssignment(tripId, carrierId, by, d, db);
   const reassigned = !!trip.truckId;
   await db.trip.update({
@@ -235,6 +241,12 @@ export async function assignTruckTx(
       { truck: formatTruckNumber(truck.number), driver: driver.name, by: by.name, reassigned },
       { tripId: trip.id },
     );
+    await notifyTruckAssigned(trip.shipperId, trip.id, trip.number, reassigned, {
+      truckNumber: formatTruckNumber(truck.number),
+      driverName: driver.name,
+      driverPhone: driver.phone,
+      pickupEta: d.pickupEta,
+    });
     if (issues.length) {
       await audit(
         by.id,

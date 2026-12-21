@@ -38,7 +38,7 @@ test.describe('Home on a phone (390 × 844)', () => {
       route.fulfill({
         json: {
           firstTime: false, setup: [], errors: {}, activity: [],
-          today: { inTransit: 0, movingAsExpected: 0, arrivingToday: 0, deliveredToday: 0, delayed: 0, atRisk: 0, podsPending: 0 },
+          today: { inTransit: 0, movingAsExpected: 0, toAward: 0, toAwardClosingToday: 0, arrivingToday: 0, deliveredToday: 0, delayed: 0, atRisk: 0, podsPending: 0 },
           exceptions: { total: 0, items: [] },
           decisions: { count: 0, approvalsCount: 0, approvalsByKind: {}, rateCardCount: 0, podsPending: 0, items: [] },
         },

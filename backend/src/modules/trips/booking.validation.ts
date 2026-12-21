@@ -1,5 +1,6 @@
 import { Validator } from '../../validation/validator';
 import { PACKAGE_UNITS, DIMENSION_UNITS } from '../../constants/master.constants';
+import { DELIVERY_TYPES, FREIGHT_TERMS, RISK_TYPES } from '../../constants/lr.constants';
 import { bodyTypeNames, truckTypeNames } from '../masters/vehicle-type.service';
 import { DAY_MS } from '../../constants/time.constants';
 import { istToday } from '../../utils/date.utils';
@@ -31,7 +32,18 @@ export function parseBookingFields(v: Validator, body: Record<string, unknown>, 
   const weight = typeof weightRaw === 'number' ? weightRaw : Number(String(weightRaw ?? '').replace(',', '.'));
   if (weightRaw == null || weightRaw === '' || !Number.isFinite(weight))
     v.fail('weightTonnes', 'Enter the weight in tonnes, e.g. 14.');
-  else if (weight <= 0 || weight > MAX_WEIGHT_TONNES) v.fail('weightTonnes', 'Weight must be between 0.1 and 60 tonnes.');
+  else if (weight <= 0 || weight > MAX_WEIGHT_TONNES)
+    v.fail('weightTonnes', 'Weight must be between 0.1 and 60 tonnes.');
+  const lineKg = materials.reduce((sum, m) => sum + (m.weightKg ?? 0), 0);
+  if (lineKg && Number.isFinite(weight) && lineKg > Math.round(weight * 1000) + 0.5)
+    v.fail(
+      'weightTonnes',
+      `The material weights add up to ${lineKg.toLocaleString('en-IN')} kg, more than the total weight. Correct one of them.`,
+    );
+  const deliveryType = v.oneOf('deliveryType', 'door or godown delivery', DELIVERY_TYPES, { required: false });
+  const freightTerms = v.oneOf('freightTerms', 'the freight terms', FREIGHT_TERMS, { required: false });
+  const riskType = v.oneOf('riskType', "owner's or carrier's risk", RISK_TYPES, { required: false });
+  const insuranceNote = v.text('insuranceNote', 'the insurance details', { max: 120 });
   const receiverContact = v.text('receiverContact', 'the receiver contact', { max: 80 });
   const reference = v.text('reference', 'your reference', { max: 40 });
   const notes = v.text('notes', 'notes', { max: 200 });
@@ -46,6 +58,10 @@ export function parseBookingFields(v: Validator, body: Record<string, unknown>, 
     materials,
     oversized,
     weight,
+    deliveryType,
+    freightTerms,
+    riskType,
+    insuranceNote,
     receiverContact,
     reference,
     notes,
@@ -176,9 +192,55 @@ export function parseMaterials(v: Validator, body: Record<string, unknown>, over
         length = width = height = null;
       }
     }
-    out.push({ name, packageQty, packageUnit, length, width, height, dimUnit });
+    out.push({ name, packageQty, packageUnit, length, width, height, dimUnit, ...readLrLine(v, m, k) });
   });
   return out;
+}
+
+/** Most an invoice value on one line may be (₹). */
+const MAX_INVOICE_VALUE = 10_000_000_000;
+
+/**
+ * The optional LR / e-way bill fields of one cargo line: actual weight (kg) and the shipper's invoice
+ * number, date and value. A date or value needs the invoice number.
+ */
+function readLrLine(v: Validator, m: Record<string, unknown>, k: (f: string) => string) {
+  let weightKg: number | null = null;
+  if (!isBlank(m.weightKg)) {
+    const n = typeof m.weightKg === 'number' ? m.weightKg : Number(String(m.weightKg).replace(/,/g, ''));
+    if (!Number.isFinite(n) || n <= 0 || n > MAX_WEIGHT_TONNES * 1000)
+      v.fail(
+        k('weightKg'),
+        `Enter the weight in kg, above 0 and at most ${(MAX_WEIGHT_TONNES * 1000).toLocaleString('en-IN')}.`,
+      );
+    else weightKg = Math.round(n * 100) / 100;
+  }
+  const inv = (m.invoice && typeof m.invoice === 'object' ? m.invoice : {}) as Record<string, unknown>;
+  const invoiceNo =
+    String(inv.number ?? '')
+      .trim()
+      .replace(/\s+/g, ' ') || null;
+  if (invoiceNo && (invoiceNo.length > 30 || !/^[A-Za-z0-9/\-. ]+$/.test(invoiceNo)))
+    v.fail(k('invoiceNo'), 'Use up to 30 letters, digits, /, - or . for the invoice number.');
+  let invoiceDate: string | null = null;
+  if (!isBlank(inv.date)) {
+    const d = String(inv.date).trim();
+    const max = new Date(Date.parse(istToday()) + MAX_DAYS_AHEAD * DAY_MS).toISOString().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d)))
+      v.fail(k('invoiceDate'), 'Choose a valid invoice date.');
+    else if (d > max) v.fail(k('invoiceDate'), 'The invoice date is too far ahead.');
+    else if (d < '2000-01-01') v.fail(k('invoiceDate'), 'Check the invoice date.');
+    else invoiceDate = d;
+  }
+  let invoiceValue: number | null = null;
+  if (!isBlank(inv.value)) {
+    const n = typeof inv.value === 'number' ? inv.value : Number(String(inv.value).replace(/[,₹\s]/g, ''));
+    if (!Number.isFinite(n) || n <= 0 || n > MAX_INVOICE_VALUE)
+      v.fail(k('invoiceValue'), 'Enter the invoice value in rupees, above 0.');
+    else invoiceValue = Math.round(n * 100) / 100;
+  }
+  if (!invoiceNo && (!isBlank(inv.date) || !isBlank(inv.value))) v.fail(k('invoiceNo'), 'Enter the invoice number.');
+  return { weightKg, invoiceNo, invoiceDate, invoiceValue };
 }
 
 /** Longest quote window a shipper may set for a broadcast, in hours. */
@@ -186,7 +248,7 @@ export const MAX_QUOTE_WINDOW_HOURS = 72;
 
 /**
  * Sourcing fields of the booking form: mode (absent = one-by-one waterfall, kept for older callers),
- * the ticked carriers for CONTRACT, the quote window for BROADCAST, and the optional budget (₹).
+ * the ticked carriers for CONTRACT, the carrier response time (both modes), and the optional budget (₹).
  * Whether carrierIds belong to the contract list is checked in the service.
  */
 export function parseSourcing(v: Validator, body: Record<string, unknown>) {
