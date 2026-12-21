@@ -16,7 +16,7 @@ test.describe('Carrier: new load alert and suggested truck and driver', () => {
       return (await (await vijay.post('/carrier/trucks', { number: `TN${suffix}`, truckType: '32ft SXL', ownership: 'OWN', capacityKg: 8100, ...validDocs, ...over })).json()).truck;
     };
     const dr = async () =>
-      (await (await vijay.post('/carrier/drivers', { name: `Alert Driver ${uniq()}`, phone: `+9193${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`, licenceNumber: `TN09${String(Math.floor(Math.random() * 1e11)).padStart(11, '0')}`, licenceClass: 'HGV', licenceExpiry: day(700) })).json()).driver;
+      (await (await vijay.post('/carrier/drivers', { name: `Alert Driver ${uniq()}`, phone: `+9193${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`, licenceNumber: `TN09${2010 + Math.floor(Math.random() * 10)}${String(1 + Math.floor(Math.random() * 9e6)).padStart(7, '0')}`, licenceClass: 'HGV', licenceExpiry: day(700) })).json()).driver;
     const usual = await dr();
     const other = await dr();
     const t = await mk({ usualDriverId: usual.id });

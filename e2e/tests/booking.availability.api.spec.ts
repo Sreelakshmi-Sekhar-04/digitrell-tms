@@ -2,8 +2,8 @@ import { execSync } from 'child_process';
 import path from 'path';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { testDatabaseUrl } from '../test-env';
-import { USERS, asUser, uniq } from './helpers';
-import { LOC, awardedTrip, carrierAccepts, refs, shipperHead, book, PUNE } from './trips.helpers';
+import { LOC, USERS, asUser, uniq } from './helpers';
+import { awardedTrip, carrierAccepts, refs, shipperHead, book, PUNE } from './trips.helpers';
 
 /** Runs a few lines against the test database with the Prisma client (for data no API can make). */
 const db = (code: string) =>
@@ -25,7 +25,7 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const mobile = () => `9${Math.floor(100000000 + Math.random() * 899999999)}`;
 const truckNo = () => `TN${String(10 + Math.floor(Math.random() * 89))}ZY${String(1000 + Math.floor(Math.random() * 8999))}`;
 const docs = (insurance = 300) => ({ rcExpiry: day(900), insuranceExpiry: day(insurance), permitExpiry: day(300), fitnessExpiry: day(300), pucExpiry: day(100) });
-const licence = () => `TN09${String(Math.floor(Math.random() * 1e11)).padStart(11, '0')}`;
+const licence = () => `TN09${2010 + Math.floor(Math.random() * 10)}${String(1 + Math.floor(Math.random() * 9e6)).padStart(7, '0')}`;
 
 const qs = (o: Record<string, string | undefined>) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined) as [string, string][]).toString();
 const avail = async (c: Client, o: Record<string, string | undefined>, status = 200) => {

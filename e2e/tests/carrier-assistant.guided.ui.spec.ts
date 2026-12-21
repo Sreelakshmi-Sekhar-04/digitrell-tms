@@ -38,7 +38,7 @@ async function openAssistant(page: Page, user: { email: string; password: string
 }
 
 async function menu(page: Page, label: string) {
-  await page.getByTestId('assistant-starter').filter({ hasText: label }).click();
+  await page.getByTestId('assistant-chip').filter({ hasText: label }).click();
   await settled(page);
 }
 
@@ -68,19 +68,19 @@ test.describe('Carrier guided assistant: menu and roles', () => {
   test('the owner sees every carrier option; the traffic manager and accounts see their own', async ({ page, browser }) => {
     await openAssistant(page, USERS.carrier);
     await expect(page.getByTestId('assistant-empty')).toContainText('Hi Vijay! What would you like to do today?');
-    await expect(page.getByTestId('assistant-starter')).toHaveText(OWNER_MENU);
+    await expect(page.getByTestId('assistant-chip')).toHaveText(OWNER_MENU);
     await shot(page, '30-carrier-welcome');
 
     const tm = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await openAssistant(tm, USERS.carrierTraffic);
-    await expect(tm.getByTestId('assistant-starter')).toHaveText(
+    await expect(tm.getByTestId('assistant-chip')).toHaveText(
       OWNER_MENU.filter((l) => l !== 'Billing and payments' && l !== 'Approvals'),
     );
     await tm.close();
 
     const acc = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await openAssistant(acc, USERS.carrierAccounts);
-    await expect(acc.getByTestId('assistant-starter')).toHaveText([
+    await expect(acc.getByTestId('assistant-chip')).toHaveText([
       'Quote requests',
       'View shipments',
       'Problems and exceptions',
@@ -337,7 +337,7 @@ test.describe('Carrier guided assistant: workflows by clicks', () => {
 test.describe('Shipper assistant is unchanged', () => {
   test('the shipper still gets the shipper menu and no carrier options', async ({ page }) => {
     await openAssistant(page, USERS.demoHead);
-    await expect(page.getByTestId('assistant-starter')).toHaveText([
+    await expect(page.getByTestId('assistant-chip')).toHaveText([
       'Book a shipment',
       'Track a shipment',
       'View shipments',

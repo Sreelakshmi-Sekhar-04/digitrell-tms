@@ -8,7 +8,7 @@ test.describe('Carrier guided assistant on a tablet', () => {
   test('fleet availability lists trucks without sideways scroll', async ({ page }) => {
     await loginUi(page, USERS.carrierTraffic);
     await page.getByTestId('assistant-open').click();
-    await page.getByTestId('assistant-starter').filter({ hasText: 'Fleet availability' }).click();
+    await page.getByTestId('assistant-chip').filter({ hasText: 'Fleet availability' }).click();
     await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
     await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'Trucks' }).click();
     await expect(lastReply(page)).toHaveAttribute('data-status', 'done');

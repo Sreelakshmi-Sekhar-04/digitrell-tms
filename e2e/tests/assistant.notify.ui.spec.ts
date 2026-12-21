@@ -53,6 +53,7 @@ test.describe('Every update reaches the chat', () => {
       await expect(lastReply(page).getByTestId('assistant-action-card')).toContainText(trip.number);
       const mid = (await (await anita.get(`/trips/${trip.id}`)).json()).trip;
       expect(mid.carrier).toBeNull(); // nothing awarded before Confirm
+      await (await asUser(request, USERS.carrier)).post('/notifications/read-all'); // so the win comes alone, not in a group
       await lastReply(page).getByTestId('assistant-action-card').getByTestId('assistant-action-confirm').click();
       await expect(lastReply(page).getByTestId('assistant-action-result')).toBeVisible();
       expect(((await (await anita.get(`/trips/${trip.id}`)).json()).trip).carrier).toBe('Kaveri Roadlines');

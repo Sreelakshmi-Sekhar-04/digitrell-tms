@@ -33,7 +33,7 @@ test.describe('Two-way trip notifications API', () => {
     expect((await divya.post(`/carrier/loads/${trip.id}/events`, { type: 'LOADED', eta: eta() })).status()).toBe(200);
     expect((await divya.post(`/carrier/loads/${trip.id}/events`, { type: 'LOCATION', location: 'Solapur' })).status()).toBe(200); // a ping is not news
     expect((await divya.post(`/carrier/loads/${trip.id}/events`, { type: 'REACHED_DROP' })).status()).toBe(200);
-    expect((await divya.post(`/carrier/loads/${trip.id}/delivered`, { goodQty: 220, damagedQty: 0, otp: await deliveryCode(request, trip.id) })).status()).toBe(200);
+    expect((await divya.post(`/carrier/loads/${trip.id}/delivered`, { goodQty: 10, damagedQty: 0, otp: await deliveryCode(request, trip.id) })).status()).toBe(200);
     expect((await divya.post(`/carrier/loads/${trip.id}/pod`, { lrNumber, photoUrl: 'https://example.test/pod.jpg' })).status()).toBe(200);
     const inv = await (await vijay.post(`/carrier/loads/${trip.id}/invoice`, {})).json();
     expect(inv.sent).toBe(true);
@@ -42,7 +42,8 @@ test.describe('Two-way trip notifications API', () => {
 
     s = await notices(anita, trip.id);
     expect(kinds(s)).toEqual(
-      ['DELIVERED', 'IN_TRANSIT', 'INVOICE_RECEIVED', 'LR_ISSUED', 'OFFER_ACCEPTED', 'POD_UPLOADED', 'REACHED_DROP', 'REACHED_PICKUP', 'TRUCK_ASSIGNED'].sort(),
+      // DELIVERY_CODE: no SMS gateway in tests, so the shipper is told the code could not be sent.
+      ['DELIVERED', 'DELIVERY_CODE', 'IN_TRANSIT', 'INVOICE_RECEIVED', 'LR_ISSUED', 'OFFER_ACCEPTED', 'POD_AUTO_ACCEPTED', 'POD_UPLOADED', 'REACHED_DROP', 'REACHED_PICKUP', 'TRUCK_ASSIGNED'].sort(),
     );
     expect(s.find((n) => n.kind === 'LR_ISSUED')!.title).toBe(`${trip.number} LR issued: ${lrNumber}`);
     expect(s.find((n) => n.kind === 'INVOICE_RECEIVED')!.title).toContain(inv.number);

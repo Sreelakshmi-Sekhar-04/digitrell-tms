@@ -127,6 +127,9 @@ for (const width of [390, 360]) {
     await fits('29-phone-new-address');
     await form.getByLabel('City').fill('Chennai');
     await form.getByLabel('Street').fill('Test road');
+    await form.getByLabel('Company').fill('Phone Traders');
+    await form.getByLabel('State').selectOption('Tamil Nadu');
+    await form.getByLabel('PIN code').fill('600058');
     await form.getByTestId('new-address-save').tap();
     await expect(reply()).toContainText('Drop to?');
     await fits();

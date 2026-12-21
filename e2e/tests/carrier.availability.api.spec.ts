@@ -13,7 +13,7 @@ const day = (n: number) => {
 const docs = (over: Record<string, unknown> = {}) => ({ rcExpiry: day(900), insuranceExpiry: day(300), permitExpiry: day(300), fitnessExpiry: day(300), pucExpiry: day(100), ...over });
 const truckNo = () => `TN${String(10 + Math.floor(Math.random() * 89))}AV${String(1000 + Math.floor(Math.random() * 8999))}`;
 const mobile = () => `+9192${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
-const licence = () => `TN09${String(Math.floor(Math.random() * 1e11)).padStart(11, '0')}`;
+const licence = () => `TN09${2010 + Math.floor(Math.random() * 10)}${String(1 + Math.floor(Math.random() * 9e6)).padStart(7, '0')}`;
 
 async function truck(c: Client, over: Record<string, unknown> = {}) {
   const res = await c.post('/carrier/trucks', { number: truckNo(), truckType: '32ft SXL', ownership: 'OWN', capacityKg: 9000, ...docs(), ...over });

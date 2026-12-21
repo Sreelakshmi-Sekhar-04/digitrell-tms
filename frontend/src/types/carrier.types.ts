@@ -406,9 +406,6 @@ export interface CarrierHomeRes {
     unpaid: { amount: number; trips: number };
     onRoad: number;
   };
-  requests: LoadSummary[];
-  approvals: CarrierApproval[];
-  approvalsCount: number;
   actions: CarrierAction[];
   actionsCount: number;
   active: LoadSummary[];

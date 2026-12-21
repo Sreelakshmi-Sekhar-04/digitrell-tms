@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test';
-import { USERS, asUser, expect, loginUi, test, uniq } from './helpers';
+import { LOC, USERS, asUser, expect, loginUi, test, uniq } from './helpers';
 import { addDriver, addTruck, busyTrip, dbJson, giveFleet } from './fleet.helpers';
-import { LOC } from './trips.helpers';
 
 /**
  * Fast booking when no carrier has a free truck and driver on the chosen day: the chat says so, offers the nearest days

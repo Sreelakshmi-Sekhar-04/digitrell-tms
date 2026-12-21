@@ -2,8 +2,8 @@ import { execSync } from 'child_process';
 import path from 'path';
 import type { Locator, Page } from '@playwright/test';
 import { testDatabaseUrl } from '../test-env';
-import { USERS, asUser, expect, loginUi, test, uniq } from './helpers';
-import { LOC, book, bookPune, carrierAccepts, refs, tomorrow } from './trips.helpers';
+import { LOC, USERS, asUser, expect, loginUi, test, uniq } from './helpers';
+import { book, bookPune, carrierAccepts, refs, tomorrow } from './trips.helpers';
 
 /**
  * Fast booking in the assistant: five questions asked one at a time, by taps (pickup, drop, material, weight, date and
@@ -659,6 +659,9 @@ test.describe('Fast booking: typed answers go in the composer, which says what t
     await NEW_ADDRESS(page).getByLabel('Name').fill('Ambattur DC');
     await NEW_ADDRESS(page).getByLabel('City').fill('Chennai');
     await NEW_ADDRESS(page).getByLabel('Street').fill('SIPCOT Phase 1');
+    await NEW_ADDRESS(page).getByLabel('Company').fill('Zed Traders');
+    await NEW_ADDRESS(page).getByLabel('State').selectOption('Tamil Nadu');
+    await NEW_ADDRESS(page).getByLabel('PIN code').fill('600058');
     await NEW_ADDRESS(page).getByTestId('new-address-save').click();
     await expect(NEW_ADDRESS(page).getByTestId('new-address-name-error')).toContainText('already used');
     await shot(page, '24-new-address-errors');

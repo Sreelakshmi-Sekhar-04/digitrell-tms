@@ -71,10 +71,6 @@ export async function getHome(carrierId: string, by: Actor) {
       },
       onRoad: loads.filter((l) => l.panel === 'transit' || l.panel === 'hold').length,
     },
-    /** Load offers waiting for an answer, earliest deadline first. */
-    requests: requests.slice(0, 5),
-    approvals: invoiceApprovals.slice(0, 3),
-    approvalsCount: invoiceApprovals.length,
     activeStats: board.activeStats,
     activeTrips: board.activeTrips.map((t) => ({ ...t, shipperReason: shipperReasons.get(t.id)?.shipper ?? null })),
     actions: actions.items,

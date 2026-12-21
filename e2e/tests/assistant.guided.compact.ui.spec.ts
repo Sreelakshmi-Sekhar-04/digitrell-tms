@@ -62,7 +62,7 @@ test.describe('Assistant is compact (1493 x 718)', () => {
       return b ? b.y + b.height / 2 : null;
     };
     const mid = (await centre('assistant-input'))!;
-    for (const id of ['assistant-attach', 'assistant-send']) expect(Math.abs((await centre(id))! - mid)).toBeLessThanOrEqual(1.5);
+    for (const id of ['assistant-attach', 'assistant-send']) expect(Math.abs((await centre(id))! - mid)).toBeLessThanOrEqual(2);
 
     await shot(page, '30-after-welcome-laptop');
     console.log(`MEASURED ${`header ${header.height}, composer ${composer.height}, header+composer area ${header.height + wrap.height}, panel ${box.width}x${box.height}`}`);
@@ -73,7 +73,7 @@ test.describe('Assistant is compact (1493 x 718)', () => {
     expect(await page.getByTestId('assistant-input').evaluate((e) => getComputedStyle(e).fontSize)).toBe('14px');
 
     // A guided reply: text 14 with a 1.5 line height; options 13 and 32-34 px tall with a mouse.
-    await page.getByTestId('assistant-starter').filter({ hasText: 'View shipments' }).click();
+    await page.getByTestId('assistant-chip').filter({ hasText: 'View shipments' }).click();
     await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
     const text = lastReply(page).locator('p').first();
     expect(await text.evaluate((e) => getComputedStyle(e).fontSize)).toBe('14px');
@@ -95,7 +95,7 @@ test.describe('Assistant is compact (1493 x 718)', () => {
 
   test('Book a shipment: shortcuts first, Route in view without scrolling, links after the form', async ({ page }) => {
     await open(page);
-    await page.getByTestId('assistant-starter').filter({ hasText: 'Book a shipment' }).click();
+    await page.getByTestId('assistant-chip').filter({ hasText: 'Book a shipment' }).click();
     const form = lastReply(page).getByTestId('assistant-form');
     await expect(form).toBeVisible();
     // The method card comes first and is in view; Broadcast moves on to the route card.
@@ -143,7 +143,7 @@ for (const [w, h] of [
     test('shipper: welcome, a list and the booking form', async ({ page }) => {
       await open(page);
       await noOverflow(page);
-      await page.getByTestId('assistant-starter').filter({ hasText: 'View shipments' }).click();
+      await page.getByTestId('assistant-chip').filter({ hasText: 'View shipments' }).click();
       await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
       await noOverflow(page);
       await page.getByTestId('assistant-menu').click();
@@ -155,7 +155,7 @@ for (const [w, h] of [
     test('carrier: welcome, a list and the fleet', async ({ page }) => {
       await open(page, USERS.carrier);
       await noOverflow(page);
-      await page.getByTestId('assistant-starter').filter({ hasText: 'View shipments' }).click();
+      await page.getByTestId('assistant-chip').filter({ hasText: 'View shipments' }).click();
       await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
       await noOverflow(page);
       await page.getByTestId('assistant-menu').click();

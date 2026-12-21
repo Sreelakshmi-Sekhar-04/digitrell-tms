@@ -23,9 +23,9 @@ test.describe('Chat assistant panel (desktop)', () => {
     await expect(page.getByTestId('assistant-panel')).toBeHidden();
     await openPanel(page);
     await expect(page.getByTestId('assistant-empty')).toBeVisible();
-    await expect(page.getByTestId('assistant-starter')).toHaveCount(7);
+    await expect(page.getByTestId('assistant-chip')).toHaveCount(7);
 
-    await page.getByTestId('assistant-starter').filter({ hasText: 'Other' }).click();
+    await page.getByTestId('assistant-chip').filter({ hasText: 'Other' }).click();
     await expect(page.getByTestId('assistant-empty')).toHaveCount(0);
     await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'waiting for my approval' }).click();
     const messages = page.getByTestId('assistant-message');
@@ -140,7 +140,7 @@ test.describe('Chat assistant: book a shipment (desktop)', () => {
   test('a "Book a shipment" starter is offered', async ({ page }) => {
     await loginUi(page, USERS.demoHead);
     await openPanel(page);
-    await expect(page.getByTestId('assistant-starter').filter({ hasText: 'Book a shipment' })).toBeVisible();
+    await expect(page.getByTestId('assistant-chip').filter({ hasText: 'Book a shipment' })).toBeVisible();
   });
 
   test('book via chat: card with lines, Confirm shows Booked link, and the link opens the shipment', async ({ page }) => {

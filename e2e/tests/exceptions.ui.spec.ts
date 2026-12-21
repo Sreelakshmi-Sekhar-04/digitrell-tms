@@ -139,6 +139,9 @@ test.describe('On hold', () => {
     await row.getByRole('button', { name: 'Approve' }).click();
     await expect(page.getByRole('status').filter({ hasText: `${trip.number}: fix approved.` })).toBeVisible();
 
+    await page.getByRole('button', { name: /^Account menu/ }).click();
+
+
     await page.getByRole('button', { name: 'Sign out' }).click();
     await loginUi(page, USERS.shipperExec, `/shipments/${trip.id}`);
     const cancel = page.getByRole('button', { name: 'Cancel shipment' });

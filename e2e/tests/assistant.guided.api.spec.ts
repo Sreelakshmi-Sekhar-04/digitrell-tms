@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { USERS, asUser } from './helpers';
-import { LOC, reportAt, tomorrow } from './trips.helpers';
+import { LOC, USERS, asUser } from './helpers';
+import { reportAt, tomorrow } from './trips.helpers';
 
 /** Guided booking in the chat (GET /assistant/guide/booking-form, POST /assistant/guide/booking) and the waiting tab. */
 const VALUES = () => ({

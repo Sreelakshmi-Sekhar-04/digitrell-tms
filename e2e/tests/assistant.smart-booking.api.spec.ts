@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { USERS, asUser, uniq } from './helpers';
+import { LOC, USERS, asUser, uniq } from './helpers';
 import { PRIYA } from './lr.helpers';
-import { LOC, carrierAccepts, carrierPasses, refs, sourcingLane } from './trips.helpers';
+import { carrierAccepts, carrierPasses, refs, sourcingLane } from './trips.helpers';
 
 // Smart Shipment Booking in the shipper chat assistant, against the deterministic fake model:
 // truck recommendation, special handling questions, repeat suggestions, broadcast switch, award by name, idempotent Confirm.

@@ -118,12 +118,13 @@ test.describe('Driver app (phone)', () => {
     await expect(page.getByTestId('trip-number')).toHaveText(trip.number);
     await expect(page.getByTestId('place-pickup').getByText('Open in maps')).toHaveAttribute('href', /google\.com\/maps\/search\/\?api=1&query=.+/);
     await expect(page.getByTestId('place-drop')).toContainText('Hyderabad');
-    await expect(page.getByText(/₹|\bRs\b|freight|advance|invoice/i)).toHaveCount(0);
+    // The driver sees their own pay and expenses, never the freight rate or the invoice.
+    await expect(page.getByText(/freight|invoice|budget|margin/i)).toHaveCount(0);
     await shot(page, '4-trip-assigned');
     await noSideScroll(page);
 
     // Acknowledge once; the button goes and the carrier is told.
-    await expect(page.getByTestId('no-steps')).toBeVisible(); // no LR yet: nothing is allowed
+    await expect(page.getByTestId('no-steps').filter({ visible: true }).first()).toBeVisible(); // no LR yet: nothing is allowed
     await page.getByTestId('ack').click();
     await expect(page.getByTestId('acked')).toBeVisible();
     await expect(page.getByTestId('ack')).toHaveCount(0);
@@ -136,17 +137,17 @@ test.describe('Driver app (phone)', () => {
     await page.reload();
     await expect(page.getByText('123456789012')).toBeVisible();
     await expect(page.getByText(/^KRL|LR number/).first()).toBeVisible();
-    await expect(page.getByTestId('step-reachedPickup')).toBeVisible();
-    for (const s of ['loaded', 'reachedDrop', 'delivered', 'pod']) await expect(page.getByTestId(`step-${s}`)).toHaveCount(0);
+    await expect(page.getByTestId('step-reachedPickup').filter({ visible: true })).toBeVisible();
+    for (const s of ['loaded', 'reachedDrop', 'delivered', 'pod']) await expect(page.getByTestId(`step-${s}`).filter({ visible: true })).toHaveCount(0);
     await shot(page, '5-trip-ready');
 
-    await page.getByTestId('step-reachedPickup').click();
-    await expect(page.getByTestId('step-said')).toContainText('Reached pickup');
-    await expect(page.getByTestId('step-reachedPickup')).toHaveCount(0);
-    await expect(page.getByTestId('step-loaded')).toBeVisible();
+    await page.getByTestId('step-reachedPickup').filter({ visible: true }).click();
+    await expect(page.getByTestId('step-said').filter({ visible: true })).toContainText('Reached pickup');
+    await expect(page.getByTestId('step-reachedPickup').filter({ visible: true })).toHaveCount(0);
+    await expect(page.getByTestId('step-loaded').filter({ visible: true })).toBeVisible();
 
     // Loaded asks when the driver expects to arrive (the trip has no ETA yet); an empty answer is refused on the form.
-    await page.getByTestId('step-loaded').click();
+    await page.getByTestId('step-loaded').filter({ visible: true }).click();
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText('Enter when you expect to reach the drop.')).toBeVisible();
     const eta = new Date(Date.now() + 5.5 * 3600_000 + 30 * 3600_000).toISOString().slice(0, 16);
@@ -154,36 +155,36 @@ test.describe('Driver app (phone)', () => {
     await shot(page, '6-loaded-form');
     await noSideScroll(page);
     await page.getByRole('button', { name: 'Save' }).click();
-    await expect(page.getByTestId('step-said')).toContainText('Loaded');
-    await expect(page.getByTestId('step-reachedDrop')).toBeVisible();
-    await expect(page.getByTestId('step-problem')).toBeVisible();
+    await expect(page.getByTestId('step-said').filter({ visible: true })).toContainText('Loaded');
+    await expect(page.getByTestId('step-reachedDrop').filter({ visible: true })).toBeVisible();
+    await expect(page.getByTestId('step-problem').filter({ visible: true })).toBeVisible();
 
     // A delay: kind + reason (200 max, labelled), then it moves on.
-    await page.getByTestId('step-problem').click();
+    await page.getByTestId('step-problem').filter({ visible: true }).click();
     await expect(page.getByText('(shown to the shipper)')).toBeVisible();
     await page.getByLabel(/^Reason/).fill('x'.repeat(250));
     await expect(page.getByLabel(/^Reason/)).toHaveValue('x'.repeat(200));
     await page.getByLabel(/^Reason/).fill('Heavy traffic near Solapur');
     await shot(page, '7-problem-form');
     await page.getByRole('button', { name: 'Send report' }).click();
-    await expect(page.getByTestId('step-said')).toContainText('Delay reported');
+    await expect(page.getByTestId('step-said').filter({ visible: true })).toContainText('Delay reported');
 
     // Delivered needs the drop first. The API's own error is shown if the order is wrong (checked through a stale screen).
-    await page.getByTestId('step-reachedDrop').click();
-    await expect(page.getByTestId('step-said')).toContainText('Reached drop');
-    await expect(page.getByTestId('step-delivered')).toBeVisible();
-    await page.getByTestId('step-delivered').click();
+    await page.getByTestId('step-reachedDrop').filter({ visible: true }).click();
+    await expect(page.getByTestId('step-said').filter({ visible: true })).toContainText('Reached drop');
+    await expect(page.getByTestId('step-delivered').filter({ visible: true })).toBeVisible();
+    await page.getByTestId('step-delivered').filter({ visible: true }).click();
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText('Enter the quantity delivered in good condition.')).toBeVisible();
-    await page.getByLabel('Delivered in good condition').fill('220');
+    await page.getByLabel('Delivered in good condition').fill('10');
     await page.getByLabel('Damaged').fill('0');
     await page.getByLabel('Delivery code').fill(await deliveryCode(request, trip.id));
     await shot(page, '8-delivered-form');
     await page.getByRole('button', { name: 'Save' }).click();
-    await expect(page.getByTestId('step-said')).toContainText('Delivered');
+    await expect(page.getByTestId('step-said').filter({ visible: true })).toContainText('Delivered');
 
     // POD: a wrong file type is refused on the screen, then a PNG goes through.
-    await page.getByTestId('step-pod').click();
+    await page.getByTestId('step-pod').filter({ visible: true }).click();
     await page.getByTestId('pod-file').setInputFiles({ name: 'pod.txt', mimeType: 'text/plain', buffer: Buffer.from('nope') });
     await page.getByRole('button', { name: 'Upload POD' }).click();
     await expect(page.getByText('Use a JPG, PNG, WebP or PDF file.')).toBeVisible();
@@ -191,8 +192,8 @@ test.describe('Driver app (phone)', () => {
     await shot(page, '9-pod-form');
     await noSideScroll(page);
     await page.getByRole('button', { name: 'Upload POD' }).click();
-    await expect(page.getByTestId('step-said')).toContainText('POD uploaded');
-    await expect(page.getByTestId('step-pod')).toHaveCount(0);
+    await expect(page.getByTestId('step-said').filter({ visible: true })).toContainText('POD uploaded');
+    await expect(page.getByTestId('step-pod').filter({ visible: true })).toHaveCount(0);
     const load = (await (await vijay.get(`/carrier/loads/${trip.id}`)).json()).load;
     expect(load.execution.pod).toMatchObject({ uploaded: true });
 
@@ -341,6 +342,7 @@ test.describe('Driver app (phone)', () => {
   test('chat text box: typed words do the same updates as the taps; typos and unknown words are handled', async ({ page, request }) => {
     const d = await driver(request);
     const trip = await assign(request, d);
+    await issueLr(request, trip.id);
     await signIn(page, d.phone);
     await page.getByTestId('assistant-open').click();
     const chat = page.getByTestId('driver-chat');
@@ -379,6 +381,10 @@ test.describe('Driver app (phone)', () => {
     await box.fill('loaded');
     await box.press('Enter');
     await expect(chat.getByLabel('When do you expect to reach the drop?')).toBeVisible();
+    // A delay can only be reported on the road: give the arrival time first.
+    await chat.getByLabel('When do you expect to reach the drop?').fill(new Date(Date.now() + 5.5 * 3600_000 + 30 * 3600_000).toISOString().slice(0, 16));
+    await chat.getByRole('button', { name: 'Save' }).click();
+    await expect(chat.getByTestId('step-reachedDrop')).toBeVisible();
     await box.fill('delay');
     await box.press('Enter');
     await expect(chat.getByTestId('step-form-problem')).toBeVisible();
@@ -389,6 +395,7 @@ test.describe('Driver app (phone)', () => {
   test('chat text box: a typo of "delivered" opens the delivered form when delivery is allowed', async ({ page, request }) => {
     const d = await driver(request);
     const trip = await assign(request, d);
+    await issueLr(request, trip.id);
     await signIn(page, d.phone);
     await page.getByTestId('assistant-open').click();
     const chat = page.getByTestId('driver-chat');

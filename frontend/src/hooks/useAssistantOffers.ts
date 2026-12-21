@@ -20,6 +20,7 @@ type Chat = ReturnType<typeof useAssistantChat>;
 export function useAssistantOffers(chat: Chat, quiet: () => boolean, enabled: boolean, greet: () => ChatMessage) {
   const { user } = useAuth();
   const queue = useRef<NotificationItem[][]>([]);
+  const queueOf = useRef<string | null>(null);
   const working = useRef(false);
   const latest = useRef({ chat, quiet, user, greet });
   latest.current = { chat, quiet, user, greet };
@@ -71,7 +72,10 @@ export function useAssistantOffers(chat: Chat, quiet: () => boolean, enabled: bo
   const userId = user?.id ?? null;
   useEffect(() => {
     if (!enabled || !userId) return;
-    queue.current = [];
+    // Emptied only for another user: items here are already remembered as told, so clearing them for the same user
+    // (this effect can run twice) would lose them.
+    if (queueOf.current !== userId) queue.current = [];
+    queueOf.current = userId;
     const seenKey = offerKey(SEEN_KEY, userId);
     const take = (feed: NotificationFeed) => {
       const fresh = takeFresh(feed.notifications, seenKey).slice(0, MAX_PER_POLL).reverse(); // oldest first

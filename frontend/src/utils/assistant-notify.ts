@@ -1,4 +1,4 @@
-import { api } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
 import { hasRole } from '@/utils/carrier.utils';
 import { loadOptions } from '@/utils/assistant-guide.carrier';
 import { assignStep } from '@/utils/assistant-guide.assign';
@@ -36,7 +36,10 @@ export function takeFresh(items: NotificationItem[], storageKey: string): Notifi
   } catch {
     /* start fresh */
   }
-  const fresh = items.filter((n) => !n.read && !seen.includes(n.id) && Date.now() - +new Date(n.createdAt) < NOTIFY_WINDOW_MS);
+  // An offer withdrawn since is not news any more (its own "withdrawn" notice is).
+  const gone = new Set(items.filter((n) => n.kind === 'OFFER_WITHDRAWN').map((n) => n.tripId));
+  const over = (n: NotificationItem) => OFFER_KINDS.includes(n.kind) && gone.has(n.tripId);
+  const fresh = items.filter((n) => !n.read && !over(n) && !seen.includes(n.id) && Date.now() - +new Date(n.createdAt) < NOTIFY_WINDOW_MS);
   if (fresh.length) {
     try {
       localStorage.setItem(storageKey, JSON.stringify([...seen, ...fresh.map((n) => n.id)].slice(-300)));
@@ -182,7 +185,10 @@ export async function notifyItem(n: NotificationItem, user: Who): Promise<Notify
     intent: n.tripId ? (carrier ? { kind: 'cLoad', id: n.tripId } : { kind: 'shipment', id: n.tripId }) : carrier ? { kind: 'cShipments' } : { kind: 'shipments' },
   };
   if (carrier && OFFER_KINDS.includes(n.kind) && n.tripId) {
-    const m = await offerMessage(n, user);
+    const m = await offerMessage(n, user).catch((e) => {
+      if (e instanceof ApiError && e.status === 404) return null; // another carrier took it: the offer is gone
+      throw e;
+    });
     if (!m) return null;
     const accept = (m.guide.options ?? []).filter((o) => o.label === 'Accept');
     return { ref: m.ref, content: m.content, line: m.line, rank: 0, at, chips: accept, view, links: m.guide.links };

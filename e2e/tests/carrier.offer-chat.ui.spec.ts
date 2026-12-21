@@ -18,7 +18,7 @@ const option = (m: ReturnType<typeof lastReply>, name: string | RegExp) => m.get
 /** A fresh truck and its usual driver, the smallest that fits `kg`, so the suggestion is known. */
 async function fleet(request: APIRequestContext, kg: number) {
   const vijay = await asUser(request, USERS.carrier);
-  const d = (await (await vijay.post('/carrier/drivers', { name: `Chat Driver ${uniq()}`, phone: `+9190${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`, licenceNumber: `TN09${String(Math.floor(Math.random() * 1e11)).padStart(11, '0')}`, licenceClass: 'HGV', licenceExpiry: day(700) })).json()).driver as { id: string; name: string };
+  const d = (await (await vijay.post('/carrier/drivers', { name: `Chat Driver ${uniq()}`, phone: `+9190${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`, licenceNumber: `TN09${2010 + Math.floor(Math.random() * 10)}${String(1 + Math.floor(Math.random() * 9e6)).padStart(7, '0')}`, licenceClass: 'HGV', licenceExpiry: day(700) })).json()).driver as { id: string; name: string };
   const t = (await (await vijay.post('/carrier/trucks', { number: `TN${10 + Math.floor(Math.random() * 89)}OC${1000 + Math.floor(Math.random() * 8999)}`, truckType: '32ft SXL', ownership: 'OWN', capacityKg: kg, usualDriverId: d.id, ...docs })).json()).truck as { id: string; number: string };
   await vijay.post('/notifications/read-all'); // start with nothing unread
   return { vijay, truck: t, driver: d };
@@ -114,8 +114,9 @@ test.describe('Carrier: a new order reaches the chat', () => {
     await expect(lastReply(page)).toContainText(`Assign truck for ${t2.number}`, { timeout: 20_000 });
     await option(lastReply(page), /^Change$/).click();
     await expect(lastReply(page)).toContainText(/Which truck/);
+    await lastReply(page).getByRole('button', { name: 'More options' }).click();
     // The first card with this truck is the one-tap "Suggested" pair, which assigns at once; the truck's own card asks for the driver.
-    await lastReply(page).getByTestId('assistant-chip').filter({ hasText: truck.number }).filter({ hasNotText: 'Suggested' }).first().click();
+    await lastReply(page).getByTestId('assistant-list').getByRole('button').filter({ hasText: truck.number }).first().click();
     await expect(lastReply(page)).toContainText(/Who should drive/);
     await lastReply(page).getByTestId('assistant-chip').filter({ hasText: driver.name }).first().click();
     await expect(lastReply(page)).toContainText(`Assigned ${truck.number}`, { timeout: 20_000 });

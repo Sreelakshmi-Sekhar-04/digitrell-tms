@@ -1,7 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { giveFleet } from './fleet.helpers';
-import { USERS, asUser, expect, loginUi, uniq } from './helpers';
-import { LOC } from './trips.helpers';
+import { LOC, USERS, asUser, expect, loginUi, uniq } from './helpers';
 
 /**
  * Shared steps for the five-step booking in the assistant (booking-steps ui and phone specs).
@@ -42,7 +41,7 @@ export async function openAssistant(page: Page, user: { email: string; password:
 }
 
 export async function startBooking(page: Page) {
-  await page.getByTestId('assistant-starter').filter({ hasText: 'Book a shipment' }).click();
+  await page.getByTestId('assistant-chip').filter({ hasText: 'Book a shipment' }).click();
   await expect(form(page)).toBeVisible();
 }
 

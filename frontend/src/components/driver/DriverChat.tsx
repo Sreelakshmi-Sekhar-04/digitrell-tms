@@ -120,7 +120,11 @@ export function DriverChat({ open, onNavigate, onNotices, inbox }: Props) {
         const notices = takeNotices(feed); // marked only by the run that is kept (dev runs effects twice)
         onNotices(notices.length);
         const first = (user?.name ?? '').split(' ')[0];
-        setMsgs([bot(`Hi ${first}. I can help you update your trips.${notices.length ? ' You have new notices.' : ''}`), ...notices, ...next]);
+        // Notices the bell brought while this was loading are already in the list: keep them.
+        setMsgs((x) => {
+          const told = [...x.filter((m) => m.role === 'bot' && m.kind === 'notice'), ...notices];
+          return [bot(`Hi ${first}. I can help you update your trips.${told.length ? ' You have new notices.' : ''}`), ...told, ...next];
+        });
       } catch (err) {
         if (live) setError(err instanceof ApiError ? err.body.message : 'Something went wrong. Please try again.');
       } finally {

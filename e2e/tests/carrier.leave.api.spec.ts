@@ -12,7 +12,7 @@ const docs = { rcExpiry: day(900), insuranceExpiry: day(300), permitExpiry: day(
 const mobile = () => `+9188${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
 
 async function fleet(c: Client, kg: number) {
-  const d = (await (await c.post('/carrier/drivers', { name: `Leave Driver ${uniq()}`, phone: mobile(), licenceNumber: `TN09${String(Math.floor(Math.random() * 1e11)).padStart(11, '0')}`, licenceClass: 'HGV', licenceExpiry: day(700) })).json()).driver as { id: string; name: string };
+  const d = (await (await c.post('/carrier/drivers', { name: `Leave Driver ${uniq()}`, phone: mobile(), licenceNumber: `TN09${2010 + Math.floor(Math.random() * 10)}${String(1 + Math.floor(Math.random() * 9e6)).padStart(7, '0')}`, licenceClass: 'HGV', licenceExpiry: day(700) })).json()).driver as { id: string; name: string };
   const t = (await (await c.post('/carrier/trucks', { number: `TN${10 + Math.floor(Math.random() * 89)}LV${1000 + Math.floor(Math.random() * 8999)}`, truckType: '32ft SXL', ownership: 'OWN', capacityKg: kg, usualDriverId: d.id, ...docs })).json()).truck as { id: string; number: string };
   return { d, t };
 }

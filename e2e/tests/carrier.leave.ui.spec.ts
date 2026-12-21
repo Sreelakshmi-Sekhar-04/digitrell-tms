@@ -14,7 +14,7 @@ test.describe('Driver leave and the availability colours', () => {
   test('mark leave from Fleet → Drivers; the page shows assigned in red, free plain, leave disabled', async ({ page, request }) => {
     const divya = await asUser(request, USERS.carrierTraffic);
     const mk = async (label: string) =>
-      (await (await divya.post('/carrier/drivers', { name: `${label} ${uniq()}`, phone: `+9187${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`, licenceNumber: `TN09${String(Math.floor(Math.random() * 1e11)).padStart(11, '0')}`, licenceClass: 'HGV', licenceExpiry: day(700) })).json()).driver as { id: string; name: string };
+      (await (await divya.post('/carrier/drivers', { name: `${label} ${uniq()}`, phone: `+9187${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`, licenceNumber: `TN09${2010 + Math.floor(Math.random() * 10)}${String(1 + Math.floor(Math.random() * 9e6)).padStart(7, '0')}`, licenceClass: 'HGV', licenceExpiry: day(700) })).json()).driver as { id: string; name: string };
     const away = await mk('Away Driver');
     const busyDriver = await mk('Busy Driver');
     const truck = (await (await divya.post('/carrier/trucks', { number: `TN${10 + Math.floor(Math.random() * 89)}LU${1000 + Math.floor(Math.random() * 8999)}`, truckType: '32ft SXL', ownership: 'OWN', capacityKg: 3000, usualDriverId: busyDriver.id, ...docs })).json()).truck as { id: string };

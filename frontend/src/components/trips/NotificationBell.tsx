@@ -53,6 +53,12 @@ export function NotificationBell({ carrier = false, driver = false }: { carrier?
     [toast, router, userId],
   );
 
+  /** The chat reads the same feed (one poll, not two). */
+  const share = (f: NotificationFeed) => {
+    (window as unknown as { __dtmsFeed?: NotificationFeed }).__dtmsFeed = f;
+    window.dispatchEvent(new CustomEvent(FEED_EVENT, { detail: f }));
+  };
+
   const loadRef = useRef<() => void>(() => undefined);
   const load = useCallback(async () => {
     const token = tokenStore.get();
@@ -61,9 +67,7 @@ export function NotificationBell({ carrier = false, driver = false }: { carrier?
       const f = await api<NotificationFeed>('/notifications');
       if (tokenStore.get() !== token) return; // signed out or another user meanwhile: drop this answer
       setFeed(f);
-      // The carrier chat reads the same feed (one poll, not two).
-      (window as unknown as { __dtmsFeed?: NotificationFeed }).__dtmsFeed = f;
-      window.dispatchEvent(new CustomEvent(FEED_EVENT, { detail: f }));
+      share(f);
       if (carrier) alertOffers(f.notifications);
     } catch {
       /* the bell is a convenience; stay quiet */
@@ -118,6 +122,7 @@ export function NotificationBell({ carrier = false, driver = false }: { carrier?
       return;
     }
     setFeed(shown);
+    share(shown); // before they are marked read, or the chat would never tell the ones that just arrived
     if (!shown.unreadCount) return;
     try {
       await api('/notifications/read-all', { method: 'POST' });
