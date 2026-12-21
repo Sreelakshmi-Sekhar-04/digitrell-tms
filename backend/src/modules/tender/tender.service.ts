@@ -9,6 +9,7 @@ import { broadcastEligible, matchContractLines } from './sourcing.service';
 import { dayLabel, freeCarriers } from '../trips/availability.service';
 import { notifyCarrier, notifyOfferToCarrier, notifyShipper, tellShipper, tripNumber } from '../notifications/notification.service';
 import { NOTICE } from '../notifications/notification.kinds';
+import { assertCapacityTx } from '../masters/capacity.service';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../trips/trip.tx';
 
 /*
@@ -161,7 +162,12 @@ export async function openOffer(tx: Tx, tripId: string, carrierId: string) {
   )
     throw OFFER_CLOSED();
   const link = await tx.shipperCarrier.findFirst({
-    where: { shipperId: quote.trip.shipperId, carrierId, isActive: true, carrier: { status: { in: ['ACTIVE', 'INVITED'] } } },
+    where: {
+      shipperId: quote.trip.shipperId,
+      carrierId,
+      isActive: true,
+      carrier: { status: { in: ['ACTIVE', 'INVITED'] } },
+    },
     select: { carrierId: true },
   });
   if (!link) throw new HttpError(409, 'OFFER_CLOSED', 'This shipper no longer works with you.');
@@ -191,7 +197,13 @@ interface AwardInfo {
  * Awards a QUOTED row inside the caller's transaction (after lockOpenTrip): trip AWARDED, quote
  * AWARDED + isWinner, other QUOTED -> LOST, REQUESTED/QUEUED -> WITHDRAWN. `userId` null = the tender agent.
  */
-async function awardInTx(tx: Tx, tripId: string, quoteId: string, userId: string | null, now: Date): Promise<AwardInfo> {
+async function awardInTx(
+  tx: Tx,
+  tripId: string,
+  quoteId: string,
+  userId: string | null,
+  now: Date,
+): Promise<AwardInfo> {
   const quote = await tx.quote.findUniqueOrThrow({
     where: { id: quoteId },
     include: { carrier: { select: { name: true } } },
@@ -464,7 +476,9 @@ export async function afterRoundClosed(tripId: string, r: RoundResult, meta?: Au
       kind: 'OFFERS_EXHAUSTED',
       tripId,
       title: `${broadcast ? 'No quotes' : 'No carrier accepted'} for ${t.number} (${lane})`,
-      body: broadcast ? 'Broadcast again or cancel the shipment.' : 'Broadcast now to more carriers or cancel the shipment.',
+      body: broadcast
+        ? 'Broadcast again or cancel the shipment.'
+        : 'Broadcast now to more carriers or cancel the shipment.',
     });
   }
 }
@@ -516,6 +530,20 @@ export async function acceptOfferTx(db: Db, tripId: string, carrierId: string, u
   if (quote.trip.sourcingMode === 'BROADCAST')
     throw new HttpError(409, 'USE_QUOTE', 'This shipment takes quotes: send your rate instead.');
   if (quote.amount == null) throw OFFER_CLOSED();
+  if (quote.trip.sourcingMode === 'CONTRACT') {
+    const route = await db.trip.findUniqueOrThrow({
+      where: { id: tripId },
+      select: {
+        shipperId: true,
+        pickupDate: true,
+        truckType: true,
+        bodyType: true,
+        pickupAddress: { select: { city: true } },
+        dropAddress: { select: { city: true } },
+      },
+    });
+    await assertCapacityTx(db, route, carrierId);
+  }
   const trip = await db.trip.updateMany({
     where: { id: tripId, status: 'QUOTES_REQUESTED', carrierId: null, cancelledAt: null },
     data: {
@@ -747,7 +775,7 @@ export async function awardQuoteTx(
     const r = await awardQuoteNowTx(db, tripId, actor, quoteId, reason);
     return { pending: false as const, carrier: r.carrier, amount: r.amount, after: r.after };
   }
-
+  
   await lockOpenTrip(db, tripId, now);
   const row = await db.quote.findFirst({ where: { id: quoteId, tripId } });
   if (!row) throw notFound('That quote no longer exists.');
@@ -873,7 +901,12 @@ export async function rejectAwardTx(
   });
   const p = approval.payload as { amount?: number };
   return async (meta) => {
-    await auditWith(meta)(actor.id, 'AWARD_REJECTED', { amount: p.amount ?? null }, { tripId: approval.tripId!, reason });
+    await auditWith(meta)(
+      actor.id,
+      'AWARD_REJECTED',
+      { amount: p.amount ?? null },
+      { tripId: approval.tripId!, reason },
+    );
   };
 }
 
@@ -952,6 +985,10 @@ export async function broadcastNowTx(db: Db, tripId: string, shipperId: string, 
             respondedById: null,
             declineReason: null,
             isWinner: false,
+            // A counter offer from the earlier round does not carry over.
+            counterFreight: null,
+            additionalCharges: null,
+            counterReason: null,
           },
         });
         if (upd.count === 1) {

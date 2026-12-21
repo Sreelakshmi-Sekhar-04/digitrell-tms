@@ -8,6 +8,7 @@ import type { Actor } from '../../types/auth.types';
 import { notifyCarrier, shortTitle } from '../notifications/notification.service';
 import { NOTICE } from '../notifications/notification.kinds';
 import { trackFlags, recordEvent, markDelivered, reportProblem, uploadPod } from '../carrier/execution/on-road.service';
+import { deliveryCodeForCarrier, resendDeliveryCode } from '../trips/delivery-code.service';
 import type { DeliveredInput, EventInput, PodInput } from '../carrier/execution/on-road.service';
 import type { EXCEPTION_KINDS } from '../trips/exception.service';
 
@@ -134,6 +135,8 @@ export async function tripDetail(d: DriverCtx, id: string) {
     lrNumber: lr?.number ?? null,
     ewayBillNumber: eway?.number ?? null,
     steps: { reachedPickup: flags.pickup, reachedDrop: flags.drop },
+    /** The consignee's delivery code: status only, never the code. */
+    deliveryCode: allowed.delivered ? deliveryCodeForCarrier(t) : null,
     allowed,
     acknowledgedAt: await ackState(t.id, d.userId),
   };
@@ -167,7 +170,15 @@ export async function recordStep(d: DriverCtx, id: string, input: EventInput) {
 export async function deliver(d: DriverCtx, id: string, input: DeliveredInput) {
   const t = await ownTrip(d, id);
   await markDelivered(t.id, d.carrierId, actorOf(d), input, d.driverId);
-  await tellCarrier(d, t, 'delivered', input.damagedQty > 0 ? `${input.goodQty} good, ${input.damagedQty} damaged.` : undefined);
+  const short = input.shortQty ?? 0;
+  const counts = [`${input.goodQty} good`, input.damagedQty > 0 && `${input.damagedQty} damaged`, short > 0 && `${short} missing`].filter(Boolean);
+  await tellCarrier(d, t, 'delivered', counts.length > 1 ? `${counts.join(', ')}.` : undefined);
+}
+
+/** A new delivery code for the consignee (never shown to the driver); once a minute, only at the drop. */
+export async function resendCode(d: DriverCtx, id: string) {
+  const t = await ownTrip(d, id);
+  await resendDeliveryCode(t.id, d.userId, { carrierId: d.carrierId });
 }
 
 /** A delay or problem with a reason the shipper will read; the carrier decides the fix. */

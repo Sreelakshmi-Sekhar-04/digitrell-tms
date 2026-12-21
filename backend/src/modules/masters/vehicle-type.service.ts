@@ -46,6 +46,9 @@ export const truckOptions = (...keep: (string | null | undefined)[]): string[] =
   ...cache.truckTypes.filter((t) => !t.isActive && keep.includes(t.name)).map((t) => t.name),
 ];
 
+/** Lane truck type meaning "every truck type": the lane's carriers are asked whatever truck a booking needs. */
+export const ANY_TRUCK = 'ANY';
+
 /** Active body type names, in display order. */
 export const bodyTypeNames = (): string[] => cache.bodyTypes.map((b) => b.name);
 

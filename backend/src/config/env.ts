@@ -14,6 +14,13 @@ export const env = {
   /** Comma-separated web app origins; required in production, any origin in development. */
   corsOrigins: list(process.env.CORS_ORIGIN),
   uploadDir: process.env.UPLOAD_DIR || path.resolve(process.cwd(), 'uploads'),
+  /** Web app address, for links sent to people without a login (the consignee's delivery link). */
+  appUrl: (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, ''),
+  /** Signs delivery-code hashes. Required in production; a fixed value elsewhere. */
+  deliveryOtpSecret: process.env.DELIVERY_OTP_SECRET || (isProduction ? '' : 'dev-delivery-otp-secret'),
+  /** SMS gateway (POST {to, message}); empty = no SMS (development shows the text instead). */
+  smsWebhookUrl: process.env.SMS_WEBHOOK_URL || '',
+  smsWebhookToken: process.env.SMS_WEBHOOK_TOKEN || '',
   integrationKey: process.env.INTEGRATION_KEY || (isProduction ? '' : 'dev-integration-key'),
   /** Shipper chat assistant on Azure OpenAI; without endpoint and key the assistant answers 503. */
   azureOpenAi: {

@@ -20,7 +20,7 @@ test.describe('Bulk upload: templates', () => {
     ['carriers', 'Carriers', HEAD.carriers],
     ['rate-cards', 'Rate cards', HEAD.rateCards],
     ['lanes', 'Lanes', HEAD.lanes],
-    ['addresses', 'Addresses', HEAD.addresses],
+    ['addresses', 'Locations', HEAD.addresses],
     ['bookings', 'Shipments', HEAD.bookings],
   ];
   for (const [kind, title, heads] of screens) {
@@ -277,9 +277,9 @@ test.describe('Bulk upload: addresses', () => {
     const names = async () => ((await (await c.get('/addresses')).json()).addresses as any[]);
     const before = (await names()).length;
     const x = await xlsxFile(HEAD.addresses, [
-      [`Bulk Pick ${t}`, 'Salem', 'Plot 1 Industrial Estate', 'Pickup', 'S Rao', mobile(), '9am-6pm'],
-      [`Bulk Drop ${t}`, 'Erode', 'Plot 2', 'Drop'],
-      [`Bulk Both ${t}`, 'Trichy', 'Plot 3', 'Pickup and drop'],
+      [`Bulk Pick ${t}`, 'Pickup', 'Sunrise Foods Pvt Ltd', '33AABCS1234F1Z5', 'S Rao', mobile(), 'Plot 1 Industrial Estate', 'Salem', 'Tamil Nadu', '636005'],
+      [`Bulk Drop ${t}`, 'Delivery', 'Erode Mart', '', '', '', 'Plot 2', 'Erode', 'Tamil Nadu', '638001'],
+      [`Bulk Both ${t}`, 'Both', 'Trichy Traders', '', '', '', 'Plot 3', 'Trichy', 'tamil nadu', '620001'],
     ]);
     expect((await imp(c, 'addresses', x)).summary).toEqual({ created: 3, updated: 0, skipped: 0, failed: 0 });
     const list = await names();
@@ -291,24 +291,30 @@ test.describe('Bulk upload: addresses', () => {
     expect((await names()).length).toBe(before + 3);
 
     const v = csvFile(HEAD.addresses, [
-      [`Csv Ok ${t}`, 'Madurai', 'Plot 9', 'Pickup'], // 2
-      ['', 'Madurai', 'Plot 9', 'Pickup'], // 3 name
-      [`Csv NoCity ${t}`, '', 'Plot 9', 'Pickup'], // 4 city
-      [`Csv NoLine ${t}`, 'Madurai', '', 'Pickup'], // 5 street
-      [`Csv BadType ${t}`, 'Madurai', 'Plot 9', 'Sideways'], // 6 type
-      [`Csv BadMob ${t}`, 'Madurai', 'Plot 9', 'Drop', '', '123'], // 7 mobile
-      [`csv ok ${t}`, 'Madurai', 'Plot 9', 'Drop'], // 8 same as row 2
+      [`Csv Ok ${t}`, 'Pickup', 'Madurai Mills', '', '', '', 'Plot 9', 'Madurai', 'Tamil Nadu', '625008'], // 2
+      ['', 'Pickup', 'Madurai Mills', '', '', '', 'Plot 9', 'Madurai', 'Tamil Nadu', '625008'], // 3 name
+      [`Csv NoCity ${t}`, 'Pickup', 'Madurai Mills', '', '', '', 'Plot 9', '', 'Tamil Nadu', '625008'], // 4 city
+      [`Csv NoLine ${t}`, 'Pickup', 'Madurai Mills', '', '', '', '', 'Madurai', 'Tamil Nadu', '625008'], // 5 street
+      [`Csv BadType ${t}`, 'Sideways', 'Madurai Mills', '', '', '', 'Plot 9', 'Madurai', 'Tamil Nadu', '625008'], // 6 type
+      [`Csv BadMob ${t}`, 'Delivery', 'Madurai Mills', '', '', '123', 'Plot 9', 'Madurai', 'Tamil Nadu', '625008'], // 7 mobile
+      [`csv ok ${t}`, 'Delivery', 'Madurai Mills', '', '', '', 'Plot 9', 'Madurai', 'Tamil Nadu', '625008'], // 8 same as row 2
+      [`Csv NoCompany ${t}`, 'Delivery', '', '', '', '', 'Plot 9', 'Madurai', 'Tamil Nadu', '625008'], // 9 company
+      [`Csv BadPlace ${t}`, 'Delivery', 'Madurai Mills', '33AB', '', '', 'Plot 9', 'Madurai', 'Tamilnadu', '62500'], // 10 gstin, state, pin
+      [`Csv WrongGst ${t}`, 'Delivery', 'Madurai Mills', '29AABCS1234F1Z1', '', '', 'Plot 9', 'Madurai', 'Tamil Nadu', '625008'], // 11 GSTIN of Karnataka
     ]);
     const m = await check(c, 'addresses', v);
     const row = (n: number) => m.rows.find((r) => r.row === n)!;
     expect(row(2).status).toBe('NEW');
-    expect(cols(row(3))).toEqual(['Short name']);
+    expect(cols(row(3))).toEqual(['Location name']);
     expect(cols(row(4))).toEqual(['City']);
     expect(cols(row(5))).toEqual(['Street address']);
-    expect(cols(row(6))).toEqual(['Type']);
-    expect(cols(row(7))).toEqual(['Contact mobile']);
+    expect(cols(row(6))).toEqual(['Location type']);
+    expect(cols(row(7))).toEqual(['Mobile number']);
     expect(row(8).errors[0].message).toContain('row 2');
-    expect((await imp(c, 'addresses', v)).summary).toEqual({ created: 1, updated: 0, skipped: 0, failed: 6 });
+    expect(cols(row(9))).toEqual(['Company / consignee name']);
+    expect(cols(row(10)).sort()).toEqual(['GSTIN', 'PIN code', 'State']);
+    expect(cols(row(11))).toEqual(['GSTIN']);
+    expect((await imp(c, 'addresses', v)).summary).toEqual({ created: 1, updated: 0, skipped: 0, failed: 9 });
   });
 });
 
@@ -413,7 +419,7 @@ test.describe('Bulk upload: permissions', () => {
       expect((await exec.upload(`/${kind}/bulk/import`, f)).status(), kind).toBe(403);
       expect((await exec.get(`/${kind}/bulk/template?format=csv`)).status(), `${kind} template`).toBe(200);
     }
-    expect((await exec.upload('/addresses/bulk/check', csvFile(HEAD.addresses, [[`Exec ${uniq()}`, 'Salem', 'Plot', 'Drop']]))).status()).toBe(200);
+    expect((await exec.upload('/addresses/bulk/check', csvFile(HEAD.addresses, [[`Exec ${uniq()}`, 'Delivery', 'Salem Stores', '', '', '', 'Plot', 'Salem', 'Tamil Nadu', '636005']]))).status()).toBe(200);
     expect((await exec.upload('/bookings/bulk/check', csvFile(HEAD.bookings, [['', 'Ambattur DC', 'Hosur Plant', tomorrow(), '32ft MXL', 'Tea', 10, 'Cartons', '', '', '', '', 'No', 3, 20000]]))).status()).toBe(200);
   });
 

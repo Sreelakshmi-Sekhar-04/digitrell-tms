@@ -15,12 +15,14 @@ import { TextField } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
 import { Kpi } from '@/components/carrier/load/Kpi';
 import { QuoteForm } from '@/components/carrier/load/QuoteForm';
+import { CounterOfferForm } from '@/components/carrier/load/CounterOfferForm';
 
 /**
  * The shipper's request to this carrier. Three cases:
  * - CONTRACT (or older one-by-one): the contract rate is fixed; Accept awards at once, or Pass.
  * - BROADCAST, contract carrier: agrees its contract rate (a quote; the shipper awards) or passes.
- * - BROADCAST, no contract rate: the carrier prices it in the QuoteForm, or passes.
+ * - BROADCAST, no contract rate: the carrier prices it in the QuoteForm, sends a counter offer (price with
+ *   a reason), or passes.
  */
 export function OfferPanel({ load, onDone }: { load: LoadDetail; onDone: () => void }) {
   const { user } = useAuth();
@@ -31,6 +33,10 @@ export function OfferPanel({ load, onDone }: { load: LoadDetail; onDone: () => v
   const sent = load.panel === 'quoted';
   const canAnswer = hasRole(user, 'OWNER', 'TRAFFIC_MANAGER');
   const [passing, setPassing] = useState(false);
+  // Broadcast, no contract rate: a counter offer (freight, charges, reason, remarks) instead of a plain quote.
+  const [countering, setCountering] = useState(false);
+  const [requoting, setRequoting] = useState(false);
+  const countered = quoting ? (o.myQuote?.counter ?? null) : null;
   const [reason, setReason] = useState('');
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -83,7 +89,9 @@ export function OfferPanel({ load, onDone }: { load: LoadDetail; onDone: () => v
           <h2 className="text-lg font-bold">{title}</h2>
           <p className="mt-1 text-sm text-ink-muted">{intro}</p>
         </div>
-        <Chip tone={sent ? 'progress' : 'action'}>{sent ? 'Quote sent' : quoting ? 'Quote needed' : 'Reply needed'}</Chip>
+        <Chip tone={sent ? 'progress' : 'action'}>
+          {sent ? (countered ? 'Counter offer sent' : 'Quote sent') : quoting ? 'Quote needed' : 'Reply needed'}
+        </Chip>
       </div>
       {!quoting && (
         <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -136,14 +144,49 @@ export function OfferPanel({ load, onDone }: { load: LoadDetail; onDone: () => v
             Back
           </Button>
         </div>
+      ) : countering ? (
+        <CounterOfferForm
+          load={load}
+          onCancel={() => setCountering(false)}
+          onDone={() => {
+            setCountering(false);
+            setRequoting(false);
+            onDone();
+          }}
+        />
+      ) : quoting && countered && !requoting ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="w-full rounded-xl bg-brand-soft px-4 py-3 text-sm" role="status">
+            <p className="font-semibold">
+              Your counter offer: <span className="tabular">{rupees(o.myQuote?.amount)}</span>
+              {countered.additionalCharges
+                ? ` (${rupees(countered.freight)} freight + ${rupees(countered.additionalCharges)} charges)`
+                : ''}
+            </p>
+            <p className="mt-0.5 text-ink-muted">Reason: {countered.reason}</p>
+            {o.myQuote?.note && <p className="mt-0.5 text-ink-muted">Remarks: {o.myQuote.note}</p>}
+          </div>
+          <Button onClick={() => setCountering(true)}>Change counter offer</Button>
+          <Button variant="secondary" onClick={() => setRequoting(true)}>
+            Send a quote instead
+          </Button>
+        </div>
       ) : quoting ? (
         <div className="space-y-4">
           <QuoteForm load={load} onDone={onDone} />
-          {!sent && (
-            <Button variant="secondary" onClick={() => setPassing(true)}>
-              Pass on this quote request
+          <div className="flex flex-wrap items-center gap-3 border-t border-line-faint pt-4">
+            <Button variant="secondary" onClick={() => setCountering(true)}>
+              Counter offer
             </Button>
-          )}
+            {!sent && (
+              <Button variant="secondary" onClick={() => setPassing(true)}>
+                Pass on this quote request
+              </Button>
+            )}
+            <p className="w-full text-xs text-ink-muted">
+              A counter offer sends your freight, any additional charges and the reason for your price.
+            </p>
+          </div>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
@@ -154,7 +197,11 @@ export function OfferPanel({ load, onDone }: { load: LoadDetail; onDone: () => v
                 call(`/carrier/loads/${load.id}/accept`, undefined, () =>
                   toast(
                     broadcast
-                      ? { tone: 'success', title: `Quote sent at ${rupees(o.amount!)}.`, text: 'The shipper will award one carrier.' }
+                      ? {
+                          tone: 'success',
+                          title: `Quote sent at ${rupees(o.amount!)}.`,
+                          text: 'The shipper will award one carrier.',
+                        }
                       : { tone: 'success', title: 'You won this shipment. Assign a truck and driver.' },
                   ),
                 )

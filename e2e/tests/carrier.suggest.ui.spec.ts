@@ -45,9 +45,8 @@ test.describe('Carrier: new load alert and suggested truck and driver', () => {
     const feedSeen = page.waitForResponse((r) => r.url().endsWith('/notifications') && r.status() === 200);
     await page.goto('/carrier');
     await feedSeen;
-    // Home lists the earliest-deadline offers (at most 5) and links to all of them.
-    await expect(page.getByTestId('home-offers')).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId('home-offers').getByRole('link', { name: 'View' }).first()).toBeVisible();
+    // Home lists waiting offers under "Needs your action".
+    await expect(page.getByTestId('action-row').first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('status').filter({ hasText: trip.number })).toHaveCount(0);
 
     // Accept from the load page: the assign form opens with the suggested truck and its usual driver.

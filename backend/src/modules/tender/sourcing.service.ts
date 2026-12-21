@@ -3,6 +3,8 @@ import { prisma } from '../../lib/prisma';
 import { toNumber } from '../../utils/number.utils';
 import { isoDate } from '../../utils/format.utils';
 import { normCity } from '../../constants/city.constants';
+import { ANY_TRUCK } from '../masters/vehicle-type.service';
+import { capacityFor, type CarrierCapacity } from '../masters/capacity.service';
 
 /*
  * Who can be asked to carry a load, for the two sourcing modes.
@@ -26,12 +28,18 @@ export interface ContractLine {
   performance: CarrierPerf;
 }
 
-/** Lane for this city pair and truck type; cities compare through normCity ("Cochin" = "Kochi"). */
+/**
+ * Lane for this city pair and truck type; cities compare through normCity ("Cochin" = "Kochi").
+ * A lane for this exact truck type wins over an "Any truck type" lane on the same cities.
+ */
 export async function findLane(shipperId: string, origin: string, destination: string, truckType: string) {
-  const lanes = await prisma.lane.findMany({ where: { shipperId, isActive: true, truckType } });
+  const lanes = await prisma.lane.findMany({
+    where: { shipperId, isActive: true, truckType: { in: [truckType, ANY_TRUCK] } },
+  });
   const o = normCity(origin);
   const d = normCity(destination);
-  return lanes.find((l) => normCity(l.origin) === o && normCity(l.destination) === d) ?? null;
+  const onRoute = lanes.filter((l) => normCity(l.origin) === o && normCity(l.destination) === d);
+  return onRoute.find((l) => l.truckType === truckType) ?? onRoute[0] ?? null;
 }
 
 /**
@@ -96,6 +104,14 @@ export interface ContractOption {
   recommended: boolean;
   reason: string | null;
   overBudget: boolean;
+  /** Room left on the carrier's capacity commitment for this lane, vehicle and period; null = no commitment. */
+  capacity: CarrierCapacity | null;
+}
+
+/** contractChoice's result: carriers on offer, and those left out because their commitment is used up. */
+export interface ContractChoice {
+  carriers: ContractOption[];
+  full: { id: string; name: string; capacity: CarrierCapacity }[];
 }
 
 /** 0.6 * price score + 0.25 * on-time + 0.15 * accept rate; a missing record scores 50 on that part. */
@@ -116,14 +132,44 @@ export async function contractList(
   pickupDay: string,
   budget: number | null = null,
 ): Promise<ContractOption[]> {
+  return (await contractChoice(shipperId, origin, destination, truckType, pickupDay, budget)).carriers;
+}
+
+/**
+ * contractList for a CONTRACT booking when `capacity` is given: each carrier carries its capacity
+ * commitment for the lane, vehicle (and body type) and pickup day, and a carrier whose commitment is
+ * used up (and allows no extra) is left out into `full`. Carriers without a commitment stay on offer.
+ */
+export async function contractChoice(
+  shipperId: string,
+  origin: string,
+  destination: string,
+  truckType: string,
+  pickupDay: string,
+  budget: number | null = null,
+  capacity?: { bodyType: string | null },
+): Promise<ContractChoice> {
   const lines = await matchContractLines(shipperId, origin, destination, truckType, pickupDay);
   const best = new Map<string, ContractLine>();
   for (const l of lines) {
     const cur = best.get(l.carrierId);
     if (!cur || l.rate < cur.rate) best.set(l.carrierId, l);
   }
-  const list = [...best.values()];
-  if (!list.length) return [];
+  let list = [...best.values()];
+  const caps = capacity
+    ? await capacityFor(
+        prisma,
+        shipperId,
+        list.map((l) => l.carrierId),
+        { origin, destination, truckType, bodyType: capacity.bodyType },
+        pickupDay,
+      )
+    : new Map<string, CarrierCapacity>();
+  const full = list
+    .filter((l) => caps.get(l.carrierId)?.full)
+    .map((l) => ({ id: l.carrierId, name: l.carrierName, capacity: caps.get(l.carrierId)! }));
+  list = list.filter((l) => !caps.get(l.carrierId)?.full);
+  if (!list.length) return { carriers: [], full };
   const lowest = Math.min(...list.map((l) => l.rate));
   const options: ContractOption[] = list.map((l) => {
     const onTimePct = l.performance?.onTimePct ?? null;
@@ -140,6 +186,7 @@ export async function contractList(
       recommended: false,
       reason: null,
       overBudget: budget != null && l.rate > budget,
+      capacity: caps.get(l.carrierId) ?? null,
     };
   });
   options.sort((a, b) => a.rate - b.rate || b.score - a.score || a.name.localeCompare(b.name));
@@ -148,7 +195,7 @@ export async function contractList(
   const parts = [top.rate === lowest ? 'Lowest rate' : 'Best overall score'];
   if (top.onTimePct != null) parts.push(`${top.onTimePct}% on time`);
   top.reason = parts.join(', ');
-  return options;
+  return { carriers: options, full };
 }
 
 // ---------- broadcast list ----------

@@ -1,6 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { giveFleet } from './fleet.helpers';
 import { USERS, asUser, expect, loginUi, uniq } from './helpers';
+import { LOC } from './trips.helpers';
 
 /**
  * Shared steps for the five-step booking in the assistant (booking-steps ui and phone specs).
@@ -229,7 +230,7 @@ export async function ownRoute(request: import('@playwright/test').APIRequestCon
   const d = cap(letters());
   const other = cap(letters());
   const addr = async (name: string, city: string, kind: string) =>
-    (await (await anita.post('/addresses', { name: `${name} ${uniq()}`, city, line1: 'Test road', kind })).json()).address as { id: string; name: string; city: string };
+    (await (await anita.post('/addresses', { ...LOC, name: `${name} ${uniq()}`, city, line1: 'Test road', kind })).json()).address as { id: string; name: string; city: string };
   const pickup = await addr('Own pickup', o, 'PICKUP');
   const drop = await addr('Own drop', d, 'DROP');
   const otherDrop = await addr('Own other drop', other, 'DROP');

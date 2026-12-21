@@ -1,3 +1,4 @@
+import { fromRupeeInput, toRupeeInput } from '@/components/ui/Choice';
 import { MAX_WEIGHT_TONNES, WEIGHT_UNITS, emptyMaterial } from '@/constants/booking.constants';
 import type { BookingForm, MaterialLine, MaterialRow, WeightUnit } from '@/types/booking.types';
 
@@ -51,11 +52,15 @@ export const bookingBody = (form: BookingForm) => {
     receiverContact: receiverLine(form),
     weightTonnes: toTonnes(form.weight, form.weightUnit),
     budget: budgetNumber(form.budget) ?? undefined,
+    // Chosen under the suggested trucks; also decides which capacity commitments apply to a contract booking.
     bodyType: form.bodyType || undefined,
     sourcingMode: form.sourcingMode || undefined,
     carrierIds: form.sourcingMode === 'CONTRACT' ? form.carrierIds : undefined,
-    quoteWindowHours:
-      form.sourcingMode === 'BROADCAST' && form.quoteWindowHours ? Number(form.quoteWindowHours) : undefined,
+    quoteWindowHours: form.sourcingMode && form.quoteWindowHours ? Number(form.quoteWindowHours) : undefined,
+    deliveryType: form.deliveryType || undefined,
+    freightTerms: form.freightTerms || undefined,
+    riskType: form.riskType || undefined,
+    insuranceNote: form.insuranceNote?.trim() || undefined,
   };
 };
 
@@ -103,6 +108,24 @@ export const materialLine = (m: MaterialLine) =>
     m.dimensions ? ` (${m.dimensions.length}×${m.dimensions.width}×${m.dimensions.height} ${m.dimensions.unit})` : ''
   }`;
 
+/** "Inv SP/26/0871 · 04 Dec 2026 · ₹18,40,000 · 14,800 kg": a cargo line's LR details, '' when none. */
+export const materialLrLine = (m: MaterialLine) =>
+  [
+    m.invoice ? `Invoice ${m.invoice.number}` : '',
+    m.invoice?.date
+      ? new Date(`${m.invoice.date}T00:00:00Z`).toLocaleDateString('en-IN', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          timeZone: 'UTC',
+        })
+      : '',
+    m.invoice?.value != null ? `₹${m.invoice.value.toLocaleString('en-IN')}` : '',
+    m.weightKg != null ? `${m.weightKg.toLocaleString('en-IN')} kg` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
 /** A shipment's cargo lines, falling back to the material text on shipments booked before quantities were kept. */
 export const materialLines = (t: { material?: string | null; materials?: MaterialLine[] }) =>
   t.materials?.length ? t.materials.map(materialLine) : t.material ? [t.material] : [];
@@ -118,6 +141,10 @@ export const rowsFromLines = (lines: MaterialLine[] | undefined, fallbackName?: 
         width: m.dimensions ? String(m.dimensions.width) : '',
         height: m.dimensions ? String(m.dimensions.height) : '',
         dimUnit: m.dimensions?.unit ?? 'cm',
+        weightKg: m.weightKg != null ? String(m.weightKg) : '',
+        invoiceNo: m.invoice?.number ?? '',
+        invoiceDate: m.invoice?.date ?? '',
+        invoiceValue: m.invoice?.value != null ? toRupeeInput(String(m.invoice.value)) : '',
       }))
     : [{ ...emptyMaterial(), name: fallbackName ?? '' }];
 
@@ -132,6 +159,10 @@ export const materialsBody = (rows: MaterialRow[], oversized: boolean) =>
       ...(sized
         ? { dimensions: { length: r.length.trim(), width: r.width.trim(), height: r.height.trim(), unit: r.dimUnit } }
         : {}),
+      weightKg: r.weightKg?.trim() || undefined,
+      invoice: r.invoiceNo?.trim()
+        ? { number: r.invoiceNo.trim(), date: r.invoiceDate || undefined, value: fromRupeeInput(r.invoiceValue ?? '') }
+        : undefined,
     };
   });
 /** A form row as one line for the confirm step: "Biscuits – 500 Cartons (40×30×30 cm)". */
@@ -139,3 +170,67 @@ export const materialRowLine = (r: MaterialRow) => {
   const sized = [r.length, r.width, r.height].every((x) => x.trim());
   return `${r.name.trim()} – ${r.packageQty.trim()} ${r.packageUnit}${sized ? ` (${r.length}×${r.width}×${r.height} ${r.dimUnit})` : ''}`;
 };
+
+/** The declared total in kg (any unit), or null when nothing usable is typed. */
+export const declaredKg = (weight: string, unit: WeightUnit): number | null => {
+  const t = toTonnes(weight, unit);
+  return t === '' || t <= 0 ? null : Math.round(t * 1000);
+};
+
+const lineKgOf = (s?: string) => {
+  const n = Number((s ?? '').replace(/,/g, '').trim());
+  return (s ?? '').trim() && Number.isFinite(n) && n > 0 ? n : null;
+};
+
+const kgText = (n: number) => `${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg`;
+
+export type WeightCheck =
+  | { kind: 'none' }
+  | { kind: 'incomplete'; missing: number[]; message: string }
+  | { kind: 'over'; message: string }
+  | { kind: 'under'; message: string }
+  | { kind: 'match' };
+
+/**
+ * Compares the actual weights on the material lines with the declared total (both in kg).
+ * A line without a weight gives "incomplete", never a mismatch; nothing is ever changed.
+ */
+export function compareWeights(materials: MaterialRow[], declared: number | null): WeightCheck {
+  const kgs = materials.map((m) => lineKgOf(m.weightKg));
+  if (kgs.every((k) => k == null)) return { kind: 'none' };
+  const missing = kgs.flatMap((k, i) => (k == null ? [i + 1] : []));
+  if (missing.length) {
+    const which = missing.length === 1 ? `line ${missing[0]}` : `lines ${missing.join(', ')}`;
+    return {
+      kind: 'incomplete',
+      missing,
+      message: `Actual weight missing on ${which}. Add it to compare with the declared total.`,
+    };
+  }
+  if (declared == null) return { kind: 'none' };
+  const sum = Math.round(kgs.reduce<number>((s, k) => s + (k ?? 0), 0) * 100) / 100;
+  const diff = Math.round(Math.abs(declared - sum) * 100) / 100;
+  if (diff === 0) return { kind: 'match' };
+  const both = `Actual weights add up to ${kgText(sum)}; declared total is ${kgText(declared)}`;
+  return sum > declared
+    ? { kind: 'over', message: `${both}. The lines weigh ${kgText(diff)} more than the declared total. Raise the total or correct the lines.` }
+    : { kind: 'under', message: `${both} (${kgText(diff)} less). Check this is right; nothing has been changed.` };
+}
+
+/** Invoice numbers that appear on several lines with a different date or value: returns those numbers. */
+export function conflictingInvoices(materials: MaterialRow[]): string[] {
+  const seen = new Map<string, Set<string>>();
+  const bad = new Set<string>();
+  for (const m of materials) {
+    const no = (m.invoiceNo ?? '').trim().toLowerCase();
+    if (!no) continue;
+    const sig = `${m.invoiceDate ?? ''}|${(m.invoiceValue ?? '').replace(/,/g, '')}`;
+    const set = seen.get(no) ?? new Set<string>();
+    set.add(sig);
+    seen.set(no, set);
+    if (set.size > 1) bad.add(no);
+  }
+  return materials
+    .map((m) => (m.invoiceNo ?? '').trim())
+    .filter((n, i, a) => bad.has(n.toLowerCase()) && a.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === i);
+}

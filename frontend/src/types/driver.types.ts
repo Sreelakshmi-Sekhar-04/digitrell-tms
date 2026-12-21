@@ -1,3 +1,5 @@
+import type { DeliveryCodeStatus } from '@/types/carrier.types';
+
 /** Shapes of /api/driver (see docs/carrier/driver-app.md). The API sends no money, shipper or other-driver data. */
 
 export type DriverGroup = 'current' | 'upcoming' | 'recent';
@@ -53,6 +55,8 @@ export interface DriverTrip {
   lrNumber: string | null;
   ewayBillNumber: string | null;
   steps: { reachedPickup: boolean; reachedDrop: boolean };
+  /** The consignee's delivery code while the truck is at the drop: status only, never the code. */
+  deliveryCode: DeliveryCodeStatus | null;
   allowed: DriverAllowed;
   acknowledgedAt: string | null;
 }

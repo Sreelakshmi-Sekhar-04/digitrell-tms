@@ -3,11 +3,18 @@ import { prisma } from '../../lib/prisma';
 import { Validator } from '../../validation/validator';
 import { HttpError } from '../../errors/http-error';
 import { audit } from '../../lib/audit';
-import { truckTypeNames } from '../masters/vehicle-type.service';
+import { bodyTypeNames, truckTypeNames } from '../masters/vehicle-type.service';
 import { istToday } from '../../utils/date.utils';
 import { getPolicy } from '../policies/policy.service';
 import { broadcastRows, contractRows, noContractRate, offerCandidates, offerRows } from '../tender/tender.service';
-import { broadcastEligible, contractList, findLane, type BroadcastEligible } from '../tender/sourcing.service';
+import {
+  broadcastEligible,
+  contractChoice,
+  findLane,
+  type BroadcastEligible,
+  type ContractChoice,
+  type ContractOption,
+} from '../tender/sourcing.service';
 import { notifyOfferToCarrier } from '../notifications/notification.service';
 import { toCarrierOptions, toLaneRef } from './booking.mapper';
 import { bookingTemplates } from './booking-templates.service';
@@ -38,7 +45,7 @@ export interface LeftOut {
  */
 export async function nearestFreeDays(
   companyId: string,
-  q: { mode: 'CONTRACT' | 'BROADCAST'; origin: string; destination: string; truckType: string; day: string; weight: number | null; only?: string[] },
+  q: { mode: 'CONTRACT' | 'BROADCAST'; origin: string; destination: string; truckType: string; day: string; weight: number | null; bodyType?: string | null; only?: string[] },
 ): Promise<string[]> {
   const days = Array.from({ length: FREE_DAYS_AHEAD }, (_, i) => addDays(q.day, i + 1)).filter(
     (d) => Date.parse(d) - Date.parse(istToday()) <= MAX_DAYS_AHEAD * DAY_MS,
@@ -46,7 +53,7 @@ export async function nearestFreeDays(
   const lists = await Promise.all(
     days.map(async (d) => {
       if (q.mode === 'CONTRACT')
-        return (await contractList(companyId, q.origin, q.destination, q.truckType, d)).map((c) => c.id).filter((id) => !q.only || q.only.includes(id));
+        return (await contractChoice(companyId, q.origin, q.destination, q.truckType, d, null, { bodyType: q.bodyType ?? null })).carriers.map((c) => c.id).filter((id) => !q.only || q.only.includes(id));
       return (await broadcastEligible(companyId, q.origin, q.destination, q.truckType, d)).carriers.map((c) => c.carrierId);
     }),
   );
@@ -99,16 +106,22 @@ export async function readBooking(body: Record<string, unknown>, companyId: stri
   const mode = sourcing.sourcingMode;
   const budget = sourcing.budget;
   let candidates: Awaited<ReturnType<typeof offerCandidates>> = [];
-  let chosen: Awaited<ReturnType<typeof contractList>> = [];
+  let chosen: ContractOption[] = [];
   let broadcast: BroadcastEligible | null = null;
   // Carriers with no free truck and driver that day are never asked; `leftOut` is what the shipper may be told about.
   let leftOut: LeftOut[] = [];
   let leftOutUsual = 0;
   if (mode === 'CONTRACT') {
-    const list = await contractList(companyId, pickup!.city, drop!.city, truckType!, pickupDate!, budget);
+    const choice = await contractChoice(companyId, pickup!.city, drop!.city, truckType!, pickupDate!, budget, {
+      bodyType: f.bodyType,
+    });
+    const list = choice.carriers;
+    if (!list.length && choice.full.length) throw new HttpError(400, 'NO_CAPACITY', capacityFullMessage(choice.full));
     if (!list.length) throw noContractRate(pickup!.city, drop!.city, truckType!);
     const ok = new Set(list.map((c) => c.id));
-    if (sourcing.carrierIds.some((id) => !ok.has(id)))
+    const fullChosen = choice.full.filter((c) => sourcing.carrierIds.includes(c.id));
+    if (fullChosen.length) v.fail('carrierIds', `${capacityFullMessage(fullChosen)} Refresh and choose again.`);
+    else if (sourcing.carrierIds.some((id) => !ok.has(id)))
       v.fail('carrierIds', 'A chosen carrier has no valid contract rate for this load. Refresh and choose again.');
     v.done();
     const wanted = list.filter((c) => sourcing.carrierIds.includes(c.id));
@@ -118,7 +131,7 @@ export async function readBooking(body: Record<string, unknown>, companyId: stri
     leftOut = wanted.filter((c) => !open.has(c.id)).map((c) => ({ id: c.id, name: c.name, rate: c.rate, usual: free.usual.has(c.id) }));
     leftOutUsual = leftOut.filter((c) => c.usual).length;
     if (wanted.length && !chosen.length)
-      throw await noFreeCarrier(companyId, { mode: 'CONTRACT', origin: pickup!.city, destination: drop!.city, truckType: truckType!, day: pickupDate!, weight: f.weight, only: wanted.map((c) => c.id) });
+      throw await noFreeCarrier(companyId, { mode: 'CONTRACT', origin: pickup!.city, destination: drop!.city, truckType: truckType!, day: pickupDate!, weight: f.weight, bodyType: f.bodyType, only: wanted.map((c) => c.id) });
   } else if (mode === 'BROADCAST') {
     broadcast = await broadcastEligible(companyId, pickup!.city, drop!.city, truckType!, pickupDate!);
     if (!broadcast.count)
@@ -157,6 +170,11 @@ export async function readBooking(body: Record<string, unknown>, companyId: stri
     materials,
     oversized,
     weight,
+    // Consignment terms for the LR: the booking's own choice, else the shipper's policy default.
+    deliveryType: f.deliveryType ?? 'DOOR',
+    freightTerms: f.freightTerms ?? policy.freightTerms,
+    riskType: f.riskType ?? policy.riskType,
+    insuranceNote: f.insuranceNote ?? policy.insuranceNote,
     receiverContact: f.receiverContact,
     reference: f.reference,
     notes: f.notes,
@@ -164,6 +182,18 @@ export async function readBooking(body: Record<string, unknown>, companyId: stri
     deliveryOrderNo: f.deliveryOrderNo,
     respondHours: sourcing.quoteWindowHours ?? policy.quoteWindowHours,
   };
+}
+
+const PERIOD_WORD: Record<string, string> = { DAILY: 'daily', WEEKLY: 'weekly', MONTHLY: 'monthly' };
+
+/** "Ravi Roadlines has used its weekly capacity commitment (5 of 5 trucks, 2026-12-14 to 2026-12-20)." */
+function capacityFullMessage(full: ContractChoice['full']) {
+  return full
+    .map(
+      (c) =>
+        `${c.name} has used its ${PERIOD_WORD[c.capacity.period] ?? ''} capacity commitment (${c.capacity.allocated} of ${c.capacity.committed} ${c.capacity.unit === 'SHIPMENTS' ? 'shipments' : 'trucks'}, ${c.capacity.from === c.capacity.to ? c.capacity.from : `${c.capacity.from} to ${c.capacity.to}`}).`,
+    )
+    .join(' ');
 }
 
 /** The query values of GET /lane-info, as sent by the form. */
@@ -175,6 +205,8 @@ export interface LaneInfoQuery {
   budget?: string;
   /** Tonnes: a truck too small for it does not count as free. */
   weightTonnes?: string | number;
+  /** Body type chosen on the form; capacity commitments for a body type only count that body type. */
+  bodyType?: string;
 }
 
 /**
@@ -193,20 +225,24 @@ export async function laneInfo(companyId: string, q: LaneInfoQuery) {
     return {
       ready: false,
       lane: null,
-      contract: { carriers: [] as never[], unfree: [] as string[], away: [] as string[] },
+      contract: { carriers: [] as never[], full: [] as ContractChoice['full'], unfree: [] as string[], away: [] as string[] },
       broadcast: { count: 0, contractCount: 0, notJoined: 0 },
       noContractRate: false,
+      noCapacity: false,
       leftOut: 0,
       unavailable: null as null | { message: string; freeDays: string[] },
     };
   const day = /^\d{4}-\d{2}-\d{2}$/.test(q.pickupDate) ? q.pickupDate : istToday();
   const n = Number(String(q.budget ?? '').replace(/[,₹\s]/g, ''));
   const budget = q.budget && Number.isFinite(n) && n > 0 ? n : null;
-  const [everyone, all, lane] = await Promise.all([
-    contractList(companyId, pickup.city, drop.city, truckType, day, budget),
+  const bodyType = q.bodyType && bodyTypeNames().includes(q.bodyType) ? q.bodyType : null;
+  // `choice.full` is left out first (capacity commitment used up); the rest must also have a free truck and driver.
+  const [choice, all, lane] = await Promise.all([
+    contractChoice(companyId, pickup.city, drop.city, truckType, day, budget, { bodyType }),
     broadcastEligible(companyId, pickup.city, drop.city, truckType, day),
     findLane(companyId, pickup.city, drop.city, truckType),
   ]);
+  const everyone = choice.carriers;
   // Only carriers with a free truck and driver that day; what is shown is the carriers, never their trucks or drivers.
   const w = Number(q.weightTonnes);
   const free = await freeCarriers(companyId, all.carriers.map((c) => c.carrierId), truckType, Number.isFinite(w) && w > 0 ? w : null);
@@ -225,16 +261,23 @@ export async function laneInfo(companyId: string, q: LaneInfoQuery) {
     lane: toLaneRef(lane),
     route: { origin: pickup.city, destination: drop.city, truckType },
     // `unfree` (with the reason) only for carriers this shipper has worked with; any other is `away`, no reason given.
+    // `full`: carriers whose capacity commitment for the period is used up.
     contract: {
       carriers,
+      full: choice.full.map((c) => ({ id: c.id, name: c.name, capacity: c.capacity })),
       unfree: everyone.filter((c) => !open.has(c.id) && free.usual.has(c.id)).map((c) => c.id),
       away: everyone.filter((c) => !open.has(c.id) && !free.usual.has(c.id)).map((c) => c.id),
     },
     broadcast: { count: bc.count, contractCount: bc.contractCount, notJoined: bc.notJoined },
-    noContractRate: everyone.length === 0,
+    noContractRate: everyone.length === 0 && choice.full.length === 0,
+    noCapacity: everyone.length === 0 && choice.full.length > 0,
     leftOut,
     unavailable,
-    message: everyone.length ? unavailable?.message ?? null : noContractRate(pickup.city, drop.city, truckType).message,
+    message: everyone.length
+      ? unavailable?.message ?? null
+      : choice.full.length
+        ? `${capacityFullMessage(choice.full)} Use Broadcast to ask other carriers.`
+        : noContractRate(pickup.city, drop.city, truckType).message,
   };
 }
 
@@ -295,9 +338,18 @@ export async function previewBooking(companyId: string, body: Record<string, unk
     // Usual carriers left out because they have no free truck and driver that day (a count only; others are never mentioned).
     leftOut: b.leftOutUsual,
     leftOutNames: b.leftOut.filter((c) => c.usual).map((c) => c.name),
+    consignment: {
+      deliveryType: b.deliveryType,
+      freightTerms: b.freightTerms,
+      riskType: b.riskType,
+      insuranceNote: b.insuranceNote,
+    },
   };
   if (b.sourcingMode === 'CONTRACT')
-    return { ...base, offeredTo: b.chosen.map((c) => ({ id: c.id, name: c.name, rate: c.rate, transitDays: c.transitDays })) };
+    return {
+      ...base,
+      offeredTo: b.chosen.map((c) => ({ id: c.id, name: c.name, rate: c.rate, transitDays: c.transitDays })),
+    };
   if (b.sourcingMode === 'BROADCAST')
     return {
       ...base,
@@ -341,6 +393,10 @@ export async function insertTrip(
       oversized: b.oversized,
       materials: { create: toMaterialCreates(b.materials) },
       weightKg: new Prisma.Decimal(Math.round(b.weight * 1000)),
+      deliveryType: b.deliveryType,
+      freightTerms: b.freightTerms,
+      riskType: b.riskType,
+      insuranceNote: b.insuranceNote,
       receiverContact: b.receiverContact,
       reference: b.reference,
       notes: b.notes,
@@ -380,9 +436,13 @@ export async function recordNewTrip(
     { tripId: trip.id },
   );
   if (mode) {
-    const names =
-      mode === 'CONTRACT' ? b.chosen.map((c) => c.name) : b.broadcast!.carriers.map((c) => c.carrierName);
-    await audit('tender-agent', 'QUOTES_REQUESTED', { mode, carriers: names, hours: b.respondHours }, { tripId: trip.id });
+    const names = mode === 'CONTRACT' ? b.chosen.map((c) => c.name) : b.broadcast!.carriers.map((c) => c.carrierName);
+    await audit(
+      'tender-agent',
+      'QUOTES_REQUESTED',
+      { mode, carriers: names, hours: b.respondHours },
+      { tripId: trip.id },
+    );
     const ids = mode === 'CONTRACT' ? b.chosen.map((c) => c.id) : b.broadcast!.carriers.map((c) => c.carrierId);
     for (const id of ids) await notifyOfferToCarrier(trip.id, id);
     return;
@@ -415,7 +475,12 @@ export async function createTrip(b: ReadBooking, user: { id: string; companyId: 
 export async function createBooking(companyId: string, userId: string, body: Record<string, unknown>) {
   const b = await readBooking(body, companyId, { reportingRequired: true, sourcing: true });
   const { trip, first } = await createTrip(b, { id: userId, companyId });
-  const common = { id: trip.id, number: trip.number, sourcingMode: trip.sourcingMode, quoteDeadline: trip.quoteDeadline };
+  const common = {
+    id: trip.id,
+    number: trip.number,
+    sourcingMode: trip.sourcingMode,
+    quoteDeadline: trip.quoteDeadline,
+  };
   if (b.sourcingMode === 'CONTRACT')
     return {
       trip: { ...common, offeredTo: b.chosen.map((c) => ({ id: c.id, name: c.name, rate: c.rate })), leftOut: b.leftOutUsual },

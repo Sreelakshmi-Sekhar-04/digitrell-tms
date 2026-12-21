@@ -10,7 +10,7 @@ const validDocs = { rcExpiry: day(900), insuranceExpiry: day(300), permitExpiry:
 /** A random valid registration number that won't collide between runs. */
 const truckNo = () => `TN${String(10 + Math.floor(Math.random() * 89))}ZZ${String(1000 + Math.floor(Math.random() * 8999))}`;
 const mobile = () => `+9197${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
-const licence = () => `TN09${String(Math.floor(Math.random() * 1e11)).padStart(11, '0')}`;
+const licence = () => `TN09${2010 + Math.floor(Math.random() * 10)}${String(1 + Math.floor(Math.random() * 9e6)).padStart(7, '0')}`;
 
 test.describe('Carrier fleet API: trucks', () => {
   test('seeded trucks show status from their documents', async ({ request }) => {
@@ -49,6 +49,28 @@ test.describe('Carrier fleet API: trucks', () => {
     const dup = await divya.post('/carrier/trucks', { number: n, truckType: '32ft MXL', ownership: 'OWN', ...validDocs });
     expect(dup.status()).toBe(409);
     expect((await dup.json()).error.fields.number).toContain('already added');
+  });
+
+  test('truck number rules: state code, RTO, number, Bharat series, characters', async ({ request }) => {
+    const divya = await asUser(request, USERS.carrierTraffic);
+    const errorFor = async (number: string) =>
+      (await (await divya.post('/carrier/trucks', { number, truckType: '32ft MXL', ownership: 'OWN', ...validDocs })).json()).error?.fields?.number ?? '';
+    expect(await errorFor('XX09BX4471')).toContain('not an Indian state code');
+    expect(await errorFor('TN00BX4471')).toContain('RTO code');
+    expect(await errorFor('TN09BX0000')).toContain('0000');
+    expect(await errorFor('TN09@BX4471')).toContain('"@"');
+    expect(await errorFor('TN09/BX4471')).toContain('"/"');
+    expect(await errorFor('TN09BXYZ4471')).toContain('as on the RC');
+    expect(await errorFor('20BH1234AA')).toContain('Bharat series year');
+    expect(await errorFor('22BH1234AI')).toContain('I or O');
+
+    // A 1-digit RTO is stored as 2 digits, so both spellings are the same truck.
+    const rto = 1 + Math.floor(Math.random() * 9);
+    const tail = `ZQ${String(1000 + Math.floor(Math.random() * 8999))}`;
+    const res = await divya.post('/carrier/trucks', { number: `ka-${rto} ${tail}`, truckType: '32ft MXL', ownership: 'OWN', ...validDocs });
+    expect(res.status()).toBe(201);
+    expect((await res.json()).truck.number).toBe(`KA 0${rto} ZQ ${tail.slice(2)}`);
+    expect(await errorFor(`KA0${rto}${tail}`)).toContain('already added');
   });
 
   test('validation: number format, type, ownership, every document date, attached owner', async ({ request }) => {
@@ -120,6 +142,22 @@ test.describe('Carrier fleet API: drivers', () => {
     const { driver } = await ok.json();
     expect(driver).toMatchObject({ status: 'FREE', upi: { id: 'new.driver@oksbi', verified: false, pending: null } });
     expect((await divya.post('/carrier/drivers', { name: 'Twin', phone, licenceNumber: licence(), licenceClass: 'HGV', licenceExpiry: day(700) })).status()).toBe(409);
+
+    // Older state formats (e.g. Kerala) are shorter and may carry slashes.
+    const oldKl = `${Math.floor(Math.random() * 90) + 10}/${Math.floor(Math.random() * 9e4) + 1e4}/2005`;
+    const old = await divya.post('/carrier/drivers', { name: `Old Dl ${uniq()}`, phone: mobile(), licenceNumber: oldKl, licenceClass: 'HGV', licenceExpiry: day(700) });
+    expect(old.status()).toBe(201);
+    expect((await old.json()).driver.licenceNumber).toBe(oldKl);
+
+    // Spaces and hyphens are dropped and letters capitalised; an unknown state code or a future year is refused.
+    const spaced = await divya.post('/carrier/drivers', { name: `Sp Dl ${uniq()}`, phone: mobile(), licenceNumber: 'kl-07 / 23456 / 2011', licenceClass: 'HGV', licenceExpiry: day(700) });
+    if (spaced.status() === 201) expect((await spaced.json()).driver.licenceNumber).toBe('KL07/23456/2011');
+    else expect(spaced.status()).toBe(409); // already saved by an earlier run
+    for (const licenceNumber of ['XX0920190012345', 'TN0920990012345']) {
+      const res = await divya.post('/carrier/drivers', { name: `Bad Dl ${uniq()}`, phone: mobile(), licenceNumber, licenceClass: 'HGV', licenceExpiry: day(700) });
+      expect(res.status()).toBe(400);
+      expect(Object.keys((await res.json()).error.fields)).toEqual(['licenceNumber']);
+    }
   });
 
   test('UPI change needs a second person; the requester cannot approve it', async ({ request }) => {

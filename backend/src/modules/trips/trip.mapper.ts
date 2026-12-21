@@ -7,6 +7,11 @@ import type { AuditLog } from '@prisma/client';
 import { ACTION_TEXT, AGENTS, GROUPS, OFFER_LABEL, REASON_SHOWN_FOR } from './trip.constants';
 import { toMaterialDtos } from './material.mapper';
 import { recommendationScore } from '../tender/sourcing.service';
+import { counterOf } from '../tender/carrier-quote.service';
+import { partyOf } from '../masters/address.mapper';
+import { consignmentOf } from '../documents/lr.mapper';
+import { deliveryCodeForShipper } from './delivery-code.service';
+import { bookedPackages } from './delivery.service';
 
 const fmtTime = (d: Date) =>
   d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: IST_TIME_ZONE });
@@ -64,6 +69,7 @@ export function nextStep(t: TripFull, podRule = 'DIGITAL'): string {
       return 'Invoice queried; waiting for the carrier';
     case 'ON_HOLD': {
       const ex = openException(t);
+      if (ex?.kind === 'REFUSED') return 'Delivery refused: decide what happens next';
       if (ex?.status === 'AWAITING_SHIPPER') return 'Approve or reject the proposed fix';
       const p = ex?.proposal as { label?: string } | null;
       return p?.label ? `Carrier fixing: ${p.label}` : 'Problem reported; carrier proposing a fix';
@@ -135,7 +141,9 @@ function lowestQuoted(t: TripFull): number | null {
 function quoteScore(q: TripFull['quotes'][number], lowest: number | null): number | null {
   if (lowest == null || q.amount == null || !PRICED.includes(q.status)) return null;
   const p = q.carrier.performance;
-  return Math.round(recommendationScore(toNumber(q.amount)!, lowest, p?.onTimePct ?? null, p?.acceptPct ?? null) * 10) / 10;
+  return (
+    Math.round(recommendationScore(toNumber(q.amount)!, lowest, p?.onTimePct ?? null, p?.acceptPct ?? null) * 10) / 10
+  );
 }
 
 export function tripDetail(
@@ -158,7 +166,16 @@ export function tripDetail(
     lastLocation: t.lastLocation,
     lastUpdateAt: t.lastUpdateAt,
     delivery: t.deliveredAt
-      ? { at: t.deliveredAt, goodQty: t.goodQty, damagedQty: t.damagedQty, remarks: t.deliveryRemarks }
+      ? {
+          at: t.deliveredAt,
+          goodQty: t.goodQty,
+          damagedQty: t.damagedQty,
+          shortQty: t.shortQty ?? 0,
+          remarks: t.deliveryRemarks,
+          consigneeRemarks: t.consigneeRemarks,
+          confirmedBy: t.deliveryCheckedBy,
+          booked: bookedPackages(t.materials),
+        }
       : null,
     pod: { ...podState(t, policy.podRule), acceptedAt: t.podAcceptedAt, hardCopyAt: t.podHardCopyAt },
     documents: t.documents
@@ -233,15 +250,19 @@ export function tripDetail(
       name: t.pickupAddress.name,
       city: t.pickupAddress.city,
       line1: t.pickupAddress.line1,
+      party: partyOf(t.pickupAddress),
     },
     drop: t.dropAddress && {
       id: t.dropAddress.id,
       name: t.dropAddress.name,
       city: t.dropAddress.city,
       line1: t.dropAddress.line1,
+      party: partyOf(t.dropAddress),
     },
     laneId: t.laneId,
     receiverContact: t.receiverContact,
+    consignment: consignmentOf(t),
+    deliveryCode: deliveryCodeForShipper(t),
     reference: t.reference,
     notes: t.notes,
     ...(t.budget != null ? { budget: toNumber(t.budget) } : {}),
@@ -272,6 +293,7 @@ export function tripDetail(
       validUntil: q.validUntil,
       transitDays: q.transitDays,
       note: q.note,
+      counter: counterOf(q),
       overBudget: t.budget != null && q.amount != null && toNumber(q.amount)! > toNumber(t.budget)!,
       onTimePct: q.carrier.performance?.onTimePct ?? null,
       acceptPct: q.carrier.performance?.acceptPct ?? null,
@@ -292,7 +314,12 @@ export function sourcingActions(t: TripFull) {
     // Pickup date cannot change once offers are tied to a sourcing mode: cancel and rebook.
     dateLocked: t.sourcingMode != null,
     /** An award waiting for approval: shown instead of the Award buttons. */
-    awardPending: ((): { approvalId: string; quoteId: string; carrier: string | null; amount: number | null } | null => {
+    awardPending: ((): {
+      approvalId: string;
+      quoteId: string;
+      carrier: string | null;
+      amount: number | null;
+    } | null => {
       const ap = t.approvals[0];
       if (!ap) return null;
       const p = ap.payload as { quoteId: string; amount?: number };
@@ -304,7 +331,8 @@ export function sourcingActions(t: TripFull) {
       };
     })(),
     canBroadcast: t.sourcingMode != null && closedOpen,
-    canAward: t.sourcingMode === 'BROADCAST' && live && t.approvals.length === 0 && t.quotes.some((q) => q.status === 'QUOTED'),
+    canAward:
+      t.sourcingMode === 'BROADCAST' && live && t.approvals.length === 0 && t.quotes.some((q) => q.status === 'QUOTED'),
   };
 }
 

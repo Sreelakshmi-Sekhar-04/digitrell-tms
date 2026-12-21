@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test, uniq } from './helpers';
 import { addDriver, addTruck, busyTrip, dbJson, giveFleet } from './fleet.helpers';
+import { LOC } from './trips.helpers';
 
 /**
  * Fast booking when no carrier has a free truck and driver on the chosen day: the chat says so, offers the nearest days
@@ -26,7 +27,7 @@ async function busyRoute(request: import('@playwright/test').APIRequestContext) 
   const o = cap(letters());
   const d = cap(letters());
   const addr = async (name: string, city: string, kind: string) =>
-    (await (await anita.post('/addresses', { name: `${name} ${uniq()}`, city, line1: 'Test road', kind })).json()).address as { name: string; city: string };
+    (await (await anita.post('/addresses', { ...LOC, name: `${name} ${uniq()}`, city, line1: 'Test road', kind })).json()).address as { name: string; city: string };
   const pickup = await addr('Free pickup', o, 'PICKUP');
   const drop = await addr('Free drop', d, 'DROP');
   const carrier = (await (await anita.post('/carriers', { name: `Day Carrier ${uniq()}`, phone: phone() })).json()).carrier as { id: string; name: string };

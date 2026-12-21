@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/Button';
 import { SelectField, TextField } from '@/components/ui/Field';
+import { LocationField } from '@/components/carrier/road/LocationField';
 import { toRupeeInput } from '@/components/ui/Choice';
 import { truckOptionText, useVehicleTypes } from '@/hooks/useVehicleTypes';
 import type { RateLineForm } from '@/types/master.types';
@@ -11,10 +12,12 @@ interface Props {
   onChange: (i: number, k: keyof Omit<RateLineForm, 'key'>, v: string) => void;
   onRemove: (i: number) => void;
   onAdd: () => void;
+  /** Cities already in use (saved addresses), suggested first. */
+  cities?: string[];
 }
 
 /** The rate rows of a rate card: lane, truck type, freight, detention and transit. */
-export function RateLinesEditor({ lines, errors, canManage, onChange, onRemove, onAdd }: Props) {
+export function RateLinesEditor({ lines, errors, canManage, onChange, onRemove, onAdd, cities }: Props) {
   const { truckTypes } = useVehicleTypes();
   return (
     <div>
@@ -36,21 +39,23 @@ export function RateLinesEditor({ lines, errors, canManage, onChange, onRemove, 
               )}
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <TextField
+              <LocationField
                 label="Pickup city"
                 required
-                list="rate-cities"
+                nameOnly
+                tripCities={cities}
                 value={l.origin}
-                onChange={(e) => onChange(i, 'origin', e.target.value)}
+                onChange={(v) => onChange(i, 'origin', v)}
                 error={errors[`lines.${i}.origin`]}
                 placeholder="e.g. Chennai"
               />
-              <TextField
+              <LocationField
                 label="Drop city"
                 required
-                list="rate-cities"
+                nameOnly
+                tripCities={cities}
                 value={l.destination}
-                onChange={(e) => onChange(i, 'destination', e.target.value)}
+                onChange={(v) => onChange(i, 'destination', v)}
                 error={errors[`lines.${i}.destination`]}
                 placeholder="e.g. Bengaluru"
               />

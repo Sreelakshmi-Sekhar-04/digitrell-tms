@@ -3,7 +3,7 @@ import { type APIRequestContext, type Page } from '@playwright/test';
 import { API_URL } from '../test-env';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
 import { awardedTrip, refs, setPolicy, shipperHead } from './trips.helpers';
-import { freshFleet } from './lr.helpers';
+import { deliveryCode, freshFleet } from './lr.helpers';
 
 // The driver's side on a 360 px phone: sign-in through the invite, My trips, the trip screen and the guided chat.
 test.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, allowedConsole: /status of 404/ }); // 404 = a trip that is not yours
@@ -177,6 +177,7 @@ test.describe('Driver app (phone)', () => {
     await expect(page.getByText('Enter the quantity delivered in good condition.')).toBeVisible();
     await page.getByLabel('Delivered in good condition').fill('220');
     await page.getByLabel('Damaged').fill('0');
+    await page.getByLabel('Delivery code').fill(await deliveryCode(request, trip.id));
     await shot(page, '8-delivered-form');
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByTestId('step-said')).toContainText('Delivered');

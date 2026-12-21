@@ -28,6 +28,13 @@ export const event = asyncHandler(async (req, res) => {
   res.json({ ok: true });
 });
 
+/** Sends the consignee a new delivery code. */
+export const resendCode = asyncHandler(async (req, res) => {
+  await service.resendCode(ctxOf(req), req.params.id);
+  res.json({ ok: true });
+});
+
+/** { goodQty, damagedQty, shortQty?, remarks?, otp }: the consignee's code is needed unless receipt is already confirmed. */
 export const delivered = asyncHandler(async (req, res) => {
   await service.deliver(ctxOf(req), req.params.id, v.parseDelivered(bodyOf(req)));
   res.json({ ok: true });

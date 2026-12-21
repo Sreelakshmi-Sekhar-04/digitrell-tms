@@ -13,6 +13,7 @@ export const toLaneView = (l: LaneRow) => ({
   origin: l.origin,
   destination: l.destination,
   truckType: l.truckType,
+  distanceKm: l.distanceKm,
   isActive: l.isActive,
   carriers: l.carriers.map((lc) => lc.carrier),
 });

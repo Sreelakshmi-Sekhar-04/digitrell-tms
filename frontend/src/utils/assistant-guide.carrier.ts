@@ -168,7 +168,9 @@ async function loadList(intent: Extract<GuideIntent, { kind: 'cLoads' }>, user: 
     };
   }
   const shown = loads.slice(0, GUIDE_LIST_LIMIT);
-  const filterNote = intent.filter ? ` (${FILTER_LABEL[intent.filter.field].toLowerCase()} ${intent.filter.value})` : '';
+  const filterNote = intent.filter
+    ? ` (${FILTER_LABEL[intent.filter.field].toLowerCase()} ${intent.filter.value})`
+    : '';
   return {
     content: `${listText(loads.length, shown.length, 'shipments', filterNote)} Tap one and I’ll show what you can do with it.`,
     guide: {
@@ -225,7 +227,8 @@ async function search(q: string, user: Who): Promise<CarrierGuideReply> {
   };
 }
 
-const getLoad = (id: string) => api<{ load: LoadDetail }>(`/carrier/loads/${encodeURIComponent(id)}`).then((r) => r.load);
+const getLoad = (id: string) =>
+  api<{ load: LoadDetail }>(`/carrier/loads/${encodeURIComponent(id)}`).then((r) => r.load);
 
 const prep = (label: string, kind: string, args: GuideAction['args']): GuideOption => ({
   label,
@@ -262,7 +265,8 @@ export function loadOptions(l: LoadDetail, user: Who): GuideOption[] {
       break;
     case 'ready':
       if (!can(user, CARRIER_CAN.run) || !x) break;
-      if (!x.tracking.reachedPickup) out.push(prep('Reached pickup', 'ADD_TRIP_EVENT', { number: n, step: 'REACHED_PICKUP' }));
+      if (!x.tracking.reachedPickup)
+        out.push(prep('Reached pickup', 'ADD_TRIP_EVENT', { number: n, step: 'REACHED_PICKUP' }));
       else out.push(form('Loaded: start trip', l, 'loaded'));
       break;
     case 'transit':
@@ -321,7 +325,10 @@ async function loadDetail(id: string, user: Who): Promise<CarrierGuideReply> {
     add('Truck', [x.truckNumber, x.driverName].filter(Boolean).join(' · '));
     add('LR', x.lr?.number);
     add('ETA at drop', x.eta ? dateTimeIST(x.eta) : null);
-    add('Last location', x.lastLocation ? `${x.lastLocation}${x.lastUpdateAt ? ` (${dateTimeIST(x.lastUpdateAt)})` : ''}` : null);
+    add(
+      'Last location',
+      x.lastLocation ? `${x.lastLocation}${x.lastUpdateAt ? ` (${dateTimeIST(x.lastUpdateAt)})` : ''}` : null,
+    );
     if (x.tracking.events.length) add('Milestones', x.tracking.events.map((e) => e.label).join(' → '));
     if (x.exception)
       add(
@@ -329,9 +336,18 @@ async function loadDetail(id: string, user: Who): Promise<CarrierGuideReply> {
         `${x.exception.kind[0]}${x.exception.kind.slice(1).toLowerCase()}: ${x.exception.description} (${x.exception.status.replace(/_/g, ' ').toLowerCase()})`,
       );
     if (x.exception?.proposal?.label) add('Fix', x.exception.proposal.label);
-    if (x.deliveredAt) add('Delivered', `${dateTimeIST(x.deliveredAt)} · ${x.goodQty ?? 0} good, ${x.damagedQty ?? 0} damaged or short`);
-    if (x.pod) add('POD', x.pod.accepted ? 'Accepted' : x.pod.uploaded ? 'Uploaded, waiting for the shipper' : 'Not uploaded yet');
-    for (const c of x.claims) add(`Claim ${c.number}`, `${rupees(c.amount)} · ${CLAIM_STATUS_LABELS[c.status] ?? c.status}`);
+    if (x.deliveredAt)
+      add(
+        'Delivered',
+        `${dateTimeIST(x.deliveredAt)} · ${x.goodQty ?? 0} good, ${x.damagedQty ?? 0} damaged${x.shortQty ? `, ${x.shortQty} missing` : ''}`,
+      );
+    if (x.pod)
+      add(
+        'POD',
+        x.pod.accepted ? 'Accepted' : x.pod.uploaded ? 'Uploaded, waiting for the shipper' : 'Not uploaded yet',
+      );
+    for (const c of x.claims)
+      add(`Claim ${c.number}`, `${rupees(c.amount)} · ${CLAIM_STATUS_LABELS[c.status] ?? c.status}`);
     // Invoice amounts only for the roles that bill (owner, accounts).
     if (can(user, CARRIER_CAN.bill)) {
       if (x.invoice)
@@ -339,7 +355,8 @@ async function loadDetail(id: string, user: Who): Promise<CarrierGuideReply> {
           'Invoice',
           `${x.invoice.number} · ${rupees(x.invoice.total)} · ${x.invoice.paidAt ? `paid ${dateShort(x.invoice.paidAt)}` : `${x.invoice.status.toLowerCase()}, due ${dateShort(x.invoice.dueDate)}${x.invoice.overdue ? ' (overdue)' : ''}`}`,
         );
-      else if (x.billing) add('To invoice', `${rupees(x.billing.total)}${x.billing.blocked ? ` · ${x.billing.blocked.message}` : ''}`);
+      else if (x.billing)
+        add('To invoice', `${rupees(x.billing.total)}${x.billing.blocked ? ` · ${x.billing.blocked.message}` : ''}`);
       if (x.invoice?.queryReason) add('Shipper’s query', x.invoice.queryReason);
     }
   }
@@ -441,7 +458,10 @@ async function assign(intent: Extract<GuideIntent, { kind: 'cAssign' }>, user: W
       records: ordered.slice(0, 12).map((d) => ({
         id: d.id,
         title: d.name,
-        subtitle: [d.licenceClass, d.licenceExpiry ? `Licence to ${dateShort(d.licenceExpiry)}` : ''].filter(Boolean).join(' · ') || undefined,
+        subtitle:
+          [d.licenceClass, d.licenceExpiry ? `Licence to ${dateShort(d.licenceExpiry)}` : '']
+            .filter(Boolean)
+            .join(' · ') || undefined,
         meta: d.note || undefined,
         badge: DRIVER_STATUS_UI[d.status as keyof typeof DRIVER_STATUS_UI]?.label ?? d.status,
         tone: DRIVER_STATUS_UI[d.status as keyof typeof DRIVER_STATUS_UI]?.tone,
@@ -570,9 +590,17 @@ async function actionForm(intent: Extract<GuideIntent, { kind: 'cForm' }>): Prom
       return make(
         `Mark ${n} delivered`,
         `Nice, ${n} has reached the drop.`,
-        'I’ll ask how many units were received, then note anything damaged or short.',
-        { kind: 'MARK_DELIVERED', args: { number: n, damagedQty: 0 } },
+        `I’ll ask for the delivery code the consignee received, then the units: good, damaged and missing${l.execution?.booked != null ? `, adding up to the ${l.execution.booked} booked` : ''}. If the consignee refused the goods, record the refusal on the load page instead.`,
+        { kind: 'MARK_DELIVERED', args: { number: n, damagedQty: 0, shortQty: 0 } },
         [
+          field({
+            key: 'otp',
+            label: 'Delivery code from the consignee',
+            kind: 'text',
+            required: l.execution?.deliveryCode?.confirmedAt == null,
+            question: 'What is the delivery code the consignee received?',
+            help: 'The consignee got a 6-digit code by SMS when the truck reached the drop. Ask for it after unloading and counting.',
+          }),
           field({
             key: 'goodQty',
             label: 'Units in good order',
@@ -584,11 +612,19 @@ async function actionForm(intent: Extract<GuideIntent, { kind: 'cForm' }>): Prom
           }),
           field({
             key: 'damagedQty',
-            label: 'Damaged or short',
+            label: 'Damaged',
             kind: 'number',
             required: false,
-            question: 'Were any units damaged or short?',
-            help: 'Enter the number of units that arrived damaged or didn’t arrive. If none, skip this.',
+            question: 'Were any units damaged?',
+            help: 'Enter the number of units that arrived damaged. If none, skip this.',
+          }),
+          field({
+            key: 'shortQty',
+            label: 'Missing',
+            kind: 'number',
+            required: false,
+            question: 'Were any units missing?',
+            help: 'Enter the number of units that did not arrive. If none, skip this.',
           }),
           field({
             key: 'remarks',
@@ -719,7 +755,9 @@ async function advances(id: string, user: Who): Promise<CarrierGuideReply> {
         meta: dateTimeIST(a.createdAt),
         badge: a.status.replace(/_/g, ' ').toLowerCase(),
       })),
-      links: [{ label: 'Open shipment details', href: `/carrier/shipments/${encodeURIComponent(l.id)}`, primary: true }],
+      links: [
+        { label: 'Open shipment details', href: `/carrier/shipments/${encodeURIComponent(l.id)}`, primary: true },
+      ],
       nav: [back(l.number, { kind: 'cLoad', id: l.id }), CARRIER_MENU_NAV],
     },
   };
@@ -838,9 +876,9 @@ async function approvals(user: Who): Promise<CarrierGuideReply> {
         ...(a.tripId ? { intent: { kind: 'cLoad', id: a.tripId } as GuideIntent } : {}),
       })),
       options: owner
-        ? invoices.slice(0, 3).flatMap((a) => [
-            prep(`Approve invoice ${a.ref}`, 'APPROVE_CARRIER_INVOICE', { number: a.ref }),
-          ])
+        ? invoices
+            .slice(0, 3)
+            .flatMap((a) => [prep(`Approve invoice ${a.ref}`, 'APPROVE_CARRIER_INVOICE', { number: a.ref })])
         : [],
       links: [{ label: 'Open Approvals', href: '/carrier/approvals', primary: true }],
       nav,
@@ -874,7 +912,14 @@ async function performance(user: Who): Promise<CarrierGuideReply> {
     guide: {
       detail: { title: 'Performance', lines },
       options: [
-        ...(a.delayed + a.atRisk > 0 ? [{ label: 'Shipments on the road', intent: { kind: 'cLoads', view: 'transit', label: 'In transit' } as GuideIntent }] : []),
+        ...(a.delayed + a.atRisk > 0
+          ? [
+              {
+                label: 'Shipments on the road',
+                intent: { kind: 'cLoads', view: 'transit', label: 'In transit' } as GuideIntent,
+              },
+            ]
+          : []),
         { label: 'Needs action', intent: { kind: 'cLoads', view: 'action', label: 'Needs action' } },
         AVAILABLE,
       ],

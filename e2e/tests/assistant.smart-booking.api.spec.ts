@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { USERS, asUser, uniq } from './helpers';
 import { PRIYA } from './lr.helpers';
-import { carrierAccepts, carrierPasses, refs, sourcingLane } from './trips.helpers';
+import { LOC, carrierAccepts, carrierPasses, refs, sourcingLane } from './trips.helpers';
 
 // Smart Shipment Booking in the shipper chat assistant, against the deterministic fake model:
 // truck recommendation, special handling questions, repeat suggestions, broadcast switch, award by name, idempotent Confirm.
@@ -629,7 +629,7 @@ test.describe('Smart booking: pickup and drop from the user\'s own words (API)',
 
   test('a city with two eligible addresses is never guessed; the other side is still filled', async ({ request }) => {
     const lakshmi = await asUser(request, USERS.shipperHead);
-    const extra = (await (await lakshmi.post('/addresses', { name: `Guindy Yard ${uniq()}`, city: 'Chennai', line1: 'Guindy Industrial Estate', kind: 'PICKUP' })).json()).address;
+    const extra = (await (await lakshmi.post('/addresses', { ...LOC, name: `Guindy Yard ${uniq()}`, city: 'Chennai', line1: 'Guindy Industrial Estate', kind: 'PICKUP' })).json()).address;
     try {
       const body = await said(lakshmi, 'Chennai to Bangalore');
       expect(value(body, 'pickup')).toBeUndefined();

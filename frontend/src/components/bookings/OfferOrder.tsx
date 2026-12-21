@@ -5,6 +5,7 @@ import { Chip } from '@/components/ui/Chip';
 import { fleetText, onDay } from '@/utils/availability-text.utils';
 import type {
   BookingForm,
+  CarrierCapacity,
   ContractSummary,
   LaneInfo,
   RouteAvailabilityData,
@@ -19,6 +20,22 @@ const WINDOWS = ['2', '4', '8', '12', '24', '48'];
 /** A ticked contract that has no rate for the chosen truck type, route and day: the booking cannot go ahead with it. */
 export function noRateMessage(name: string, truckType: string) {
   return `${name} has no contract rate for ${truckType} on this route and date. Untick it, or choose another truck type.`;
+}
+
+const PERIOD_WORD: Record<string, string> = { DAILY: 'today', WEEKLY: 'this week', MONTHLY: 'this month' };
+const unitWord = (unit: string, n: number) =>
+  unit === 'SHIPMENTS' ? (n === 1 ? 'shipment' : 'shipments') : n === 1 ? 'truck' : 'trucks';
+
+/** A ticked contract carrier whose capacity commitment for the period is used up: it is not offered. */
+export function capacityFullMessage(name: string, c: CarrierCapacity) {
+  return `${name} has used its capacity commitment for ${PERIOD_WORD[c.period] ?? 'this period'} (${c.allocated} of ${c.committed} ${unitWord(c.unit, c.committed)}). Untick it, or choose another carrier.`;
+}
+
+/** "3 of 5 trucks left this week" for a contract carrier with a commitment. */
+function capacityText(c: CarrierCapacity) {
+  const when = PERIOD_WORD[c.period] ?? 'this period';
+  if (c.extra) return `Commitment of ${c.committed} ${unitWord(c.unit, c.committed)} used ${when}; extra allowed`;
+  return `${c.remaining} of ${c.committed} ${unitWord(c.unit, c.committed)} left ${when}`;
 }
 
 interface Props {
@@ -58,13 +75,20 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
   const broadcast = info?.broadcast ?? { count: 0, contractCount: 0, notJoined: 0 };
   const route = info?.route ? `${info.route.origin} → ${info.route.destination}, ${info.route.truckType}` : '';
   const toggle = (id: string) =>
-    set('carrierIds', form.carrierIds.includes(id) ? form.carrierIds.filter((x) => x !== id) : [...form.carrierIds, id]);
+    set(
+      'carrierIds',
+      form.carrierIds.includes(id) ? form.carrierIds.filter((x) => x !== id) : [...form.carrierIds, id],
+    );
   const nameOf = (id: string) => contracts?.find((c) => c.carrierId === id)?.carrierName ?? 'This carrier';
 
   if (!ready)
     return (
       <div className="flex flex-col gap-3.5">
-        <p role="status" data-testid="offer-wait" className="rounded-xl bg-brand-soft px-4 py-3.5 text-sm text-ink-muted">
+        <p
+          role="status"
+          data-testid="offer-wait"
+          className="rounded-xl bg-brand-soft px-4 py-3.5 text-sm text-ink-muted"
+        >
           {!form.pickupDate
             ? 'The carriers appear once you choose the pickup date.'
             : loading
@@ -72,24 +96,29 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
               : 'Could not load the carriers for this route. Change the pickup date or truck type to try again.'}
         </p>
         {mode === 'CONTRACT' && form.carrierIds.length > 0 && (
-          <p className="text-[13px] text-ink-muted">
-            Ticked: {form.carrierIds.map(nameOf).join(', ')}.
-          </p>
+          <p className="text-[13px] text-ink-muted">Ticked: {form.carrierIds.map(nameOf).join(', ')}.</p>
         )}
       </div>
     );
 
   if (mode === 'BROADCAST') {
-    const free = availability?.carriers.filter((c) => c.trucks.some((t) => t.truckType === form.truckType && t.fleet === 'FREE')).length;
+    const free = availability?.carriers.filter((c) =>
+      c.trucks.some((t) => t.truckType === form.truckType && t.fleet === 'FREE'),
+    ).length;
     return (
       <div className="flex flex-col gap-3.5">
         {broadcast.count === 0 ? (
-          <div role="status" className="rounded-xl border border-dashed border-line-strong bg-white px-4 py-3.5 text-sm">
+          <div
+            role="status"
+            className="rounded-xl border border-dashed border-line-strong bg-white px-4 py-3.5 text-sm"
+          >
             <p className="font-semibold">{NO_TRUCKS}</p>
             <p className="mt-1 text-ink-muted">
               No carrier can be asked to quote for {route}
-              {broadcast.notJoined > 0 ? ` (${broadcast.notJoined} approved carriers have not joined DigitRell yet)` : ''}.
-              Change the pickup, drop or truck type, or use Contract.
+              {broadcast.notJoined > 0
+                ? ` (${broadcast.notJoined} approved carriers have not joined DigitRell yet)`
+                : ''}
+              . Change the pickup, drop or truck type, or use Contract.
               {canEditMasters ? (
                 <>
                   {' '}
@@ -146,6 +175,7 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
 
   // CONTRACT: the ticked ones first (a problem row when there is no rate), then other contracts that cover this.
   const rated = new Map(carriers.map((c) => [c.id, c]));
+  const full = new Map((info?.contract.full ?? []).map((c) => [c.id, c]));
   const rows = [...form.carrierIds, ...carriers.map((c) => c.id).filter((id) => !form.carrierIds.includes(id))];
   return (
     <fieldset className="rounded-xl bg-brand-soft px-4 py-3.5 text-sm">
@@ -153,7 +183,17 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
       <p className="mb-2 text-[13px] font-semibold text-ink-soft">
         Tick the carriers to offer this shipment to, at their contract rate for {route} on this date
       </p>
-      {carriers.length === 0 && (
+      {carriers.length === 0 && info?.noCapacity && (
+        <p role="status" data-testid="no-capacity" className="mb-2 text-[13px] text-ink-muted">
+          {info.message}
+        </p>
+      )}
+      {carriers.length > 0 && full.size > 0 && (
+        <p role="status" data-testid="capacity-full" className="mb-2 text-[13px] text-ink-muted">
+          Not offered, capacity used up: {[...full.values()].map((c) => c.name).join(', ')}.
+        </p>
+      )}
+      {carriers.length === 0 && !info?.noCapacity && (
         <p role="status" className="mb-2 text-[13px] text-ink-muted">
           {NO_CONTRACT_CARRIERS} No carrier has a valid contract rate for {route}.
           {canEditMasters ? (
@@ -209,10 +249,20 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
                         </span>
                       )}
                       {c.overBudget && <Chip tone="danger">Over budget</Chip>}
+                      {c.capacity && (
+                        <span
+                          data-testid="carrier-capacity"
+                          className={c.capacity.extra ? 'font-semibold text-ink-soft' : ''}
+                        >
+                          {capacityText(c.capacity)}
+                        </span>
+                      )}
                     </span>
                   ) : (
                     <span role="alert" data-testid="no-rate-problem" className="text-xs font-semibold text-tone-danger">
-                      {noRateMessage(nameOf(id), form.truckType)}
+                      {full.has(id)
+                        ? capacityFullMessage(full.get(id)!.name, full.get(id)!.capacity)
+                        : noRateMessage(nameOf(id), form.truckType)}
                     </span>
                   )}
                   {free && c && <span className="text-xs font-semibold text-ink-soft">{free}</span>}

@@ -1,8 +1,14 @@
 import { asyncHandler } from '../../../utils/async-handler';
+import { resendDeliveryCode } from '../../trips/delivery-code.service';
+import { recordRefusal, sendDeliveryPhoto } from '../../trips/delivery.service';
 import { actorOf, bodyOf, companyOf } from '../../../utils/request.utils';
+import { badRequest, notFound } from '../../../errors/http-error';
+import { prisma } from '../../../lib/prisma';
+import { inTxValue } from '../../trips/trip.tx';
+import { listReasons, recordReasonTx } from '../../trips/trip-reason.service';
 import { issueLr, lrHtml, reissueLr } from '../../documents/lr.service';
 import { sendPodPhoto } from '../../documents/pod-photo.service';
-import { assignTruck } from '../execution/assignment.service';
+import { assignTruck, assignmentOptions } from '../execution/assignment.service';
 import {
   markDelivered,
   proposeCarrierFix,
@@ -15,6 +21,12 @@ import {
 import * as loadService from './load.service';
 import * as v from './load.validation';
 
+/** Photos and the POD are only for the carrier the load was awarded to, not every carrier it was offered to. */
+async function ownLoad(id: string, carrierId: string) {
+  const t = await prisma.trip.findFirst({ where: { id, carrierId }, select: { id: true } });
+  if (!t) throw notFound('That shipment no longer exists, or it is not assigned to your company.');
+}
+
 // ---------- Truck and driver (phase 4) and the LR (carrier-issued) ----------
 
 /** Assign or change the truck and driver. Compliance problems need an owner override with a reason. */
@@ -25,13 +37,24 @@ export const assign = asyncHandler(async (req, res) => {
   res.json({ ok: true });
 });
 
+/** Fresh truck and driver choices for the assign form (after a quick-add): same rules as the load detail. */
+export const assignmentChoices = asyncHandler(async (req, res) => {
+  const carrierId = companyOf(req);
+  const trip = await prisma.trip.findFirst({
+    where: { id: req.params.id, carrierId },
+    select: { id: true, truckType: true },
+  });
+  if (!trip) throw notFound('That shipment no longer exists, or it is not assigned to your company.');
+  res.json({ assignment: await assignmentOptions(carrierId, trip) });
+});
+
 /** Issue the LR (and the e-way bill record when given) from the carrier's own series: Truck assigned → Ready for pickup. */
 export const issue = asyncHandler(async (req, res) => {
   const carrierId = companyOf(req);
   await loadService.loadFor(req.params.id, carrierId);
-  const { ewayBill } = v.parseLrIssue(bodyOf(req));
+  const { ewayBill, lr } = v.parseLrIssue(bodyOf(req));
   const { id, name } = actorOf(req);
-  res.json({ ok: true, lrNumber: await issueLr(req.params.id, carrierId, { id, name }, { ewayBill }) });
+  res.json({ ok: true, lrNumber: await issueLr(req.params.id, carrierId, { id, name }, { ewayBill, lr }) });
 });
 
 /** Void the current LR and issue a new number (reason required), until the truck leaves for the drop. */
@@ -59,12 +82,36 @@ export const event = asyncHandler(async (req, res) => {
   res.json({ ok: true });
 });
 
-/** Delivered: quantities received in good order and damaged. Needs Reached drop first. */
+/** Send the consignee a new delivery code (the carrier never sees it). */
+export const resendCode = asyncHandler(async (req, res) => {
+  const carrierId = companyOf(req);
+  await loadService.loadFor(req.params.id, carrierId);
+  await resendDeliveryCode(req.params.id, actorOf(req).id, { carrierId });
+  res.json({ ok: true });
+});
+
+/** Delivered: quantities received and the consignee's delivery code. Needs Reached drop first. */
 export const delivered = asyncHandler(async (req, res) => {
   const carrierId = companyOf(req);
   await loadService.loadFor(req.params.id, carrierId);
-  await markDelivered(req.params.id, carrierId, actorOf(req), v.parseDelivered(bodyOf(req)));
+  const photos = v.readDeliveryPhotos(req.files);
+  await markDelivered(req.params.id, carrierId, actorOf(req), { ...v.parseDelivered(bodyOf(req)), photos });
   res.json({ ok: true });
+});
+
+/** The consignee refused the delivery: reason, remarks and up to 3 photos. The trip goes on hold for the shipper. */
+export const refused = asyncHandler(async (req, res) => {
+  const carrierId = companyOf(req);
+  const photos = v.readDeliveryPhotos(req.files);
+  await loadService.loadFor(req.params.id, carrierId);
+  await recordRefusal(req.params.id, carrierId, actorOf(req), { ...v.parseRefusal(bodyOf(req)), photos });
+  res.json({ ok: true });
+});
+
+/** A delivery photo (refusal, damage or the consignee's) of one of this carrier's loads. */
+export const deliveryPhoto = asyncHandler(async (req, res) => {
+  await ownLoad(req.params.id, companyOf(req));
+  await sendDeliveryPhoto(res, req.params.id, req.params.photoId);
 });
 
 /** Report a problem on the road (trip goes ON_HOLD, except a plain delay, which is a notice). The fix may come with it. */
@@ -98,7 +145,7 @@ export const pod = asyncHandler(async (req, res) => {
 
 /** The POD photo of one of this carrier's loads. */
 export const podPhoto = asyncHandler(async (req, res) => {
-  await loadService.loadFor(req.params.id, companyOf(req));
+  await ownLoad(req.params.id, companyOf(req));
   await sendPodPhoto(res, req.params.id);
 });
 
@@ -107,4 +154,38 @@ export const claimResponse = asyncHandler(async (req, res) => {
   const { accept, note } = v.parseClaimResponse(bodyOf(req));
   await respondClaim(req.params.id, companyOf(req), actorOf(req), accept, note);
   res.json({ ok: true });
+});
+
+// ---------- Reasons (two-way: the shipper's and this carrier's, only while the load is assigned to this carrier) ----------
+
+/** Reasons from both sides, newest first. The load must be assigned to the caller's company. */
+export const reasons = asyncHandler(async (req, res) => {
+  const carrierId = companyOf(req);
+  await loadService.loadFor(req.params.id, carrierId);
+  res.json({ reasons: await listReasons(req.params.id, carrierId) });
+});
+
+/** A standalone carrier reason: { category, note?, eta? }. The shipper gets a bell notification. */
+export const addReason = asyncHandler(async (req, res) => {
+  const carrierId = companyOf(req);
+  await loadService.loadFor(req.params.id, carrierId);
+  const body = bodyOf(req);
+  const eta = typeof body.eta === 'string' && body.eta ? new Date(body.eta) : null;
+  if (eta && Number.isNaN(eta.getTime()))
+    throw badRequest('The new ETA is not a valid date.', { eta: 'Not a valid date.' });
+  const { id, name } = actorOf(req);
+  const { reason } = await inTxValue((db) =>
+    recordReasonTx(
+      db,
+      { id: req.params.id },
+      'CARRIER',
+      { id, name, companyId: carrierId },
+      {
+        category: String(body.category ?? ''),
+        note: typeof body.note === 'string' ? body.note : null,
+        eta,
+      },
+    ),
+  );
+  res.status(201).json({ reason });
 });

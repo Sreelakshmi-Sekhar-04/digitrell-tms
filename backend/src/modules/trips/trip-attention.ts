@@ -13,7 +13,7 @@ export const PRE_PICKUP = ['AWARDED', 'SOURCING_TRUCK', 'TRUCK_CONFIRMED', 'CLEA
 /** Statuses that can still need attention: not yet paid for (DELIVERED waits for POD review). */
 export const LIVE_STATUSES = [...PRE_PICKUP, 'IN_TRANSIT', 'ON_HOLD', 'DELIVERED'];
 
-export const TRIP_VIEWS = ['in_transit', 'arriving_today', 'delayed', 'at_risk', 'late', 'exceptions', 'pods_pending'] as const;
+export const TRIP_VIEWS = ['in_transit', 'arriving_today', 'delayed', 'at_risk', 'late', 'exceptions', 'pods_pending', 'to_award'] as const;
 export type TripView = (typeof TRIP_VIEWS)[number];
 
 export type ExceptionType = 'DELAYED' | 'MISSED_PICKUP' | 'NO_TRUCK_DRIVER' | 'NO_TRACKING' | 'MISSING_DOCS';
@@ -48,7 +48,7 @@ const liveSelect = {
   lane: { select: { origin: true, destination: true } },
   pickupAddress: { select: { city: true } },
   dropAddress: { select: { city: true } },
-  documents: { where: { isVoid: false }, select: { kind: true } },
+  documents: { where: { isVoid: false }, select: { kind: true, createdAt: true } },
 } as const;
 
 type LiveTrip = Awaited<ReturnType<typeof loadLive>>[number];
@@ -56,7 +56,7 @@ const loadLive = (shipperId: string) =>
   prisma.trip.findMany({ where: { shipperId, status: { in: LIVE_STATUSES as never[] } }, select: liveSelect });
 
 /** When the truck was due at pickup: the reporting time, else the end of the pickup day (India). */
-function pickupDueAt(t: LiveTrip): number | null {
+export function pickupDueAt(t: Pick<LiveTrip, 'reportingAt' | 'pickupDate'>): number | null {
   if (t.reportingAt) return t.reportingAt.getTime();
   if (!t.pickupDate) return null;
   return Date.parse(`${t.pickupDate.toISOString().slice(0, 10)}T00:00:00+05:30`) + DAY_MS;
@@ -70,7 +70,8 @@ function pickupDueAt(t: LiveTrip): number | null {
  *  - atRisk: IN_TRANSIT, not delayed, due within AT_RISK_HOURS (the ETA part of the health rule).
  *  - movingAsExpected: inTransit and neither delayed nor at risk.
  *  - arrivingToday: not DELIVERED and due falls on today's India date.
- *  - podPending: status DELIVERED (same as the existing Home figure).
+ *  - podPending: status DELIVERED and a non-void POD file is uploaded (the carrier's UPLOAD_POD row, inverted).
+ *    podUploadedAt = when the latest POD was uploaded.
  * Exceptions (one row per shipment, its types ranked by severity):
  *  DELAYED; MISSED_PICKUP (before pickup, truck was due at the plant and has not left);
  *  NO_TRUCK_DRIVER (awarded, no truck or driver, pickup due within 24 hours or already past);
@@ -86,6 +87,8 @@ export function classify(t: LiveTrip, now = Date.now()) {
   const atRisk = inTransit && !delayed && due != null && due - now <= AT_RISK_HOURS * HOUR_MS;
   const arrivingToday = notDelivered && due != null && due >= start.getTime() && due < end.getTime();
   const pickupDue = pickupDueAt(t);
+  const pods = t.documents.filter((d) => d.kind === 'POD');
+  const podUploadedAt = pods.length ? Math.max(...pods.map((d) => d.createdAt.getTime())) : null;
   const lastUpdate = t.lastUpdateAt?.getTime() ?? null;
   const staleHours = lastUpdate != null ? (now - lastUpdate) / HOUR_MS : null;
 
@@ -115,7 +118,8 @@ export function classify(t: LiveTrip, now = Date.now()) {
     atRisk,
     movingAsExpected: inTransit && !delayed && !atRisk,
     arrivingToday,
-    podPending: t.status === 'DELIVERED',
+    podPending: t.status === 'DELIVERED' && podUploadedAt != null,
+    podUploadedAt,
     types,
     missingDocs,
     hoursLate: delayed ? Math.round(((now - due!) / HOUR_MS) * 10) / 10 : null,
@@ -128,7 +132,7 @@ export async function classifyLive(shipperId: string, now = Date.now()): Promise
   return (await loadLive(shipperId)).map((t) => classify(t, now));
 }
 
-const VIEW_TEST: Record<TripView, (c: Classified) => boolean> = {
+const VIEW_TEST: Record<Exclude<TripView, 'to_award'>, (c: Classified) => boolean> = {
   in_transit: (c) => c.inTransit,
   arriving_today: (c) => c.arrivingToday,
   delayed: (c) => c.delayed,
@@ -141,6 +145,7 @@ export const isTripView = (x: unknown): x is TripView => TRIP_VIEWS.includes(x a
 
 /** Ids of the shipper's trips in a Home view (the Shipments list filters by these). */
 export async function tripIdsForView(shipperId: string, view: TripView): Promise<string[]> {
+  if (view === 'to_award') return (await tripsToAward(shipperId)).map((t) => t.id);
   return (await classifyLive(shipperId)).filter(VIEW_TEST[view]).map((c) => c.t.id);
 }
 
@@ -154,4 +159,35 @@ export function exceptionRows(all: Classified[]) {
         (b.hoursLate ?? 0) - (a.hoursLate ?? 0) ||
         (b.staleHours ?? 1e6) - (a.staleHours ?? 1e6),
     );
+}
+
+/** Trips with an AWARD approval waiting (these show as an AWARD row, not as quotes to award). */
+export async function pendingAwardTripIds(shipperId: string): Promise<Set<string>> {
+  const rows = await prisma.approval.findMany({
+    where: { companyId: shipperId, status: 'PENDING', kind: 'AWARD', tripId: { not: null } },
+    select: { tripId: true },
+  });
+  return new Set(rows.map((r) => r.tripId!));
+}
+
+/**
+ * Quotes to award: at least one quote in, no carrier awarded, not cancelled, no AWARD approval pending.
+ * The Home tile, the Home "Quotes in" rows and the ?view=to_award list all use this rule.
+ */
+export async function tripsToAward(shipperId: string) {
+  const [trips, awardPending] = await Promise.all([
+    prisma.trip.findMany({
+      where: {
+        shipperId,
+        carrierId: null,
+        cancelledAt: null,
+        status: { in: ['QUOTES_REQUESTED', 'QUOTES_RECEIVED'] },
+        sourcingMode: { not: null },
+        quotes: { some: { status: 'QUOTED', amount: { not: null } } },
+      },
+      select: { id: true, quoteDeadline: true, quotesClosedAt: true },
+    }),
+    pendingAwardTripIds(shipperId),
+  ]);
+  return trips.filter((t) => !awardPending.has(t.id));
 }

@@ -6,7 +6,8 @@ import { useAuth } from '@/lib/auth';
 import { formErrors, useApi } from '@/hooks/useApi';
 import { Button } from '@/components/ui/Button';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
-import { TextField } from '@/components/ui/Field';
+import { SelectField, TextField } from '@/components/ui/Field';
+import { FREIGHT_TERM_OPTIONS, RISK_OPTIONS } from '@/constants/lr.constants';
 import { RadioCards, fromRupeeInput, toRupeeInput } from '@/components/ui/Choice';
 import { useToast } from '@/components/ui/Toast';
 import { policyToForm } from '@/utils/policy.utils';
@@ -66,6 +67,9 @@ export default function PoliciesPage() {
           freeWaitingHours: Number(form.freeWaitingHours),
           hardCopyPodForPayment: form.hardCopyPodForPayment,
           paymentTermsDays: Number(form.paymentTermsDays),
+          freightTerms: form.freightTerms,
+          riskType: form.riskType,
+          insuranceNote: form.insuranceNote,
           autonomy: form.autonomy,
         },
       });
@@ -164,16 +168,6 @@ export default function PoliciesPage() {
               error={errors.paymentApprovalAbove}
               help="Smaller invoices are paid when the POD is accepted, if Billing may act within limits."
             />
-            <TextField
-              label="Carrier response time (hours)"
-              required
-              inputMode="numeric"
-              disabled={!canEdit}
-              value={form.quoteWindowHours}
-              onChange={(e) => setForm({ ...form, quoteWindowHours: e.target.value.replace(/[^\d]/g, '').slice(0, 2) })}
-              error={errors.quoteWindowHours}
-              help="How long each carrier has to accept or pass before the shipment is offered to the next one."
-            />
           </div>
           <div className="mt-4">
             <RadioCards
@@ -248,6 +242,56 @@ export default function PoliciesPage() {
               </span>
             </span>
           </label>
+        </Card>
+
+        <Card className="p-5">
+          <h2 className="mb-1 text-[17px] font-semibold">Lorry receipt (LR) defaults</h2>
+          <p className="mb-3.5 text-[13px] text-ink-muted">
+            Printed on the carrier&apos;s LR. Each booking can change them under &ldquo;Receiver, LR terms and
+            notes&rdquo;.
+          </p>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <SelectField
+              label="Freight terms"
+              disabled={!canEdit}
+              value={form.freightTerms}
+              onChange={(e) => setForm({ ...form, freightTerms: e.target.value })}
+              error={errors.freightTerms}
+              help="To be billed: the carrier invoices you after delivery."
+            >
+              {FREIGHT_TERM_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              label="Risk"
+              disabled={!canEdit}
+              value={form.riskType}
+              onChange={(e) => setForm({ ...form, riskType: e.target.value })}
+              error={errors.riskType}
+              help="Who bears loss or damage in transit."
+            >
+              {RISK_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+          <div className="mt-4">
+            <TextField
+              label="Insurance"
+              optional
+              maxLength={120}
+              disabled={!canEdit}
+              value={form.insuranceNote}
+              onChange={(e) => setForm({ ...form, insuranceNote: e.target.value })}
+              error={errors.insuranceNote}
+              placeholder="e.g. Covered by our transit policy no. 1234 with ABC Insurance"
+            />
+          </div>
         </Card>
 
         {canEdit && (

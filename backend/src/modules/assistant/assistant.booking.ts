@@ -127,8 +127,8 @@ export const carrierOption = (c: { name: string; rate: number }) => `${c.name} �
 /** Carrier options as the multi-select shows them: "All carriers" (select all), then name and contract rate, cheapest first. */
 export const carrierOptions = (list: ContractOption[]) => ['All carriers', ...list.map(carrierOption)];
 
-export const contractText = (offered: { name: string; rate: number }[]) =>
-  `Contract — ${offered.map((c) => `${c.name} ${inr(c.rate)}`).join(', ')}`;
+export const contractText = (offered: { name: string; rate: number }[], hours: number) =>
+  `Contract — ${offered.map((c) => `${c.name} ${inr(c.rate)}`).join(', ')}; answer within ${hours} h`;
 export const broadcastText = (hours: number) => `Broadcast — quotes for ${hours} h`;
 
 /** True when the user typed or said the mode themselves (not only picked it in the form): then carriers default to all. */

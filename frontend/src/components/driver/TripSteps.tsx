@@ -3,8 +3,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { SelectField, TextField } from '@/components/ui/Field';
+import { DeliveryCodeField } from '@/components/carrier/road/DeliveryCodeField';
 import { useOneAtATime } from '@/hooks/useDriverTrip';
-import { markDelivered, reportProblem, sendEvent, uploadPod } from '@/utils/driver.api';
+import { deliveryCodeStatus, markDelivered, reportProblem, resendDeliveryCode, sendEvent, uploadPod } from '@/utils/driver.api';
 import { allowedSteps } from '@/utils/driver.utils';
 import { localToIso, nowIstLocal } from '@/utils/date.utils';
 import { optionClass } from '@/constants/assistant.styles';
@@ -34,11 +35,33 @@ export function StepForm({ trip, step, initialKind, done, cancel }: FormProps) {
   const [eta, setEta] = useState('');
   const [good, setGood] = useState('');
   const [damaged, setDamaged] = useState('0');
+  const [missing, setMissing] = useState('0');
+  const [otp, setOtp] = useState('');
+  const [code, setCode] = useState(trip.deliveryCode);
+  const booked = trip.materials.reduce((s, m) => s + (m.quantity ?? 0), 0);
   const [remarks, setRemarks] = useState('');
   const [kind, setKind] = useState<ProblemKind>(initialKind ?? 'DELAY');
   const [reason, setReason] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const reasonId = useId();
+
+  // The consignee may have confirmed through their link since the trip was loaded: then no code is needed.
+  useEffect(() => {
+    if (step !== 'delivered') return;
+    let live = true;
+    deliveryCodeStatus(trip.id)
+      .then((c) => live && setCode(c))
+      .catch(() => undefined); // the server checks again on Save
+    return () => {
+      live = false;
+    };
+  }, [step, trip.id]);
+
+  const resend = async () => {
+    setError('');
+    const msg = await run(async () => setCode(await resendDeliveryCode(trip.id)));
+    if (msg) setError(msg);
+  };
 
   const fail = (f: Record<string, string>) => {
     setFields(f);
@@ -56,11 +79,13 @@ export function StepForm({ trip, step, initialKind, done, cancel }: FormProps) {
     if (step === 'delivered') {
       const g = Number(good);
       const d = Number(damaged || 0);
+      const m = Number(missing || 0);
       const f: Record<string, string> = {};
       if (good === '' || !Number.isFinite(g) || g < 0) f.goodQty = 'Enter the quantity delivered in good condition.';
       if (!Number.isFinite(d) || d < 0) f.damagedQty = 'Enter 0 if nothing was damaged.';
+      if (!Number.isFinite(m) || m < 0) f.shortQty = 'Enter 0 if nothing is missing.';
       if (fail(f)) return;
-      const msg = await run(() => markDelivered(trip.id, { goodQty: g, damagedQty: d, ...(remarks.trim() ? { remarks: remarks.trim() } : {}) }));
+      const msg = await run(() => markDelivered(trip.id, { goodQty: g, damagedQty: d, shortQty: m, ...(otp ? { otp } : {}), ...(remarks.trim() ? { remarks: remarks.trim() } : {}) }));
       return msg ? setError(msg) : done('Delivered');
     }
     if (step === 'problem') {
@@ -102,6 +127,9 @@ export function StepForm({ trip, step, initialKind, done, cancel }: FormProps) {
         <>
           <TextField label="Delivered in good condition" type="number" inputMode="numeric" min={0} required value={good} onChange={(e) => setGood(e.target.value)} error={fields.goodQty} />
           <TextField label="Damaged" type="number" inputMode="numeric" min={0} value={damaged} onChange={(e) => setDamaged(e.target.value)} error={fields.damagedQty} />
+          <TextField label="Missing" type="number" inputMode="numeric" min={0} value={missing} onChange={(e) => setMissing(e.target.value)} error={fields.shortQty} />
+          {booked > 0 && <p className="text-xs text-ink-muted">Booked: {booked}. Good, damaged and missing must add up to this.</p>}
+          <DeliveryCodeField code={code} value={otp} onChange={setOtp} busy={busy} onResend={resend} />
           <TextField label="Remarks" optional value={remarks} maxLength={300} onChange={(e) => setRemarks(e.target.value)} />
         </>
       )}

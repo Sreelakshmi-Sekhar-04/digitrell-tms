@@ -3,7 +3,7 @@ import path from 'path';
 import type { Locator, Page } from '@playwright/test';
 import { testDatabaseUrl } from '../test-env';
 import { USERS, asUser, expect, loginUi, test, uniq } from './helpers';
-import { book, bookPune, carrierAccepts, refs, tomorrow } from './trips.helpers';
+import { LOC, book, bookPune, carrierAccepts, refs, tomorrow } from './trips.helpers';
 
 /**
  * Fast booking in the assistant: five questions asked one at a time, by taps (pickup, drop, material, weight, date and
@@ -489,7 +489,7 @@ test.describe('Fast booking without history', () => {
     const fresh = { email, password: USERS.otherShipper.password };
     const api = await asUser(request, fresh);
     for (const [name, city] of [['Fresh Plant', 'Madurai'], ['Fresh DC', 'Trichy']])
-      expect((await api.post('/addresses', { name, city, line1: 'Test road', kind: 'BOTH' })).status()).toBe(201);
+      expect((await api.post('/addresses', { ...LOC, name, city, line1: 'Test road', kind: 'BOTH' })).status()).toBe(201);
     expect(((await (await api.get('/bookings/recent')).json()) as { recent: unknown[] }).recent).toEqual([]);
 
     await startBooking(page, fresh);
@@ -625,8 +625,8 @@ test.describe('Fast booking: typed answers go in the composer, which says what t
     const city = `Karur${tag}`;
     const one = `Hub K ${tag}`;
     const hubs = [`Hub S1 ${tag}`, `Hub S2 ${tag}`];
-    expect((await anita.post('/addresses', { name: one, city, line1: '1 Main road', kind: 'BOTH' })).status()).toBe(201);
-    for (const name of hubs) expect((await anita.post('/addresses', { name, city: `Salem${tag}`, line1: '2 Main road', kind: 'DROP' })).status()).toBe(201);
+    expect((await anita.post('/addresses', { ...LOC, name: one, city, line1: '1 Main road', kind: 'BOTH' })).status()).toBe(201);
+    for (const name of hubs) expect((await anita.post('/addresses', { ...LOC, name, city: `Salem${tag}`, line1: '2 Main road', kind: 'DROP' })).status()).toBe(201);
     await startBooking(page);
     await typeIn(page, city.toLowerCase());
     await expect(userBubbles(page).last()).toContainText(city.toLowerCase());

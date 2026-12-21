@@ -55,10 +55,11 @@ export function parseEvent(body: Record<string, unknown>) {
 export function parseDelivered(body: Record<string, unknown>) {
   const v = new Validator(body);
   const goodQty = v.int('goodQty', 'units received in good order', 0, 1_000_000);
-  const damagedQty = v.int('damagedQty', 'damaged or short units', 0, 1_000_000);
+  const damagedQty = v.int('damagedQty', 'damaged units', 0, 1_000_000);
+  const shortQty = body.shortQty == null ? 0 : v.int('shortQty', 'missing units', 0, 1_000_000);
   const remarks = v.text('remarks', 'remarks', { max: 200 });
   v.done();
-  return { goodQty: goodQty!, damagedQty: damagedQty!, remarks };
+  return { goodQty: goodQty!, damagedQty: damagedQty!, shortQty: shortQty!, remarks };
 }
 
 export function parsePod(body: Record<string, unknown>) {

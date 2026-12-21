@@ -24,7 +24,7 @@ export async function tripOnTheRoad(request: APIRequestContext, client: Client, 
 export { deliveredTrip };
 
 export type HomeToday = {
-  inTransit: number; movingAsExpected: number; arrivingToday: number; deliveredToday: number; delayed: number; atRisk: number; podsPending: number;
+  inTransit: number; movingAsExpected: number; toAward: number; toAwardClosingToday: number; arrivingToday: number; deliveredToday: number; delayed: number; atRisk: number; podsPending: number;
 };
 export type HomeResponse = {
   firstTime: boolean;

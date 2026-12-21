@@ -41,6 +41,13 @@ export const LIGHT_BODIES = ['14ft', '17ft', '19ft'];
 
 export const CLASS_RANK: Record<string, number> = { LGV: 1, MGV: 2, HGV: 3, EHV: 4 };
 
+/** Same list as the server (constants/carrier.constants.ts INDIAN_STATE_CODES): codes a registration starts with. */
+export const INDIAN_STATE_CODES = [
+  'AN', 'AP', 'AR', 'AS', 'BR', 'CG', 'CH', 'CT', 'DD', 'DL', 'DN', 'GA', 'GJ', 'HP', 'HR', 'JH', 'JK', 'KA',
+  'KL', 'LA', 'LD', 'MH', 'ML', 'MN', 'MP', 'MZ', 'NL', 'OD', 'OR', 'PB', 'PY', 'RJ', 'SK', 'TG', 'TN', 'TR',
+  'TS', 'UA', 'UK', 'UP', 'WB',
+];
+
 export const GST_OPTION_LABELS: Record<string, string> = {
   FCM: 'We charge GST on our invoices (forward charge)',
   RCM: 'Shipper pays GST (reverse charge)',

@@ -3,6 +3,7 @@ import { WEIGHT_PLACEHOLDER, WEIGHT_UNITS } from '@/constants/booking.constants'
 import type { WeightUnit } from '@/types/booking.types';
 import { toRupeeInput } from '@/components/ui/Choice';
 import type { SectionProps } from '@/components/bookings/RouteSection';
+import { declaredKg } from '@/utils/booking.utils';
 import { MaterialsField } from '@/components/bookings/MaterialsField';
 
 /** Weight, materials (with package counts and sizes) and the delivery order number. */
@@ -11,8 +12,9 @@ export function CargoSection({ form, errors, set, clearErrors }: SectionProps) {
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <TextField
-          label="Weight"
+          label="Total weight (declared)"
           required
+          help="Whole load, used to size the truck. Choose tonnes, kg or pounds."
           inputMode="decimal"
           placeholder={WEIGHT_PLACEHOLDER[form.weightUnit]}
           value={form.weight}
@@ -49,6 +51,7 @@ export function CargoSection({ form, errors, set, clearErrors }: SectionProps) {
         onOversizedChange={(v) => set('oversized', v)}
         errors={errors}
         clearErrors={clearErrors}
+        declaredKg={declaredKg(form.weight, form.weightUnit)}
       />
     </>
   );

@@ -6,9 +6,12 @@ import { useAuth } from '@/lib/auth';
 import { formErrors } from '@/hooks/useApi';
 import { useToast } from '@/components/ui/Toast';
 import { prettyPhone } from '@/utils/format.utils';
+import Link from 'next/link';
 import { hasRole, licenceCovers } from '@/utils/carrier.utils';
 import { ERR_BOX, TRUCK_STATUS_UI } from '@/constants/carrier.constants';
-import type { LoadDetail } from '@/types/carrier.types';
+import type { AssignDriver, AssignTruck, LoadDetail } from '@/types/carrier.types';
+import { TruckDrawer } from '@/components/carrier/TruckDrawer';
+import { DriverDrawer } from '@/components/carrier/DriverDrawer';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { SelectField, TextField } from '@/components/ui/Field';
@@ -18,7 +21,15 @@ export function AssignForm({ load, onDone, changing }: { load: LoadDetail; onDon
   const { user } = useAuth();
   const toast = useToast();
   const x = load.execution!;
-  const opts = x.assignment!;
+  const first = x.assignment!;
+  // Truck and driver choices: refreshed one list at a time after a quick-add, without reloading the shipment.
+  const [trucks, setTrucks] = useState<AssignTruck[]>(first.trucks);
+  const [drivers, setDrivers] = useState<AssignDriver[]>(first.drivers);
+  const opts = { ...first, trucks, drivers };
+  // Only the traffic manager may add trucks and drivers (same rule as the fleet page and the API).
+  const canCreate = hasRole(user, 'TRAFFIC_MANAGER');
+  const [adding, setAdding] = useState<'truck' | 'driver' | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
   const isOwner = hasRole(user, 'OWNER');
   const canAssign = hasRole(user, 'OWNER', 'TRAFFIC_MANAGER');
   // A load with no truck yet starts on the suggestion; the carrier can change either dropdown.
@@ -50,10 +61,67 @@ export function AssignForm({ load, onDone, changing }: { load: LoadDetail; onDon
     .join('; ');
   const issue = blockedMsg || (flagged ? `Cannot assign without an override: ${flagged}.` : '');
 
-  const pickTruck = (id: string) => {
+  /** Why a truck cannot be picked for this shipment ('' when it can). */
+  const truckWhyNot = (t: AssignTruck) =>
+    !t.matchesType
+      ? `it is a ${t.truckType}, the shipment needs ${load.truckType ?? 'another type'}`
+      : t.status === 'BLOCKED' || t.status === 'ON_TRIP'
+        ? t.note.charAt(0).toLowerCase() + t.note.slice(1)
+        : '';
+  const driverWhyNot = (dr: AssignDriver, forTruck?: AssignTruck) =>
+    dr.status === 'BLOCKED' || dr.status === 'ON_TRIP'
+      ? dr.note.charAt(0).toLowerCase() + dr.note.slice(1)
+      : forTruck && !licenceCovers(dr.licenceClass, forTruck)
+        ? `${dr.licenceClass ?? 'no'} licence does not cover a ${forTruck.truckType}`
+        : '';
+  // The lowest licence class that covers the chosen truck (or the shipment's truck type) for a new driver.
+  const needClass = () => {
+    const t = truck ?? { truckType: load.truckType ?? null, capacityKg: null };
+    return ['LGV', 'MGV', 'HGV'].find((c) => licenceCovers(c, t)) ?? '';
+  };
+  const fresh = async () =>
+    (await api<{ assignment: { trucks: AssignTruck[]; drivers: AssignDriver[] } }>(
+      `/carrier/loads/${load.id}/assignment-options`,
+    )).assignment;
+  /** A truck was saved in the drawer: refresh the truck list only; select it if it can take the shipment. */
+  const truckAdded = async (saved?: { id: string; number: string }) => {
+    if (!saved) return;
+    try {
+      const list = (await fresh()).trucks;
+      setTrucks(list);
+      const row = list.find((t) => t.id === saved.id);
+      const why = row ? truckWhyNot(row) : 'it is not in your available trucks';
+      if (row && !why) {
+        pickTruck(row.id, list);
+        setNotice({ tone: 'ok', text: `${row.number} added and selected.` });
+      } else setNotice({ tone: 'warn', text: `Saved. ${row?.number ?? saved.number} is not selectable: ${why}.` });
+    } catch {
+      setNotice({ tone: 'warn', text: 'Saved, but the truck list could not be refreshed. Reload the page.' });
+    }
+  };
+  /** A driver was saved in the drawer: refresh the driver list only; select the driver if eligible for the chosen truck. */
+  const driverAdded = async (saved?: { id: string; name: string }) => {
+    if (!saved) return;
+    try {
+      const a = await fresh();
+      setDrivers(a.drivers);
+      const row = a.drivers.find((dr) => dr.id === saved.id);
+      const forTruck = a.trucks.find((t) => t.id === truckId);
+      const why = row ? driverWhyNot(row, forTruck) : 'they are not in your available drivers';
+      if (row && !why) {
+        setDriverId(row.id);
+        setBlockedMsg('');
+        setNotice({ tone: 'ok', text: `${row.name} added and selected.` });
+      } else setNotice({ tone: 'warn', text: `Saved. ${row?.name ?? saved.name} is not selectable: ${why}.` });
+    } catch {
+      setNotice({ tone: 'warn', text: 'Saved, but the driver list could not be refreshed. Reload the page.' });
+    }
+  };
+
+  const pickTruck = (id: string, list: AssignTruck[] = opts.trucks) => {
     setTruckId(id);
     setBlockedMsg('');
-    const t = opts.trucks.find((o) => o.id === id);
+    const t = list.find((o) => o.id === id);
     const usual = t?.usualDriverId ? opts.drivers.find((d) => d.id === t.usualDriverId) : undefined;
     const cur = opts.drivers.find((d) => d.id === driverId);
     // A chosen driver whose licence doesn't cover the new truck is cleared.
@@ -104,6 +172,35 @@ export function AssignForm({ load, onDone, changing }: { load: LoadDetail; onDon
           {error}
         </p>
       )}
+      {notice && (
+        <p
+          role="status"
+          data-testid="assign-notice"
+          className={`mb-3 rounded-xl border px-4 py-2.5 text-sm ${
+            notice.tone === 'ok'
+              ? 'border-[#B7DDB9] bg-tone-success-bg text-[#1B5E20]'
+              : 'border-[#F2D3A8] bg-tone-action-bg text-[#6B2E08]'
+          }`}
+        >
+          {notice.text}
+        </p>
+      )}
+      {!readyTrucks.length && (
+        <EmptyPick
+          text="No available truck of this type with valid documents."
+          canCreate={canCreate}
+          label="+ Add new truck"
+          onAdd={() => setAdding('truck')}
+        />
+      )}
+      {!readyDrivers.length && (
+        <EmptyPick
+          text="No available driver can drive this truck."
+          canCreate={canCreate}
+          label="+ Add new driver"
+          onAdd={() => setAdding('driver')}
+        />
+      )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <SelectField
           label="Truck"
@@ -111,9 +208,18 @@ export function AssignForm({ load, onDone, changing }: { load: LoadDetail; onDon
           value={truckId}
           error={fields.truckId}
           onChange={(e) => pickTruck(e.target.value)}
+          help={
+            <FleetLinks
+              canCreate={canCreate}
+              addLabel="+ Add new truck"
+              onAdd={() => setAdding('truck')}
+              manageLabel="Manage all trucks"
+              href="/carrier/fleet?tab=trucks"
+            />
+          }
         >
           <option value="">
-            {readyTrucks.length ? 'Select a truck' : `No ${load.truckType ?? ''} truck is ready`}
+            {readyTrucks.length ? 'Select a truck' : 'No truck available'}
           </option>
           {readyTrucks.map((t) => (
             <option key={t.id} value={t.id}>
@@ -131,13 +237,18 @@ export function AssignForm({ load, onDone, changing }: { load: LoadDetail; onDon
             setDriverId(e.target.value);
             setBlockedMsg('');
           }}
+          help={
+            <FleetLinks
+              canCreate={canCreate}
+              addLabel="+ Add new driver"
+              onAdd={() => setAdding('driver')}
+              manageLabel="Manage all drivers"
+              href="/carrier/fleet?tab=drivers"
+            />
+          }
         >
           <option value="">
-            {readyDrivers.length
-              ? 'Select a driver'
-              : truck
-                ? `No free driver can drive a ${truck.truckType}`
-                : 'No driver is free'}
+            {readyDrivers.length ? 'Select a driver' : 'No driver available'}
           </option>
           {readyDrivers.map((d) => (
             <option key={d.id} value={d.id}>
@@ -218,6 +329,71 @@ export function AssignForm({ load, onDone, changing }: { load: LoadDetail; onDon
           {issue ? 'Assign with owner override' : changing ? 'Change truck and driver' : 'Assign truck and driver'}
         </Button>
       </div>
+      {canCreate && (
+        <>
+          <TruckDrawer
+            target={adding === 'truck' ? 'new' : null}
+            defaults={{ truckType: load.truckType ?? '' }}
+            canManage
+            onClose={() => setAdding(null)}
+            onSaved={truckAdded}
+          />
+          <DriverDrawer
+            target={adding === 'driver' ? 'new' : null}
+            defaults={{ licenceClass: needClass() }}
+            canManage
+            canApproveUpi={false}
+            canVerifyUpi={false}
+            onClose={() => setAdding(null)}
+            onSaved={driverAdded}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Under a select: the quick-add button (traffic manager only) and a link to the full list in a new tab. */
+function FleetLinks({
+  canCreate,
+  addLabel,
+  onAdd,
+  manageLabel,
+  href,
+}: {
+  canCreate: boolean;
+  addLabel: string;
+  onAdd: () => void;
+  manageLabel: string;
+  href: string;
+}) {
+  return (
+    <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      {canCreate && (
+        <button type="button" onClick={onAdd} className="font-semibold text-brand underline-offset-2 hover:underline">
+          {addLabel}
+        </button>
+      )}
+      <Link href={href} target="_blank" rel="noopener" className="text-ink-muted underline-offset-2 hover:underline">
+        {manageLabel}
+      </Link>
+    </span>
+  );
+}
+
+/** Nothing to pick: say why, and give the traffic manager the way forward. */
+function EmptyPick({ text, canCreate, label, onAdd }: { text: string; canCreate: boolean; label: string; onAdd: () => void }) {
+  return (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-brand-soft p-3 text-sm">
+      <span>
+        {text}
+        {!canCreate && <span className="text-ink-muted"> Ask your traffic manager to add one.</span>}
+      </span>
+      {canCreate && (
+        <Button type="button" variant="secondary" onClick={onAdd}>
+          {label}
+        </Button>
+      )}
     </div>
   );
 }

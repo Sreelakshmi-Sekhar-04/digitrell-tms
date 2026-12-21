@@ -13,7 +13,7 @@ import { Glyph } from '@/components/dashboard/Glyph';
 import { HomeKpis, KpiGrid } from '@/components/dashboard/HomeKpis';
 import { HomeDecisions } from '@/components/dashboard/HomeDecisions';
 import { ExceptionsCard } from '@/components/dashboard/ExceptionsCard';
-import { AiPreviewCard } from '@/components/dashboard/AiPreviewCard';
+import { AiInsightsRail } from '@/components/dashboard/AiInsightsRail';
 import { SectionError, SectionSkeleton } from '@/components/dashboard/HomeParts';
 import { Skeleton } from '@/components/ui/Card';
 
@@ -69,69 +69,70 @@ export default function HomePage() {
       : !d.decisions
         ? overview
         : count
-          ? `${overview} ${count} decision${count === 1 ? ' is' : 's are'} waiting for you.`
+          ? `${overview} ${count} item${count === 1 ? ' is' : 's are'} waiting for you to act.`
           : `${overview} Nothing needs you right now.`;
 
   const decisions = loading ? (
-    <SectionSkeleton title="Needs your decision" lines={4} />
+    <SectionSkeleton title="Needs your action" lines={4} />
   ) : failed('decisions') || !d?.decisions ? (
-    <SectionError title="Needs your decision" onRetry={res.reload} />
+    <SectionError title="Needs your action" onRetry={res.reload} />
   ) : (
     <HomeDecisions data={d.decisions} role={user?.role} limit={limit} busy={busy} onApprove={approve} />
   );
 
+  const firstTime = !!d?.firstTime;
+
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-        <div>
-          <h1 className="text-[28px] font-bold leading-tight">
-            Good {istGreeting()}, {first}
-          </h1>
-          <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="mr-1 text-sm text-ink-muted">{todayLabel()}</span>
-          {d && !d.firstTime && (
-            <Link
-              href="/shipments/new?repeat=last"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-btn border border-line-strong bg-white px-[18px] text-sm font-semibold hover:bg-[#F1F5F4]"
-            >
-              <Glyph name="repeat" />
-              Repeat last shipment
-            </Link>
-          )}
+    <div
+      className={`grid grid-cols-1 gap-x-4 gap-y-4 ${firstTime ? 'xl:grid-cols-[minmax(0,1fr)_auto]' : 'xl:grid-cols-[minmax(0,1fr)_360px]'}`}
+    >
+      <div>
+        <h1 className="text-[28px] font-bold leading-tight">
+          Good {istGreeting()}, {first}
+        </h1>
+        <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2.5 xl:w-max xl:flex-nowrap xl:justify-end xl:self-end xl:justify-self-end">
+        <span className="mr-1 text-sm text-ink-muted">{todayLabel()}</span>
+        {d && !d.firstTime && (
           <Link
-            href="/shipments/new"
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-btn bg-brand px-[18px] text-sm font-semibold text-white hover:bg-brand-dark"
+            href="/shipments/new?repeat=last"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-btn border border-line-strong bg-white px-[18px] text-sm font-semibold hover:bg-[#F1F5F4]"
           >
-            <Glyph name="plus" />
-            Book a shipment
+            <Glyph name="repeat" />
+            Repeat last shipment
           </Link>
-        </div>
+        )}
+        <Link
+          href="/shipments/new"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-btn bg-brand px-[18px] text-sm font-semibold text-white hover:bg-brand-dark"
+        >
+          <Glyph name="plus" />
+          Book a shipment
+        </Link>
       </div>
 
-      {d?.firstTime && <SetupSteps setup={d.setup} />}
+      <div className={`flex min-w-0 flex-col gap-4 ${firstTime ? 'xl:col-span-2' : ''}`}>
+        {d?.firstTime && <SetupSteps setup={d.setup} />}
 
-      {!d?.firstTime &&
-        (loading ? (
-          <KpiGrid>
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="h-[88px] rounded-card border border-line bg-white px-4 py-4">
-                <Skeleton lines={2} />
-              </div>
-            ))}
-          </KpiGrid>
-        ) : failed('today') || !d?.today ? (
-          <SectionError title="Today's shipments" onRetry={res.reload} />
-        ) : (
-          <HomeKpis t={d.today} />
-        ))}
+        {!firstTime &&
+          (loading ? (
+            <KpiGrid>
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="h-[88px] rounded-card border border-line bg-white px-4 py-4">
+                  <Skeleton lines={2} />
+                </div>
+              ))}
+            </KpiGrid>
+          ) : failed('today') || !d?.today ? (
+            <SectionError title="Today's shipments" onRetry={res.reload} />
+          ) : (
+            <HomeKpis t={d.today} />
+          ))}
 
-      {!d?.firstTime && <AiPreviewCard />}
-
-      <div className={`grid grid-cols-1 items-stretch gap-4 ${d?.firstTime ? '' : 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'}`}>
         {decisions}
-        {!d?.firstTime &&
+
+        {!firstTime &&
           (loading ? (
             <SectionSkeleton title="Shipment exceptions" />
           ) : failed('exceptions') || !d?.exceptions ? (
@@ -140,6 +141,8 @@ export default function HomePage() {
             <ExceptionsCard data={d.exceptions} />
           ))}
       </div>
+
+      {!firstTime && <AiInsightsRail />}
     </div>
   );
 }

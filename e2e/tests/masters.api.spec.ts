@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { API_URL } from '../test-env';
-import { USERS, asUser, uniq } from './helpers';
+import { USERS, asUser, uniq, LOC } from './helpers';
 
 test.describe('Masters API: access', () => {
   test('all master routes need a signed-in shipper', async ({ request }) => {
@@ -28,7 +28,7 @@ test.describe('Masters API: access', () => {
 
   test('booking executive can manage addresses but not lanes, carriers, users or policies', async ({ request }) => {
     const karthik = await asUser(request, USERS.shipperExec);
-    const add = await karthik.post('/addresses', { name: `Guindy Store ${uniq()}`, city: 'Chennai', line1: 'Mount Road', kind: 'DROP' });
+    const add = await karthik.post('/addresses', { ...LOC, name: `Guindy Store ${uniq()}`, city: 'Chennai', line1: 'Mount Road', kind: 'DROP' });
     expect(add.status()).toBe(201);
     expect((await karthik.post('/lanes', { origin: 'Chennai', destination: 'Madurai', truckType: '19ft' })).status()).toBe(403);
     expect((await karthik.post('/carriers', { name: 'X', phone: '9876500000' })).status()).toBe(403);
@@ -42,10 +42,10 @@ test.describe('Addresses API', () => {
   test('create, normalise phone, edit, deactivate and list', async ({ request }) => {
     const anita = await asUser(request, USERS.shipperHead);
     const name = `Sriperumbudur Hub ${uniq()}`;
-    const res = await anita.post('/addresses', { name, city: ' Chennai ', line1: 'SIPCOT,  Phase 1', kind: 'PICKUP', contactPhone: '098765-43210' });
+    const res = await anita.post('/addresses', { ...LOC, name, city: ' Chennai ', line1: 'SIPCOT,  Phase 1', kind: 'PICKUP', contactPhone: '098765-43210' });
     expect(res.status()).toBe(201);
     const { address } = await res.json();
-    expect(address).toMatchObject({ name, city: 'Chennai', line1: 'SIPCOT, Phase 1', contactPhone: '+919876543210', isActive: true });
+    expect(address).toMatchObject({ name, city: 'Chennai', line1: 'SIPCOT, Phase 1', contactPhone: '+919876543210', isActive: true, ...LOC, gstin: null });
 
     const edit = await anita.patch(`/addresses/${address.id}`, { hours: '24 h' });
     expect((await edit.json()).address.hours).toBe('24 h');
@@ -62,12 +62,35 @@ test.describe('Addresses API', () => {
     const res = await anita.post('/addresses', { contactPhone: '12345' });
     expect(res.status()).toBe(400);
     const { fields } = (await res.json()).error;
-    expect(Object.keys(fields).sort()).toEqual(['city', 'contactPhone', 'kind', 'line1', 'name']);
+    expect(Object.keys(fields).sort()).toEqual(['city', 'consigneeName', 'contactPhone', 'kind', 'line1', 'name', 'pincode', 'state']);
+  });
+
+  test('consignee details: GSTIN, PIN code and state are checked; the GSTIN must match the state', async ({ request }) => {
+    const anita = await asUser(request, USERS.shipperHead);
+    const base = { name: `Kompally DC ${uniq()}`, kind: 'DROP', consigneeName: 'Deccan Mart Pvt Ltd', line1: 'Plot 9, Medchal Road', city: 'Hyderabad' };
+    const bad = await anita.post('/addresses', { ...base, gstin: '36ABC', state: 'Hyderabad State', pincode: '05001', contactPhone: '12345' });
+    expect(bad.status()).toBe(400);
+    expect(Object.keys((await bad.json()).error.fields).sort()).toEqual(['contactPhone', 'gstin', 'pincode', 'state']);
+    // A Tamil Nadu GSTIN (33) on a Telangana location.
+    const wrongState = await anita.post('/addresses', { ...base, gstin: '33AAFCD7710M1Z8', state: 'Telangana', pincode: '500014' });
+    expect(wrongState.status()).toBe(400);
+    expect((await wrongState.json()).error.fields.gstin).toContain('Tamil Nadu');
+
+    const ok = await anita.post('/addresses', { ...base, gstin: ' 36aafcd7710m1z8 ', state: 'telangana', pincode: '500 014', contactName: 'Srinivas', contactPhone: '9876543210' });
+    expect(ok.status(), await ok.text()).toBe(201);
+    const { address } = await ok.json();
+    expect(address).toMatchObject({ kind: 'DROP', consigneeName: 'Deccan Mart Pvt Ltd', gstin: '36AAFCD7710M1Z8', state: 'Telangana', pincode: '500014', contactPhone: '+919876543210' });
+    // Changing only the state is checked against the stored GSTIN.
+    const move = await anita.patch(`/addresses/${address.id}`, { state: 'Karnataka' });
+    expect(move.status()).toBe(400);
+    // Another delivery location for the same company is fine.
+    const second = await anita.post('/addresses', { ...base, name: `Uppal DC ${uniq()}`, gstin: '36AAFCD7710M1Z8', state: 'Telangana', pincode: '500039' });
+    expect(second.status()).toBe(201);
   });
 
   test('duplicate name (any case) is refused with 409', async ({ request }) => {
     const anita = await asUser(request, USERS.shipperHead);
-    const res = await anita.post('/addresses', { name: 'ambattur dc', city: 'Chennai', line1: 'x', kind: 'PICKUP' });
+    const res = await anita.post('/addresses', { ...LOC, name: 'ambattur dc', city: 'Chennai', line1: 'x', kind: 'PICKUP' });
     expect(res.status()).toBe(409);
     expect((await res.json()).error.fields.name).toContain('already used');
   });
@@ -150,6 +173,33 @@ test.describe('Lanes and carriers API', () => {
     const byPhone = await anita.post('/carriers', { name: 'Another Name', phone });
     expect(byPhone.status()).toBe(409);
     expect((await byPhone.json()).error.fields.phone).toContain('belongs to');
+  });
+
+  test('carrier relationship: live rate card is CONTRACT, none or expired is NON_CONTRACT, per company', async ({ request }) => {
+    const anita = await asUser(request, USERS.shipperHead);
+    const meera = await asUser(request, USERS.otherShipper);
+    const mk = async (label: string) => {
+      const phone = `98${Math.floor(10000000 + Math.random() * 89999999)}`;
+      return (await (await anita.post('/carriers', { name: `${label} ${uniq()}`, phone })).json()).carrier.id as string;
+    };
+    const line = { origin: 'Madurai', destination: 'Trichy', truckType: '32ft MXL', rate: 9400, transitDays: 1 };
+    const live = await mk('Live Card');
+    const bare = await mk('No Card');
+    const old = await mk('Old Card');
+    const made = await anita.put(`/rate-cards/${live}`, { validTo: '2099-03-31', lines: [line] });
+    expect(made.status(), await made.text()).toBe(201);
+    const expired = await anita.put(`/rate-cards/${old}`, { validFrom: '2019-01-01', validTo: '2020-01-01', lines: [line] });
+    const rel = async (client: typeof anita) =>
+      Object.fromEntries(
+        (await (await client.get('/carriers')).json()).carriers.map((c: { id: string; relationship: string }) => [c.id, c.relationship]),
+      );
+    const mine = await rel(anita);
+    expect(mine[live]).toBe('CONTRACT');
+    expect(mine[bare]).toBe('NON_CONTRACT');
+    if (expired.status() < 300) expect(mine[old]).toBe('NON_CONTRACT');
+    // Another company never sees these carriers, so nothing leaks into its list.
+    const theirs = await rel(meera);
+    for (const id of [live, bare, old]) expect(theirs[id]).toBeUndefined();
   });
 });
 

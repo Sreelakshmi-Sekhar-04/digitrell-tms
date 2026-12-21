@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { USERS, asUser, uniq } from './helpers';
-import { shipperHead } from './trips.helpers';
+import { LOC, shipperHead } from './trips.helpers';
 import { addDriver, addLeave, addTruck, busyTrip, dbJson } from './fleet.helpers';
 
 /**
@@ -27,7 +27,7 @@ async function route(request: APIRequestContext) {
   const o = cap(letters());
   const d = cap(letters());
   const addr = async (name: string, city: string, kind: string) =>
-    (await (await anita.post('/addresses', { name: `${name} ${uniq()}`, city, line1: 'Test road', kind })).json()).address as { id: string; name: string; city: string };
+    (await (await anita.post('/addresses', { ...LOC, name: `${name} ${uniq()}`, city, line1: 'Test road', kind })).json()).address as { id: string; name: string; city: string };
   const pickup = await addr('Free pickup', o, 'PICKUP');
   const drop = await addr('Free drop', d, 'DROP');
   let rate = 20000;

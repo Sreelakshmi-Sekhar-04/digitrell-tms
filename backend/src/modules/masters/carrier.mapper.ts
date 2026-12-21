@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { isoDate } from '../../utils/format.utils';
-import { daysToExpiry, expiringSoon } from './rate-card.utils';
+import { daysToExpiry, expiringSoon, validity } from './rate-card.utils';
 
 export const carrierInclude = {
   carrier: {
@@ -22,10 +22,15 @@ export type CarrierRow = Prisma.ShipperCarrierGetPayload<{ include: typeof carri
 export function toCarrierView(r: CarrierRow) {
   const c = r.carrier;
   const card = c.rateCardsGiven.find((rc) => rc.shipperId === r.shipperId);
+  const mine = c.rateCardsGiven.filter((rc) => rc.shipperId === r.shipperId);
+  // Contract = a rate card with this shipper that has not ended (current or starting later).
+  const contract = mine.some((rc) => validity(rc) !== 'EXPIRED');
   return {
     id: c.id,
     name: c.name,
     phone: c.phone,
+    relationship: contract ? ('CONTRACT' as const) : ('NON_CONTRACT' as const),
+    contractEnded: !contract && mine.length > 0,
     status: c.status,
     contactName: r.contactName,
     contactPhone: r.contactPhone,

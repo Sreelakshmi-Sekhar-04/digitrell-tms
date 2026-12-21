@@ -9,6 +9,7 @@ import { Tabs } from '@/components/ui/Tabs';
 import { CarriersTab } from '@/components/masters/CarriersTab';
 import { RateCardsTab } from '@/components/masters/RateCardsTab';
 import { LanesTab } from '@/components/masters/LanesTab';
+import { CapacityTab } from '@/components/masters/CapacityTab';
 import { AddressesTab } from '@/components/masters/AddressesTab';
 import { UsersTab } from '@/components/masters/UsersTab';
 import { BulkUpload } from '@/components/bulk/BulkUpload';
@@ -31,7 +32,7 @@ function MastersInner() {
     setBulkOpen(false);
     router.replace(`${pathname}?tab=${id}`, { scroll: false });
   };
-  // Anyone can add an address (they need it to book); carriers, rate cards, lanes and users are the logistics head's.
+  // Anyone can add a location (they need it to book); carriers, rate cards, lanes and users are the logistics head's.
   const canAdd = tab === 'addresses' || isHead;
   const def = MASTER_TABS.find((t) => t.id === tab)!;
   const bulk = canAdd ? MASTER_BULK[tab] : undefined;
@@ -42,8 +43,8 @@ function MastersInner() {
         title="Master data"
         subtitle={
           isHead
-            ? 'Carriers, their rate cards, lanes, addresses and users. Edit a row to change it; every change is logged with your name.'
-            : 'You can add and edit addresses. Carriers, rate cards, lanes and users are managed by your logistics head.'
+            ? 'Carriers, their rate cards and capacity, lanes, locations and users. Edit a row to change it; every change is logged with your name.'
+            : 'You can add and edit locations. Carriers, rate cards, capacity, lanes and users are managed by your logistics head.'
         }
         actions={
           canAdd ? (
@@ -79,6 +80,7 @@ function MastersInner() {
               onOpened={() => setRateCardFor(null)}
             />
           )}
+          {tab === 'capacity' && <CapacityTab canManage={isHead} addSignal={addSignal} />}
           {tab === 'lanes' && <LanesTab canManage={isHead} addSignal={addSignal} />}
           {tab === 'addresses' && <AddressesTab addSignal={addSignal} />}
           {tab === 'users' && <UsersTab canManage={isHead} addSignal={addSignal} />}

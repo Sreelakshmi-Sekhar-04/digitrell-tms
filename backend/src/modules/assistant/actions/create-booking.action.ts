@@ -99,7 +99,7 @@ const FIELDS = {
       'Only when the user asked for it ("make it broadcast"). Omit otherwise: the server uses Contract when the route has carriers with a valid rate card, else Broadcast',
   },
   carriers: { type: 'string', description: 'CONTRACT only: the carriers to offer to (names, or "All"); omit for all' },
-  quoteWindowHours: { type: 'number', description: `BROADCAST only: hours carriers have to quote, one of ${QUOTE_WINDOWS.join(', ')}; omit for the default` },
+  quoteWindowHours: { type: 'number', description: `Carrier response time: hours the carriers have to accept (CONTRACT) or quote (BROADCAST), one of ${QUOTE_WINDOWS.join(', ')}; omit for the default` },
   budget: { type: 'number', description: 'Optional budget in rupees' },
   receiverContact: { type: 'string' },
   reference: { type: 'string', description: "The shipper's own reference" },
@@ -402,10 +402,11 @@ export const createBookingAction: ActionDefinition = {
     mode ??= modes.includes('CONTRACT') ? 'CONTRACT' : 'BROADCAST';
     const list = lane.contract.carriers;
     const chosen = mode === 'CONTRACT' ? (matchCarriers(args.carriers, list) ?? list) : undefined;
+    // Carrier response time (both modes), one of the page's choices; the policy default when not given.
     const windowRaw = str(args.quoteWindowHours);
     const hours = windowRaw ? parseWindow(windowRaw) : undefined;
-    if (mode === 'BROADCAST' && windowRaw && hours === undefined)
-      return { prepared: false, error: `The quote window must be one of ${QUOTE_WINDOWS.join(', ')} hours.`, fields: { quoteWindow: 'Choose from the list.' } };
+    if (windowRaw && hours === undefined)
+      return { prepared: false, error: `The carrier response time must be one of ${QUOTE_WINDOWS.join(', ')} hours.`, fields: { quoteWindow: 'Choose from the list.' } };
     const budget = Number(str(args.budget).replace(/[,₹\s]/g, ''));
 
     // Packages: the user's, else a suggestion.
@@ -440,7 +441,8 @@ export const createBookingAction: ActionDefinition = {
       deliveryOrderNo: str(args.deliveryOrderNo),
       reportingAt,
       sourcingMode: mode,
-      ...(mode === 'CONTRACT' ? { carrierIds: chosen!.map((c) => c.id) } : hours ? { quoteWindowHours: hours } : {}),
+      ...(mode === 'CONTRACT' ? { carrierIds: chosen!.map((c) => c.id) } : {}),
+      ...(hours ? { quoteWindowHours: hours } : {}),
       ...(Number.isFinite(budget) && budget > 0 ? { budget } : {}),
     };
     // The same validation and preview as POST /bookings/preview.
@@ -471,6 +473,7 @@ export const createBookingAction: ActionDefinition = {
     // shows them only when the user said them.
     const autoFilled = Array.isArray(args.autoFilled) ? args.autoFilled : [];
     const said = (key: string) => str(args[key]) !== '' && !autoFilled.includes(key);
+
     const lines: SummaryLine[] = [
       { label: 'Pickup', value: where(pickup!) },
       { label: 'Drop', value: where(drop!) },
@@ -501,7 +504,7 @@ export const createBookingAction: ActionDefinition = {
     if ('offeredTo' in preview) {
       lines.push({
         label: 'Carrier search',
-        value: `Contract: first carrier to accept gets it.${modeNote ? ` ${modeNote}` : ''}`,
+        value: `Contract: first carrier to accept within ${windowLabel(preview.respondHours)} gets it.${modeNote ? ` ${modeNote}` : ''}`,
       });
       options = preview.offeredTo.map((c) => ({
         id: c.id,

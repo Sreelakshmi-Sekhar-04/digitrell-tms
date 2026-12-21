@@ -1,7 +1,10 @@
+import { PartyBlock } from '@/components/trips/PartyBlock';
 import { useVehicleTypes } from '@/hooks/useVehicleTypes';
 import { prettyPhone, rupees, tonnes } from '@/utils/format.utils';
 import { dateShort, timeIST } from '@/utils/date.utils';
 import type { LoadDetail } from '@/types/carrier.types';
+import { materialLrLine } from '@/utils/booking.utils';
+import { consignmentLine } from '@/utils/lr.utils';
 import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
 
@@ -13,28 +16,10 @@ export function LoadDetailsCard({ load: l }: { load: LoadDetail }) {
     <Card className="p-5">
       <h2 className="mb-3 text-base font-bold">Details</h2>
       <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 text-sm">
-        <dt className="text-ink-muted">Pickup</dt>
-        <dd>
-          {l.pickup ? (
-            <>
-              {l.pickup.name}, {l.pickup.city}
-              <div className="text-xs text-ink-muted">{l.pickup.line1}</div>
-            </>
-          ) : (
-            '—'
-          )}
-        </dd>
-        <dt className="text-ink-muted">Drop</dt>
-        <dd>
-          {l.drop ? (
-            <>
-              {l.drop.name}, {l.drop.city}
-              {l.drop.line1 && <div className="text-xs text-ink-muted">{l.drop.line1}</div>}
-            </>
-          ) : (
-            '—'
-          )}
-        </dd>
+        <dt className="text-ink-muted">{l.pickup?.party ? 'Consignor' : 'Pickup'}</dt>
+        <dd>{l.pickup ? <PartyBlock place={l.pickup} party={l.pickup.party} /> : '—'}</dd>
+        <dt className="text-ink-muted">{l.drop?.party ? 'Consignee' : 'Delivery'}</dt>
+        <dd>{l.drop ? <PartyBlock place={l.drop} party={l.drop.party} /> : '—'}</dd>
         <dt className="text-ink-muted">Pickup date</dt>
         <dd>{dateShort(l.pickupDate)}</dd>
         {l.reportingAt && (
@@ -78,6 +63,26 @@ export function LoadDetailsCard({ load: l }: { load: LoadDetail }) {
           <>
             <dt className="text-ink-muted">Freight</dt>
             <dd className="font-semibold">{rupees(x.awardedAmount)}</dd>
+          </>
+        )}
+        {l.materials.some((m) => materialLrLine(m)) && (
+          <>
+            <dt className="text-ink-muted">Invoices</dt>
+            <dd>
+              {l.materials.map((m, i) =>
+                materialLrLine(m) ? (
+                  <div key={i}>
+                    {m.name}: {materialLrLine(m)}
+                  </div>
+                ) : null,
+              )}
+            </dd>
+          </>
+        )}
+        {x?.consignment && (
+          <>
+            <dt className="text-ink-muted">LR terms</dt>
+            <dd>{consignmentLine(x?.consignment)}</dd>
           </>
         )}
         {x?.receiverContact && (

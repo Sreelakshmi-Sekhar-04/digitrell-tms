@@ -1,5 +1,5 @@
 import { api } from '@/lib/api';
-import type { DriverEventType, ProblemKind } from '@/types/driver.types';
+import type { DriverEventType, DriverTrip, ProblemKind } from '@/types/driver.types';
 
 /** The driver's update calls (docs/carrier/driver-app.md). Each throws an ApiError the screen shows as is. */
 const base = (id: string) => `/driver/trips/${id}`;
@@ -9,8 +9,17 @@ export const acknowledge = (id: string) => api(`${base(id)}/ack`, { method: 'POS
 export const sendEvent = (id: string, type: DriverEventType, eta?: string) =>
   api(`${base(id)}/events`, { method: 'POST', json: { type, ...(eta ? { eta } : {}) } });
 
-export const markDelivered = (id: string, body: { goodQty: number; damagedQty: number; remarks?: string }) =>
+export const markDelivered = (id: string, body: { goodQty: number; damagedQty: number; shortQty: number; remarks?: string; otp?: string }) =>
   api(`${base(id)}/delivered`, { method: 'POST', json: body });
+
+/** Where the consignee's delivery code stands now (status only). */
+export const deliveryCodeStatus = async (id: string) => (await api<{ trip: DriverTrip }>(base(id))).trip.deliveryCode;
+
+/** Sends the consignee a new delivery code, then says where it stands. */
+export async function resendDeliveryCode(id: string) {
+  await api(`${base(id)}/delivery-code`, { method: 'POST' });
+  return deliveryCodeStatus(id);
+}
 
 export const reportProblem = (id: string, body: { kind: ProblemKind; description: string }) =>
   api(`${base(id)}/problem`, { method: 'POST', json: body });

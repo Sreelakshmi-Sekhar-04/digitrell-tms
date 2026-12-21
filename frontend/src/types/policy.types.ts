@@ -6,6 +6,9 @@ export interface Policy {
   freeWaitingHours: number;
   hardCopyPodForPayment: boolean;
   paymentTermsDays: number;
+  freightTerms: string;
+  riskType: string;
+  insuranceNote: string | null;
   autonomy: Record<PolicyAgent, number>;
   maxAutonomy: Record<PolicyAgent, number>;
 }
@@ -16,5 +19,8 @@ export type PolicyForm = {
   freeWaitingHours: string;
   hardCopyPodForPayment: boolean;
   paymentTermsDays: string;
+  freightTerms: string;
+  riskType: string;
+  insuranceNote: string;
   autonomy: Record<PolicyAgent, number>;
 };

@@ -3,6 +3,7 @@ import { DAY_MS } from '../../../constants/time.constants';
 import { toNumber } from '../../../utils/number.utils';
 import { pct } from '../../insights/insight.utils';
 import { HOUR_MS, tripHealth } from '../../insights/trip-health';
+import { latestReasons } from '../../trips/trip-reason.service';
 import {
   compare,
   inWindow,
@@ -55,6 +56,7 @@ const loadTrips = (carrierId: string, since: Date) =>
       pickupAddress: { select: { city: true } },
       dropAddress: { select: { city: true } },
       driverSettlements: { select: { status: true, expenseTotal: true, settledAt: true } },
+      shipper: { select: { name: true } },
     },
   });
 type Trip = Awaited<ReturnType<typeof loadTrips>>[number];
@@ -210,6 +212,12 @@ export async function carrierIntelligence(carrierId: string, periodKey: Intellig
     .sort((a, b) => (b.idleDays ?? Infinity) - (a.idleDays ?? Infinity));
   const licencesExpiring = drivers.filter((d) => (daysLeft(d.licenceExpiry) ?? Infinity) <= DOC_DAYS).length;
   const driversOnTrip = new Set(running.map((t) => t.driverId).filter(Boolean)).size;
+  const attention = health
+    .filter((x) => x.h.health !== 'on-track')
+    .sort((a, b) => (a.h.due ?? Infinity) - (b.h.due ?? Infinity))
+    .slice(0, 8);
+  // The shipper's latest reason on each (trips assigned to this carrier only).
+  const shipperReasons = await latestReasons(attention.map((x) => x.t.id));
   const [podsPending, advancesWaiting, missedOffers] = await Promise.all([
     prisma.trip.findMany({ where: { carrierId, status: 'DELIVERED' }, select: { deliveredAt: true } }),
     prisma.driverAdvance.count({ where: { carrierId, kind: 'ADVANCE', status: 'PENDING_APPROVAL' } }),
@@ -247,17 +255,15 @@ export async function carrierIntelligence(carrierId: string, periodKey: Intellig
       running: running.length,
       delayed: health.filter((x) => x.h.health === 'delayed').length,
       atRisk: health.filter((x) => x.h.health === 'at-risk').length,
-      attentionTrips: health
-        .filter((x) => x.h.health !== 'on-track')
-        .sort((a, b) => (a.h.due ?? Infinity) - (b.h.due ?? Infinity))
-        .slice(0, 8)
-        .map(({ t, h }) => ({
+      attentionTrips: attention.map(({ t, h }) => ({
           tripId: t.id,
           shipment: t.number,
           lane: laneName(t),
           health: h.health,
           reasons: h.reasons,
           hoursLate: h.due != null && h.due < now ? round1((now - h.due) / HOUR_MS) : null,
+          shipper: t.shipper.name,
+          shipperReason: shipperReasons.get(t.id)?.shipper ?? null,
         })),
       completionPct: compare(cur.completionPct, prev.completionPct),
       onTimePct: compare(cur.onTimePct, prev.onTimePct),

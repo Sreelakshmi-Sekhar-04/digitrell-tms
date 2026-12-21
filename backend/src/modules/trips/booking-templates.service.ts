@@ -82,7 +82,8 @@ function toTemplate(t: HistoryTrip, group: HistoryTrip[]) {
     truckType: t.truckType!,
     bodyType: t.bodyType,
     material: t.material ?? '',
-    materials: toMaterialDtos(t.materials),
+    // A repeat is a new consignment: the invoice and line weights are not carried over.
+    materials: toMaterialDtos(t.materials).map((m) => ({ ...m, weightKg: null, invoice: null })),
     oversized: t.oversized,
     weightTonnes: weightTonnes(t),
     sourcingMode: t.sourcingMode,

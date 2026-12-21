@@ -13,6 +13,7 @@ const receiptUpload = uploadSingle('receipt', 5 * 1024 * 1024, 'That photo is ov
 driverRouter.get('/trips', controller.list);
 driverRouter.get('/trips/:id', controller.detail);
 driverRouter.post('/trips/:id/events', controller.event);
+driverRouter.post('/trips/:id/delivery-code', controller.resendCode);
 driverRouter.post('/trips/:id/delivered', controller.delivered);
 driverRouter.post('/trips/:id/problem', controller.problem);
 driverRouter.post('/trips/:id/pod', podUpload, controller.pod);

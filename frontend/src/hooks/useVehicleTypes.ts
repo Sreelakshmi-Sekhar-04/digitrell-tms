@@ -4,6 +4,10 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import type { TruckTypeOption, VehicleTypes } from '@/types/vehicle.types';
 
+/** Lane truck type meaning "every truck type" (the API's ANY_TRUCK). Lanes only; never on a booking or rate. */
+export const ANY_TRUCK = 'ANY';
+const ANY_TRUCK_LABEL = 'Any truck type';
+
 // One request per page load, shared by every form that shows the lists.
 let cached: VehicleTypes | null = null;
 let inflight: Promise<VehicleTypes> | null = null;
@@ -43,8 +47,17 @@ export function useVehicleTypes() {
         chips.push({ value: current, label: `${current} (old type)` });
       return chips;
     },
+    /** Chips for a lane: "Any truck type" first, then the same list as truckChipsFor. */
+    laneTruckChipsFor: (current?: string | null) => [
+      { value: ANY_TRUCK, label: ANY_TRUCK_LABEL, hint: 'all sizes' },
+      ...truckTypes.map((t) => ({ value: t.name, label: t.label, hint: t.capacity ?? undefined })),
+      ...(current && current !== ANY_TRUCK && data && !truckTypes.some((t) => t.name === current)
+        ? [{ value: current, label: `${current} (old type)` }]
+        : []),
+    ],
     /** Display name for a stored truck type value (falls back to the value itself). */
-    truckLabel: (name: string | null | undefined) => truckTypes.find((t) => t.name === name)?.label ?? name ?? '',
+    truckLabel: (name: string | null | undefined) =>
+      name === ANY_TRUCK ? ANY_TRUCK_LABEL : (truckTypes.find((t) => t.name === name)?.label ?? name ?? ''),
   };
 }
 

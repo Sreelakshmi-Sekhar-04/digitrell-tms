@@ -1,7 +1,7 @@
 import { expect, type APIRequestContext } from '@playwright/test';
 import { giveFleet } from './fleet.helpers';
 import { API_URL } from '../test-env';
-import { USERS, asUser } from './helpers';
+import { USERS, asUser, LOC } from './helpers';
 
 type Client = Awaited<ReturnType<typeof asUser>>;
 
@@ -132,10 +132,10 @@ export async function ownLane(client: Client, carriers = 1) {
   for (let i = 0; i < carriers + 1; i++) made.push((await (await client.post('/carriers', { name: `Lane Carrier ${i} ${tag}`, phone: phone() })).json()).carrier);
   // Booking asks only carriers with a free truck and driver.
   giveFleet(made.map((c) => c.id));
-  const from = (await (await client.post('/addresses', { name: `Madurai Hub ${tag}`, city: 'Madurai', line1: 'Kappalur SIDCO', kind: 'PICKUP' })).json()).address;
+  const from = (await (await client.post('/addresses', { ...LOC, name: `Madurai Hub ${tag}`, city: 'Madurai', line1: 'Kappalur SIDCO', kind: 'PICKUP' })).json()).address;
   // A city of its own per call: lanes are unique per pickup city, drop city and truck type.
   const city = `Karur ${tag}`;
-  const to = (await (await client.post('/addresses', { name: `Karur DC ${tag}`, city, line1: 'Thanthonimalai', kind: 'DROP' })).json()).address;
+  const to = (await (await client.post('/addresses', { ...LOC, name: `Karur DC ${tag}`, city, line1: 'Thanthonimalai', kind: 'DROP' })).json()).address;
   const lane = (await (await client.post('/lanes', { origin: 'Madurai', destination: city, truckType: '19ft', carrierIds: made.slice(0, carriers).map((c) => c.id) })).json()).lane;
   // Contract rates drive the offers: carrier 0 is cheapest (₹19,000), each next one ₹500 more; the spare carrier has none.
   const rates: number[] = [];
@@ -190,8 +190,8 @@ export async function sourcingLane(client: Client, opts: { laneCarriers: string[
   const tag = Math.random().toString(36).slice(2, 6);
   const origin = opts.origin ?? 'Madurai';
   const city = `Karur ${tag}`;
-  const from = (await (await client.post('/addresses', { name: `Src Hub ${tag}`, city: opts.pickupCity ?? origin, line1: 'Kappalur SIDCO', kind: 'PICKUP' })).json()).address;
-  const to = (await (await client.post('/addresses', { name: `Src DC ${tag}`, city, line1: 'Thanthonimalai', kind: 'DROP' })).json()).address;
+  const from = (await (await client.post('/addresses', { ...LOC, name: `Src Hub ${tag}`, city: opts.pickupCity ?? origin, line1: 'Kappalur SIDCO', kind: 'PICKUP' })).json()).address;
+  const to = (await (await client.post('/addresses', { ...LOC, name: `Src DC ${tag}`, city, line1: 'Thanthonimalai', kind: 'DROP' })).json()).address;
   // Booking asks only carriers with a free 19ft truck and a driver.
   giveFleet(opts.laneCarriers, ['19ft']);
   const laneRes = await client.post('/lanes', { origin, destination: city, truckType: '19ft', carrierIds: opts.laneCarriers });

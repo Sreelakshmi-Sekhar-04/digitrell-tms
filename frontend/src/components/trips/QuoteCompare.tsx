@@ -34,7 +34,10 @@ export function QuoteCompare({ trip, onChanged }: TripPanelProps) {
     if (!target) return;
     setBusy(true);
     try {
-      const r = await api<{ pending?: boolean }>(`/trips/${trip.id}/award`, { method: 'POST', json: { quoteId: target.id } });
+      const r = await api<{ pending?: boolean }>(`/trips/${trip.id}/award`, {
+        method: 'POST',
+        json: { quoteId: target.id },
+      });
       toast(
         r.pending
           ? {
@@ -50,12 +53,12 @@ export function QuoteCompare({ trip, onChanged }: TripPanelProps) {
         code === 'AWARD_PENDING'
           ? 'An award for this shipment is already waiting for approval.'
           : code === 'OFFER_CLOSED'
-          ? 'This shipment was already awarded or cancelled.'
-          : code === 'QUOTE_LAPSED'
-            ? `${target.carrier}’s quote is no longer valid.`
-            : err instanceof ApiError
-              ? err.body.message
-              : 'Something went wrong. Please try again.';
+            ? 'This shipment was already awarded or cancelled.'
+            : code === 'QUOTE_LAPSED'
+              ? `${target.carrier}’s quote is no longer valid.`
+              : err instanceof ApiError
+                ? err.body.message
+                : 'Something went wrong. Please try again.';
       toast({ tone: 'error', title: text });
     } finally {
       setBusy(false);
@@ -66,7 +69,13 @@ export function QuoteCompare({ trip, onChanged }: TripPanelProps) {
 
   const tagsOf = (q: QuoteRow): ReactNode => {
     const tags: ReactNode[] = [];
-    if (q.isContract)
+    if (q.counter)
+      tags.push(
+        <Chip key="c" tone="action">
+          Counter offer
+        </Chip>,
+      );
+    else if (q.isContract)
       tags.push(
         <Chip key="c" tone="progress">
           Contract
@@ -120,7 +129,21 @@ export function QuoteCompare({ trip, onChanged }: TripPanelProps) {
       </Button>
     ) : null;
 
+  const counterCells = (q: QuoteRow): [string, ReactNode][] =>
+    q.counter
+      ? [
+          [
+            'Counter offer',
+            q.counter.additionalCharges
+              ? `${rupees(q.counter.freight)} freight + ${rupees(q.counter.additionalCharges)} charges`
+              : `${rupees(q.counter.freight)} freight`,
+          ],
+          ['Reason', q.counter.reason],
+        ]
+      : [];
+
   const cells = (q: QuoteRow): [string, ReactNode][] => [
+    ...counterCells(q),
     ['Includes', q.includes || '—'],
     ['Truck', q.truckTypeOffered || '—'],
     ['Can pick up at', q.canPickupAt ? dateTimeIST(q.canPickupAt) : '—'],
@@ -162,7 +185,8 @@ export function QuoteCompare({ trip, onChanged }: TripPanelProps) {
       {trip.awardPending && (
         <p className="mt-3 rounded-lg bg-brand-soft px-3 py-2 text-sm font-semibold" role="status">
           Award pending approval{trip.awardPending.carrier ? `: ${trip.awardPending.carrier}` : ''}
-          {trip.awardPending.amount != null ? ` at ${rupees(trip.awardPending.amount)}` : ''}. The shipment stays open until it is decided.
+          {trip.awardPending.amount != null ? ` at ${rupees(trip.awardPending.amount)}` : ''}. The shipment stays open
+          until it is decided.
         </p>
       )}
 
@@ -194,7 +218,10 @@ export function QuoteCompare({ trip, onChanged }: TripPanelProps) {
                 {bestReason(q) && <p className="mt-1 text-xs text-ink-muted">{bestReason(q)}</p>}
                 <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                   {cells(q).map(([k, v]) => (
-                    <div key={k} className={k === 'Note' || k === 'Includes' ? 'col-span-2' : ''}>
+                    <div
+                      key={k}
+                      className={['Note', 'Includes', 'Reason', 'Counter offer'].includes(k) ? 'col-span-2' : ''}
+                    >
                       <dt className="text-xs text-ink-muted">{k}</dt>
                       <dd>{v}</dd>
                     </div>

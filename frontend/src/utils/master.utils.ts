@@ -63,13 +63,20 @@ export const roleLabel = (r: string) => ROLE_OPTIONS.find((o) => o.value === r)?
 
 export const addressToForm = (a: Address): AddressForm => ({
   name: a.name,
-  city: a.city,
-  line1: a.line1,
   kind: a.kind,
+  consigneeName: a.consigneeName ?? '',
+  gstin: a.gstin ?? '',
   contactName: a.contactName ?? '',
   contactPhone: a.contactPhone ? prettyPhone(a.contactPhone) : '',
-  hours: a.hours ?? '',
+  line1: a.line1,
+  city: a.city,
+  state: a.state ?? '',
+  pincode: a.pincode ?? '',
 });
+
+/** Consignee details still missing on a location saved before they were asked (LR and e-way bill need them). */
+export const locationMissing = (a: Pick<Address, 'consigneeName' | 'state' | 'pincode'>) =>
+  [!a.consigneeName && 'company name', !a.state && 'state', !a.pincode && 'PIN code'].filter(Boolean) as string[];
 
 export const carrierToForm = (c: Carrier): CarrierForm => ({
   name: c.name,
@@ -93,6 +100,7 @@ export const laneToForm = (l: Lane): LaneForm => ({
   destination: l.destination,
   truckType: l.truckType,
   awardRule: l.awardRule,
+  distanceKm: l.distanceKm != null ? String(l.distanceKm) : '',
   carrierIds: l.carriers.map((c) => c.id),
   isActive: l.isActive,
 });

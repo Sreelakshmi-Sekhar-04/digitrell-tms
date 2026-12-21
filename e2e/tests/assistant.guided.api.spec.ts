@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { USERS, asUser } from './helpers';
-import { reportAt, tomorrow } from './trips.helpers';
+import { LOC, reportAt, tomorrow } from './trips.helpers';
 
 /** Guided booking in the chat (GET /assistant/guide/booking-form, POST /assistant/guide/booking) and the waiting tab. */
 const VALUES = () => ({
@@ -38,7 +38,7 @@ test.describe('Guided booking API', () => {
     const api = await asUser(request, USERS.shipperHead);
     const tag = Date.now().toString(36);
     const names = Array.from({ length: 21 }, (_, i) => `Zz many ${tag} ${i}`); // sorted after the seeded ones
-    for (const name of names) expect((await api.post('/addresses', { name, city: 'Pune', line1: 'Test road', kind: 'BOTH' })).status()).toBe(201);
+    for (const name of names) expect((await api.post('/addresses', { ...LOC, name, city: 'Pune', line1: 'Test road', kind: 'BOTH' })).status()).toBe(201);
     const { form } = await (await api.get('/assistant/guide/booking-form')).json();
     for (const key of ['pickup', 'drop']) {
       const options = form.fields.find((f: { key: string }) => f.key === key).options as string[];

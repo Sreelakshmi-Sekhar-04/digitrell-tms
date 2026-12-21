@@ -32,3 +32,13 @@ export const openShipperLr = (tripId: string) =>
 /** Opens the POD photo the carrier uploaded for a trip, in a new tab. */
 export const openShipperPodPhoto = (tripId: string) =>
   openDocument(`/trips/${tripId}/pod/photo`, false, 'The POD photo could not be opened. Please try again.');
+
+/** Opens a photo taken at the drop (refusal, damage or the consignee's), for the carrier or the shipper. */
+export const openDeliveryPhoto = (side: 'carrier' | 'shipper', tripId: string, photoId: string) =>
+  openDocument(
+    side === 'carrier'
+      ? `/carrier/loads/${tripId}/delivery-photos/${photoId}`
+      : `/trips/${tripId}/delivery-photos/${photoId}`,
+    false,
+    'The photo could not be opened. Please try again.',
+  );

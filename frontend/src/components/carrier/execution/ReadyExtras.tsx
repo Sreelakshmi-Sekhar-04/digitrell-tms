@@ -13,6 +13,14 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
 import { NoSeries } from '@/components/carrier/execution/NoSeries';
+import {
+  LrEntryFields,
+  LrWeightConfirm,
+  lrEntryBody,
+  lrEntryForm,
+  lrWeightWarning,
+  lrWeights,
+} from '@/components/carrier/execution/LrEntryFields';
 
 /** Ready for pickup: the LR number, view/print, and void and reissue (with a reason) until the truck leaves. */
 export function ReadyExtras({ load, onDone }: { load: LoadDetail; onDone?: () => void }) {
@@ -21,14 +29,19 @@ export function ReadyExtras({ load, onDone }: { load: LoadDetail; onDone?: () =>
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [eway, setEway] = useState('');
+  const [entry, setEntry] = useState(lrEntryForm);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { busy, error, call } = useLrCall(load, () => onDone?.());
+  const [confirming, setConfirming] = useState(false);
   if (!x.lr) return null;
   const can = hasRole(user, 'OWNER', 'TRAFFIC_MANAGER') && load.panel === 'ready';
+  const weights = lrWeights(load);
+  const warning = lrWeightWarning(entry.chargedWeightKg, weights);
   const reissue = async () => {
+    setConfirming(false);
     const f = await call(
       'lr/reissue',
-      { reason, ewayBill: eway || undefined },
+      { reason, ewayBill: eway || undefined, ...lrEntryBody(entry, !!eway) },
       { title: 'New LR issued.', text: `${x.lr!.number} is void and will not be used again.` },
     );
     setErrors(f);
@@ -53,7 +66,15 @@ export function ReadyExtras({ load, onDone }: { load: LoadDetail; onDone?: () =>
             View / print LR
           </Button>
           {can && !open && (
-            <Button variant="ghost" onClick={() => setOpen(true)}>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                // Start from what the current LR carries; the new one keeps it unless changed here.
+                setEway(x.lr!.ewayBill ?? '');
+                setEntry(lrEntryForm(x.lr));
+                setOpen(true);
+              }}
+            >
               Void and reissue
             </Button>
           )}
@@ -86,11 +107,26 @@ export function ReadyExtras({ load, onDone }: { load: LoadDetail; onDone?: () =>
               error={errors.ewayBill}
             />
           </div>
+          <div className="mt-3">
+            <LrEntryFields
+              value={entry}
+              onChange={setEntry}
+              errors={errors}
+              hasEway={eway.length > 0}
+              weights={weights}
+            />
+            <LrWeightConfirm
+              warning={confirming ? warning : null}
+              onCancel={() => setConfirming(false)}
+              onConfirm={reissue}
+              confirmLabel="Void and issue anyway"
+            />
+          </div>
           <p className="mt-2 text-xs text-ink-muted">
             {x.lr.number} is voided and never reused; a new number is issued.
           </p>
           <div className="mt-3 flex gap-2.5">
-            <Button loading={busy} onClick={reissue}>
+            <Button loading={busy} onClick={() => (warning ? setConfirming(true) : reissue())}>
               Void and issue new LR
             </Button>
             <Button

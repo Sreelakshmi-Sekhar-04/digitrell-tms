@@ -3,7 +3,7 @@ import path from 'path';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { testDatabaseUrl } from '../test-env';
 import { USERS, asUser, uniq } from './helpers';
-import { awardedTrip, carrierAccepts, refs, shipperHead, book, PUNE } from './trips.helpers';
+import { LOC, awardedTrip, carrierAccepts, refs, shipperHead, book, PUNE } from './trips.helpers';
 
 /** Runs a few lines against the test database with the Prisma client (for data no API can make). */
 const db = (code: string) =>
@@ -42,7 +42,7 @@ async function ownRoute(request: APIRequestContext) {
   const o = cap(letters());
   const d = cap(letters());
   const addr = async (name: string, city: string, kind: string) =>
-    (await (await anita.post('/addresses', { name: `${name} ${uniq()}`, city, line1: 'Test road', kind })).json()).address as { id: string; name: string; city: string };
+    (await (await anita.post('/addresses', { ...LOC, name: `${name} ${uniq()}`, city, line1: 'Test road', kind })).json()).address as { id: string; name: string; city: string };
   const pickup = await addr('Avail pickup', o, 'PICKUP');
   const drop = await addr('Avail drop', d, 'DROP');
   const other = cap(letters());
@@ -184,7 +184,7 @@ test.describe('Booking availability API', () => {
     expect(none.summary.withMatchingTruck).toBe(0);
     expect(none.message).toMatch(/No matching truck availability found for this route/);
 
-    const solo = (await (await r.anita.post('/addresses', { name: `Avail solo ${uniq()}`, city: cap(letters()), line1: 'x', kind: 'BOTH' })).json()).address;
+    const solo = (await (await r.anita.post('/addresses', { ...LOC, name: `Avail solo ${uniq()}`, city: cap(letters()), line1: 'x', kind: 'BOTH' })).json()).address;
     const nobody = await avail(r.anita, { mode: 'BROADCAST', pickupAddressId: solo.id, dropAddressId: r.drop.id });
     expect(nobody).toMatchObject({ ready: true, carriers: [], message: 'No matching truck availability found for this route.', summary: { carriers: 0 } });
     expect(nobody.alternatives).toEqual([expect.objectContaining({ origin: r.o, destination: r.d, carriers: 1, truckTypes: ['32ft MXL'] })]);
@@ -313,7 +313,7 @@ test.describe('Booking availability API', () => {
     const o = cap(letters());
     const d = cap(letters());
     const addr = async (name: string, city: string, kind: string) =>
-      (await (await meera.post('/addresses', { name: `${name} ${uniq()}`, city, line1: 'Test road', kind })).json()).address as { id: string };
+      (await (await meera.post('/addresses', { ...LOC, name: `${name} ${uniq()}`, city, line1: 'Test road', kind })).json()).address as { id: string };
     const pickup = await addr('Seen pickup', o, 'PICKUP');
     const drop = await addr('Seen drop', d, 'DROP');
     const card = await meera.put(`/rate-cards/${kaveri.id}`, { lines: [{ origin: o, destination: d, truckType: '22ft container', rate: 20000, transitDays: 2 }] });

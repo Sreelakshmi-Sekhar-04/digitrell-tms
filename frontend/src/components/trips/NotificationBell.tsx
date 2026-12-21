@@ -105,6 +105,27 @@ export function NotificationBell({ carrier = false, driver = false }: { carrier?
     load();
     if (n.tripId) router.push(driver ? `/driver/trips/${n.tripId}` : carrier ? `/carrier/shipments/${n.tripId}` : `/shipments/${n.tripId}`);
   };
+  /**
+   * Opening the bell counts as seeing it: everything unread is marked read and the badge clears. The list only
+   * shows the latest 30, so older unread items are cleared too rather than keeping a badge nobody can act on.
+   * The items that were new keep their highlight until the list closes.
+   */
+  const openList = async () => {
+    let shown: NotificationFeed;
+    try {
+      shown = await api<NotificationFeed>('/notifications');
+    } catch {
+      return;
+    }
+    setFeed(shown);
+    if (!shown.unreadCount) return;
+    try {
+      await api('/notifications/read-all', { method: 'POST' });
+      setFeed((f) => ({ ...f, unreadCount: 0 }));
+    } catch {
+      /* the badge catches up on the next poll */
+    }
+  };
   const readAll = async () => {
     try {
       await api('/notifications/read-all', { method: 'POST' });
@@ -120,7 +141,7 @@ export function NotificationBell({ carrier = false, driver = false }: { carrier?
         type="button"
         onClick={() => {
           setOpen((o) => !o);
-          if (!open) load();
+          if (!open) openList();
         }}
         aria-label={feed.unreadCount ? `Notifications, ${feed.unreadCount} unread` : 'Notifications'}
         aria-haspopup="true"
@@ -147,7 +168,7 @@ export function NotificationBell({ carrier = false, driver = false }: { carrier?
             data-testid="notif-badge"
             className="absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full bg-tone-danger px-1 text-center text-[11px] font-bold leading-[18px] text-white"
           >
-            {feed.unreadCount > 9 ? '9+' : feed.unreadCount}
+            {feed.unreadCount > 99 ? '99+' : feed.unreadCount}
           </span>
         )}
       </button>

@@ -58,7 +58,7 @@ test.describe('Book a shipment: method, route, suggested trucks, details', () =>
     await expect(page.getByRole('group', { name: 'Your contracts' })).toHaveCount(0);
     await expect(page.getByLabel('Search contracts')).toHaveCount(0);
     await expect(field(page, 'Pickup')).toBeVisible();
-    await expect(field(page, 'Weight')).toHaveCount(0);
+    await expect(field(page, 'Total weight (declared)')).toHaveCount(0);
     await chooseMethod(page, 'Broadcast');
     await expect(headings(page)).toHaveText(['How would you like to book your shipment?', 'Route']);
   });
@@ -81,11 +81,11 @@ test.describe('Book a shipment: method, route, suggested trucks, details', () =>
     await expect(truckSuggestion(page, '19ft')).toContainText('from ₹25,000');
     await expect(page.getByTestId('finalize-carrier')).toHaveCount(0); // the carriers wait for the truck
 
-    await field(page, 'Drop').selectOption({ label: w.toOther });
+    await field(page, 'Delivery').selectOption({ label: w.toOther });
     await expectSuggested(page, contractO);
     await expect(truckSuggestion(page, '19ft')).toHaveCount(0);
 
-    await field(page, 'Drop').selectOption({ label: w.to });
+    await field(page, 'Delivery').selectOption({ label: w.to });
     await expectSuggested(page, contractD);
     await broadcast(page).check();
     await expectSuggested(page, broadcastD);
@@ -236,7 +236,7 @@ test.describe('No truck for the route', () => {
     await none.getByRole('button', { name: 'Change route' }).click();
     await expect(field(page, 'Pickup')).toBeFocused();
 
-    await field(page, 'Drop').selectOption({ label: w.label(w.otherDrop) });
+    await field(page, 'Delivery').selectOption({ label: w.label(w.otherDrop) });
     const sw = none.getByRole('button', { name: 'Switch to Broadcast (1 carrier)' });
     await expect(sw).toBeVisible();
     await expect(contract(page)).toBeChecked(); // never switched by itself
@@ -262,21 +262,21 @@ test.describe('Changing the method, route or truck late', () => {
     await broadcast(page).check();
     await expect(picked(page, '19ft')).toBeChecked();
     await expect(field(page, 'Material name')).toHaveValue('Biscuits (packed cartons)');
-    await expect(field(page, 'Weight')).toHaveValue('10');
+    await expect(field(page, 'Total weight (declared)')).toHaveValue('10');
     await expect(page.getByTestId('truck-note')).toHaveCount(0);
     await contract(page).check();
     await expect(carrierRow(page, w.b.name).getByRole('checkbox')).toBeChecked(); // the ticks come back with the method
     await expect(carrierRow(page, w.c.name).getByRole('checkbox')).toBeChecked();
 
     // Another route where 19ft is not offered: the truck is cleared and the person is told; the details stay.
-    await field(page, 'Drop').selectOption({ label: w.toOther });
+    await field(page, 'Delivery').selectOption({ label: w.toOther });
     await expect(page.getByTestId('truck-note')).toContainText('19ft is not available for contract on this route, so it was cleared. Choose a truck type.');
     await expectSuggested(page, await apiSuggested(w.anita, 'CONTRACT', w.pickup.id, w.otherDrop.id));
     await expect(page.getByTestId('truck-suggestion').getByRole('radio', { checked: true })).toHaveCount(0);
     await expect(field(page, 'Material name')).toHaveCount(0); // step 4 waits for a truck
     await pickTruck(page, '32ft MXL');
     await expect(field(page, 'Material name')).toHaveValue('Biscuits (packed cartons)');
-    await expect(field(page, 'Weight')).toHaveValue('10');
+    await expect(field(page, 'Total weight (declared)')).toHaveValue('10');
     // The ticks stay only for carriers still listed: Charlie has no rate there, Bravo has.
     await expect(carrierRows(page)).toHaveCount(1);
     await expect(page.getByTestId('carriers-note')).toContainText(`${w.c.name} was unticked: no contract rate for 32ft MXL on this route and date.`);
@@ -302,7 +302,7 @@ test.describe('Changing the method, route or truck late', () => {
     await tickContract(page, w.b.name);
     // The new route has no 19ft: its carrier list (empty for 19ft) arrives first, the trucks later.
     const lane = page.waitForResponse((r) => r.url().includes('/bookings/lane-info') && r.url().includes(w.otherDrop.id));
-    await field(page, 'Drop').selectOption({ label: w.toOther });
+    await field(page, 'Delivery').selectOption({ label: w.toOther });
     await (await lane).finished();
     release();
     await expect(page.getByTestId('truck-note')).toContainText('19ft is not available');
@@ -334,7 +334,7 @@ test.describe('Changing the method, route or truck late', () => {
     await expect(page.getByTestId('truck-suggestion')).toHaveCount(0);
     await expect.poll(() => asked).toBe(true); // the page waits a moment before it asks
     // While it is pending the person changes the route: the trucks for the new route show and one is chosen.
-    await field(page, 'Drop').selectOption({ label: w.toOther });
+    await field(page, 'Delivery').selectOption({ label: w.toOther });
     await expectSuggested(page, await apiSuggested(w.anita, 'CONTRACT', w.pickup.id, w.otherDrop.id));
     await pickTruck(page, '32ft MXL');
     await fillDetails(page, '10');
@@ -395,11 +395,11 @@ test.describe('Missing details, drafts and repeat', () => {
     await chooseMethod(page, 'Broadcast');
     await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
     await pickTruck(page, '32ft MXL');
-    await field(page, 'Weight').fill('14');
+    await field(page, 'Total weight (declared)').fill('14');
     await review(page).click();
     for (const msg of ['Enter the reporting time.', 'Enter the material name.', 'Enter how many packages.', 'Choose the package unit.']) await expect(page.getByText(msg).first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toHaveCount(0);
-    await expect(field(page, 'Weight')).toHaveValue('14');
+    await expect(field(page, 'Total weight (declared)')).toHaveValue('14');
     await expect(picked(page, '32ft MXL')).toBeChecked();
     // Fixing one clears only its message.
     await field(page, 'Material name').fill('Snacks');
@@ -419,7 +419,7 @@ test.describe('Missing details, drafts and repeat', () => {
     await expect(contract(page)).toBeChecked();
     await expect(field(page, 'Pickup')).toHaveValue(/.+/);
     await expect(picked(page, '32ft MXL')).toBeChecked(); // still suggested, so kept
-    await expect(field(page, 'Weight')).toHaveValue('9.5');
+    await expect(field(page, 'Total weight (declared)')).toHaveValue('9.5');
     await expect(field(page, 'Material name')).toHaveValue('Biscuits (packed cartons)');
     await expect(carrierRow(page, 'Kaveri Roadlines').getByRole('checkbox')).toBeChecked();
     await expect(page.getByTestId('truck-note')).toHaveCount(0);

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { USERS, asUser } from './helpers';
-import { assignedTrip, freshFleet } from './lr.helpers';
+import { assignedTrip, deliveryCode, freshFleet } from './lr.helpers';
 import { bookPune, carrierPasses, refs, setPolicy, shipperHead } from './trips.helpers';
 
 type N = { id: string; kind: string; tripId: string | null; title: string; body?: string | null };
@@ -21,18 +21,19 @@ test.describe('Two-way trip notifications API', () => {
     const northstar = await asUser(request, USERS.otherCarrier);
     const trip = await assignedTrip(request, anita, await refs(anita));
 
-    // Assigned: the shipper hears truck and driver first name.
+    // Assigned: the shipper hears truck and driver, not the driver's phone.
     let s = await notices(anita, trip.id);
     const truck = s.find((n) => n.kind === 'TRUCK_ASSIGNED')!;
     expect(truck.title).toMatch(new RegExp(`^${trip.number} truck assigned: `));
-    expect(truck.body).toBe(`Driver ${trip.driver.name.split(' ')[0]}.`);
+    expect(truck.body).toContain(`Driver ${trip.driver.name}`);
+    expect(truck.body).not.toMatch(/\d{5} ?\d{5}/);
 
     const lrNumber = (await (await vijay.post(`/carrier/loads/${trip.id}/lr`, {})).json()).lrNumber as string;
     expect((await divya.post(`/carrier/loads/${trip.id}/events`, { type: 'REACHED_PICKUP', location: 'Chakan' })).status()).toBe(200);
     expect((await divya.post(`/carrier/loads/${trip.id}/events`, { type: 'LOADED', eta: eta() })).status()).toBe(200);
     expect((await divya.post(`/carrier/loads/${trip.id}/events`, { type: 'LOCATION', location: 'Solapur' })).status()).toBe(200); // a ping is not news
     expect((await divya.post(`/carrier/loads/${trip.id}/events`, { type: 'REACHED_DROP' })).status()).toBe(200);
-    expect((await divya.post(`/carrier/loads/${trip.id}/delivered`, { goodQty: 220, damagedQty: 0 })).status()).toBe(200);
+    expect((await divya.post(`/carrier/loads/${trip.id}/delivered`, { goodQty: 220, damagedQty: 0, otp: await deliveryCode(request, trip.id) })).status()).toBe(200);
     expect((await divya.post(`/carrier/loads/${trip.id}/pod`, { lrNumber, photoUrl: 'https://example.test/pod.jpg' })).status()).toBe(200);
     const inv = await (await vijay.post(`/carrier/loads/${trip.id}/invoice`, {})).json();
     expect(inv.sent).toBe(true);

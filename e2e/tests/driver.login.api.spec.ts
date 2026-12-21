@@ -4,7 +4,7 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 import { API_URL, testDatabaseUrl } from '../test-env';
 import { USERS, asUser } from './helpers';
 import { awardedTrip, refs, setPolicy, shipperHead } from './trips.helpers';
-import { freshFleet } from './lr.helpers';
+import { deliveryCode, freshFleet } from './lr.helpers';
 
 type N = { kind: string; tripId: string | null; title: string; body?: string | null };
 const rnd = (n: number) => String(Math.floor(Math.random() * 10 ** n)).padStart(n, '0');
@@ -165,7 +165,15 @@ test.describe('Driver logins (API)', () => {
     expect((await d.post(`${base}/problem`, { kind: 'DELAY', description: 'x'.repeat(201) })).status()).toBe(400);
     expect((await d.post(`${base}/problem`, { kind: 'DELAY', description: 'Traffic near Solapur' })).status()).toBe(201);
     expect((await d.post(`${base}/events`, { type: 'REACHED_DROP' })).status()).toBe(200);
-    expect((await d.post(`${base}/delivered`, { goodQty: 220, damagedQty: 0 })).status()).toBe(200);
+    // The driver needs the consignee's code: only its status is shown, never the code itself.
+    const atDrop = await (await d.get(base)).json();
+    expect(atDrop.trip.deliveryCode).toMatchObject({ recipient: 'CONSIGNEE', confirmedAt: null });
+    const otp = await deliveryCode(request, trip.id);
+    expect(JSON.stringify(atDrop)).not.toContain(otp);
+    expect((await d.post(`${base}/delivered`, { goodQty: 220, damagedQty: 0 })).status()).toBe(400); // no code
+    expect((await d.post(`${base}/delivered`, { goodQty: 220, damagedQty: 0, otp: otp === '000000' ? '111111' : '000000' })).status()).toBe(400); // wrong code
+    expect((await d.post(`${base}/delivery-code`)).status()).toBe(409); // one was just sent
+    expect((await d.post(`${base}/delivered`, { goodQty: 220, damagedQty: 0, otp })).status()).toBe(200);
     expect((await d.post(`${base}/pod`, {})).status()).toBe(400); // a photo is required
     const pod = await d.multipart(`${base}/pod`, { photo: { name: 'pod.png', mimeType: 'image/png', buffer: PNG } });
     expect(pod.status(), await pod.text()).toBe(200);
@@ -251,7 +259,7 @@ test.describe('Driver logins (API)', () => {
     expect((await vijay.post(`/carrier/loads/${trip.id}/lr`, { ewayBill: '123456789012' })).status()).toBe(200);
     const base = `/driver/trips/${trip.id}`;
     for (const body of [{ type: 'REACHED_PICKUP' }, { type: 'LOADED', eta: eta() }, { type: 'REACHED_DROP' }]) expect((await d.post(`${base}/events`, body)).status()).toBe(200);
-    expect((await d.post(`${base}/delivered`, { goodQty: 220, damagedQty: 0 })).status()).toBe(200);
+    expect((await d.post(`${base}/delivered`, { goodQty: 220, damagedQty: 0, otp: await deliveryCode(request, trip.id) })).status()).toBe(200);
     const pod = await d.multipart(`${base}/pod`, { photo: { name: 'pod.png', mimeType: 'image/png', buffer: PNG } });
     expect(pod.status(), await pod.text()).toBe(200);
     const rows = JSON.parse(db(`console.log(JSON.stringify(await p.auditLog.findMany({where:{tripId:'${trip.id}',action:'POD_RECEIVED'}})))`)) as { data: { qrMatched: boolean; clean: boolean } }[];

@@ -3,7 +3,7 @@ import { prisma } from '../../lib/prisma';
 import { conflict, notFound } from '../../errors/http-error';
 import { audit } from '../../lib/audit';
 import { type BulkSpec, type Checked, byName, fieldsOf, splitList } from '../../lib/bulk';
-import { allTruckTypeNames, truckTypeNames } from './vehicle-type.service';
+import { ANY_TRUCK, allTruckTypeNames, truckTypeNames } from './vehicle-type.service';
 import type { LaneRow } from './lane.mapper';
 import { readLane, type ListedCarrier } from './lane.service';
 
@@ -12,7 +12,10 @@ type LaneData =
   | { mode: 'add'; laneId: string; label: string; carrierIds: string[] };
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
-const canonTruck = (s: string) => allTruckTypeNames().find((t) => t.toLowerCase() === norm(s)) ?? s.trim();
+const canonTruck = (s: string) =>
+  ['any', 'any truck', 'any truck type'].includes(norm(s))
+    ? ANY_TRUCK
+    : (allTruckTypeNames().find((t) => t.toLowerCase() === norm(s)) ?? s.trim());
 
 /** Bulk upload for Master data > Lanes: a lane with its approved carriers. */
 export const lanesBulk: BulkSpec<LaneData> = {
@@ -34,9 +37,9 @@ export const lanesBulk: BulkSpec<LaneData> = {
       header: 'Truck type',
       required: true,
       example: '17ft',
-      help: 'Choose from the list.',
+      help: 'Choose from the list. ANY: the lane covers every truck type.',
       get options() {
-        return truckTypeNames();
+        return [ANY_TRUCK, ...truckTypeNames()];
       },
     },
     {

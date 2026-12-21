@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { USERS, asUser } from './helpers';
-import { assignedTrip, deliveredByCarrier, freshFleet, loadedTrip, readyTrip } from './lr.helpers';
+import { assignedTrip, deliveredByCarrier, deliveryCode, freshFleet, loadedTrip, readyTrip } from './lr.helpers';
 import { refs, setPolicy, shipperHead } from './trips.helpers';
 
 const INVOICE_NO = /^[A-Z0-9]+\/\d{2}-\d{2}\/\d{4}$/;
@@ -34,12 +34,13 @@ test.describe('Carrier journey API: the whole load, no integration endpoints', (
     expect((await shipperTrip(anita, trip.id)).status).toBe('IN_TRANSIT');
     expect((await divya.post(`/carrier/loads/${trip.id}/events`, { type: 'LOCATION', location: 'Solapur' })).status()).toBe(200);
     expect((await shipperTrip(anita, trip.id)).lastLocation).toBe('Solapur');
-    expect((await divya.post(`/carrier/loads/${trip.id}/delivered`, { goodQty: 220, damagedQty: 0 })).status()).toBe(409); // before Reached drop
+    expect((await divya.post(`/carrier/loads/${trip.id}/delivered`, { goodQty: 10, damagedQty: 0 })).status()).toBe(409); // before Reached drop
 
     expect((await divya.post(`/carrier/loads/${trip.id}/events`, { type: 'REACHED_DROP' })).status()).toBe(200);
     d = await detail(vijay, trip.id);
     expect(d.nextStep).toBe('Reached drop: record the delivery');
-    expect((await divya.post(`/carrier/loads/${trip.id}/delivered`, { goodQty: 220, damagedQty: 0 })).status()).toBe(200);
+    const otp = await deliveryCode(request, trip.id);
+    expect((await divya.post(`/carrier/loads/${trip.id}/delivered`, { goodQty: 10, damagedQty: 0, otp })).status()).toBe(200);
     d = await detail(vijay, trip.id);
     expect(d).toMatchObject({ label: 'Delivered', group: 'action', nextStep: 'Upload the signed POD' });
     expect((await shipperTrip(anita, trip.id)).status).toBe('DELIVERED');
@@ -106,8 +107,50 @@ test.describe('Carrier journey API: the whole load, no integration endpoints', (
     expect(bad.status()).toBe(400);
     expect(Object.keys((await bad.json()).error.fields).sort()).toEqual(['damagedQty', 'goodQty']);
     expect((await divya.post(`/carrier/loads/${trip.id}/delivered`, { goodQty: 0, damagedQty: 0 })).status()).toBe(400);
-    expect((await divya.post(`/carrier/loads/${trip.id}/delivered`, { goodQty: 220, damagedQty: 0 })).status()).toBe(200);
-    expect((await divya.post(`/carrier/loads/${trip.id}/delivered`, { goodQty: 220, damagedQty: 0 })).status()).toBe(409);
+    const otp = await deliveryCode(request, trip.id);
+    expect((await divya.post(`/carrier/loads/${trip.id}/delivered`, { goodQty: 10, damagedQty: 0, otp })).status()).toBe(200);
+    expect((await divya.post(`/carrier/loads/${trip.id}/delivered`, { goodQty: 10, damagedQty: 0, otp })).status()).toBe(409);
+  });
+
+  test('delivery code: sent at Reached drop, shown to the shipper only, wrong codes counted, resend and shipper confirmation', async ({ request }) => {
+    const anita = await shipperHead(request);
+    const trip = await loadedTrip(request, anita, await refs(anita));
+    const divya = await asUser(request, USERS.carrierTraffic);
+    const vijay = await asUser(request, USERS.carrier);
+    // No code before the truck is at the drop.
+    expect((await shipperTrip(anita, trip.id)).deliveryCode).toBeNull();
+    expect((await anita.post(`/trips/${trip.id}/delivery-code/resend`, {})).status()).toBe(409);
+
+    await divya.post(`/carrier/loads/${trip.id}/events`, { type: 'REACHED_DROP' });
+    const shown = (await shipperTrip(anita, trip.id)).deliveryCode;
+    const otp = await deliveryCode(request, trip.id); // from the development-only SMS text
+    expect(shown).toMatchObject({ recipient: 'CONSIGNEE', locked: false, triesLeft: 5, confirmedAt: null });
+    expect(shown).not.toHaveProperty('code'); // the API never returns the code itself
+    expect(new Date(shown.expiresAt).getTime() - new Date(shown.sentAt).getTime()).toBe(10 * 60_000);
+    const carrierView = (await detail(vijay, trip.id)).execution.deliveryCode;
+    expect(carrierView).toMatchObject({ triesLeft: 5, confirmedAt: null });
+    expect(JSON.stringify(carrierView)).not.toContain(otp); // never shown to the carrier
+    const code = { code: otp };
+
+    // No code, then a wrong one: refused, and the wrong one counts.
+    const none = await divya.post(`/carrier/loads/${trip.id}/delivered`, { goodQty: 10, damagedQty: 0 });
+    expect(none.status()).toBe(400);
+    expect((await none.json()).error.fields).toHaveProperty('otp');
+    const wrong = code.code === '000000' ? '111111' : '000000';
+    const bad = await divya.post(`/carrier/loads/${trip.id}/delivered`, { goodQty: 10, damagedQty: 0, otp: wrong });
+    expect(bad.status()).toBe(400);
+    expect((await bad.json()).error.fields.otp).toContain('4 tries left');
+    expect((await detail(vijay, trip.id)).execution.deliveryCode.triesLeft).toBe(4);
+
+    // Resending right away is refused (one a minute).
+    expect((await divya.post(`/carrier/loads/${trip.id}/delivery-code`, {})).status()).toBe(409);
+
+    // The shipper confirms receipt without the code (note required); then no code is needed.
+    expect((await anita.post(`/trips/${trip.id}/delivery-code/confirm`, {})).status()).toBe(400);
+    expect((await anita.post(`/trips/${trip.id}/delivery-code/confirm`, { note: 'Consignee called; no signal at the dock' })).status()).toBe(200);
+    expect((await shipperTrip(anita, trip.id)).deliveryCode).toMatchObject({ confirmedBy: 'SHIPPER', devSms: null });
+    expect((await divya.post(`/carrier/loads/${trip.id}/delivered`, { goodQty: 10, damagedQty: 0 })).status()).toBe(200);
+    expect((await shipperTrip(anita, trip.id)).status).toBe('DELIVERED');
   });
 });
 
@@ -171,7 +214,7 @@ test.describe('Carrier on the road API: problems and fixes', () => {
     const next = await freshFleet(request);
     const bad = await freshFleet(request);
     // Expired licence for the swap driver: blocked.
-    const old = await vijay.post('/carrier/drivers', { name: 'Expired Swap Driver', phone: `+9196${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`, licenceNumber: `TN09${String(Math.floor(Math.random() * 1e11)).padStart(11, '0')}`, licenceClass: 'HGV', licenceExpiry: '2020-01-01' });
+    const old = await vijay.post('/carrier/drivers', { name: 'Expired Swap Driver', phone: `+9196${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`, licenceNumber: `TN09${2010 + Math.floor(Math.random() * 10)}${String(1 + Math.floor(Math.random() * 9e6)).padStart(7, '0')}`, licenceClass: 'HGV', licenceExpiry: '2020-01-01' });
     const oldDriver = (await old.json()).driver;
     const blocked = await divya.post(`/carrier/exceptions/${exceptionId}/proposal`, { fix: 'SWAP', label: 'Swap truck', payer: 'CARRIER', swap: { truckId: next.truck.id, driverId: oldDriver.id } });
     expect(blocked.status()).toBe(409);

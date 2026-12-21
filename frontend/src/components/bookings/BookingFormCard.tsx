@@ -3,10 +3,17 @@ import type { FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { RadioCards } from '@/components/ui/Choice';
-import { PlacesSection, TimingSection, PICKUP_ID, type SectionProps } from '@/components/bookings/RouteSection';
+import {
+  PlacesSection,
+  TimingSection,
+  PICKUP_ID,
+  type LocationActions,
+  type SectionProps,
+} from '@/components/bookings/RouteSection';
 import { BudgetSection, CargoSection } from '@/components/bookings/LoadSection';
 import { ReceiverSection } from '@/components/bookings/ReceiverSection';
 import { NoFreeDays } from '@/components/bookings/NoFreeDays';
+import { ConsignmentSection } from '@/components/bookings/ConsignmentSection';
 import { OfferOrder } from '@/components/bookings/OfferOrder';
 import { TruckSuggestions } from '@/components/bookings/TruckSuggestions';
 import { BookingGroup } from '@/components/bookings/BookingGroup';
@@ -24,7 +31,7 @@ export interface BookingNotes {
   carriers?: string;
 }
 
-interface Props extends SectionProps {
+interface Props extends SectionProps, LocationActions {
   pickups: Address[];
   drops: Address[];
   laneInfo: LaneInfo | null;
@@ -76,6 +83,8 @@ export function BookingFormCard({
   clearErrors,
   pickups,
   drops,
+  onAddLocation,
+  onEditLocation,
   laneInfo,
   laneLoading,
   contracts,
@@ -155,7 +164,16 @@ export function BookingFormCard({
 
         {mode && (
           <BookingGroup step={2} title="Route" hint="Pickup and drop. The trucks you can book show as soon as both are chosen.">
-            <PlacesSection form={form} errors={errors} set={set} clearErrors={clearErrors} pickups={pickups} drops={drops} />
+            <PlacesSection
+              form={form}
+              errors={errors}
+              set={set}
+              clearErrors={clearErrors}
+              pickups={pickups}
+              drops={drops}
+              onAddLocation={onAddLocation}
+              onEditLocation={onEditLocation}
+            />
           </BookingGroup>
         )}
 
@@ -215,9 +233,14 @@ export function BookingFormCard({
               <BudgetSection form={form} errors={errors} set={set} clearErrors={clearErrors} />
             </BookingGroup>
             <Button variant="ghost" size="sm" className="self-start" aria-expanded={showMore} onClick={onToggleMore}>
-              {showMore ? '− Fewer details' : '+ Receiver contact and notes'}
+              {showMore ? '− Fewer details' : '+ Receiver, LR terms and notes'}
             </Button>
-            {showMore && <ReceiverSection form={form} errors={errors} set={set} clearErrors={clearErrors} />}
+            {showMore && (
+              <>
+                <ReceiverSection form={form} errors={errors} set={set} clearErrors={clearErrors} />
+                <ConsignmentSection form={form} errors={errors} set={set} clearErrors={clearErrors} />
+              </>
+            )}
           </>
         )}
         <div className={`flex flex-wrap items-center gap-2.5 ${showRest ? 'border-t border-line-faint pt-[18px]' : ''}`}>

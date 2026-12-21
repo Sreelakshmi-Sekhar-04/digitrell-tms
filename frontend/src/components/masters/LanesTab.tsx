@@ -11,6 +11,7 @@ import { Chip } from '@/components/ui/Chip';
 import { EmptyState, Skeleton } from '@/components/ui/Card';
 import { Drawer } from '@/components/ui/Drawer';
 import { TextField } from '@/components/ui/Field';
+import { LocationField } from '@/components/carrier/road/LocationField';
 import { ChoiceChips } from '@/components/ui/Choice';
 import { useToast } from '@/components/ui/Toast';
 import { DataTable, td } from '@/components/masters/Table';
@@ -18,7 +19,7 @@ import { LaneStatusChip } from '@/components/masters/LaneStatusChip';
 import type { Address, Carrier, Lane, LaneForm } from '@/types/master.types';
 
 export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSignal: number }) {
-  const { truckChipsFor, truckLabel } = useVehicleTypes();
+  const { laneTruckChipsFor, truckLabel } = useVehicleTypes();
   const lanes = useApi<{ lanes: Lane[] }>('/lanes');
   const carriers = useApi<{ carriers: Carrier[] }>('/carriers');
   const addresses = useApi<{ addresses: Address[] }>('/addresses');
@@ -66,7 +67,7 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
     e.preventDefault();
     setBusy(true);
     setFormError('');
-    const body = form;
+    const body = { ...form, distanceKm: form.distanceKm ? Number(form.distanceKm) : null };
     try {
       const isNew = editing === 'new';
       const { lane } = await api<{ lane: Lane }>(isNew ? '/lanes' : `/lanes/${(editing as Lane).id}`, {
@@ -199,27 +200,24 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
             {formError}
           </p>
         )}
-        <datalist id="lane-cities">
-          {cities.map((c) => (
-            <option key={c} value={c} />
-          ))}
-        </datalist>
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <TextField
+          <LocationField
             label="Pickup city"
             required
-            list="lane-cities"
+            nameOnly
+            tripCities={cities}
             value={form.origin}
-            onChange={(e) => set('origin', e.target.value)}
+            onChange={(v) => set('origin', v)}
             error={errors.origin}
             placeholder="e.g. Chennai"
           />
-          <TextField
+          <LocationField
             label="Drop city"
             required
-            list="lane-cities"
+            nameOnly
+            tripCities={cities}
             value={form.destination}
-            onChange={(e) => set('destination', e.target.value)}
+            onChange={(v) => set('destination', v)}
             error={errors.destination}
             placeholder="e.g. Bengaluru"
           />
@@ -227,11 +225,22 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
         <ChoiceChips
           label="Truck type"
           required
-          options={truckChipsFor(form.truckType)}
+          options={laneTruckChipsFor(form.truckType)}
           value={form.truckType}
           onChange={(v) => set('truckType', v)}
           error={errors.truckType}
         />
+        <div className="max-w-[200px]">
+          <TextField
+            label="Distance (km)"
+            optional
+            inputMode="numeric"
+            value={form.distanceKm}
+            onChange={(e) => set('distanceKm', e.target.value.replace(/\D/g, '').slice(0, 4))}
+            error={errors.distanceKm}
+            help="Printed on the LR."
+          />
+        </div>
         <fieldset>
           <legend className="mb-1.5 text-[13px] font-semibold text-ink-soft">Approved carriers</legend>
           <div className="flex flex-col gap-1.5">

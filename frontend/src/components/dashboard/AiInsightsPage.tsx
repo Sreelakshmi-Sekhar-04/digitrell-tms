@@ -483,7 +483,7 @@ function AiInsightsInner({
     .sort((a, b) => SEVERITY_UI[a.severity].rank - SEVERITY_UI[b.severity].rank)
     .slice(0, 3);
 
-  const base = side === 'shipper' ? '/ai-insights' : '/carrier/ai-insights';
+  const base = side === 'shipper' ? '/' : '/carrier';
 
   const attention = (
     <Attention

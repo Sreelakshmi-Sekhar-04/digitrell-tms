@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home with AI insights rail: clickable prototype</title>
+<style>
+  :root{
+    --brand:#0E6B7A;--brand-dark:#0A5360;--brand-tint:#E6F2F3;--brand-soft:#F3F8F7;
+    --ink:#17212B;--ink-soft:#2A3642;--muted:#52606D;--canvas:#F5F7F6;
+    --line:#E1E7E5;--line-strong:#CBD5D1;--line-faint:#EEF2F1;
+    --action-bg:#FDF0DF;--action:#8A3B0B;--progress-bg:#E1F0FA;--progress:#0B4F78;
+    --success-bg:#E4F4E9;--success:#166534;--danger-bg:#FCE9E9;--danger:#9F1D1D;
+    --billing-bg:#ECE9FB;--billing:#4C2B9A;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--canvas);font-size:13px}
+  button{font:inherit;cursor:pointer}
+  .top{height:58px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 18px;gap:18px;position:sticky;top:0;z-index:10}
+  .logo{display:flex;align-items:center;gap:10px;width:190px}
+  .logo i{width:32px;height:32px;border-radius:9px;background:var(--brand);color:#fff;font-style:normal;font-weight:700;display:grid;place-items:center}
+  .logo b{display:block;font-size:14px}.logo span{font-size:11px;color:var(--muted)}
+  .search{flex:1;max-width:500px;margin:0 auto;border:1px solid var(--line-strong);border-radius:10px;padding:9px 12px;color:#8a97a3}
+  .user{display:flex;align-items:center;gap:8px}.user i{width:32px;height:32px;border-radius:50%;background:var(--brand-tint);color:var(--brand);font-style:normal;font-weight:700;display:grid;place-items:center;font-size:12px}
+  .user small{display:block;color:var(--muted);font-size:11px}
+  .body{display:flex;min-height:calc(100vh - 58px)}
+  .side{width:190px;background:#fff;border-right:1px solid var(--line);padding:12px 8px;flex:none}
+  .side div{padding:10px 12px;border-radius:9px;color:var(--ink-soft);margin-bottom:2px;display:flex;justify-content:space-between}
+  .side div.on{background:var(--brand-tint);color:var(--brand);font-weight:600}
+  .pill{background:#B45309;color:#fff;border-radius:99px;font-size:10px;padding:1px 7px;font-weight:700}
+  .main{flex:1;padding:20px 22px 40px;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px 16px;align-items:start}
+  .hello h2{margin:0;font-size:22px}.hello p{margin:3px 0 0;color:var(--muted)}
+  .cta{display:flex;gap:8px;justify-content:flex-end;align-items:center}
+  .cta .date{color:var(--muted);margin-right:auto}
+  .btn{border:1px solid var(--line-strong);background:#fff;border-radius:9px;padding:8px 12px;font-weight:600;font-size:12px;white-space:nowrap;color:var(--ink-soft)}
+  .btn:hover{border-color:var(--brand);color:var(--brand)}
+  .btn.pri{background:var(--brand);color:#fff;border-color:var(--brand)}.btn.pri:hover{background:var(--brand-dark);color:#fff}
+  .btn.sm{padding:5px 9px;font-size:11.5px}
+  .btn.ghost{border-color:transparent;background:transparent;color:var(--brand)}
+  .btn.done{background:var(--success-bg);border-color:var(--success-bg);color:var(--success);cursor:default}
+  .btn.danger{color:var(--danger)}
+  .cta .btn{padding:10px 14px;font-size:13px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px}
+  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+  .kpi{padding:12px 14px;display:flex;gap:10px}
+  .kpi .ic{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex:none;font-size:14px}
+  .kpi .lb{color:var(--ink-soft)}.kpi .vl{font-size:22px;font-weight:700;line-height:1.25}
+  .kpi .sb{font-size:11px;color:var(--muted)}
+  .chead{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line-faint);gap:8px}
+  .chead h4{margin:0;font-size:14px}
+  .cnt{background:var(--action-bg);color:var(--action);border-radius:99px;font-size:11px;padding:1px 8px;font-weight:700}
+  .li{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line-faint);transition:opacity .3s}
+  .li:last-child{border-bottom:0}
+  .tag{font-size:11px;padding:2px 7px;border-radius:6px;background:var(--brand-tint);color:var(--brand);font-weight:600;white-space:nowrap}
+  .kind{width:70px;color:var(--muted);font-size:12px;flex:none}
+  .ttl{flex:1;font-weight:600;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ttl small{display:block;font-weight:400;color:var(--muted);font-size:11.5px}
+  .urg{background:var(--danger-bg);color:var(--danger);font-size:10.5px;padding:2px 7px;border-radius:99px}
+  .ex{padding:11px 16px;border-bottom:1px solid var(--line-faint);display:flex;justify-content:space-between;align-items:center}
+  .ex:last-child{border:0}
+  .ex b{font-size:13px}.st{font-size:11px;border-radius:99px;padding:2px 8px;margin-left:6px}
+  .ex p{margin:4px 0 0;color:var(--muted);font-size:11.5px}
+  .left > .card{margin-bottom:14px}
+  .hsub{font-weight:400;color:var(--muted);font-size:12px;margin-left:6px}
+  .ttl small.warn{color:var(--action);white-space:normal;margin-top:2px}
+  .ttl small.warn a{color:var(--action);font-weight:700}
+  .ok{background:var(--success-bg);color:var(--success);font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:99px;white-space:nowrap;cursor:help}
+  .drow{display:grid;grid-template-columns:70px minmax(0,auto) minmax(0,1fr) 58px 72px 92px 152px;gap:10px}
+  .drow .amt{text-align:right}.drow .due{font-size:11.5px;color:var(--muted)}.drow .due.dn{color:var(--danger);font-weight:600}
+  .drow .acts{display:flex;gap:6px;justify-content:flex-end}
+  .exr{display:flex;gap:14px;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line-faint);cursor:pointer}
+  .exr:last-child{border-bottom:0}.exr:hover{background:var(--brand-soft)}
+  .exr .l1{display:flex;align-items:center;gap:4px}.exr .l1 b{font-size:13px}
+  .exr .route{font-size:11.5px;color:var(--muted);margin-top:3px}
+  .exr .what{font-size:12.5px;color:var(--ink-soft);margin-top:5px;line-height:1.45}
+  .exs{display:flex;flex-direction:column;align-items:flex-end;gap:7px;flex:none}
+  .warnc{color:var(--action)}
+  .ai-link{font-size:11px;color:var(--billing);background:var(--billing-bg);border:0;border-radius:99px;padding:2px 8px;font-weight:600}
+
+  /* rail */
+  /* the rail is exactly as tall as the left column: its content is taken out of the
+     grid's height calculation (absolute) and the insight list scrolls inside it */
+  .rail{align-self:stretch;position:relative;min-height:620px}
+  .railin{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px}
+  .railin > .card:first-child{flex:1;min-height:0;display:flex;flex-direction:column}
+  .railhead,.more,.resolved{flex:none}
+  #insList{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;
+    background:linear-gradient(#fff 30%,rgba(255,255,255,0)) top/100% 24px no-repeat local,
+               linear-gradient(rgba(255,255,255,0),#fff 70%) bottom/100% 24px no-repeat local,
+               radial-gradient(farthest-side at 50% 0,rgba(0,0,0,.10),transparent) top/100% 8px no-repeat scroll,
+               radial-gradient(farthest-side at 50% 100%,rgba(0,0,0,.10),transparent) bottom/100% 8px no-repeat scroll}
+  .railin .mini{margin-top:0;flex:none}
+  .railhead{padding:12px 14px;border-bottom:1px solid var(--line-faint);background:linear-gradient(90deg,#f4f1fe,#fff);border-radius:12px 12px 0 0}
+  .railhead .r1{display:flex;justify-content:space-between;align-items:center}
+  .railhead h4{margin:0;font-size:14px}
+  .railhead h4 span{font-weight:400;color:var(--muted)}
+  .seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden;background:#fff}
+  .seg button{border:0;background:transparent;padding:4px 9px;font-size:11px;font-weight:600;color:var(--muted)}
+  .seg button.on{background:var(--brand-tint);color:var(--brand)}
+  .filters{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+  .filters button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:3px 10px;font-size:11px;font-weight:600;color:var(--muted)}
+  .filters button.on{border-color:var(--brand);color:var(--brand);background:var(--brand-soft)}
+  .sev{font-size:10.5px;font-weight:700;border-radius:99px;padding:2px 8px;white-space:nowrap;display:inline-block}
+  .sev.High{background:var(--danger-bg);color:var(--danger)}.sev.Medium{background:var(--action-bg);color:var(--action)}.sev.Low{background:var(--progress-bg);color:var(--progress)}
+  .ins{padding:12px 14px;border-bottom:1px solid var(--line-faint);cursor:pointer;position:relative;transition:background .15s}
+  .ins:hover{background:var(--brand-soft)}
+  .ins.sel{background:var(--brand-soft);box-shadow:inset 3px 0 0 var(--brand)}
+  .ins .meta{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted)}
+  .ins .t{font-weight:600;margin:6px 0 3px;font-size:13px}
+  .ins p{margin:0;color:var(--muted);font-size:11.5px;line-height:1.45}
+  .ins .act{margin-top:8px;display:flex;gap:6px;align-items:center}
+  .ins .act .open{margin-left:auto;color:var(--brand);font-weight:600;font-size:11.5px}
+  .more{width:100%;border:0;background:#fff;padding:11px;color:var(--brand);font-weight:700;border-radius:0 0 12px 12px}
+  .more:hover{background:var(--brand-soft)}
+  .resolved{padding:8px 14px 12px;border-top:1px solid var(--line-faint)}
+  .resolved summary{cursor:pointer;color:var(--muted);font-weight:600;font-size:12px;padding:4px 0}
+  .resolved .r{display:flex;justify-content:space-between;align-items:center;font-size:12px;padding:5px 0;color:var(--muted)}
+  .resolved .r s{color:var(--muted)}
+  .mini{margin-top:12px;padding:12px 14px}
+  .mini h5{margin:0 0 8px;font-size:13px}
+  .mg{display:grid;grid-template-columns:1fr auto;gap:8px 10px;align-items:center}
+  .sub{font-size:11px;color:var(--muted)}
+  .up{color:var(--success)}.dn{color:var(--danger)}
+  .empty{padding:24px 14px;text-align:center;color:var(--muted)}
+
+  /* drawer */
+  .scrim{position:fixed;inset:0;background:rgba(23,33,43,.35);opacity:0;pointer-events:none;transition:opacity .2s;z-index:20}
+  .scrim.on{opacity:1;pointer-events:auto}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:560px;max-width:100%;background:#fff;z-index:21;transform:translateX(100%);transition:transform .25s ease;display:flex;flex-direction:column;box-shadow:-10px 0 40px rgba(0,0,0,.12)}
+  .drawer.on{transform:none}
+  .dh{padding:16px 20px;border-bottom:1px solid var(--line)}
+  .dh .r1{display:flex;justify-content:space-between;align-items:center}
+  .dh h3{margin:10px 0 4px;font-size:18px;line-height:1.3}
+  .dh .src{font-size:11.5px;color:var(--muted)}
+  .x{border:0;background:transparent;font-size:20px;color:var(--muted);padding:2px 6px}
+  .nav button{border:1px solid var(--line);background:#fff;border-radius:7px;width:28px;height:28px;color:var(--muted)}
+  .db{flex:1;overflow:auto;padding:4px 20px 20px}
+  .sec{margin-top:16px}
+  .sec h6{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  .sec h6 .n{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--ink);color:#fff;font-size:10px;margin-right:6px}
+  .sec.problem h6 .n{background:var(--danger)}.sec.cause h6 .n{background:var(--action)}.sec.fix h6 .n{background:var(--success)}
+  .sec p{margin:0;line-height:1.55;color:var(--ink-soft)}
+  .box{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:8px}
+  table.ev{width:100%;border-collapse:collapse;font-size:12px}
+  table.ev th{background:var(--brand-soft);text-align:left;padding:7px 10px;font-weight:600;color:var(--muted);font-size:11px}
+  table.ev td{padding:7px 10px;border-top:1px solid var(--line-faint)}
+  table.ev tr.bad td{background:#fff6f6}
+  .impact{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .impact span{background:var(--canvas);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px}
+  .impact b{display:block;font-size:15px}
+  .step{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:10px;margin-top:8px}
+  .step.ok{background:var(--success-bg);border-color:#c5e6cf}
+  .step .ck{width:22px;height:22px;border-radius:50%;border:2px solid var(--line-strong);flex:none;display:grid;place-items:center;font-size:12px;color:#fff;margin-top:1px}
+  .step.ok .ck{background:var(--success);border-color:var(--success)}
+  .step .tx{flex:1}.step .tx b{display:block}.step .tx small{color:var(--muted);line-height:1.45;display:block;margin-top:2px}
+  .step .rec{font-size:10px;font-weight:700;color:var(--billing);background:var(--billing-bg);border-radius:99px;padding:1px 7px;margin-left:6px;vertical-align:1px}
+  .step .btns{display:flex;flex-direction:column;gap:5px;align-items:flex-end}
+  .df{padding:12px 20px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;background:#fff}
+  .df .sp{flex:1}
+  .ask{display:flex;gap:6px;margin-top:16px;border:1px solid #ddd6fb;background:#faf9ff;border-radius:10px;padding:8px}
+  .ask input{flex:1;border:0;background:transparent;font:inherit;outline:0}
+  .ask .qs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .chip{border:1px solid #ddd6fb;background:#fff;color:var(--billing);border-radius:99px;padding:3px 10px;font-size:11px;font-weight:600}
+  .reply{margin-top:8px;background:var(--billing-bg);border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.5;color:var(--ink-soft);display:none}
+
+  .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;transition:.25s;z-index:40;display:flex;gap:12px;align-items:center}
+  .toast.on{opacity:1;transform:translateX(-50%)}
+  .toast button{border:0;background:transparent;color:#9fd8e0;font-weight:700}
+  .flash{animation:flash 1.2s}
+  @keyframes flash{0%{background:#fff7d6}100%{background:transparent}}
+  .proto{background:#fff7d6;border-bottom:1px solid #f0dd9a;color:#6b5200;padding:7px 18px;font-size:12px}
+  @media (max-width:1150px){.main{grid-template-columns:1fr}.rail{min-height:0}.railin{position:static}#insList{max-height:520px}.cta{justify-content:flex-start}.grid4{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="proto"><b>Prototype.</b> Click an insight, "+4 more insights", the filters, and the action buttons. Everything works on fake data in your browser; refresh the page to reset.</div>
+<div class="top"><div class="logo"><i>D</i><div><b>DigitRell TMS</b><span>Vasudha Agro Foods Pvt Ltd</span></div></div><div class="search">Search shipment, city, carrier, ref.</div><div class="user"><span style="margin-right:10px">🔔</span><i>LM</i><div><b>Lakshmi Menon</b><small>Logistics head (approver)</small></div></div></div>
+<div class="body">
+  <div class="side"><div class="on">Home</div><div>Shipments</div><div>Approvals <span class="pill" id="navApprovals">3</span></div><div>Master data</div><div>Reports</div><div>Policies</div></div>
+
+  <div class="main">
+    <!-- row 1: greeting (left) and buttons (right, sitting on top of the AI rail) -->
+    <div class="hello"><h2>Good evening, Lakshmi</h2><p>Here's your logistics overview for today. <b id="decCount">5</b> decisions are waiting for you.</p></div>
+    <div class="cta"><span class="date">Thu, 10 Dec</span><button class="btn" onclick="toast('Repeat last shipment opens the booking form, prefilled')">↻ Repeat last shipment</button><button class="btn pri" onclick="toast('Book a shipment opens the booking form')">+ Book a shipment</button></div>
+
+    <!-- row 2 left: operations -->
+    <div class="left">
+      <div class="grid4">
+        <div class="card kpi"><div class="ic" style="background:#E1F0FA">🚚</div><div><div class="lb">In transit</div><div class="vl">2</div><div class="sb">0 moving as expected</div></div></div>
+        <div class="card kpi"><div class="ic" style="background:#E6F2F3">⏱</div><div><div class="lb">Arriving today</div><div class="vl">3</div><div class="sb">0 delivered today</div></div></div>
+        <div class="card kpi"><div class="ic" style="background:#FDF0DF">⚠</div><div><div class="lb">Delayed / at risk</div><div class="vl" id="kRisk">3</div><div class="sb" id="kRiskSub">1 delayed, 2 at risk</div></div></div>
+        <div class="card kpi"><div class="ic" style="background:#ECE9FB">📄</div><div><div class="lb">PODs to review</div><div class="vl" id="kPod">1</div><div class="sb">Delivered, waiting for you</div></div></div>
+      </div>
+      <div class="card"><div class="chead"><h4>Needs your decision <span class="hsub">Waiting for you to act</span></h4><span class="cnt" id="decBadge">5</span></div><div id="decisions"></div></div>
+      <div class="card"><div class="chead"><h4>Shipment exceptions <span class="hsub">Shipments that may not arrive on time</span></h4></div><div id="exceptions"></div></div>
+    </div>
+
+    <!-- row 2 right: AI rail, directly under Book a shipment -->
+    <aside class="rail"><div class="railin">
+      <div class="card">
+        <div class="railhead">
+          <div class="r1"><h4>✦ AI insights <span id="openCount">· 4 open</span></h4>
+            <div class="seg" id="period"><button>Week</button><button class="on">Month</button></div></div>
+          <div class="hsub" style="margin:4px 0 0;display:block">Patterns and risks found across your shipments</div>
+          <div class="filters" id="filters"></div>
+        </div>
+        <div id="insList"></div>
+        <button class="more" id="moreBtn"></button>
+        <details class="resolved" id="resolvedBox" style="display:none"><summary id="resolvedSum"></summary><div id="resolvedList"></div></details>
+      </div>
+      <div class="card mini">
+        <h5>This month <span class="sub">vs last month</span></h5>
+        <div class="mg">
+          <div><div class="sub">Shipments</div><b>15</b> <span class="up" style="font-size:11px">▲400%</span></div><svg width="100" height="26"><polyline fill="none" stroke="#0E6B7A" stroke-width="2" points="0,24 45,24 65,20 82,12 100,2"/></svg>
+          <div><div class="sub">On-time delivery</div><b>80%</b> <span class="dn" style="font-size:11px">▼20 pp</span></div><svg width="100" height="26"><line x1="0" y1="4" x2="100" y2="4" stroke="#CBD5D1" stroke-dasharray="3"/><polyline fill="none" stroke="#9F1D1D" stroke-width="2" points="0,4 55,4 78,6 100,20"/></svg>
+          <div><div class="sub">Freight awarded</div><b>₹3.9L</b> <span class="up" style="font-size:11px">▲333%</span></div><svg width="100" height="26"><polyline fill="none" stroke="#0E6B7A" stroke-width="2" points="0,24 45,23 65,20 82,14 100,2"/></svg>
+        </div>
+        <div style="margin-top:10px"><button class="btn ghost sm" style="padding-left:0" onclick="toast('Opens Reports with the full trend charts')">Full trends in Reports →</button></div>
+      </div>
+    </div></aside>
+  </div>
+</div>
+
+<!-- insight detail drawer -->
+<div class="scrim" id="scrim" onclick="closeDrawer()"></div>
+<div class="drawer" id="drawer" role="dialog" aria-modal="true">
+  <div class="dh">
+    <div class="r1"><div><span class="sev" id="dSev"></span> <span class="sub" id="dPos"></span></div><div class="nav"><button onclick="step(-1)" title="Previous">‹</button> <button onclick="step(1)" title="Next">›</button> <button class="x" onclick="closeDrawer()" title="Close">×</button></div></div>
+    <h3 id="dTitle"></h3><div class="src" id="dSrc"></div>
+  </div>
+  <div class="db" id="dBody"></div>
+  <div class="df"><button class="btn sm" onclick="snooze()">Snooze 1 day</button><button class="btn sm ghost" onclick="toast('Thanks, this helps the AI rank insights')">Not useful</button><span class="sp"></span><button class="btn pri" id="resolveBtn" onclick="resolveCurrent()">Mark as resolved</button></div>
+</div>
+<div class="toast" id="toast"><span id="toastMsg"></span><button id="toastUndo" style="display:none">Undo</button></div>
+
+<script>
+/* ---------------- data ---------------- */
+const decisions = [
+  {id:'inv410',kind:'Invoice',tag:'STC/26-27/410',title:'Pay Shivam Transport Co',amt:'₹48,900',urgent:true,due:'Due 19 Dec',btn:'Approve',checked:'Matches rate card, trip and POD'},
+  {id:'inv411',kind:'Invoice',tag:'STC/26-27/411',title:'Pay Shivam Transport Co',amt:'₹44,800',urgent:true,due:'Due 20 Dec',btn:'Approve',checked:'Matches rate card, trip and POD'},
+  {id:'exc144',kind:'Exception',tag:'SH-24144',title:'Send a replacement truck',amt:'₹4,500',urgent:true,due:'Waiting 6 h',btn:'Approve',warn:"Thirumala's 2nd breakdown this month",ins:'carrier'},
+  {id:'pod142',kind:'POD',tag:'SH-24142',title:'SH-24142 is delivered; review the POD',due:'Waiting 2 days',btn:'Review POD',checked:'Signed · 480 of 480 bags · no damage noted'},
+  {id:'rate',kind:'Rate card',tag:'Thirumala Roadways',title:"Thirumala Roadways's rate card expires",due:'Due 31 Dec',btn:'Open rate cards',warn:'Only 2 of 6 lanes used · renew just those',ins:'carrier'},
+];
+const exceptions = [
+  {id:'SH-24144',st:'Running late',stc:'danger',route:'Bengaluru → Coimbatore · Thirumala Roadways',
+   what:'Truck broke down near Hosur. New arrival time is 20:30; the customer was promised 18:13.',
+   when:'1 h late',act:'Notify customer',done:'Customer told the new time',ins:['ontime',0]},
+  {id:'SH-24148',st:'Truck not assigned',stc:'action',route:'Chennai → Hyderabad · Shivam Transport Co',
+   what:'Pickup is today at 23:30, but the carrier has not told us which truck and driver are coming.',
+   when:'Pickup in 5 h',act:'Remind carrier',done:'Carrier reminded'},
+  {id:'SH-24149',st:'Truck not assigned',stc:'action',route:'Chennai → Hyderabad · Godavari Freight Lines',
+   what:'Pickup is tomorrow at 00:30, but the carrier has not told us which truck and driver are coming.',
+   when:'Pickup in 6 h',act:'Remind carrier',done:'Carrier reminded'},
+];
+const exDone=new Set();
+
+const insights = [
+ {id:'ontime',sev:'High',title:'On-time delivery fell from 100% to 80%',short:'1 of 5 deliveries missed its ETA. Thirumala Roadways is behind it.',
+  src:'Based on 5 deliveries, 1–10 Dec 2026 · compared with Nov 2026 · detected 6:54 pm',quick:{label:'Notify customer',step:0},
+  problem:'Only 4 of the 5 shipments delivered this month arrived by the promised ETA. Last month all 4 were on time. Your target is 95%.',
+  evidence:{cols:['Shipment','Lane','Carrier','Promised','Arrived'],rows:[
+    ['SH-24131','Kochi → Chennai','Shivam Transport','02 Dec 14:00','13:20'],
+    ['SH-24135','Bengaluru → Mysuru','Godavari Freight','04 Dec 11:00','10:45'],
+    ['SH-24138','Chennai → Madurai','Shivam Transport','06 Dec 18:00','17:10'],
+    ['SH-24142','Kochi → Coimbatore','Godavari Freight','08 Dec 12:00','11:30'],
+    ['!SH-24144','Bengaluru → Coimbatore','Thirumala Roadways','10 Dec 18:13','Not yet (1 h late)']]},
+  cause:'SH-24144 broke down near Hosur (driver reported at 15:40). Thirumala Roadways has not sent a replacement truck yet. It is their 2nd late delivery in 30 days.',
+  impact:[['1','customer delivery late'],['−20 pp','on-time vs last month'],['₹4,500','replacement cost']],
+  fix:[
+   {t:'Tell the customer the new ETA',d:'Send Kaveri Retail the revised ETA of 20:30 by SMS and email.',btn:'Notify customer',done:'Customer notified: new ETA 20:30',rec:true},
+   {t:'Approve the replacement truck',d:'Thirumala has asked for ₹4,500 to send a replacement truck from Hosur. This is within your policy limit.',btn:'Approve ₹4,500',done:'Replacement truck approved',links:'exc144'},
+   {t:'Put Thirumala Roadways on watch',d:'Flag them for the monthly carrier review and give them fewer loads on this lane until they recover.',btn:'Add to carrier review',done:'Added to December carrier review'}]},
+
+ {id:'atrisk',sev:'Medium',title:'2 shipments are at risk of late delivery',short:'SH-24148 and SH-24149 have no truck assigned and pick up within 6 hours.',
+  src:'Live trip status · detected 6:54 pm',quick:{label:'Remind carriers',step:0},
+  problem:'Two shipments on the Chennai → Hyderabad lane still have no truck or driver assigned, and their pickups are in less than 6 hours.',
+  evidence:{cols:['Shipment','Carrier','Pickup','Truck'],rows:[
+    ['!SH-24148','Shivam Transport Co','Today 23:30','Not assigned'],
+    ['!SH-24149','Godavari Freight Lines','Tomorrow 00:30','Not assigned']]},
+  cause:'Both carriers accepted the loads more than 24 hours ago but have not entered truck details. Shivam Transport usually assigns 8 hours before pickup, so they are late.',
+  impact:[['2','pickups at risk'],['~₹1.1L','freight value'],['6 h','left to act']],
+  fix:[
+   {t:'Remind both carriers',d:'Send an in-app and SMS reminder asking them to assign a truck within 1 hour.',btn:'Send reminders',done:'Reminders sent to both carriers',rec:true},
+   {t:'Line up a backup for SH-24148',d:'If Shivam Transport does not assign a truck by 21:00, offer the load to the next-best quote: Kaveri Logistics at ₹38,200 (+₹1,400).',btn:'Set auto-backup at 21:00',done:'Backup set: Kaveri Logistics at 21:00'}]},
+
+ {id:'carrier',sev:'Medium',title:'Thirumala Roadways on-time rate dropped to 60%',short:'3 of their last 5 trips were late. Down from 90% last quarter.',
+  src:'Carrier scorecard, last 90 days · detected 6:54 pm',quick:{label:'Schedule review',step:1},
+  problem:'Thirumala Roadways delivered only 3 of their last 5 trips on time. Their 90-day on-time rate fell from 90% to 60%, the lowest of your 4 active carriers.',
+  evidence:{cols:['Carrier','Trips (90 d)','On time','Trend'],rows:[
+    ['Shivam Transport Co','14','93%','→'],['Godavari Freight Lines','9','100%','↑'],['Kaveri Logistics','6','83%','→'],['!Thirumala Roadways','5','60%','↓ 30 pp']]},
+  cause:'2 of the 3 late trips were breakdowns of the same truck, KA-01-AB-4521. Thirumala has no backup truck on the Bengaluru lanes.',
+  impact:[['3','late trips'],['Bengaluru','lanes affected'],['31 Dec','rate card expiry']],
+  fix:[
+   {t:'Move Bengaluru loads to Godavari for now',d:'Godavari Freight is 100% on time and quoted within 3% of Thirumala on these lanes. Lower Thirumala\'s allocation from 40% to 15% for 30 days.',btn:'Change allocation',done:'Allocation changed for 30 days',rec:true},
+   {t:'Schedule a review call',d:'Book a 30-minute call with Thirumala\'s operations head and ask for a backup truck plan.',btn:'Schedule review',done:'Review call booked for 12 Dec, 11:00'}]},
+
+ {id:'lane',sev:'Medium',title:'Chennai → Hyderabad costs 12% above the rate card',short:'3 loads were awarded above the contracted rate this month.',
+  src:'Awards vs rate cards, 1–10 Dec · detected 6:54 pm',quick:{label:'Request re-quote',step:0},
+  problem:'You paid an average of ₹41,500 per load on Chennai → Hyderabad against a contracted ₹37,000, i.e. 12% more, across 3 loads.',
+  evidence:{cols:['Shipment','Carrier','Awarded','Rate card','Over'],rows:[
+    ['SH-24140','Shivam Transport','₹41,000','₹37,000','+11%'],['SH-24148','Shivam Transport','₹42,300','₹37,000','+14%'],['SH-24149','Godavari Freight','₹41,200','₹37,000','+11%']]},
+  cause:'All 3 were booked as spot loads with less than 24 hours\' notice, so the rate card did not apply.',
+  impact:[['₹13,500','extra spend'],['3','spot loads'],['12%','above contract']],
+  fix:[
+   {t:'Book this lane at least 24 h ahead',d:'Set a reminder that suggests booking Chennai → Hyderabad loads the day before, so the contracted rate applies.',btn:'Turn on reminder',done:'Booking reminder turned on',rec:true},
+   {t:'Ask carriers to re-quote the lane',d:'Send a rate request to your 4 carriers for a monthly contract on this lane.',btn:'Request re-quote',done:'Rate request sent to 4 carriers'}]}
+];
+const sevRank={High:0,Medium:1,Low:2};
+const state={filter:'All',expanded:false,current:null,resolved:[],snoozed:[],doneDecisions:new Set()};
+insights.forEach(i=>i.fix.forEach(s=>s.ok=false));
+
+/* ---------------- helpers ---------------- */
+const $=id=>document.getElementById(id);
+let toastT;
+function toast(msg,undo){
+  $('toastMsg').textContent=msg;const u=$('toastUndo');u.style.display=undo?'inline':'none';u.onclick=()=>{undo();$('toast').classList.remove('on')};
+  $('toast').classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('on'),3200);
+}
+const openIns=()=>insights.filter(i=>!state.resolved.includes(i.id)&&!state.snoozed.includes(i.id));
+const byId=id=>insights.find(i=>i.id===id);
+
+/* ---------------- left column ---------------- */
+function renderDecisions(){
+  const left=decisions.filter(d=>!state.doneDecisions.has(d.id));
+  $('decisions').innerHTML=left.length?left.map(d=>`<div class="li drow" id="row-${d.id}"><span class="kind">${d.kind}</span><span><span class="tag">${d.tag}</span></span><span class="ttl">${d.title}</span><span>${d.urgent?'<span class="urg">Urgent</span>':''}</span><b class="amt">${d.amt||''}</b><span class="due ${d.urgent?'dn':''}">${d.due}</span><span class="acts">${d.btn==='Approve'?`<button class="btn pri sm" onclick="decide('${d.id}')">Approve</button><button class="btn sm" onclick="toast('Review opens ${d.tag} with its line items and documents')">Review</button>`:`<button class="btn sm" onclick="decide('${d.id}')">${d.btn}</button>`}</span></div>`).join(''):'<div class="empty">All caught up. Nothing waiting for you.</div>';
+  const n=left.length;$('decBadge').textContent=n;$('decCount').textContent=n;
+  $('navApprovals').textContent=left.filter(d=>d.btn==='Approve').length;
+  $('kPod').textContent=state.doneDecisions.has('pod142')?0:1;
+}
+function decide(id){
+  const d=decisions.find(x=>x.id===id);
+  if(d.btn!=='Approve'&&id!=='pod142'){toast(`${d.btn} opens in the full app`);return}
+  state.doneDecisions.add(id);renderDecisions();
+  // keep linked insight steps in sync
+  insights.forEach(i=>i.fix.forEach(s=>{const l=[].concat(s.links||[]);if(l.length&&l.every(x=>state.doneDecisions.has(x)))s.ok=true}));
+  autoResolve();renderRail();
+  toast(`${d.tag}: ${id==='pod142'?'POD accepted':'approved'}`,()=>{state.doneDecisions.delete(id);insights.forEach(i=>i.fix.forEach(s=>{if([].concat(s.links||[]).includes(id))s.ok=false}));renderDecisions();renderRail()});
+}
+function renderExceptions(){
+  const isDone=e=>exDone.has(e.id)||(e.ins&&byId(e.ins[0]).fix[e.ins[1]].ok)||(e.act==='Remind carrier'&&byId('atrisk').fix[0].ok);
+  $('exceptions').innerHTML=exceptions.map(e=>`<div class="exr" onclick="toast('Opens shipment ${e.id}')">
+    <div class="exm"><div class="l1"><b>${e.id}</b><span class="st" style="background:var(--${e.stc}-bg);color:var(--${e.stc})">● ${e.st}</span></div>
+      <div class="route">${e.route}</div><div class="what">${e.what}</div></div>
+    <div class="exs"><b class="${e.stc==='danger'?'dn':'warnc'}">${e.when}</b>${isDone(e)?`<span class="btn done sm">✓ ${e.done}</span>`:`<button class="btn sm" onclick="event.stopPropagation();exAct('${e.id}')">${e.act}</button>`}</div></div>`).join('');
+}
+function exAct(id){
+  const e=exceptions.find(x=>x.id===id);
+  if(e.ins){doStep(e.ins[0],e.ins[1]);return}
+  exDone.add(id);
+  if(exceptions.filter(x=>x.act==='Remind carrier').every(x=>exDone.has(x.id)))byId('atrisk').fix[0].ok=true;
+  toast(`${id}: ${e.done}`,()=>{exDone.delete(id);byId('atrisk').fix[0].ok=false;renderRail()});
+  autoResolve();renderRail();
+}
+
+/* ---------------- rail ---------------- */
+function renderRail(){
+  const open=openIns();
+  const counts={All:open.length,High:0,Medium:0,Low:0};open.forEach(i=>counts[i.sev]++);
+  $('openCount').textContent=`· ${open.length} open`;
+  $('filters').innerHTML=['All','High','Medium','Low'].map(f=>`<button class="${state.filter===f?'on':''}" onclick="setFilter('${f}')">${f} ${counts[f]}</button>`).join('');
+  let list=open.filter(i=>state.filter==='All'||i.sev===state.filter).sort((a,b)=>sevRank[a.sev]-sevRank[b.sev]);
+  const hidden=Math.max(0,list.length-3);
+  const shown=state.expanded?list:list.slice(0,3);
+  $('insList').innerHTML=shown.length?shown.map(i=>{
+    const left=i.fix.filter(s=>!s.ok).length;
+    return `<div class="ins ${state.current===i.id?'sel':''}" onclick="openDrawer('${i.id}')" tabindex="0" onkeydown="if(event.key==='Enter')openDrawer('${i.id}')">
+      <div class="meta"><span class="sev ${i.sev}">${i.sev}</span><span>${left} of ${i.fix.length} fixes to do</span></div>
+      <div class="t">${i.title}</div><p>${i.short}</p>
+      <div class="act"><button class="btn pri sm" onclick="event.stopPropagation();quick('${i.id}')">${i.quick.label}</button><span class="open">Problem &amp; fix →</span></div></div>`}).join('')
+    :`<div class="empty">✓ No ${state.filter==='All'?'':state.filter.toLowerCase()+' '}insights open. Nice work.</div>`;
+  const mb=$('moreBtn');
+  if(hidden>0){mb.style.display='block';mb.textContent=state.expanded?'Show fewer ▴':`+${hidden} more insight${hidden>1?'s':''} ▾`}
+  else mb.style.display='none';
+  const rb=$('resolvedBox');
+  if(state.resolved.length){rb.style.display='block';$('resolvedSum').textContent=`Resolved today (${state.resolved.length})`;
+    $('resolvedList').innerHTML=state.resolved.map(id=>`<div class="r"><s>${byId(id).title}</s><button class="btn ghost sm" onclick="reopen('${id}')">Reopen</button></div>`).join('')}
+  else rb.style.display='none';
+  renderExceptions();renderDecisions();
+}
+$('moreBtn').onclick=()=>{
+  state.expanded=!state.expanded;renderRail();
+  const l=$('insList'),fourth=l.children[3];
+  if(state.expanded&&fourth)l.scrollTo({top:fourth.offsetTop-l.offsetTop-8,behavior:'smooth'});else l.scrollTo({top:0});
+};
+function setFilter(f){state.filter=f;renderRail()}
+document.querySelectorAll('#period button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#period button').forEach(x=>x.classList.toggle('on',x===b));toast(`Insights recalculated for this ${b.textContent.toLowerCase()}`)});
+
+function quick(id){const i=byId(id);doStep(id,i.quick.step)}
+function doStep(id,n){
+  const i=byId(id),s=i.fix[n];if(s.ok)return;
+  if(s.links){[].concat(s.links).forEach(x=>state.doneDecisions.add(x))}
+  if(s.nav){toast(`${s.btn}: opens in the full app`);return}
+  s.ok=true;
+  if(id==='atrisk'&&n===0){$('kRiskSub').textContent='1 delayed, 2 at risk · carriers reminded'}
+  toast(s.done,()=>{s.ok=false;if(s.links)[].concat(s.links).forEach(x=>state.doneDecisions.delete(x));state.resolved=state.resolved.filter(x=>x!==id);renderRail();if(state.current===id)renderDrawer()});
+  autoResolve();renderRail();if(state.current===id)renderDrawer();
+}
+function autoResolve(){
+  insights.forEach(i=>{const need=i.fix.filter(s=>!s.nav);if(need.length&&need.some(s=>s.rec&&s.ok)&&!state.resolved.includes(i.id)&&need.every(s=>s.ok||!s.rec))state.resolved.push(i.id)});
+}
+function reopen(id){state.resolved=state.resolved.filter(x=>x!==id);byId(id).fix.forEach(s=>s.ok=false);renderRail()}
+
+/* ---------------- drawer ---------------- */
+function openDrawer(id){state.current=id;renderDrawer();$('drawer').classList.add('on');$('scrim').classList.add('on');renderRail()}
+function closeDrawer(){state.current=null;$('drawer').classList.remove('on');$('scrim').classList.remove('on');renderRail()}
+function step(d){const list=insights.slice().sort((a,b)=>sevRank[a.sev]-sevRank[b.sev]);let k=list.findIndex(i=>i.id===state.current);k=(k+d+list.length)%list.length;openDrawer(list[k].id)}
+function renderDrawer(){
+  const i=byId(state.current);const list=insights.slice().sort((a,b)=>sevRank[a.sev]-sevRank[b.sev]);
+  const res=state.resolved.includes(i.id);
+  $('dSev').className='sev '+i.sev;$('dSev').textContent=i.sev+(res?' · Resolved':'');
+  $('dPos').textContent=`Insight ${list.findIndex(x=>x.id===i.id)+1} of ${list.length}`;
+  $('dTitle').textContent=i.title;$('dSrc').textContent=i.src;
+  const ev=i.evidence;
+  $('dBody').innerHTML=`
+   <div class="sec problem"><h6><span class="n">1</span>The problem</h6><p>${i.problem}</p>
+     <div class="box"><table class="ev"><tr>${ev.cols.map(c=>`<th>${c}</th>`).join('')}</tr>${ev.rows.map(r=>{const bad=r[0].startsWith('!');return `<tr class="${bad?'bad':''}">${r.map((c,k)=>`<td>${k===0&&bad?'<b>'+c.slice(1)+'</b>':c}</td>`).join('')}</tr>`}).join('')}</table></div>
+     <div class="impact">${i.impact.map(([v,l])=>`<span><b>${v}</b>${l}</span>`).join('')}</div></div>
+   <div class="sec cause"><h6><span class="n">2</span>Why it's happening</h6><p>${i.cause}</p></div>
+   <div class="sec fix"><h6><span class="n">3</span>Recommended fix: act from here</h6>
+     ${i.fix.map((s,n)=>`<div class="step ${s.ok?'ok':''}"><span class="ck">${s.ok?'✓':''}</span><div class="tx"><b>${s.t}${s.rec?'<span class="rec">AI recommends</span>':''}</b><small>${s.ok?s.done:s.d}</small></div><div class="btns">${s.ok?'<button class="btn done sm">✓ Done</button>':`<button class="btn ${s.rec?'pri':''} sm" onclick="doStep('${i.id}',${n})">${s.btn}</button>`}</div></div>`).join('')}
+   </div>
+   <div class="ask"><input id="askIn" placeholder="Ask the assistant about this insight…" onkeydown="if(event.key==='Enter')ask()"><button class="btn sm" onclick="ask()">Ask</button></div>
+   <div class="qs" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="chip" onclick="ask('What happens if I do nothing?')">What if I do nothing?</button><button class="chip" onclick="ask('Has this happened before?')">Has this happened before?</button><button class="chip" onclick="ask('Draft a message to the carrier')">Draft a message to the carrier</button></div>
+   <div class="reply" id="reply"></div>`;
+  $('resolveBtn').textContent=res?'Reopen':'Mark as resolved';
+}
+function ask(q){
+  q=q||$('askIn').value;if(!q)return;const r=$('reply');r.style.display='block';
+  r.innerHTML=`<b>You:</b> ${q}<br><b>✦ Assistant:</b> In the real app this goes to the chat assistant with this insight attached as context, so it can answer using the same shipments, carriers and amounts shown above.`;
+}
+function resolveCurrent(){
+  const id=state.current;
+  if(state.resolved.includes(id)){reopen(id);renderDrawer();return}
+  state.resolved.push(id);toast('Insight marked as resolved',()=>{reopen(id)});
+  const next=openIns().sort((a,b)=>sevRank[a.sev]-sevRank[b.sev])[0];
+  if(next)openDrawer(next.id);else closeDrawer();
+}
+function snooze(){const id=state.current;state.snoozed.push(id);toast('Snoozed until tomorrow 9:00',()=>{state.snoozed=state.snoozed.filter(x=>x!==id);renderRail()});const next=openIns().sort((a,b)=>sevRank[a.sev]-sevRank[b.sev])[0];if(next)openDrawer(next.id);else closeDrawer()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer()});
+
+renderRail();
+</script>
+</body>
+</html>

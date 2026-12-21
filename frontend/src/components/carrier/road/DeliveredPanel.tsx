@@ -12,6 +12,7 @@ import { Chip } from '@/components/ui/Chip';
 import { Card } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
 import { ClaimsList } from '@/components/carrier/road/ClaimsList';
+import { DeliveryPhotos } from '@/components/trips/DeliveryPhotos';
 
 /** Delivered: upload the signed POD; once it is with the shipper, show where it stands. */
 export function DeliveredPanel({ load, onDone }: { load: LoadDetail; onDone: () => void }) {
@@ -52,8 +53,11 @@ export function DeliveredPanel({ load, onDone }: { load: LoadDetail; onDone: () 
       </div>
       <p className="text-sm text-ink-muted">
         {x.goodQty ?? 0} received in good order{x.damagedQty ? `, ${x.damagedQty} damaged` : ''}
-        {x.deliveryRemarks ? ` · ${x.deliveryRemarks}` : ''}.
+        {x.shortQty ? `, ${x.shortQty} missing` : ''}
+        {x.deliveryRemarks ? ` · ${x.deliveryRemarks}` : ''}
+        {x.consigneeRemarks ? ` · Consignee: “${x.consigneeRemarks}”` : ''}.
       </p>
+      <DeliveryPhotos side="carrier" tripId={load.id} photos={x.photos} />
       {uploaded ? (
         <p className="mt-3 text-sm font-semibold" data-testid="pod-status">
           POD uploaded.{' '}
