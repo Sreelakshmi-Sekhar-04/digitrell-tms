@@ -107,3 +107,56 @@ Each step runs on a past date. A settable clock makes the app stamp it then, and
 wrote are moved back to that time. So statuses, scores, approvals, invoice checks and the activity log
 are exactly what the app itself produces. A change to a business rule shows up in the demo data on the
 next `demo:reset`.
+
+## Dev "click-through" data: Sunrise Foods and Kaveri Roadlines
+
+A second, richer layer for local development only (not used by the e2e suites, which start from `seed.ts`
+and the Vasudha demo). Code: `backend/prisma/seed-demo.ts`. It refuses to run when `NODE_ENV=production`.
+
+### Full reset of the dev database, in order
+
+Stop nothing; just make sure no script holds the database open. From `backend/`:
+
+```bash
+npx prisma migrate reset --force --skip-seed   # drops and re-creates the schema from the migrations
+npm run seed                                   # users, masters, base fleet, rate cards (Sunrise, Kaveri...)
+npm run demo:load                              # optional: the Vasudha company
+npm run seed:demo                              # fleets for all four carriers + 60 days of Sunrise trips
+```
+
+`npm run seed:demo` alone is re-run safe: it deletes its own `DEMO-` trips and leaves, then rebuilds them with dates
+relative to today (India time). Run it again when the dates feel stale.
+
+### What it contains
+
+- **Fleets** for Kaveri (10 trucks, 10 drivers), NorthStar (6/6), Deccan (4/4) and Sai Ganesh (2/2, deliberately small).
+  Truck numbers look like `TN09BX4471`, phones are fictional `+91 90000…`. Licence classes fit the trucks (19ft: LGV or higher;
+  32ft: HGV or EHV). Each truck has a usual driver.
+- **Compliance mix:** `TN09ZZ0007` has expired insurance (Blocked); a few papers and licences expire within 30 days
+  (TN09BX4471, MH12QW8841, KA01NS1003, Bala T, Naveen P, Yogesh W); Selvam P and Imran Q have expired licences.
+- **Driver leave:** Karthik R (now, a few days), NorthStar's Vikram H and Kaveri's Bala T next week.
+- **Driver app logins:** Kaveri's Murugan V (`+91 98000 00108`, on the road now) and Bala T (`+91 90000 10101`, assigned, picks up tomorrow)
+  sign in at the login page with the phone number and `Demo@123`. They see only their own trips.
+- **Lanes and contract rates:** Chennai → Bengaluru 32ft MXL (Kaveri 42,500, Deccan 43,800, NorthStar 45,200, Sai 46,500),
+  Pune → Hyderabad 32ft SXL (Kaveri, NorthStar, Deccan) and Chennai → Bengaluru 19ft (NorthStar 17,800, Kaveri 18,500; Sai
+  has no contract line and quotes on a broadcast).
+- **Trips:** about 60 over the last 56 days (paid, approved, invoiced, queried, POD, claim) and 17 over the next week
+  (on hold, in transit, ready, assigned, won). All Pune → Hyderabad 32ft SXL trucks are taken on the pickup day 6 days ahead:
+  booking that route and day is refused with the nearest free days.
+- **Open decisions:** 3 load offers (two for Kaveri, one for NorthStar), 1 broadcast with 3 quotes to award, 1 load won and
+  waiting for a truck, 2 invoices to approve, 1 invoice waiting for the owner's approval, 1 queried invoice, 1 open claim,
+  1 driver advance waiting for the owner, 1 breakdown with a swap proposal waiting for the shipper.
+- **Notifications** older than 2 days, and routine ones (offer accepted, POD accepted, paid...), are already read; only
+  those asking for a decision stay unread.
+
+### Sign in
+
+| Who | Email | Password |
+|---|---|---|
+| Sunrise Foods, logistics head | anita@sunrisefoods.test | `Shipper@123` |
+| Kaveri owner | vijay@kaveri.test | `Carrier@123` |
+| Kaveri traffic manager | divya@kaveri.test | `Carrier@123` |
+| Kaveri accounts | suresh@kaveri.test | `Carrier@123` |
+| NorthStar owner | arjun@northstar.test | `Carrier@123` |
+| Deccan owner (created by seed:demo) | ramesh@deccan.test | `Carrier@123` |
+| Sai Ganesh owner (created by seed:demo) | ganesh@saiganesh.test | `Carrier@123` |

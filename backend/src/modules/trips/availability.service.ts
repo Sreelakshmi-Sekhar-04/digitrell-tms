@@ -7,8 +7,9 @@ import { istToday } from '../../utils/date.utils';
 import { DAY_MS } from '../../constants/time.constants';
 import { MAX_DAYS_AHEAD } from './booking.constants';
 import { MAX_WEIGHT_TONNES } from './booking.validation';
-import { BUSY } from '../carrier/fleet/fleet.constants';
-import { TRUCK_DOCUMENTS } from '../../constants/carrier.constants';
+import { dayNum, loadWindow, occupiedSlots, overlaps, type Slot } from '../carrier/fleet/occupancy';
+import { licenceTooLow } from '../carrier/execution/assignment.service';
+import { LEAVE_APPROVED, TRUCK_DOCUMENTS } from '../../constants/carrier.constants';
 import { matchContractLines, type ContractLine } from '../tender/sourcing.service';
 import { expiringSoon, validity } from '../masters/rate-card.utils';
 import { listVehicleTypes, truckTypeNames } from '../masters/vehicle-type.service';
@@ -87,7 +88,8 @@ interface FleetTruck {
   capacityKg: number | null;
   /** Earliest expiry date among the five papers, or null when one is missing. */
   papersTo: string | null;
-  busy: boolean;
+  /** Days this truck is taken by unfinished trips (any shipper's); the trip numbers never leave the server. */
+  taken: { start: number; end: number | null }[];
 }
 type Fleets = Map<string, FleetTruck[]>;
 
@@ -114,20 +116,14 @@ export async function loadFleets(shipperId: string, carrierIds: string[]): Promi
   const known = await workedWith(shipperId, carrierIds);
   if (!known.length) return out;
   const trucks = await prisma.truck.findMany({ where: { carrierId: { in: known }, isActive: true } });
-  const busy = trucks.length
-    ? await prisma.trip.findMany({
-        where: { truckId: { in: trucks.map((t) => t.id) }, status: { in: [...BUSY] } },
-        select: { truckId: true },
-      })
-    : [];
-  const busyIds = new Set(busy.map((b) => b.truckId));
+  const slots = trucks.length ? await occupiedSlots({ truckId: { in: trucks.map((t) => t.id) } }) : [];
   for (const t of trucks) {
     const dates = TRUCK_DOCUMENTS.map((d) => isoDate(t[d.key]));
     out.get(t.carrierId)!.push({
       type: t.truckType,
       capacityKg: toNumber(t.capacityKg),
       papersTo: dates.some((d) => d == null) ? null : dates.sort()[0],
-      busy: busyIds.has(t.id),
+      taken: slots.filter((x) => x.truckId === t.id).map(({ start, end }) => ({ start, end })),
     });
   }
   return out;
@@ -149,8 +145,118 @@ export function fleetOf(
   });
   if (!fits.length) return { fleet: 'NO_TRUCK', freeCount: 0 };
   // A missing paper date counts as not valid; papers are judged on the pickup day.
-  const free = fits.filter((t) => !t.busy && t.papersTo != null && t.papersTo >= day).length;
+  const win = loadWindow({ pickupDate: new Date(`${day}T00:00:00Z`) });
+  const free = fits.filter((t) => !t.taken.some((x) => overlaps(x, win)) && t.papersTo != null && t.papersTo >= day).length;
   return free ? { fleet: 'FREE', freeCount: free } : { fleet: 'NONE_FREE', freeCount: 0 };
+}
+
+// ---------- who is free on a day (the one rule behind Contract and Broadcast) ----------
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** "Sat 19 Dec" for a YYYY-MM-DD day. */
+export const dayLabel = (d: string) => {
+  const t = new Date(`${d}T00:00:00Z`);
+  return `${WEEKDAYS[t.getUTCDay()]} ${t.getUTCDate()} ${MONTHS[t.getUTCMonth()]}`;
+};
+export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+
+interface PoolTruck { id: string; carrierId: string; type: string; capacityKg: number | null; papersTo: string | null }
+interface PoolDriver { id: string; carrierId: string; licenceClass: string | null; licenceTo: string | null }
+interface Pool {
+  trucks: PoolTruck[];
+  drivers: PoolDriver[];
+  slots: Slot[];
+  leave: { driverId: string; from: number; to: number }[];
+  /** Carriers this shipper has accepted a load from: only for these may the shipper hear which were left out. */
+  usual: Set<string>;
+  typeMax: Map<string, number>;
+}
+
+/**
+ * Every given carrier's real fleet, read server-side whoever asks (a carrier never worked with must still be able to get
+ * loads). What leaves this file is only who is free, never trucks, drivers or trips.
+ */
+async function loadPool(shipperId: string, carrierIds: string[]): Promise<Pool> {
+  const ids = [...new Set(carrierIds)];
+  if (!ids.length) return { trucks: [], drivers: [], slots: [], leave: [], usual: new Set(), typeMax: new Map() };
+  const [trucks, drivers, slots, leave, usual, types] = await Promise.all([
+    prisma.truck.findMany({ where: { carrierId: { in: ids }, isActive: true } }),
+    prisma.driver.findMany({ where: { carrierId: { in: ids }, isActive: true } }),
+    occupiedSlots({ carrierId: { in: ids } }),
+    prisma.driverLeave.findMany({ where: { carrierId: { in: ids }, cancelledAt: null, status: LEAVE_APPROVED, toDate: { gte: new Date(Date.now() - 2 * DAY_MS) } } }),
+    workedWith(shipperId, ids),
+    typeMaxMap(),
+  ]);
+  return {
+    trucks: trucks.map((t) => {
+      const dates = TRUCK_DOCUMENTS.map((d) => isoDate(t[d.key]));
+      return {
+        id: t.id,
+        carrierId: t.carrierId,
+        type: t.truckType,
+        capacityKg: toNumber(t.capacityKg),
+        papersTo: dates.some((d) => d == null) ? null : dates.sort()[0],
+      };
+    }),
+    drivers: drivers.map((d) => ({ id: d.id, carrierId: d.carrierId, licenceClass: d.licenceClass, licenceTo: isoDate(d.licenceExpiry) })),
+    slots,
+    leave: leave.map((l) => ({ driverId: l.driverId, from: dayNum(l.fromDate), to: dayNum(l.toDate) })),
+    usual: new Set(usual),
+    typeMax: types.max,
+  };
+}
+
+/** A truck of the type (big enough for the weight) free with valid papers, and a free, licensed driver not on leave. */
+function carrierFreeOn(p: Pool, carrierId: string, type: string, day: string, weightKg: number | null): boolean {
+  const win = loadWindow({ pickupDate: new Date(`${day}T00:00:00Z`) });
+  const trucks = p.trucks.filter((t) => {
+    if (t.carrierId !== carrierId || t.type !== type) return false;
+    const cap = t.capacityKg ?? p.typeMax.get(type) ?? null;
+    if (weightKg != null && cap != null && cap < weightKg) return false;
+    return t.papersTo != null && t.papersTo >= day && !p.slots.some((s) => s.truckId === t.id && overlaps(s, win));
+  });
+  if (!trucks.length) return false;
+  const drivers = p.drivers.filter(
+    (d) =>
+      d.carrierId === carrierId &&
+      !!d.licenceClass &&
+      d.licenceTo != null &&
+      d.licenceTo >= day &&
+      !p.slots.some((s) => s.driverId === d.id && overlaps(s, win)) &&
+      !p.leave.some((l) => l.driverId === d.id && l.from <= win.end && l.to >= win.start),
+  );
+  return trucks.some((t) => drivers.some((d) => !licenceTooLow(d.licenceClass!, t.type, t.capacityKg)));
+}
+
+export interface FreeCarriers {
+  /** Which of the carriers can take the load on the day. */
+  on: (day: string) => Set<string>;
+  /** Carriers this shipper has worked with: the only ones it may hear "left out" for. */
+  usual: Set<string>;
+}
+
+/** One read of the carriers' fleets, then any number of days checked in memory. Carriers with nothing recorded are never free. */
+export async function freeCarriers(
+  shipperId: string,
+  carrierIds: string[],
+  truckType: string,
+  weightTonnes: number | null,
+): Promise<FreeCarriers> {
+  const pool = await loadPool(shipperId, carrierIds);
+  const ids = [...new Set(carrierIds)];
+  const kg = weightTonnes != null && weightTonnes > 0 ? weightTonnes * 1000 : null;
+  return { on: (day) => new Set(ids.filter((id) => carrierFreeOn(pool, id, truckType, day, kg))), usual: pool.usual };
+}
+
+export const FREE_DAYS_AHEAD = 7;
+export const FREE_DAYS_SHOWN = 3;
+
+/** "No carrier has a free 32ft MXL and driver on Sat 19 Dec. Free on: Sun 20 Dec, Mon 21 Dec." (plain text). */
+export function noFreeMessage(truck: string | null, day: string, freeDays: string[]) {
+  const head = `No carrier has a free ${truck ?? 'truck'} and driver on ${dayLabel(day)}.`;
+  return freeDays.length
+    ? `${head} Free on: ${freeDays.map(dayLabel).join(', ')}.`
+    : `${head} None is free in the next ${FREE_DAYS_AHEAD} days either; try another date.`;
 }
 
 const RANK: Record<FleetState, number> = { FREE: 0, UNKNOWN: 1, NONE_FREE: 2, NO_TRUCK: 3 };

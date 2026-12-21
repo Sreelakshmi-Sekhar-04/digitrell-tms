@@ -42,9 +42,9 @@ test.describe('Book a shipment: naming', () => {
     // The Shipments menu item stays highlighted on its page.
     await expect(page.getByRole('link', { name: 'Shipments', exact: true }).first()).toHaveAttribute('aria-current', 'page');
     await page.getByTestId('assistant-open').click();
-    await expect(page.getByTestId('assistant-starter').filter({ hasText: 'Book a shipment' })).toBeVisible();
+    await expect(page.getByTestId('assistant-chip').filter({ hasText: 'Book a shipment' })).toBeVisible();
     await expect(page.getByTestId('assistant-panel')).not.toContainText(/book a truck/i);
-    await page.getByTestId('assistant-starter').filter({ hasText: 'Other' }).click();
+    await page.getByTestId('assistant-chip').filter({ hasText: 'Other' }).click();
     await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
     await expect(page.getByTestId('assistant-panel')).not.toContainText(/book a truck/i);
   });

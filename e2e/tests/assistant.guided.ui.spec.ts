@@ -22,7 +22,7 @@ async function openAssistant(page: Page) {
 }
 
 async function menu(page: Page, label: string) {
-  await page.getByTestId('assistant-starter').filter({ hasText: label }).click();
+  await page.getByTestId('assistant-chip').filter({ hasText: label }).click();
   await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
 }
 
@@ -35,7 +35,7 @@ test.describe('Guided assistant: chat interactions', () => {
   test('opens on a greeting and the main options; a choice continues without typing', async ({ page }) => {
     await openAssistant(page);
     await expect(page.getByTestId('assistant-empty')).toContainText('Hi Lakshmi! What would you like to do today?');
-    const starters = page.getByTestId('assistant-starter');
+    const starters = page.getByTestId('assistant-chip');
     await expect(starters).toHaveText([
       'Book a shipment',
       'Track a shipment',
@@ -135,7 +135,7 @@ test.describe('Guided assistant: loading and failures', () => {
       await held;
       await route.continue();
     });
-    await page.getByTestId('assistant-starter').filter({ hasText: 'Track a shipment' }).click();
+    await page.getByTestId('assistant-chip').filter({ hasText: 'Track a shipment' }).click();
     await expect(lastReply(page).getByTestId('assistant-status')).toHaveText(/Looking up your shipments/);
     await shot(page, '05-loading');
     release();
@@ -287,7 +287,7 @@ test.describe('Guided assistant: application data and navigation', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.getByTestId('assistant-open').click();
     // Carrier options (see carrier-assistant.guided.ui.spec.ts); none of the shipper's.
-    await expect(page.getByTestId('assistant-starter').first()).toContainText('Quote requests');
-    await expect(page.getByTestId('assistant-starter').filter({ hasText: /Book a shipment|Find a carrier/ })).toHaveCount(0);
+    await expect(page.getByTestId('assistant-chip').first()).toContainText('Quote requests');
+    await expect(page.getByTestId('assistant-chip').filter({ hasText: /Book a shipment|Find a carrier/ })).toHaveCount(0);
   });
 });

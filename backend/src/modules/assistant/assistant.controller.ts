@@ -68,7 +68,7 @@ data: ${JSON.stringify(data)}
       closed: () => gone,
       signal: abort.signal,
     });
-    send('done', { reply: result.reply, suggestions: result.suggestions, form: result.form, toolsUsed: result.toolsUsed, trips: result.trips, action: result.action });
+    send('done', { reply: result.reply, suggestions: result.suggestions, form: result.form, toolsUsed: result.toolsUsed, trips: result.trips, action: result.action, tripId: result.tripId ?? null, trip: result.trip });
   } catch (e) {
     console.error('assistant stream failed', e);
     send('error', { code: 'ASSISTANT_MODEL_ERROR', message: MODEL_ERROR_MESSAGE });
@@ -85,7 +85,11 @@ export const conversation = asyncHandler(async (req, res) => {
 });
 
 export const confirmAction = asyncHandler(async (req, res) => {
-  res.json(await assistantActions.confirmAction(contextOf(req), req.params.id));
+  res.json(await assistantActions.confirmAction(contextOf(req), req.params.id, (req.body as { selected?: unknown } | undefined)?.selected));
+});
+
+export const switchAction = asyncHandler(async (req, res) => {
+  res.json(await assistantActions.switchAction(contextOf(req), req.params.id, (req.body as { mode?: unknown } | undefined)?.mode));
 });
 
 export const cancelAction = asyncHandler(async (req, res) => {
@@ -99,6 +103,10 @@ export const guidedBookingForm = asyncHandler(async (req, res) => {
 
 export const guidedBookingTemplates = asyncHandler(async (req, res) => {
   res.json(await assistantGuide.guidedBookingTemplates(contextOf(req), String(req.query.q ?? '')));
+});
+
+export const guidedRouteTemplates = asyncHandler(async (req, res) => {
+  res.json(await assistantGuide.guidedRouteTemplates(contextOf(req), String(req.query.pickup ?? ''), String(req.query.drop ?? '')));
 });
 
 export const guidedBookingCarriers = asyncHandler(async (req, res) => {
@@ -120,6 +128,8 @@ export const guidedBooking = asyncHandler(async (req, res) => {
     await assistantGuide.prepareGuidedBooking(contextOf(req), {
       conversationId,
       values: assistantGuide.parseGuidedValues(body),
+      quick: (body as { quick?: unknown })?.quick === true,
+      autoFilled: assistantGuide.parseAutoFilled(body),
     }),
   );
 });

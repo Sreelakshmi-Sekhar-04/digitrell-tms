@@ -7,9 +7,11 @@ import { docState, formatTruckNumber } from '../../../utils/carrier.utils';
 import type { Actor } from '../../../types/auth.types';
 import { loadTrip } from '../../tender/tender.service';
 import { auditWith, inTx, type After, type Db } from '../../trips/trip.tx';
+import { tellDriverAssigned, tellDriverOff, tellDriverRescheduled } from '../../notifications/driver-notice';
 import { notifyTruckAssigned } from '../../notifications/shipper-trip.notices';
 import { truckStatus } from '../fleet/fleet.mapper';
 import { BUSY } from '../fleet/fleet.constants';
+import { busyDuring, loadWindow, today, type Window } from '../fleet/occupancy';
 
 /**
  * Carrier phase 4: assign a truck and driver. The LR is issued by the carrier (trips/lr.service.ts).
@@ -43,13 +45,13 @@ export const licenceTooLow = (licenceClass: string, truckType: string | null, ca
   (CLASS_RANK[licenceClass] ?? 0) < CLASS_RANK[requiredLicenceClass(truckType, capacityKg)];
 
 /** Problems with a truck/driver pair that only the owner can override. */
-export function complianceIssues(truck: Truck, driver: Driver, tripTruckType: string | null) {
+export function complianceIssues(truck: Truck, driver: Driver, tripTruckType: string | null, on?: Date) {
   const issues: string[] = [];
-  const ts = truckStatus(truck, null);
+  const ts = truckStatus(truck, null, on);
   for (const d of ts.docs)
     if (d.state === 'EXPIRED' || d.state === 'MISSING')
       issues.push(`${formatTruckNumber(truck.number)}: ${d.label} ${d.state === 'EXPIRED' ? 'expired' : 'missing'}`);
-  const ls = docState(driver.licenceExpiry);
+  const ls = docState(driver.licenceExpiry, on);
   if (!driver.licenceNumber || !driver.licenceClass || ls === 'MISSING')
     issues.push(`${driver.name}: licence details missing`);
   else if (ls === 'EXPIRED') issues.push(`${driver.name}: licence expired`);
@@ -64,28 +66,27 @@ export function complianceIssues(truck: Truck, driver: Driver, tripTruckType: st
   return issues;
 }
 
-export async function busyIds(carrierId: string, exceptTripId: string, db: Db = prisma) {
-  const trips = await db.trip.findMany({
-    where: { carrierId, id: { not: exceptTripId }, status: { in: [...BUSY] } },
-    select: { number: true, truckId: true, driverId: true },
-  });
-  return {
-    truck: new Map(trips.filter((t) => t.truckId).map((t) => [t.truckId!, t.number])),
-    driver: new Map(trips.filter((t) => t.driverId).map((t) => [t.driverId!, t.number])),
-  };
+/** Busy trucks and drivers during the window (default: today), as id → "SH-x until 21 Dec". */
+export async function busyIds(carrierId: string, exceptTripId: string, db: Db = prisma, w: Window = today()) {
+  return busyDuring(carrierId, w, exceptTripId, db);
 }
 
 /** Choices for the assign form: trucks of the load's type first, free and compliant ones first. */
-export async function assignmentOptions(carrierId: string, trip: { id: string; truckType: string | null }) {
+export async function assignmentOptions(
+  carrierId: string,
+  trip: { id: string; truckType: string | null; weightKg?: unknown; pickupDate?: Date | null; reportingAt?: Date | null; quotes?: { carrierId: string; transitDays: number | null }[] },
+) {
+  const win = loadWindow(trip, carrierId);
+  const pickupOn = trip.pickupDate ?? trip.reportingAt ?? undefined; // papers and licences are judged on the pickup day
   const [trucks, drivers, busy] = await Promise.all([
     prisma.truck.findMany({ where: { carrierId, isActive: true } }),
     prisma.driver.findMany({ where: { carrierId, isActive: true }, orderBy: { name: 'asc' } }),
-    busyIds(carrierId, trip.id),
+    busyIds(carrierId, trip.id, prisma, win),
   ]);
   const rank = { READY: 0, EXPIRING: 1, ON_TRIP: 2, BLOCKED: 3, INACTIVE: 4 } as const;
   const truckRows = trucks
     .map((t) => {
-      const s = truckStatus(t, busy.truck.get(t.id) ?? null);
+      const s = truckStatus(t, busy.truck.get(t.id) ?? null, pickupOn);
       return {
         id: t.id,
         number: formatTruckNumber(t.number),
@@ -105,8 +106,9 @@ export async function assignmentOptions(carrierId: string, trip: { id: string; t
     );
   const driverRows = drivers
     .map((d) => {
-      const ls = docState(d.licenceExpiry);
+      const ls = docState(d.licenceExpiry, pickupOn);
       const blocked = !d.licenceNumber || !d.licenceClass || ls === 'EXPIRED' || ls === 'MISSING';
+      const leave = busy.leave.get(d.id);
       const on = busy.driver.get(d.id);
       return {
         id: d.id,
@@ -114,12 +116,14 @@ export async function assignmentOptions(carrierId: string, trip: { id: string; t
         phone: d.phone,
         licenceClass: d.licenceClass,
         licenceExpiry: isoDate(d.licenceExpiry),
-        status: blocked ? 'BLOCKED' : on ? 'ON_TRIP' : 'FREE',
+        status: blocked ? 'BLOCKED' : leave ? 'LEAVE' : on ? 'ON_TRIP' : 'FREE',
         note: blocked
           ? ls === 'EXPIRED'
             ? 'Licence expired'
             : 'Licence details missing'
-          : on
+          : leave
+            ? `On leave ${leave.text}`
+            : on
             ? `On ${on}`
             : ls === 'EXPIRING'
               ? `Licence expires ${isoDate(d.licenceExpiry)}`
@@ -128,9 +132,84 @@ export async function assignmentOptions(carrierId: string, trip: { id: string; t
     })
     .sort(
       (a, b) =>
-        (({ FREE: 0, ON_TRIP: 1, BLOCKED: 2 })[a.status] ?? 3) - ({ FREE: 0, ON_TRIP: 1, BLOCKED: 2 }[b.status] ?? 3),
+        (({ FREE: 0, ON_TRIP: 1, LEAVE: 2, BLOCKED: 3 })[a.status] ?? 4) - ({ FREE: 0, ON_TRIP: 1, LEAVE: 2, BLOCKED: 3 }[b.status] ?? 4),
     );
-  return { trucks: truckRows, drivers: driverRows };
+  const idle = await lastTripEnd(trucks.map((t) => t.id));
+  const suggested = suggestAssignment(truckRows, driverRows, trip, idle);
+  return {
+    trucks: truckRows,
+    drivers: driverRows,
+    suggested: suggested.pick,
+    /** Why there is no suggestion (null when there is one). */
+    noSuggestionReason: suggested.pick ? null : suggested.why,
+  };
+}
+
+/** When each truck last finished (or was last updated on) a trip; trucks never used are missing from the map. */
+async function lastTripEnd(truckIds: string[]) {
+  if (!truckIds.length) return new Map<string, number>();
+  const rows = await prisma.trip.groupBy({
+    by: ['truckId'],
+    where: { truckId: { in: truckIds }, status: { notIn: [...BUSY] } },
+    _max: { lastUpdateAt: true },
+  });
+  return new Map(rows.filter((r) => r.truckId && r._max.lastUpdateAt).map((r) => [r.truckId!, +r._max.lastUpdateAt!]));
+}
+
+type TruckRow = { id: string; number: string; truckType: string; matchesType: boolean; status: string; usualDriverId: string | null; capacityKg: number | null };
+type DriverRow = { id: string; name: string; licenceClass: string | null; status: string; note: string };
+
+/**
+ * The truck and driver to preselect (fixed rule, not AI). Truck: the load's type, READY (EXPIRING only when
+ * none is READY), big enough for the weight and the smallest that fits, then the one idle longest.
+ * Driver: the truck's usual driver if FREE and licensed for it, else the first FREE driver whose licence covers it.
+ */
+export function suggestAssignment(
+  trucks: TruckRow[],
+  drivers: DriverRow[],
+  trip: { truckType: string | null; weightKg?: unknown },
+  idleSince: Map<string, number> = new Map(),
+): { pick: { truckId: string; driverId: string; reason: string } | null; why: string } {
+  const weight = toNumber(trip.weightKg as never);
+  const ofType = trucks.filter((t) => t.matchesType);
+  if (!ofType.length) return { pick: null, why: `You have no ${trip.truckType ?? 'matching'} truck.` };
+  const free = ofType.filter((t) => t.status === 'READY');
+  const pool = free.length ? free : ofType.filter((t) => t.status === 'EXPIRING');
+  if (!pool.length) return { pick: null, why: `No ${trip.truckType ?? ''} truck is free with valid papers.`.replace('  ', ' ') };
+  const fits = weight && weight > 0 ? pool.filter((t) => t.capacityKg == null || t.capacityKg >= weight) : pool;
+  if (!fits.length) return { pick: null, why: `No free ${trip.truckType ?? ''} truck can carry ${Math.round(weight! / 100) / 10} t.`.replace('  ', ' ') };
+  const sorted = [...fits].sort(
+    (a, b) =>
+      (a.capacityKg ?? Infinity) - (b.capacityKg ?? Infinity) ||
+      (idleSince.get(a.id) ?? 0) - (idleSince.get(b.id) ?? 0) ||
+      a.number.localeCompare(b.number),
+  );
+  const licensed = (d: DriverRow, t: TruckRow) =>
+    d.status === 'FREE' && !!d.licenceClass && !licenceTooLow(d.licenceClass, t.truckType, t.capacityKg);
+  // Try trucks in order; the first one that has a driver wins.
+  for (const t of sorted) {
+    const usual = t.usualDriverId ? drivers.find((d) => d.id === t.usualDriverId) : undefined;
+    const others = drivers
+      .filter((d) => licensed(d, t))
+      .sort((a, b) => Number(/expires/.test(a.note)) - Number(/expires/.test(b.note)));
+    const driver = usual && licensed(usual, t) ? usual : others[0];
+    if (!driver) continue;
+    const label = `${t.status === 'EXPIRING' ? 'Papers expiring soon: ' : 'Free '}${t.truckType}`;
+    return {
+      pick: {
+        truckId: t.id,
+        driverId: driver.id,
+        reason: `${label} ${t.number}, ${driver === usual ? 'usual driver' : 'free driver'} ${driver.name}`,
+      },
+      why: '',
+    };
+  }
+  return {
+    pick: null,
+    why: drivers.some((d) => d.status === 'FREE')
+      ? `No driver with a licence for a ${trip.truckType ?? 'matching'} truck.`
+      : 'No driver is free on that date.',
+  };
 }
 
 const activeLr = <T extends { kind: string; isVoid: boolean }>(docs: T[]) =>
@@ -169,17 +248,19 @@ export async function checkAssignment(tripId: string, carrierId: string, by: Act
   if (!driver) throw badRequest('Pick one of your drivers.', { driverId: 'Pick one of your drivers.' });
   if (!truck.isActive) throw badRequest('That truck is deactivated.', { truckId: 'That truck is deactivated.' });
   if (!driver.isActive) throw badRequest('That driver is deactivated.', { driverId: 'That driver is deactivated.' });
-  const busy = await busyIds(carrierId, trip.id, db);
+  const busy = await busyIds(carrierId, trip.id, db, loadWindow(trip, carrierId));
   if (busy.truck.has(truck.id))
     throw new HttpError(
       409,
       'TRUCK_BUSY',
       `${formatTruckNumber(truck.number)} is already on ${busy.truck.get(truck.id)}.`,
     );
+  if (busy.leave.has(driver.id))
+    throw new HttpError(409, 'DRIVER_ON_LEAVE', `${driver.name} is on leave ${busy.leave.get(driver.id)!.text}.`);
   if (busy.driver.has(driver.id))
     throw new HttpError(409, 'DRIVER_BUSY', `${driver.name} is already on ${busy.driver.get(driver.id)}.`);
 
-  const issues = complianceIssues(truck, driver, trip.truckType);
+  const issues = complianceIssues(truck, driver, trip.truckType, trip.pickupDate ?? trip.reportingAt ?? undefined);
   if (issues.length) {
     if (!d.override)
       throw new HttpError(
@@ -241,10 +322,17 @@ export async function assignTruckTx(
       { truck: formatTruckNumber(truck.number), driver: driver.name, by: by.name, reassigned },
       { tripId: trip.id },
     );
+    // The driver (when they have a login): new on the trip, taken off it, or the same driver with a new time or truck.
+    const next = { ...trip, pickupEta: d.pickupEta };
+    const nextTruck = formatTruckNumber(truck.number);
+    if (trip.driverId !== driver.id) {
+      await tellDriverOff(trip.driverId, trip);
+      await tellDriverAssigned(driver.id, next, nextTruck);
+    } else if (trip.truckNumber !== nextTruck) await tellDriverAssigned(driver.id, next, nextTruck);
+    else if (d.pickupEta && d.pickupEta.getTime() !== trip.pickupEta?.getTime()) await tellDriverRescheduled(driver.id, next);
     await notifyTruckAssigned(trip.shipperId, trip.id, trip.number, reassigned, {
       truckNumber: formatTruckNumber(truck.number),
       driverName: driver.name,
-      driverPhone: driver.phone,
       pickupEta: d.pickupEta,
     });
     if (issues.length) {

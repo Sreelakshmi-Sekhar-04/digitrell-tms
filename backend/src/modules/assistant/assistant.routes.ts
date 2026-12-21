@@ -21,11 +21,14 @@ assistantRouter.get('/conversations', assistantController.conversations);
 assistantRouter.get('/conversations/:id', assistantController.conversation);
 /** The user's decision on something the assistant prepared (for example a booking). */
 assistantRouter.post('/actions/:id/confirm', assistantController.confirmAction);
+assistantRouter.post('/actions/:id/switch', assistantController.switchAction);
 assistantRouter.post('/actions/:id/cancel', assistantController.cancelAction);
 /** Guided booking (click-first chat): the grouped form, and its answers prepared as a card (nothing is booked). */
 assistantRouter.get('/guide/booking-form', assistantController.guidedBookingForm);
 /** Past shipments to repeat matching ?q= (reference, place, truck, goods, carrier); never cancelled or rejected ones. */
 assistantRouter.get('/guide/booking-templates', assistantController.guidedBookingTemplates);
+/** Past bookings between ?pickup= and ?drop= (the form's labels), to fill material, weight and usual time with one tap. */
+assistantRouter.get('/guide/route-templates', assistantController.guidedRouteTemplates);
 assistantRouter.get('/guide/booking-carriers', assistantController.guidedBookingCarriers);
 /** The shipper's active contracts, and who runs a route with a free truck (the same services as /bookings/contracts and /bookings/route-availability). */
 assistantRouter.get('/guide/booking-contracts', assistantController.guidedBookingContracts);

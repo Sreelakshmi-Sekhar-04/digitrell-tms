@@ -2,30 +2,84 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { api } from '@/lib/api';
+import { api, tokenStore } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { offerKey } from '@/utils/assistant-persist.utils';
 import { dateTimeIST } from '@/utils/date.utils';
 import type { NotificationFeed, NotificationItem } from '@/types/notification.types';
+import { useToast } from '@/components/ui/Toast';
+import { FEED_EVENT, takeFreshOffers } from '@/utils/assistant-offer.carrier';
+
+const SEEN_KEY = 'dtms:offer-toasts';
 
 /** Shipper header bell: unread badge, latest notifications, click opens the shipment and marks it read. */
-export function NotificationBell({ carrier = false }: { carrier?: boolean }) {
+export function NotificationBell({ carrier = false, driver = false }: { carrier?: boolean; driver?: boolean }) {
   const router = useRouter();
   const [feed, setFeed] = useState<NotificationFeed>({ unreadCount: 0, notifications: [] });
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
+  const toast = useToast();
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+
+  // Another user in the same tab starts with an empty bell.
+  useEffect(() => {
+    setFeed({ unreadCount: 0, notifications: [] });
+  }, [userId]);
+
+  /** Carrier only: a pop-up for each new load offer, once per notification (remembered across page loads). */
+  const alertOffers = useCallback(
+    (items: NotificationItem[]) => {
+      if (!userId) return;
+      const fresh = takeFreshOffers(items, offerKey(SEEN_KEY, userId));
+      for (const n of fresh.slice(0, 3))
+        toast({
+          tone: 'info',
+          title: n.title,
+          ms: 8000,
+          position: 'top-right',
+          action: {
+            label: 'View',
+            onClick: () => {
+              api(`/notifications/${n.id}/read`, { method: 'POST' })
+                .catch(() => undefined)
+                .finally(() => loadRef.current());
+              router.push(`/carrier/shipments/${n.tripId}`);
+            },
+          },
+        });
+    },
+    [toast, router, userId],
+  );
+
+  /** The chat reads the same feed (one poll, not two). */
+  const share = (f: NotificationFeed) => {
+    (window as unknown as { __dtmsFeed?: NotificationFeed }).__dtmsFeed = f;
+    window.dispatchEvent(new CustomEvent(FEED_EVENT, { detail: f }));
+  };
+
+  const loadRef = useRef<() => void>(() => undefined);
   const load = useCallback(async () => {
+    const token = tokenStore.get();
+    if (!token) return;
     try {
-      setFeed(await api<NotificationFeed>('/notifications'));
+      const f = await api<NotificationFeed>('/notifications');
+      if (tokenStore.get() !== token) return; // signed out or another user meanwhile: drop this answer
+      setFeed(f);
+      share(f);
+      if (carrier) alertOffers(f.notifications);
     } catch {
       /* the bell is a convenience; stay quiet */
     }
-  }, []);
+  }, [carrier, alertOffers]);
+  loadRef.current = load;
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 30_000);
+    const t = setInterval(load, carrier ? 15_000 : 30_000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, carrier]);
 
   useEffect(() => {
     if (!open) return;
@@ -53,7 +107,7 @@ export function NotificationBell({ carrier = false }: { carrier?: boolean }) {
       }
     }
     load();
-    if (n.tripId) router.push(carrier ? `/carrier/shipments/${n.tripId}` : `/shipments/${n.tripId}`);
+    if (n.tripId) router.push(driver ? `/driver/trips/${n.tripId}` : carrier ? `/carrier/shipments/${n.tripId}` : `/shipments/${n.tripId}`);
   };
   /**
    * Opening the bell counts as seeing it: everything unread is marked read and the badge clears. The list only
@@ -68,6 +122,7 @@ export function NotificationBell({ carrier = false }: { carrier?: boolean }) {
       return;
     }
     setFeed(shown);
+    share(shown); // before they are marked read, or the chat would never tell the ones that just arrived
     if (!shown.unreadCount) return;
     try {
       await api('/notifications/read-all', { method: 'POST' });

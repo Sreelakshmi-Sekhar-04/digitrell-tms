@@ -3,12 +3,13 @@ import { prisma } from '../../lib/prisma';
 import { HttpError, forbidden } from '../../errors/http-error';
 import { toNumber } from '../../utils/number.utils';
 import { inr } from '../../utils/format.utils';
-import { DAY_MS } from '../../constants/time.constants';
+import { DAY_MS, IST_TIME_ZONE } from '../../constants/time.constants';
 import { audit } from '../../lib/audit';
 import { getPolicy } from '../policies/policy.service';
 import { DEFAULT_AUTONOMY, type Autonomy } from '../policies/policy.constants';
 import { loadTrip, type TripFull } from '../tender/tender.service';
-import { notifyCarrier, notifyShipper } from '../notifications/notification.service';
+import { notifyCarrier, notifyShipper, shortTitle, tellShipper } from '../notifications/notification.service';
+import { NOTICE } from '../notifications/notification.kinds';
 import { TRACKING_EVENTS } from '../../constants/trip.constants';
 import { issueLr } from '../documents/lr.service';
 import { sendDeliveryCodeTx } from '../trips/delivery-code.service';
@@ -161,6 +162,28 @@ export async function trackingEventTx(
   const code = type === 'REACHED_DROP' && !trip.deliveryCheckedAt ? await sendDeliveryCodeTx(db, trip, by) : null;
   return async (meta) => {
     await auditWith(meta)(by, `TRACK_${type}`, { location, eta }, { tripId: trip.id });
+    const where = location ? ` at ${location}` : '';
+    if (type === 'REACHED_PICKUP')
+      await tellShipper(trip.shipperId, {
+        kind: NOTICE.REACHED_PICKUP,
+        tripId: trip.id,
+        title: shortTitle(`${trip.number} truck reached pickup${where}`),
+      });
+    else if (type === 'LOADED')
+      await tellShipper(trip.shipperId, {
+        kind: NOTICE.IN_TRANSIT,
+        tripId: trip.id,
+        title: shortTitle(`${trip.number} loaded, in transit`),
+        body: eta
+          ? `ETA ${eta.toLocaleString('en-GB', { timeZone: IST_TIME_ZONE, dateStyle: 'medium', timeStyle: 'short' })}.`
+          : undefined,
+      });
+    else if (type === 'REACHED_DROP')
+      await tellShipper(trip.shipperId, {
+        kind: NOTICE.REACHED_DROP,
+        tripId: trip.id,
+        title: shortTitle(`${trip.number} truck reached drop${where}`),
+      });
     await code?.(meta);
   };
 }
@@ -217,6 +240,12 @@ export async function deliveredTx(
       },
       { tripId: trip.id },
     );
+    await tellShipper(trip.shipperId, {
+      kind: NOTICE.DELIVERED,
+      tripId: trip.id,
+      title: shortTitle(`${trip.number} delivered`),
+      body: d.damagedQty > 0 ? `${d.goodQty} good, ${d.damagedQty} damaged.` : `${d.goodQty} received in good order.`,
+    });
   };
 }
 
@@ -247,6 +276,12 @@ export async function podReceivedTx(
   return async (meta) => {
     const audit = auditWith(meta);
     await audit(by, 'POD_RECEIVED', { qrMatched: d.qrMatched, remarks: d.remarks, clean }, { tripId: trip.id });
+    await tellShipper(trip.shipperId, {
+      kind: NOTICE.POD_UPLOADED,
+      tripId: trip.id,
+      title: shortTitle(`${trip.number} POD uploaded`),
+      body: clean ? 'Accepted by rule.' : 'Needs your review.',
+    });
     if (clean) {
       await audit('pod-agent', 'POD_ACCEPTED', { by: 'rule: clean POD, QR matched' }, { tripId: trip.id });
       await notifyCarrier(trip.carrierId, {
@@ -290,6 +325,13 @@ export async function claimResponseTx(
       { claim: claim.number, amount: toNumber(claim.amount), note },
       { tripId: claim.tripId },
     );
+    const t = await prisma.trip.findUnique({ where: { id: claim.tripId }, select: { number: true, shipperId: true } });
+    await tellShipper(t?.shipperId, {
+      kind: accept ? NOTICE.CLAIM_ACCEPTED : NOTICE.CLAIM_DISPUTED,
+      tripId: claim.tripId,
+      title: shortTitle(`Claim ${claim.number} ${accept ? 'accepted' : 'disputed'} on ${t?.number}`),
+      body: note ?? undefined,
+    });
   };
 }
 
@@ -352,6 +394,12 @@ export async function invoiceRaisedTx(
       { invoice: inv.number, total },
       { tripId: trip.id },
     );
+    await tellShipper(trip.shipperId, {
+      kind: NOTICE.INVOICE_RECEIVED,
+      tripId: trip.id,
+      title: shortTitle(`${trip.number} invoice ${inv.number}: ${inr(total)}`),
+      body: byRule ? 'Approved by rule.' : 'Waiting for your approval.',
+    });
     if (!byRule) return;
     await audit(
       'billing-agent',
@@ -540,6 +588,18 @@ export async function withdrawClaimTx(db: Db, claimId: string, shipperId: string
   return async (meta) => {
     const audit = auditWith(meta);
     await audit(actor.id, 'CLAIM_WITHDRAWN', { claim: claim.number }, { tripId: claim.tripId });
+    // The carrier only saw the claim once the head approved it.
+    if (claim.status !== 'AWAITING_HEAD') {
+      const t = await prisma.trip.findUnique({
+        where: { id: claim.tripId },
+        select: { number: true, carrierId: true },
+      });
+      await notifyCarrier(t?.carrierId, {
+        kind: NOTICE.CLAIM_WITHDRAWN,
+        tripId: claim.tripId,
+        title: shortTitle(`Claim ${claim.number} withdrawn on ${t?.number}`),
+      });
+    }
   };
 }
 
@@ -554,6 +614,11 @@ export async function markHardCopyTx(db: Db, tripId: string, shipperId: string, 
   return async (meta) => {
     const audit = auditWith(meta);
     await audit(actor.id, 'POD_HARD_COPY_RECEIVED', {}, { tripId: trip.id });
+    await notifyCarrier(trip.carrierId, {
+      kind: NOTICE.POD_HARD_COPY,
+      tripId: trip.id,
+      title: shortTitle(`${trip.number} original LR received`),
+    });
   };
 }
 

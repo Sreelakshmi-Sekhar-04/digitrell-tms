@@ -1,7 +1,7 @@
 import type { AssistantMessage, Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
-import { env } from '../../config/env';
-import { istToday } from '../../utils/date.utils';
+import { singleTripId, tripFields, tripLabels, visibleTripId } from './assistant.trips';
+import { istDateTime, istToday } from '../../utils/date.utils';
 import { HttpError, notFound } from '../../errors/http-error';
 import {
   CONVERSATION_LIST_LIMIT,
@@ -15,8 +15,6 @@ import {
 } from './assistant.constants';
 import { toConversationView, toMessageView } from './assistant.mapper';
 import type { ChatMessage, ChatModel, ToolCall } from './llm/chat-model';
-import { AzureOpenAiModel } from './llm/azure-openai.model';
-import { FakeChatModel } from './llm/fake.model';
 import { toActionView } from './assistant.actions';
 import type { ActionView, ToolContext } from './assistant.types';
 import { checkUsage } from './assistant.limits';
@@ -24,24 +22,22 @@ import { specsFor, toolsetFor } from './assistant.toolsets';
 import { bookingReadyLine, cardSuggestions, detectLang, replyLanguage, type Lang } from './assistant.lang';
 import { runTool } from './tools/run-tool';
 import { VOICE_PROMPT } from './assistant.voice';
+import { bookingLead, fallbackBookingArgs, openBookingNote } from './assistant.booking';
+import { configuredModel } from './llm/model';
+import { routeFromUserText } from './assistant.route';
 import { FORM_PROMPT, type FormView } from './assistant.forms';
 import { SUGGESTIONS_PROMPT, SuggestionStreamFilter, dropCardSuggestions, splitSuggestions } from './assistant.suggestions';
 
-let azure: ChatModel | null = null;
-
 /** The form keys a booking needs; when all are known the server prepares it directly. */
-const BOOKING_KEYS = ['pickup', 'drop', 'pickupDate', 'truckType', 'material', 'packageQty', 'packageUnit', 'weight', 'weightUnit', 'reportingAt', 'sourcingMode'];
+const BOOKING_KEYS = ['pickup', 'drop', 'material', 'pickupAt', 'weight', 'weightUnit'];
 const cardWordingPrompt = (lang: Lang) =>
-  `An action card was just prepared for the user (see the tool result). Reply in ${replyLanguage(lang)}, whatever language earlier messages used. Use ONE short sentence saying what the card will do, and ask them to check it and press the button. Never say it is done.`;
+  `An action card was just prepared for the user (see the tool result). Reply in ${replyLanguage(lang)}, whatever language earlier messages used. At most two short lines, no paragraph: line 1 the goods and weight, from and to (place names only) and the pickup day and time, with those facts in **bold**; line 2 how many carriers will be asked, then ask them to tap Confirm booking. Do not repeat rates, notes or other card lines. If a carrier in the result has warning true, add one short line naming it in **bold**. Use ONLY facts in the tool result. Never say it is done.`;
 
 /** The model to use: the fake in tests, Azure otherwise, or a 503 when Azure is not set up. */
 function chatModel(): ChatModel {
-  if (env.assistantFakeModel) return new FakeChatModel();
-  const { endpoint, apiKey, deployment } = env.azureOpenAi;
-  if (!endpoint || !apiKey || !deployment) {
-    throw new HttpError(503, 'ASSISTANT_NOT_CONFIGURED', 'The assistant is not set up on this server yet.');
-  }
-  return (azure ??= new AzureOpenAiModel());
+  const model = configuredModel();
+  if (!model) throw new HttpError(503, 'ASSISTANT_NOT_CONFIGURED', 'The assistant is not set up on this server yet.');
+  return model;
 }
 
 function toChatMessage(m: AssistantMessage): ChatMessage {
@@ -100,13 +96,16 @@ export interface TurnResult {
   toolsUsed: string[];
   trips: { number: string; id: string; href: string }[];
   action: ActionView | null;
+  /** The shipment this turn is about (when exactly one), with its number, route and status. */
+  tripId?: string | null;
+  trip?: { number: string; route: string | null; status: string };
 }
 
 /**
  * Checks limits and opens (or finds) the conversation. Everything that can fail with a plain HTTP error
  * happens here, so a streaming endpoint can still answer with JSON before it sends any event.
  */
-export async function startTurn(ctx: ToolContext, input: { conversationId: string | null; message: string; source?: 'voice' }) {
+export async function startTurn(ctx: ToolContext, input: { conversationId: string | null; message: string; source?: 'voice'}) {
   const model = chatModel();
   checkUsage(ctx.user.id);
   const conversation = input.conversationId
@@ -135,39 +134,52 @@ async function runTurn(
   const toolset = toolsetFor(baseCtx.user.companyType);
   const trips = new Map<string, string>();
   const prepared: { action: ActionView | null } = { action: null };
-  const shown: { form: FormView | null } = { form: null };
+  const shown: { form: FormView | null; lead?: string } = { form: null };
   const ctx: ToolContext = { ...baseCtx, trips, conversationId, prepared, shown };
   let lastAssistantId = '';
   let autoCard = false;
   const lang = detectLang(message);
-  const save = (m: NewMessage) => prisma.assistantMessage.create({ data: { ...m, conversationId } });
+  // User and assistant messages of this turn; they get the turn's shipment at the end (tool messages stay general).
+  const turnMessageIds: string[] = [];
+  const save = async (m: NewMessage) => {
+    const row = await prisma.assistantMessage.create({ data: { ...m, conversationId } });
+    if (m.role !== 'tool') turnMessageIds.push(row.id);
+    return row;
+  };
 
   const history = await loadHistory(conversationId);
   await save({ role: 'user', content: message });
+  ctx.lastUserText = message;
   ctx.userText = [...history.filter((m) => m.role === 'user').map((m) => m.content), message].join('\n');
   // One system message (fewer tokens than several); today's date changes daily so it is added per turn.
   const system = [
     toolset.systemPrompt,
     FORM_PROMPT,
     SUGGESTIONS_PROMPT,
-    `Today's date in India is ${istToday()} (${istWeekday()}).`,
+    `Now in India: ${istDateTime(new Date())} (${istWeekday()}). Today's date is ${istToday()}.`,
     ...(source === 'voice' ? [VOICE_PROMPT] : []),
   ].join('\n\n');
   const messages: ChatMessage[] = [{ role: 'system', content: system }, ...history, { role: 'user', content: message }];
   const turnStart = messages.length - 1;
   // Only the tools this message can need (booking, lookups, ...); all of them when unsure.
   const lastAssistant = [...history].reverse().find((m) => m.role === 'assistant');
+  const openNote = baseCtx.user.companyType === 'SHIPPER' ? openBookingNote(lastAssistant?.content) : undefined;
   const specs = specsFor(baseCtx.user.companyType, toolset, message, !!lastAssistant?.content.includes('[form asked:'));
   let slim = false;
   const toolsUsed = new Set<string>();
   let reply = '';
   let suggestions: string[] = [];
+  // At most one forced request_details call per turn (see below).
+  let forced = false;
+  let forceForm = false;
 
   // Up to MAX_TOOL_ROUNDS rounds of tool calls; the last pass offers no tools so the model must answer.
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
     // A closed client gets no more model calls; everything finished so far is already saved.
     if (sink?.closed()) break;
     let out;
+    const force = forceForm;
+    forceForm = false;
     const cardBefore = prepared.action;
     // The suggestions block is held back from the stream and stripped from the saved text.
     const filter = sink ? new SuggestionStreamFilter(sink.delta) : null;
@@ -175,8 +187,9 @@ async function runTurn(
       // After a card is prepared, the last call only words it: a tiny prompt, no tools.
       out = await model.complete(
         slim ? [{ role: 'system', content: cardWordingPrompt(lang) }, ...messages.slice(turnStart)] : messages,
-        !slim && round < MAX_TOOL_ROUNDS ? specs : [],
+        force ? toolset.specs.filter((t) => t.name === 'request_details') : !slim && round < MAX_TOOL_ROUNDS ? specs : [],
         {
+        ...(force ? { toolChoice: 'request_details' } : {}),
         onStatus: sink?.status,
         onDelta: filter ? (t) => filter.push(t) : undefined,
         signal: sink?.signal,
@@ -188,8 +201,15 @@ async function runTurn(
       console.error('assistant model failed', e);
       throw new HttpError(502, 'ASSISTANT_UNAVAILABLE', MODEL_ERROR_MESSAGE);
     }
-    const calls = round < MAX_TOOL_ROUNDS ? out.toolCalls : [];
-    const split = splitSuggestions(out.content);
+    let calls = round < MAX_TOOL_ROUNDS ? out.toolCalls : [];
+    const split0 = splitSuggestions(out.content);
+    const split = { ...split0, text: stripPlaceholders(split0.text) };
+    // The forced call still gave no form: build the standard booking form here, so the user is never left with prose and nothing to tap.
+    if (force && !calls.length && openNote) {
+      const rows = await prisma.address.findMany({ where: { companyId: ctx.companyId, isActive: true } });
+      calls = [{ id: 'server-form', name: 'request_details', arguments: JSON.stringify(fallbackBookingArgs(openNote, rows, message, ctx.userText)) }];
+      split.text = '';
+    }
     messages.push({ role: 'assistant', content: split.text, ...(calls.length ? { toolCalls: calls } : {}) });
     const savedReply = await save({
       role: 'assistant',
@@ -198,6 +218,14 @@ async function runTurn(
     });
     lastAssistantId = savedReply.id;
     if (!calls.length) {
+      // The model answered an open booking form in prose, with no tool, card or form: the server asks again, forcing the form.
+      if (!forced && openNote && round < MAX_TOOL_ROUNDS && !toolsUsed.size && !shown.form && !prepared.action && (await wantsForm(baseCtx.companyId, message, split.text))) {
+        forced = true;
+        forceForm = true;
+        messages.pop();
+        await prisma.assistantMessage.delete({ where: { id: savedReply.id } });
+        continue;
+      }
       reply = split.text;
       suggestions = split.suggestions;
       break;
@@ -230,26 +258,37 @@ async function runTurn(
       messages.push({ role: 'tool', content, toolCallId: call.id, toolName: call.name });
       await save({ role: 'tool', content, toolCallId: call.id, toolName: call.name });
     }
-    // The card was prepared by the server: a fixed line ends the turn (no second model call).
+    // The card was prepared by the server: the model then talks the user through it (card-wording prompt, no tools).
     if (autoCard) {
-      reply = bookingReadyLine(lang);
+      slim = true;
+      autoCard = false;
+    }
+    if (prepared.action && prepared.action !== cardBefore) slim = true;
+    // A booking card in English gets the short server-written message (main facts in bold), not a paragraph from the model.
+    if (slim && prepared.action?.kind === 'CREATE_BOOKING' && lang === 'en' && !shown.form) {
+      reply = bookingLead(prepared.action);
       const done = await save({ role: 'assistant', content: reply });
       lastAssistantId = done.id;
       sink?.delta(reply);
       break;
     }
-    if (prepared.action && prepared.action !== cardBefore) slim = true;
     // A form ends the turn: the user answers it as their next message.
     if (shown.form) {
-      reply = formReply(split.text, shown.form);
+      const reasked = !!lastAssistant?.content.includes('[form asked:');
+      reply = shown.lead ?? formReply(split.text, shown.form, reasked, !!ctx.prepareRejected);
       // The saved copy carries a compact note of what the form asked and what is known, so later turns keep it.
       const done = await save({ role: 'assistant', content: `${reply}${formNote(shown.form)}` });
       lastAssistantId = done.id;
-      if (!split.text.trim()) sink?.delta(reply);
+      if (shown.lead || !split.text.trim()) sink?.delta(reply);
       break;
     }
   }
   await prisma.assistantConversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
+  // The turn is about one shipment when exactly one was resolved (and this company can see it).
+  const turnTripId = await visibleTripId(baseCtx.companyId, singleTripId(trips));
+  if (turnTripId && turnMessageIds.length)
+    await prisma.assistantMessage.updateMany({ where: { id: { in: turnMessageIds } }, data: { tripId: turnTripId } });
+  const tripInfo = await tripFields(baseCtx.companyId, turnTripId);
   // The card belongs to the reply that announces it, so the history can show it again with its status.
   if (prepared.action && lastAssistantId)
     await prisma.assistantAction.update({ where: { id: prepared.action.id }, data: { messageId: lastAssistantId } });
@@ -264,10 +303,15 @@ async function runTurn(
         ? dropCardSuggestions(prepared.action.kind === 'CREATE_BOOKING' ? cardSuggestions(prepared.action, lang) : suggestions)
         : suggestions,
     form: shown.form,
+    ...tripInfo,
     toolsUsed: [...toolsUsed],
     trips: [...trips].map(([number, id]) => ({ number, id, href: toolset.tripHref(id) })),
   };
 }
+
+/** Drops lines that are only an angle-bracket placeholder the model wrote instead of acting (e.g. <ask the user ...>); other text is untouched. */
+export const stripPlaceholders = (text: string) =>
+  text.replace(/^[ \t]*<[^<>\n]{3,}>[ \t]*$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
 
 /** Machine note kept in history (stripped from what the user sees by the mapper): what was asked, what is known. */
 function formNote(form: FormView): string {
@@ -276,10 +320,56 @@ function formNote(form: FormView): string {
   return `\n[form asked: ${asked.join(', ') || 'nothing'}; already known: ${known.join('; ') || 'nothing'}]`;
 }
 
-/** One short line to go with a form: the model's own line if it wrote one, else the form title. */
-function formReply(text: string, form: FormView): string {
+/**
+ * Whether prose in answer to an open booking form should be turned into a form: the reply asks for booking details or the
+ * user's words hold a place. A real question or a cancel ("what is a 32ft SXL?", "never mind") is answered as text.
+ */
+async function wantsForm(companyId: string, message: string, reply: string): Promise<boolean> {
+  if (/\?|\b(cancel|never ?mind|forget it|stop)\b/i.test(message)) return false;
+  if (/\b(material|weight|pickup|drop|form|details|route|tap|fill)\b/i.test(reply)) return true;
+  const rows = await prisma.address.findMany({ where: { companyId, isActive: true } });
+  const r = routeFromUserText(message, message, rows);
+  return !!(r.pickup || r.drop);
+}
+
+/** "Got it, A → B." when the form has both places; "" otherwise. */
+function routeLine(form: FormView): string {
+  const v = (k: string) => {
+    const x = form.fields.find((f) => f.key === k)?.value;
+    return typeof x === 'string' ? x : '';
+  };
+  return v('pickup') && v('drop') ? `Got it, ${v('pickup')} → ${v('drop')}.` : '';
+}
+
+/** "Got it: A → B, Steel, 100 tonnes, Fri, 18 Dec · 4:00 pm." what a booking form already knows, so the user can see how they were understood. */
+function knownLine(form: FormView): string {
+  const v = (k: string) => {
+    const x = form.fields.find((f) => f.key === k)?.value;
+    return x === undefined || x === null ? '' : String(x);
+  };
+  const when = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v('pickupAt'))
+    ? new Date(`${v('pickupAt').slice(0, 16)}:00Z`).toLocaleString('en-IN', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })
+    : v('pickupAt');
+  const route = v('pickup') && v('drop') ? `${v('pickup')} → ${v('drop')}` : v('pickup') ? `from ${v('pickup')}` : v('drop') ? `to ${v('drop')}` : '';
+  const known = [route, v('material'), v('weight') && `${v('weight')} ${v('weightUnit') || 'tonnes'}`, when].filter(Boolean);
+  return known.length ? `Got it: ${known.join(', ')}.` : '';
+}
+
+/** The line that goes with a form: the model's own opening if it wrote one, else a friendly lead-in built from the form title. */
+function formReply(text: string, form: FormView, reask = false, rejected = false): string {
   const line = text.split('\n').find((l) => l.trim())?.trim() ?? '';
-  return line && line.length <= 120 ? line : `${form.title}:`;
+  if (line && line.length <= 300) return line;
+  const t = form.title.replace(/[.!?:]+$/, '');
+  if (reask) {
+    // A real correction: a prepare_ call was refused, or the title names a specific problem (not just "details").
+    if (rejected || !/\bdetails\b/i.test(t)) return `Thanks, but I still need to fix one thing before I can go on: ${t.toLowerCase()}.`;
+    const route = routeLine(form);
+    if (route) return `${route} Just a few more details and I'll set it up.`;
+    return "Sorry, I didn't catch that. Pick from the options below, or say it again.";
+  }
+  const known = /\bdetails\b/i.test(t) ? knownLine(form) : '';
+  if (known) return `${known} Just a little more and I'll set it up.`;
+  return /[.!?]$/.test(form.title) ? form.title : `Happy to help with that. Could you fill in these details (${t.toLowerCase()})?`;
 }
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -304,10 +394,13 @@ export async function getConversation(ctx: ToolContext, id: string) {
     where: { conversationId: c.id, messageId: { in: rows.map((m) => m.id) } },
   });
   const byMessage = new Map(actions.map((a) => [a.messageId, toActionView(a)]));
+  // One batched lookup, scoped to the signed-in company: a message is never labelled with a trip it cannot see.
+  const labels = await tripLabels(ctx.companyId, rows.map((m) => m.tripId));
   return {
     conversation: toConversationView(c),
     messages: rows.map((m) => ({
       ...toMessageView(m),
+      ...(m.tripId && labels.has(m.tripId) ? { tripId: m.tripId, trip: labels.get(m.tripId) } : { tripId: null }),
       ...(byMessage.has(m.id) ? { action: byMessage.get(m.id) } : {}),
     })),
   };

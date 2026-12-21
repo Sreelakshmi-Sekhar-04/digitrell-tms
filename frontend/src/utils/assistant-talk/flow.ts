@@ -14,6 +14,7 @@ import {
   validateBooking,
   type Values,
 } from './booking.utils';
+import type { QuickState } from './quick';
 
 export type TalkType = 'booking' | 'form';
 
@@ -28,7 +29,6 @@ export interface RecentShipment {
     lane: string;
     bookedAt: string;
     carrier: string | null;
-    truck: string;
     method: string | null;
     goods: string;
     times: number;
@@ -124,6 +124,8 @@ export interface TalkState {
   wantCarrier: string | null;
   /** The summary message being replaced after an edit in the card. */
   replaceId: string | null;
+  /** The short booking: the five questions of quick.ts, answered by taps, and the card the server prepares. */
+  quick?: QuickState;
 }
 
 export const BOOKING_ORDER = [

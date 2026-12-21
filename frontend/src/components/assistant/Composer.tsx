@@ -11,6 +11,8 @@ import { TEXT } from '@/constants/assistant.styles';
 import type { PendingAttachment } from '@/types/assistant.types';
 
 interface Props {
+  /** What to type for the open question (default: "Message"). */
+  placeholder?: string | null;
   value: string;
   onChange: (v: string) => void;
   streaming: boolean;
@@ -29,6 +31,8 @@ interface Props {
   voice?: AssistantVoice;
   /** Show the small mic button (the empty chat has a big one instead). */
   showMic?: boolean;
+  /** Hide the attach and camera buttons (the driver chat has no files). */
+  noAttach?: boolean;
 }
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -93,7 +97,7 @@ export function VoiceLangPicker({ voice, up = false, alignEnd = false }: { voice
           <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
         </svg>
         {/* A short code keeps the chip small; the full name is in the label, the tooltip and the menu. */}
-        <span aria-hidden="true">{current.code.split('-')[0].toUpperCase()}</span>
+        <span aria-hidden="true">{current.short}</span>
         <svg {...icon} width={11} height={11}>
           <path d="M6 9l6 6 6-6" />
         </svg>
@@ -126,6 +130,7 @@ export function VoiceLangPicker({ voice, up = false, alignEnd = false }: { voice
 }
 
 export function Composer({
+  placeholder,
   value,
   onChange,
   streaming,
@@ -140,6 +145,7 @@ export function Composer({
   secondary = false,
   voice,
   showMic = true,
+  noAttach = false,
 }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -160,6 +166,8 @@ export function Composer({
   const failed = attachments.some((a) => a.status === 'error');
   const empty = value.trim() === '';
   const blocked = empty || uploading || failed;
+  // One slim row for a short message; a longer one gets the full width with the buttons under it (phones always do).
+  const row = value.length <= 24 && !value.includes('\n');
   const canSend = () => !streaming && !busy && !blocked;
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -201,7 +209,7 @@ export function Composer({
 
   return (
     <div
-      className={`rounded-xl border p-1 focus-within:border-brand ${secondary ? 'bg-canvas' : 'bg-white shadow-[0_6px_20px_rgba(23,33,43,.08)]'} ${dragging ? 'border-brand bg-brand-tint' : 'border-line'}`}
+      className={`rounded-xl border p-1 focus-within:border-brand ${secondary ? 'bg-white' : 'bg-white shadow-[0_6px_20px_rgba(23,33,43,.08)]'} ${dragging ? 'border-brand bg-brand-tint' : 'border-line'}`}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
@@ -339,7 +347,7 @@ export function Composer({
           )}
         </div>
       ) : (
-      <div className="flex flex-col">
+      <div className={`flex flex-wrap items-end gap-0.5 ${row ? 'sm:flex-nowrap' : ''}`}>
         <input
           ref={fileRef}
           type="file"
@@ -360,13 +368,15 @@ export function Composer({
           maxLength={ASSISTANT_MAX_MESSAGE}
           rows={1}
           aria-label="Your message"
-          placeholder="Type a message…"
+          placeholder={placeholder ?? 'Message'}
           data-testid="assistant-input"
           title="Enter to send, Shift+Enter for a new line"
           aria-describedby="assistant-composer-hint"
-          className={`block max-h-32 min-h-[44px] w-full resize-none bg-transparent px-2.5 pb-1 pt-2.5 leading-5 outline-none placeholder:text-ink-muted disabled:opacity-60 ${TEXT.input}`}
+          className={`order-first block max-h-32 min-h-[40px] w-full resize-none bg-transparent px-2.5 py-2.5 leading-5 outline-none ${row ? 'sm:order-2 sm:w-auto sm:min-w-0 sm:flex-1' : ''} [@media(pointer:coarse)]:min-h-[44px] placeholder:text-ink-muted disabled:opacity-60 ${TEXT.input}`}
         />
-        <div className="flex items-center gap-1 px-0.5 pb-0.5">
+        <div className={`flex w-full items-center gap-1 ${row ? 'sm:contents' : ''}`}>
+        <div className={`flex items-center gap-0.5 ${row ? 'sm:order-1' : ''}`}>
+        {!noAttach && (<>
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
@@ -392,7 +402,10 @@ export function Composer({
             <circle cx="12" cy="13" r="3.5" />
           </svg>
         </button>
-        <span className="flex-1" />
+        </>)}
+        </div>
+        <span className={`flex-1 ${row ? 'sm:hidden' : ''}`} />
+        <div className={`flex items-center gap-1 ${row ? 'sm:order-3' : ''}`}>
         {voiceOn && showMic && voice!.mode === 'browser' && !uploading && !failed && <VoiceLangPicker voice={voice!} up alignEnd />}
         {voiceOn && showMic && (
           <button
@@ -427,7 +440,7 @@ export function Composer({
             disabled={blocked || busy}
             aria-label="Send"
             data-testid="assistant-send"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ink text-white transition-colors hover:bg-ink-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-40 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand text-white transition-colors hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-40 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           >
             <svg
               width="17"
@@ -444,6 +457,7 @@ export function Composer({
             </svg>
           </button>
         )}
+        </div>
         </div>
       </div>
       )}

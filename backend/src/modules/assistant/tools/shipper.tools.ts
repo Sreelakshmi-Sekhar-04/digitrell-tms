@@ -4,7 +4,8 @@ import { listApprovals } from '../../approvals/approval.service';
 import { MAX_LIST_ITEMS } from '../assistant.constants';
 import { BOOKING_TOOLS } from './booking.tools';
 import { BILLING_TOOLS } from './billing.tools';
-import { peopleNames, tripIdByNumber } from './tool.helpers';
+import { SMART_BOOKING_TOOLS } from './smart-booking.tools';
+import { peopleNames, tripIdByNumber, tripNumbers } from './tool.helpers';
 import type { Tool, ToolContext } from '../assistant.types';
 import { toApprovalList, toQuoteList, toTripBrief, toTripSearchResult } from '../assistant.mapper';
 
@@ -84,9 +85,13 @@ export const SHIPPER_TOOLS: Tool[] = [
       parameters: { type: 'object', properties: {} },
     },
     async run(ctx) {
-      return toApprovalList(await listApprovals(ctx.companyId), await peopleNames(ctx.companyId));
+      const items = await listApprovals(ctx.companyId);
+      // An invoice approval's ref is the invoice number: link the shipment numbers the summaries mention.
+      for (const t of await tripNumbers(ctx.companyId, items.map((a) => a.tripId))) ctx.trips?.set(t.number, t.id);
+      return toApprovalList(items, await peopleNames(ctx.companyId));
     },
   },
   ...BOOKING_TOOLS,
+  ...SMART_BOOKING_TOOLS,
   ...BILLING_TOOLS,
 ];

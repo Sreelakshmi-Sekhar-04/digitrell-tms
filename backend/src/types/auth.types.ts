@@ -9,6 +9,8 @@ export interface AuthUser {
   companyName: string;
   companyType: 'SHIPPER' | 'CARRIER';
   approvalLimit: number | null;
+  /** Set only for a driver login: the one Driver record it belongs to. */
+  driverId?: string;
 }
 
 /** Who did something: stored in audit rows and notifications. */

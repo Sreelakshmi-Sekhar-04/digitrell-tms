@@ -7,7 +7,7 @@ import { formErrors } from '@/hooks/useApi';
 import { useToast } from '@/components/ui/Toast';
 import { prettyPhone } from '@/utils/format.utils';
 import Link from 'next/link';
-import { hasRole, licenceCovers, suggestAssignment } from '@/utils/carrier.utils';
+import { hasRole, licenceCovers } from '@/utils/carrier.utils';
 import { ERR_BOX, TRUCK_STATUS_UI } from '@/constants/carrier.constants';
 import type { AssignDriver, AssignTruck, LoadDetail } from '@/types/carrier.types';
 import { TruckDrawer } from '@/components/carrier/TruckDrawer';
@@ -25,19 +25,17 @@ export function AssignForm({ load, onDone, changing }: { load: LoadDetail; onDon
   // Truck and driver choices: refreshed one list at a time after a quick-add, without reloading the shipment.
   const [trucks, setTrucks] = useState<AssignTruck[]>(first.trucks);
   const [drivers, setDrivers] = useState<AssignDriver[]>(first.drivers);
-  const opts = { trucks, drivers };
+  const opts = { ...first, trucks, drivers };
   // Only the traffic manager may add trucks and drivers (same rule as the fleet page and the API).
   const canCreate = hasRole(user, 'TRAFFIC_MANAGER');
   const [adding, setAdding] = useState<'truck' | 'driver' | null>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
   const isOwner = hasRole(user, 'OWNER');
   const canAssign = hasRole(user, 'OWNER', 'TRAFFIC_MANAGER');
-  // Nothing assigned yet: start with the suggested truck and driver; the user can change either.
-  const [suggested] = useState(() =>
-    x.truckId || x.driverId ? { truck: undefined, driver: undefined } : suggestAssignment(opts.trucks, opts.drivers),
-  );
-  const [truckId, setTruckId] = useState(x.truckId ?? suggested.truck?.id ?? '');
-  const [driverId, setDriverId] = useState(x.driverId ?? suggested.driver?.id ?? '');
+  // A load with no truck yet starts on the suggestion; the carrier can change either dropdown.
+  const sug = !x.truckId ? opts.suggested : null;
+  const [truckId, setTruckId] = useState(x.truckId ?? sug?.truckId ?? '');
+  const [driverId, setDriverId] = useState(x.driverId ?? sug?.driverId ?? '');
   const [reason, setReason] = useState('');
   const [blockedMsg, setBlockedMsg] = useState('');
   const [error, setError] = useState('');
@@ -269,6 +267,36 @@ export function AssignForm({ load, onDone, changing }: { load: LoadDetail; onDon
           )}
         </div>
       </div>
+      {!x.truckId &&
+        (opts.suggested ? (
+          truckId === opts.suggested.truckId && driverId === opts.suggested.driverId ? (
+            <p data-testid="assign-suggestion" className="mt-2 text-xs text-ink-muted">
+              <strong className="text-brand-dark">Suggested:</strong> {opts.suggested.reason}. You can change either.
+            </p>
+          ) : (
+            <p className="mt-2 text-xs text-ink-muted">
+              <button
+                type="button"
+                data-testid="assign-use-suggestion"
+                className="font-semibold text-brand-dark hover:underline"
+                onClick={() => {
+                  setTruckId(opts.suggested!.truckId);
+                  setDriverId(opts.suggested!.driverId);
+                  setBlockedMsg('');
+                }}
+              >
+                Use suggestion
+              </button>{' '}
+              · {opts.suggested.reason}
+            </p>
+          )
+        ) : (
+          opts.noSuggestionReason && (
+            <p data-testid="assign-no-suggestion" className="mt-2 text-xs text-ink-muted">
+              No suggestion: {opts.noSuggestionReason}
+            </p>
+          )
+        ))}
       {issue && (
         <div
           role="alert"

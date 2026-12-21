@@ -54,7 +54,7 @@ export function ProblemForm({
           ))}
         </SelectField>
         <TextField
-          label="Details"
+          label="Details (shown to the shipper)"
           required
           value={description}
           error={c.fields.description}

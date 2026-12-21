@@ -45,7 +45,8 @@ test.describe('Carrier login and access', () => {
     await page.reload();
     await expect(page.getByTestId('user-name')).toHaveText('Suresh M');
     await expect(page.getByText('Accounts', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: /^Account menu/ }).click();
+    await page.getByText('Sign out', { exact: true }).click();
     await expect(page).toHaveURL(/\/login/);
     await page.goto('/carrier/shipments');
     await expect(page).toHaveURL(/\/login\?next=%2Fcarrier%2Fshipments/);

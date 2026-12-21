@@ -5,12 +5,13 @@ import { docState, formatTruckNumber } from '../../../utils/carrier.utils';
 import { isoDate } from '../../../utils/format.utils';
 import { toNumber } from '../../../utils/number.utils';
 
-export function truckStatus(t: Truck, onTrip: string | null) {
+/** `on` is the day the truck is needed (papers are judged on that day); today by default. */
+export function truckStatus(t: Truck, onTrip: string | null, on?: Date) {
   const docs = TRUCK_DOCUMENTS.map((d) => ({
     key: d.key,
     label: d.label,
     expiry: isoDate(t[d.key]),
-    state: docState(t[d.key]),
+    state: docState(t[d.key], on),
   }));
   const bad = docs.filter((d) => d.state === 'EXPIRED' || d.state === 'MISSING');
   const soon = docs.filter((d) => d.state === 'EXPIRING');
@@ -50,7 +51,7 @@ export const truckView = (t: Truck, onTrip: string | null, drivers: Map<string, 
   };
 };
 
-export function driverView(d: Driver, onTrip: string | null, names: Map<string, string>, me: string) {
+export function driverView(d: Driver, onTrip: string | null, names: Map<string, string>, me: string, onLeave: string | null = null) {
   const licenceState: DocState = docState(d.licenceExpiry);
   const blocked = !d.licenceNumber || !d.licenceClass || licenceState === 'EXPIRED' || licenceState === 'MISSING';
   let status: 'INACTIVE' | 'BLOCKED' | 'ON_TRIP' | 'FREE';
@@ -67,12 +68,16 @@ export function driverView(d: Driver, onTrip: string | null, names: Map<string, 
   return {
     id: d.id,
     name: d.name,
+    /** Leave covering today, e.g. "20–24 Dec". */
+    onLeave,
     phone: d.phone,
     language: d.language,
     licenceNumber: d.licenceNumber,
     licenceClass: d.licenceClass,
     licenceExpiry: isoDate(d.licenceExpiry),
     licenceState,
+    /** Pay per delivered trip (carrier only; the driver sees it in the driver app). */
+    tripAllowance: toNumber(d.tripAllowance),
     upi: {
       id: d.upiId,
       verified: !!d.upiVerifiedAt,

@@ -1,9 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
-import { homeFor, inWorkspace, safeNext } from '@/utils/auth.utils';
+import { homeFor, inWorkspace, isPhoneLike, safeNext } from '@/utils/auth.utils';
 import { EMAIL_RE } from '@/constants/auth.constants';
 import type { SessionUser } from '@/types/auth.types';
 import { ApiError } from '@/lib/api';
@@ -37,6 +38,7 @@ function LoginForm() {
     setFormError('');
     const errs: typeof errors = {};
     if (!email.trim()) errs.email = 'Enter your work email.';
+    else if (isPhoneLike(email)) errs.email = 'That looks like a mobile number. Drivers sign in on the driver sign-in page.';
     else if (!EMAIL_RE.test(email.trim())) errs.email = 'Enter a valid email, like name@company.com.';
     if (!password) errs.password = 'Enter your password.';
     setErrors(errs);
@@ -117,6 +119,12 @@ function LoginForm() {
         {busy ? 'Signing in…' : 'Sign in'}
       </Button>
       <p className="text-center text-xs text-ink-muted">Forgot your password? Ask your logistics head to reset it.</p>
+      <p className="text-center text-xs text-ink-muted">
+        Driver?{' '}
+        <Link href="/driver/login" className="inline-flex min-h-[44px] items-center font-semibold text-brand-dark underline">
+          Sign in here
+        </Link>
+      </p>
     </form>
   );
 }

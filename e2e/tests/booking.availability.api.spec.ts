@@ -2,7 +2,7 @@ import { execSync } from 'child_process';
 import path from 'path';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { testDatabaseUrl } from '../test-env';
-import { USERS, asUser, uniq } from './helpers';
+import { LOC, USERS, asUser, uniq } from './helpers';
 import { awardedTrip, carrierAccepts, refs, shipperHead, book, PUNE } from './trips.helpers';
 
 /** Runs a few lines against the test database with the Prisma client (for data no API can make). */
@@ -25,7 +25,7 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const mobile = () => `9${Math.floor(100000000 + Math.random() * 899999999)}`;
 const truckNo = () => `TN${String(10 + Math.floor(Math.random() * 89))}ZY${String(1000 + Math.floor(Math.random() * 8999))}`;
 const docs = (insurance = 300) => ({ rcExpiry: day(900), insuranceExpiry: day(insurance), permitExpiry: day(300), fitnessExpiry: day(300), pucExpiry: day(100) });
-const licence = () => `TN09${String(Math.floor(Math.random() * 1e11)).padStart(11, '0')}`;
+const licence = () => `TN09${2010 + Math.floor(Math.random() * 10)}${String(1 + Math.floor(Math.random() * 9e6)).padStart(7, '0')}`;
 
 const qs = (o: Record<string, string | undefined>) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined) as [string, string][]).toString();
 const avail = async (c: Client, o: Record<string, string | undefined>, status = 200) => {
@@ -42,7 +42,7 @@ async function ownRoute(request: APIRequestContext) {
   const o = cap(letters());
   const d = cap(letters());
   const addr = async (name: string, city: string, kind: string) =>
-    (await (await anita.post('/addresses', { name: `${name} ${uniq()}`, city, line1: 'Test road', kind })).json()).address as { id: string; name: string; city: string };
+    (await (await anita.post('/addresses', { ...LOC, name: `${name} ${uniq()}`, city, line1: 'Test road', kind })).json()).address as { id: string; name: string; city: string };
   const pickup = await addr('Avail pickup', o, 'PICKUP');
   const drop = await addr('Avail drop', d, 'DROP');
   const other = cap(letters());
@@ -184,7 +184,7 @@ test.describe('Booking availability API', () => {
     expect(none.summary.withMatchingTruck).toBe(0);
     expect(none.message).toMatch(/No matching truck availability found for this route/);
 
-    const solo = (await (await r.anita.post('/addresses', { name: `Avail solo ${uniq()}`, city: cap(letters()), line1: 'x', kind: 'BOTH' })).json()).address;
+    const solo = (await (await r.anita.post('/addresses', { ...LOC, name: `Avail solo ${uniq()}`, city: cap(letters()), line1: 'x', kind: 'BOTH' })).json()).address;
     const nobody = await avail(r.anita, { mode: 'BROADCAST', pickupAddressId: solo.id, dropAddressId: r.drop.id });
     expect(nobody).toMatchObject({ ready: true, carriers: [], message: 'No matching truck availability found for this route.', summary: { carriers: 0 } });
     expect(nobody.alternatives).toEqual([expect.objectContaining({ origin: r.o, destination: r.d, carriers: 1, truckTypes: ['32ft MXL'] })]);
@@ -313,7 +313,7 @@ test.describe('Booking availability API', () => {
     const o = cap(letters());
     const d = cap(letters());
     const addr = async (name: string, city: string, kind: string) =>
-      (await (await meera.post('/addresses', { name: `${name} ${uniq()}`, city, line1: 'Test road', kind })).json()).address as { id: string };
+      (await (await meera.post('/addresses', { ...LOC, name: `${name} ${uniq()}`, city, line1: 'Test road', kind })).json()).address as { id: string };
     const pickup = await addr('Seen pickup', o, 'PICKUP');
     const drop = await addr('Seen drop', d, 'DROP');
     const card = await meera.put(`/rate-cards/${kaveri.id}`, { lines: [{ origin: o, destination: d, truckType: '22ft container', rate: 20000, transitDays: 2 }] });
@@ -409,7 +409,9 @@ test.describe('Booking availability API', () => {
     const r = await refs(anita);
     const meera = await asUser(request, USERS.otherShipper);
     const body = await avail(anita, { mode: 'BROADCAST', pickupAddressId: r.ambattur, dropAddressId: r.hosur });
-    const meeraCarriers = ((await (await meera.get('/carriers')).json()).carriers as { id: string; name: string }[]).filter((c) => c.name !== 'Deccan Freight Carriers');
+    // Carriers both shippers list (Deccan, and Kaveri once another test adds it to Meera's list) are legitimately visible to Anita.
+    const anitaIds = new Set(((await (await anita.get('/carriers')).json()).carriers as { id: string }[]).map((c) => c.id));
+    const meeraCarriers = ((await (await meera.get('/carriers')).json()).carriers as { id: string; name: string }[]).filter((c) => !anitaIds.has(c.id));
     for (const c of meeraCarriers) expect(JSON.stringify(body)).not.toContain(c.id);
     expect(body.carriers.length).toBeGreaterThan(0);
   });

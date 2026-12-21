@@ -217,6 +217,13 @@ export const dayLabel = (iso: string) => `${Number(iso.slice(8, 10))} ${SHORT_MO
 export const dayYear = (iso: string) => `${dayLabel(iso)} ${iso.slice(0, 4)}`;
 /** "20 Dec, 9:00 am" from YYYY-MM-DDTHH:MM. */
 export const dateTimeLabel = (iso: string) => `${dayLabel(iso.slice(0, 10))}, ${timeLabel(iso.slice(11, 16))}`;
+/** "Sat, 19 Dec, 9:00 am" from the server's "2026-12-19 09:00" (the weekday is the calendar day's). */
+export function pickupWhen(v: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}:\d{2})/.exec(v);
+  if (!m) return v;
+  const wd = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
+  return `${wd}, ${dateTimeLabel(`${m[1]}-${m[2]}-${m[3]}T${m[4]}`)}`;
+}
 /** A value a person reads: a date or a date and time shows in words, anything else stays as it is. */
 export function readable(v: string): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return dayYear(v);

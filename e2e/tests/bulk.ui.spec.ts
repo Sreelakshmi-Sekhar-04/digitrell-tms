@@ -260,10 +260,10 @@ test.describe('Bulk upload: bookings', () => {
     expect((await readXlsx(await readDownload(tpl))).sheets.Shipments[0]).toEqual(HEAD.bookings);
 
     await choose(page, 'bookings.csv', csvFile(HEAD.bookings, [
-      [`UI-PO-${t}-1`, pick, drop, tomorrow(), '17ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7],
-      [`UI-PO-${t}-2`, pick, drop, tomorrow(), '17ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 8],
-      [`UI-PO-${t}-3`, `Nowhere ${t}`, drop, tomorrow(), '17ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7],
-      [`UI-PO-${t}-4`, pick, drop, tomorrow(), '17ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 700],
+      [`UI-PO-${t}-1`, pick, drop, tomorrow(), '19ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7],
+      [`UI-PO-${t}-2`, pick, drop, tomorrow(), '19ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 8],
+      [`UI-PO-${t}-3`, `Nowhere ${t}`, drop, tomorrow(), '19ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 7],
+      [`UI-PO-${t}-4`, pick, drop, tomorrow(), '19ft', 'Rice bags', 10, 'Cartons', '', '', '', '', 'No', 700],
     ]));
     await expect(chip(page, 'Ready to add: 2')).toBeVisible();
     await expect(chip(page, 'Need fixing: 2')).toBeVisible();

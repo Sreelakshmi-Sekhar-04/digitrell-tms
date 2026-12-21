@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { USERS, asUser } from './helpers';
+import { LOC, USERS, asUser } from './helpers';
 import { reportAt, tomorrow } from './trips.helpers';
 
 /** Guided booking in the chat (GET /assistant/guide/booking-form, POST /assistant/guide/booking) and the waiting tab. */
@@ -38,7 +38,7 @@ test.describe('Guided booking API', () => {
     const api = await asUser(request, USERS.shipperHead);
     const tag = Date.now().toString(36);
     const names = Array.from({ length: 21 }, (_, i) => `Zz many ${tag} ${i}`); // sorted after the seeded ones
-    for (const name of names) expect((await api.post('/addresses', { name, city: 'Pune', line1: 'Test road', kind: 'BOTH' })).status()).toBe(201);
+    for (const name of names) expect((await api.post('/addresses', { ...LOC, name, city: 'Pune', line1: 'Test road', kind: 'BOTH' })).status()).toBe(201);
     const { form } = await (await api.get('/assistant/guide/booking-form')).json();
     for (const key of ['pickup', 'drop']) {
       const options = form.fields.find((f: { key: string }) => f.key === key).options as string[];
@@ -152,9 +152,19 @@ test.describe('Guided booking API', () => {
     ).json();
     expect(body.form).toBeUndefined();
     expect(body.action.kind).toBe('CREATE_BOOKING');
-    const line = body.action.lines.find((l: { label: string }) => l.label === 'Carrier search').value as string;
-    for (const c of two) expect(line).toContain(c.name);
-    for (const c of carriers.slice(2)) expect(line).not.toContain(c.name);
+    // The card lists the carriers as a checklist: only the two chosen, both ticked.
+    const listed = body.action.select.options as { name: string; selected: boolean }[];
+    expect(listed.map((o) => o.name).sort()).toEqual(two.map((c) => c.name).sort());
+    expect(listed.every((o) => o.selected)).toBe(true);
+  });
+
+  test('the reporting time chosen in the steps is the one on the card', async ({ request }) => {
+    const api = await asUser(request, USERS.demoHead);
+    const v = VALUES();
+    const body = await (await api.post('/assistant/guide/booking', { values: { ...v, reportingAt: `${v.pickupDate}T14:30` } })).json();
+    const line = (label: string) => body.action.lines.find((l: { label: string }) => l.label === label)?.value;
+    expect(line('Pickup date')).toBe(`${v.pickupDate} 14:30`); // day and time on one line
+    expect(line('Reporting at')).toBeUndefined();
   });
 
   test('body type reaches the card and the confirmed trip; an invalid one is refused', async ({ request }) => {
@@ -211,12 +221,12 @@ test.describe('Guided booking API', () => {
     expect(r3.status()).toBe(400);
   });
 
-  test('Contract on a lane with several contract carriers asks only which ones', async ({ request }) => {
+  test('Contract without named carriers: the card lists every contract carrier, to untick before Confirm', async ({ request }) => {
     const api = await asUser(request, USERS.demoHead);
     const body = await (await api.post('/assistant/guide/booking', { values: { ...VALUES(), sourcingMode: 'Contract - first to accept wins' } })).json();
-    expect(body.action).toBeUndefined();
-    const missing = body.form.fields.filter((f: { required: boolean; value?: unknown }) => f.required && f.value === undefined);
-    expect(missing.map((f: { key: string }) => f.key)).toEqual(['carriers']);
+    expect(body.form).toBeUndefined();
+    expect(body.action.status).toBe('PENDING'); // nothing is sent until Confirm
+    expect(body.action.select.options.length).toBeGreaterThan(1);
   });
 
   test('authorization: carriers cannot use it, and another user’s conversation is not found', async ({ request }) => {

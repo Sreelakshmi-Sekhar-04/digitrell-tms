@@ -2,13 +2,18 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { LANGUAGE_LABELS } from '@/constants/master.constants';
-import { DOC_STATE_UI, EMPTY_DRIVER_FORM, LICENCE_CLASS_OPTIONS } from '@/constants/carrier.constants';
+import { DOC_STATE_UI, DRIVER_LOGIN_UI, EMPTY_DRIVER_FORM, LICENCE_CLASS_OPTIONS } from '@/constants/carrier.constants';
 import type { Driver, DriverForm } from '@/types/carrier.types';
 import { driverToForm } from '@/utils/carrier.utils';
+import { prettyPhone } from '@/utils/format.utils';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
+import { Dialog } from '@/components/ui/Dialog';
 import { Drawer } from '@/components/ui/Drawer';
 import { SelectField, TextField } from '@/components/ui/Field';
+import { useToast } from '@/components/ui/Toast';
+import { DriverAllowanceBox } from '@/components/carrier/DriverAllowanceBox';
+import { DriverLeaveBox } from '@/components/carrier/DriverLeaveBox';
 import { FormError, useDrawerForm } from '@/hooks/useDrawerForm';
 
 /**
@@ -20,6 +25,7 @@ export function DriverDrawer({
   target,
   defaults,
   canManage,
+  canInviteApp = false,
   canApproveUpi,
   canVerifyUpi,
   onClose,
@@ -28,6 +34,8 @@ export function DriverDrawer({
   target: Driver | 'new' | null;
   defaults?: Partial<DriverForm>;
   canManage: boolean;
+  /** Shows the driver app box (invite, reset password) on a saved driver. */
+  canInviteApp?: boolean;
   canApproveUpi: boolean;
   canVerifyUpi: boolean;
   onClose: () => void;
@@ -35,13 +43,20 @@ export function DriverDrawer({
 }) {
   const d = useDrawerForm<Driver, DriverForm>(EMPTY_DRIVER_FORM, driverToForm);
   const [reference, setReference] = useState('');
+  const toast = useToast();
+  const [link, setLink] = useState<{ url: string; reset: boolean } | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   useEffect(() => {
     if (target) d.open(target, defaults);
     else d.close();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
-  useEffect(() => setReference(''), [d.editing]);
+  useEffect(() => {
+    setReference('');
+    setLink(null);
+    setConfirmReset(false);
+  }, [d.editing]);
 
   const close = () => {
     d.close();
@@ -57,6 +72,21 @@ export function DriverDrawer({
       onClose();
     }
   };
+  /** Makes the one-time app link and keeps the drawer open to show it. */
+  const invite = async (id: string) => {
+    const res = await d.send<{ invitePath: string; hadLogin: boolean }>(
+      `/carrier/drivers/${id}/invite`,
+      'POST',
+      {},
+      'Link ready. Send it to the driver.',
+      true,
+    );
+    setConfirmReset(false);
+    if (res) {
+      setLink({ url: `${window.location.origin}${res.invitePath}`, reset: res.hadLogin });
+      onSaved();
+    }
+  };
   const action = async (path: string, body: unknown, done: string) => {
     if (await d.send(path, 'POST', body, done)) {
       onSaved();
@@ -67,6 +97,7 @@ export function DriverDrawer({
   const upiChanged = !!cur?.upi.id && d.form.upiId.trim().toLowerCase() !== cur.upi.id;
 
   return (
+    <>
       <Drawer
         open={d.editing !== null}
         title={d.isNew ? 'Add driver' : (cur?.name ?? '')}
@@ -106,6 +137,64 @@ export function DriverDrawer({
         }
       >
         <FormError message={d.formError} />
+
+        {cur && canInviteApp && cur.isActive && (
+          <div className="rounded-xl bg-brand-soft p-3.5 text-sm" data-testid="driver-app-box">
+            <div className="flex flex-wrap items-center gap-2">
+              <strong>Driver app</strong>
+              <span data-testid="driver-login-state">
+                <Chip tone={DRIVER_LOGIN_UI[cur.login].tone}>{DRIVER_LOGIN_UI[cur.login].label}</Chip>
+              </span>
+            </div>
+            {link ? (
+              <div className="mt-2.5 flex flex-col gap-2.5">
+                <p className="text-[13px] text-ink-muted">
+                  {link.reset ? 'Send this link so the driver can set a new password. ' : 'Send this link on WhatsApp. '}
+                  It works once and expires in 7 days. The driver signs in with {prettyPhone(cur.phone)}.
+                </p>
+                <TextField
+                  label="Invite link"
+                  readOnly
+                  value={link.url}
+                  data-testid="driver-invite-link"
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+                <Button
+                  variant="secondary"
+                  className="self-start"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(link.url);
+                      toast({ tone: 'success', title: 'Link copied.' });
+                    } catch {
+                      toast({ tone: 'info', title: 'Select the link and copy it.' });
+                    }
+                  }}
+                >
+                  Copy link
+                </Button>
+              </div>
+            ) : (
+              <div className="mt-2.5">
+                {cur.login === 'ACTIVE' ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    data-testid="driver-reset-btn"
+                    disabled={d.busy}
+                    onClick={() => setConfirmReset(true)}
+                  >
+                    Reset driver password
+                  </Button>
+                ) : (
+                  <Button size="sm" data-testid="driver-invite-btn" disabled={d.busy} onClick={() => invite(cur.id)}>
+                    Invite driver to the app
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {cur?.upi.pending && (
           <div
@@ -258,6 +347,29 @@ export function DriverDrawer({
             }
           />
         </fieldset>
+        {cur && <DriverAllowanceBox driverId={cur.id} current={cur.tripAllowance} canManage={canManage} onChanged={() => onSaved()} />}
+        {cur && <DriverLeaveBox driverId={cur.id} canManage={canManage} onChanged={() => onSaved()} />}
       </Drawer>
+      <Dialog
+        open={confirmReset && !!cur}
+        title="Reset driver password?"
+        onClose={() => setConfirmReset(false)}
+        actions={
+          <>
+            <Button variant="secondary" data-autofocus onClick={() => setConfirmReset(false)}>
+              Keep password
+            </Button>
+            <Button variant="danger" data-testid="driver-reset-confirm" loading={d.busy} onClick={() => cur && invite(cur.id)}>
+              Reset and get link
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm leading-relaxed">
+          {cur?.name} will be signed out everywhere once they use the new link, and the old password stops working. They
+          will be told you reset it.
+        </p>
+      </Dialog>
+    </>
   );
 }

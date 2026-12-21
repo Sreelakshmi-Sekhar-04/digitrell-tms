@@ -47,7 +47,7 @@ export function ClaimsList({ load, onDone }: { load: LoadDetail; onDone: () => v
                 <div className="mt-2 flex flex-wrap items-end gap-3">
                   <div className="w-full max-w-sm">
                     <TextField
-                      label="Why do you dispute it"
+                      label="Why do you dispute it (shown to the shipper)"
                       required
                       value={note}
                       error={c.fields.note}

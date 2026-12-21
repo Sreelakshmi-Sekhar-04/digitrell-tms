@@ -95,3 +95,20 @@ export function parseUpiReference(body: Record<string, unknown>) {
   v.done();
   return reference;
 }
+
+/** The trip allowance: a rupee amount, or empty to clear it. */
+export function parseAllowance(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const raw = body.tripAllowance;
+  const amount = raw == null || raw === '' ? null : v.money('tripAllowance', 'the trip allowance');
+  v.done();
+  return amount;
+}
+
+/** { approve: boolean, reason?, force? } for a decision. */
+export function parseDecision(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const reason = v.text('reason', 'a reason', { max: 200 });
+  v.done();
+  return { approve: body.approve === true, reason, force: body.force === true };
+}

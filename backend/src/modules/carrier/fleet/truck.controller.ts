@@ -3,6 +3,7 @@ import { actorOf, bodyOf, companyOf } from '../../../utils/request.utils';
 import { readTruckDocFile, removeTruckDoc, uploadTruckDoc } from './document.service';
 import { readTruck } from './fleet.validation';
 import * as truckService from './truck.service';
+import { fleetAvailability } from './availability.service';
 
 export const list = asyncHandler(async (req, res) => {
   res.json(await truckService.listTrucks(companyOf(req), req.query.includeInactive === 'true'));
@@ -38,4 +39,12 @@ export const documentFile = asyncHandler(async (req, res) => {
 export const removeDocument = asyncHandler(async (req, res) => {
   await removeTruckDoc(companyOf(req), actorOf(req).id, req.params.id, req.params.docKey);
   res.json({ ok: true });
+});
+
+/** GET /carrier/fleet/availability?at=ISO&days=7&truckType= : trucks and drivers free or busy by date. */
+export const availability = asyncHandler(async (req, res) => {
+  const raw = typeof req.query.at === 'string' ? new Date(req.query.at) : new Date();
+  const at = Number.isNaN(+raw) ? new Date() : raw;
+  const type = typeof req.query.truckType === 'string' && req.query.truckType ? req.query.truckType : null;
+  res.json(await fleetAvailability(companyOf(req), at, Number(req.query.days ?? 7), type));
 });

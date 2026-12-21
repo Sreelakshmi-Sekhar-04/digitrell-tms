@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useApi } from '@/hooks/useApi';
 import { prettyPhone, prettyDate } from '@/utils/format.utils';
 import { LANGUAGE_LABELS } from '@/constants/master.constants';
-import { DRIVER_STATUS_UI } from '@/constants/carrier.constants';
+import { DRIVER_LOGIN_UI, DRIVER_STATUS_UI } from '@/constants/carrier.constants';
 import type { Driver } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
@@ -26,11 +26,13 @@ function UpiCell({ x }: { x: Driver }) {
 
 export function DriversTab({
   canManage,
+  canInviteApp,
   canApproveUpi,
   canVerifyUpi,
   addSignal,
 }: {
   canManage: boolean;
+  canInviteApp: boolean;
   canApproveUpi: boolean;
   canVerifyUpi: boolean;
   addSignal: number;
@@ -82,12 +84,12 @@ export function DriversTab({
           title="No drivers yet"
           action={canManage ? <Button onClick={() => setTarget('new')}>Add a driver</Button> : undefined}
         >
-          Drivers get the shipment, LR and status buttons on WhatsApp. They need no app or login.
+          Drivers get the shipment, LR and status buttons on WhatsApp. You can also invite a driver to the app.
         </EmptyState>
       ) : (
         <DataTable
           label="Drivers"
-          headers={['Name', 'Mobile', 'Licence', 'Language', 'UPI for advances', 'Current shipment', 'Status', '']}
+          headers={['Name', 'Mobile', 'Licence', 'Language', 'UPI for advances', 'Current shipment', 'Status', 'App', '']}
         >
           {rows.map((x) => {
             const ui = DRIVER_STATUS_UI[x.status];
@@ -110,6 +112,10 @@ export function DriversTab({
                 <td className={td}>
                   <Chip tone={ui.tone}>{ui.label}</Chip>
                   {x.status === 'BLOCKED' && <div className="mt-1 text-xs text-ink-muted">{x.note}</div>}
+                  {x.onLeave && <div className="mt-1 text-xs text-ink-muted">On leave {x.onLeave}</div>}
+                </td>
+                <td className={td}>
+                  <Chip tone={DRIVER_LOGIN_UI[x.login].tone}>{DRIVER_LOGIN_UI[x.login].label}</Chip>
                 </td>
                 <td className={`${td} text-right`}>
                   {(canManage || canApproveUpi || canVerifyUpi) && (
@@ -126,6 +132,7 @@ export function DriversTab({
       <DriverDrawer
         target={target}
         canManage={canManage}
+        canInviteApp={canInviteApp}
         canApproveUpi={canApproveUpi}
         canVerifyUpi={canVerifyUpi}
         onClose={() => setTarget(null)}

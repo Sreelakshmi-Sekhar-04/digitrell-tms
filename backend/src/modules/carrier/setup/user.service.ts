@@ -28,7 +28,7 @@ async function assertUniqueContact(email: string | null, phone: string | null, e
 }
 
 export async function listUsers(companyId: string) {
-  const users = await prisma.user.findMany({ where: { companyId }, orderBy: [{ isActive: 'desc' }, { name: 'asc' }] });
+  const users = await prisma.user.findMany({ where: { companyId, role: { not: 'DRIVER' } }, orderBy: [{ isActive: 'desc' }, { name: 'asc' }] });
   return users.map(userView);
 }
 

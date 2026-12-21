@@ -30,6 +30,8 @@ export interface CompleteOptions {
   onStatus?: (text: string) => void;
   /** Aborts the model call, for example when the user closes the chat. */
   signal?: AbortSignal;
+  /** Forces a call to this tool (the server needs a form, not prose). */
+  toolChoice?: string;
 }
 
 export interface ChatModel {

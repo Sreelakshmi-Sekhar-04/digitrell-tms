@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test';
-import { USERS, asUser, expect, loginUi, uniq } from './helpers';
+import { giveFleet } from './fleet.helpers';
+import { LOC, USERS, asUser, expect, loginUi, uniq } from './helpers';
 
 /**
  * Shared steps for the five-step booking in the assistant (booking-steps ui and phone specs).
@@ -40,7 +41,7 @@ export async function openAssistant(page: Page, user: { email: string; password:
 }
 
 export async function startBooking(page: Page) {
-  await page.getByTestId('assistant-starter').filter({ hasText: 'Book a shipment' }).click();
+  await page.getByTestId('assistant-chip').filter({ hasText: 'Book a shipment' }).click();
   await expect(form(page)).toBeVisible();
 }
 
@@ -228,7 +229,7 @@ export async function ownRoute(request: import('@playwright/test').APIRequestCon
   const d = cap(letters());
   const other = cap(letters());
   const addr = async (name: string, city: string, kind: string) =>
-    (await (await anita.post('/addresses', { name: `${name} ${uniq()}`, city, line1: 'Test road', kind })).json()).address as { id: string; name: string; city: string };
+    (await (await anita.post('/addresses', { ...LOC, name: `${name} ${uniq()}`, city, line1: 'Test road', kind })).json()).address as { id: string; name: string; city: string };
   const pickup = await addr('Own pickup', o, 'PICKUP');
   const drop = await addr('Own drop', d, 'DROP');
   const otherDrop = await addr('Own other drop', other, 'DROP');
@@ -281,6 +282,8 @@ export async function world(request: APIRequestContext) {
   const b = await r.carrier('Bravo');
   const c = await r.carrier('Charlie');
   const l = await r.carrier('Laneonly');
+  // Booking asks only carriers with a free truck and driver that day.
+  giveFleet([a.id, b.id, c.id, l.id]);
   await r.card(a.id, [r.line(30000)]);
   await r.card(b.id, [r.line(32000), r.line(27000, '19ft'), r.line(26000, '32ft MXL', r.other)]);
   await r.card(c.id, [r.line(25000, '19ft')]);

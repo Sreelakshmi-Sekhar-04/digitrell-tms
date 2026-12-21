@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireCarrierRole } from '../../../middleware/auth.middleware';
 import { uploadSingle } from '../../../middleware/upload.middleware';
 import * as driverController from './driver.controller';
+import * as requestController from './driver-request.controller';
 import { MAX_FILE } from './fleet.constants';
 import * as truckController from './truck.controller';
 
@@ -40,3 +41,30 @@ fleetRouter.patch('/drivers/:id', canEditFleet, driverController.update);
 fleetRouter.post('/drivers/:id/upi/approve', canApproveUpi, driverController.approveUpi);
 fleetRouter.post('/drivers/:id/upi/reject', canRejectUpi, driverController.rejectUpi);
 fleetRouter.post('/drivers/:id/upi/verify', canVerifyUpi, driverController.verifyUpi);
+
+// Driver app login: a one-time link where the driver sets a password (owner or traffic manager)
+fleetRouter.post(
+  '/drivers/:id/invite',
+  requireCarrierRole(['OWNER', 'TRAFFIC_MANAGER'], 'Only the owner or traffic manager can invite a driver to the app.'),
+  driverController.invite,
+);
+
+// Availability by date: trucks and drivers, free or busy (own company only; everyone in the carrier can view)
+fleetRouter.get('/fleet/availability', truckController.availability);
+
+// Driver leave (days away): everyone in the carrier can view; the traffic manager adds and cancels
+fleetRouter.get('/fleet/drivers/:id/leave', driverController.listLeave);
+fleetRouter.post('/fleet/drivers/:id/leave', canEditFleet, driverController.addLeave);
+fleetRouter.delete('/fleet/drivers/:id/leave/:leaveId', canEditFleet, driverController.cancelLeave);
+
+// What drivers ask for in the app. Pay per trip: owner, accounts or traffic manager. Decisions are checked in the service.
+const canSetPay = requireCarrierRole(['OWNER', 'ACCOUNTS', 'TRAFFIC_MANAGER'], 'Only the owner, accounts or traffic manager can set trip pay.');
+const canDecideLeave = requireCarrierRole(['OWNER', 'TRAFFIC_MANAGER'], 'Only the owner or traffic manager can decide leave.');
+const canDecideExpense = requireCarrierRole(['OWNER', 'ACCOUNTS'], 'Only the owner or accounts can decide driver expenses.');
+fleetRouter.patch('/fleet/drivers/:id/allowance', canSetPay, requestController.setAllowance);
+fleetRouter.get('/drivers/:id/licence/file', requestController.licenceFile);
+fleetRouter.get('/driver-expenses', requestController.listExpenses);
+fleetRouter.post('/driver-expenses/:id/decide', canDecideExpense, requestController.decideExpense);
+fleetRouter.get('/driver-expenses/:id/receipt', requestController.expenseReceipt);
+fleetRouter.get('/leaves', requestController.listLeaves);
+fleetRouter.post('/leaves/:id/decide', canDecideLeave, requestController.decideLeave);

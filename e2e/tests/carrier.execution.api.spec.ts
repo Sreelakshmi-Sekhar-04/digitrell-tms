@@ -109,7 +109,7 @@ test.describe('Carrier execution API: assign truck and driver', () => {
     const cases: [string, { truckId: string; driverId: string }, RegExp][] = [
       ['expired truck paper', { truckId: (await truck(vijay, { pucExpiry: day(-3) })).id, driverId: goodDriver.id }, /PUC expired/i],
       ['expired licence', { truckId: goodTruck.id, driverId: (await driver(vijay, { licenceExpiry: day(-10) })).id }, /licence expired/],
-      ['LGV driver on a 32ft truck', { truckId: goodTruck.id, driverId: (await driver(vijay, { licenceClass: 'LGV' })).id }, /LGV licence does not cover a 32ft SXL truck/],
+      ['LGV driver on a 32ft SXL truck', { truckId: goodTruck.id, driverId: (await driver(vijay, { licenceClass: 'LGV' })).id }, /LGV licence does not cover a 32ft SXL truck/],
       ['truck type mismatch', { truckId: (await truck(vijay, { truckType: '32ft MXL', capacityKg: 18000 })).id, driverId: goodDriver.id }, /32ft MXL; the shipment needs 32ft SXL/],
     ];
     for (const [label, ids, issue] of cases) {

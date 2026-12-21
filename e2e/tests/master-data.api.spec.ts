@@ -78,10 +78,10 @@ test.describe('Rate cards API', () => {
     const bad = await anita.put(`/rate-cards/${carrier.id}`, {
       validFrom: '2026-12-31', validTo: '2026-01-01',
       lines: [
-        { origin: 'Madurai', destination: 'madurai', truckType: '17ft', rate: 0 },
+        { origin: 'Madurai', destination: 'madurai', truckType: '22ft container', rate: 0 },
         { origin: 'Madurai', destination: 'Trichy', truckType: '99ft', rate: 9000, transitDays: 40 },
-        { origin: 'Madurai', destination: 'Salem', truckType: '14ft', rate: 9000 },
-        { origin: 'madurai', destination: 'SALEM', truckType: '14ft', rate: 9500 },
+        { origin: 'Madurai', destination: 'Salem', truckType: '19ft', rate: 9000 },
+        { origin: 'madurai', destination: 'SALEM', truckType: '19ft', rate: 9500 },
       ],
     });
     expect(bad.status()).toBe(400);
@@ -96,20 +96,20 @@ test.describe('Rate cards API', () => {
     const created = await anita.put(`/rate-cards/${carrier.id}`, {
       notes: 'Includes loading',
       lines: [
-        { origin: 'madurai', destination: 'trichy', truckType: '14ft', rate: '9,000', transitDays: 1 },
-        { origin: 'Madurai', destination: 'Salem', truckType: '17ft', rate: 14500, detentionPerDay: 800 },
+        { origin: 'madurai', destination: 'trichy', truckType: '19ft', rate: '9,000', transitDays: 1 },
+        { origin: 'Madurai', destination: 'Salem', truckType: '22ft container', rate: 14500, detentionPerDay: 800 },
       ],
     });
     expect(created.status(), await created.text()).toBe(201);
     const card = (await created.json()).rateCard;
     expect(card).toMatchObject({ carrier: { id: carrier.id }, validity: 'CURRENT', notes: 'Includes loading' });
     expect(card.lines).toEqual([
-      expect.objectContaining({ origin: 'Madurai', destination: 'Salem', truckType: '17ft', rate: 14500, detentionPerDay: 800, transitDays: null }),
-      expect.objectContaining({ origin: 'Madurai', destination: 'Trichy', truckType: '14ft', rate: 9000, detentionPerDay: null, transitDays: 1 }),
+      expect.objectContaining({ origin: 'Madurai', destination: 'Salem', truckType: '22ft container', rate: 14500, detentionPerDay: 800, transitDays: null }),
+      expect.objectContaining({ origin: 'Madurai', destination: 'Trichy', truckType: '19ft', rate: 9000, detentionPerDay: null, transitDays: 1 }),
     ]);
     expect((await (await anita.get(`/carriers/${carrier.id}`)).json()).carrier.rateCard).toEqual({ rates: 2, validTo: null, daysToExpiry: null, expiringSoon: false });
 
-    const updated = await anita.put(`/rate-cards/${carrier.id}`, { validTo: '2099-03-31', lines: [{ origin: 'Madurai', destination: 'Trichy', truckType: '14ft', rate: 9400 }] });
+    const updated = await anita.put(`/rate-cards/${carrier.id}`, { validTo: '2099-03-31', lines: [{ origin: 'Madurai', destination: 'Trichy', truckType: '19ft', rate: 9400 }] });
     expect(updated.status()).toBe(200);
     expect((await updated.json()).rateCard).toMatchObject({ validTo: '2099-03-31', lines: [expect.objectContaining({ rate: 9400 })] });
     expect((await (await anita.get(`/rate-cards/${carrier.id}`)).json()).rateCard.lines).toHaveLength(1);
@@ -124,13 +124,13 @@ test.describe('Rate cards API', () => {
     const karthik = await asUser(request, USERS.shipperExec);
     const r = await refs(anita);
     const line = { origin: 'Kochi', destination: 'Coimbatore', truckType: '19ft', rate: 1 };
-    // Kaveri isn't in Meera's carrier list.
-    expect((await meera.put(`/rate-cards/${r.kaveri}`, { lines: [line] })).status()).toBe(404);
-    expect((await meera.get(`/rate-cards/${r.kaveri}`)).status()).toBe(404);
-    expect((await (await meera.get('/rate-cards')).json()).rateCards.map((c: { carrier: { name: string } }) => c.carrier.name)).not.toContain('Kaveri Roadlines');
-    expect((await karthik.put(`/rate-cards/${r.kaveri}`, { lines: [line] })).status()).toBe(403);
-    const seeded = (await (await karthik.get(`/rate-cards/${r.kaveri}`)).json()).rateCard;
-    expect(seeded.lines.find((l: { destination: string }) => l.destination === 'Bengaluru').rate).toBe(44500);
+    // NorthStar isn't in Meera's carrier list.
+    expect((await meera.put(`/rate-cards/${r.northstar}`, { lines: [line] })).status()).toBe(404);
+    expect((await meera.get(`/rate-cards/${r.northstar}`)).status()).toBe(404);
+    expect((await (await meera.get('/rate-cards')).json()).rateCards.map((c: { carrier: { name: string } }) => c.carrier.name)).not.toContain('NorthStar Logistics');
+    expect((await karthik.put(`/rate-cards/${r.northstar}`, { lines: [line] })).status()).toBe(403);
+    const seeded = (await (await karthik.get(`/rate-cards/${r.northstar}`)).json()).rateCard;
+    expect(seeded.lines.find((l: { destination: string }) => l.destination === 'Bengaluru').rate).toBe(45200);
   });
 });
 
@@ -139,7 +139,7 @@ test.describe('Contract rates drive the booking', () => {
     const anita = await asUser(request, USERS.shipperHead);
     const r = await refs(anita);
     const lane = await sourcingLane(anita, { laneCarriers: [r.kaveri, r.northstar, r.deccan, r.sai], contract: [{ carrierId: r.northstar, rate: 21000 }, { carrierId: r.deccan, rate: 19500 }] });
-    const expired = { validFrom: '2020-01-01', validTo: '2020-12-31', lines: [{ origin: 'Madurai', destination: lane.city, truckType: '17ft', rate: 15000 }] };
+    const expired = { validFrom: '2020-01-01', validTo: '2020-12-31', lines: [{ origin: 'Madurai', destination: lane.city, truckType: '22ft container', rate: 15000 }] };
     try {
       expect((await anita.put(`/rate-cards/${r.sai}`, expired)).status()).toBe(201); // expired card: never offered
       const info = await (await anita.get(`/bookings/lane-info?${lane.query()}`)).json();
@@ -154,7 +154,7 @@ test.describe('Contract rates drive the booking', () => {
       try {
         const next = await (await anita.get(`/bookings/lane-info?${cheaper.query()}`)).json();
         expect(next.contract.carriers.map((x: { name: string; rate: number }) => [x.name, x.rate])).toEqual([['NorthStar Logistics', 18000]]);
-        const none = await (await anita.get(`/bookings/lane-info?${new URLSearchParams({ ...Object.fromEntries(cheaper.query()), truckType: '14ft' })}`)).json();
+        const none = await (await anita.get(`/bookings/lane-info?${new URLSearchParams({ ...Object.fromEntries(cheaper.query()), truckType: '22ft container' })}`)).json();
         expect(none).toMatchObject({ ready: true, lane: null, contract: { carriers: [] }, noContractRate: true });
       } finally {
         await cheaper.restore();
@@ -186,7 +186,7 @@ test.describe('Contract rates drive the booking', () => {
   test('the seeded Pune → Hyderabad lane offers Kaveri first at its agreed rate', async ({ request }) => {
     const anita = await asUser(request, USERS.shipperHead);
     const r = await refs(anita);
-    const body = { pickupAddressId: r.chakan, dropAddressId: r.medchal, pickupDate: tomorrow(), reportingAt: reportAt(), truckType: '20ft SXL', materials: [{ name: 'Snacks', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 8 };
+    const body = { pickupAddressId: r.chakan, dropAddressId: r.medchal, pickupDate: tomorrow(), reportingAt: reportAt(), truckType: '32ft SXL', materials: [{ name: 'Snacks', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 8 };
     const ok = await (await anita.post('/bookings/preview', body)).json();
     expect(ok.carriers.map((c: { name: string; rate: number }) => [c.name, c.rate])).toEqual([['Kaveri Roadlines', 38500], ['NorthStar Logistics', 39000]]);
     expect(ok.lane).not.toHaveProperty('awardRule');

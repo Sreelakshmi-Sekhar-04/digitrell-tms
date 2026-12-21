@@ -73,20 +73,21 @@ test.describe('Shipper notifications API', () => {
     const trip = await book(anita, r);
     await carrierPasses(request, trip.number, r.deccan);
     await carrierPasses(request, trip.number, r.kaveri);
-    expect(forTrip(await list(anita), trip.id, trip.number)).toEqual([]); // still one carrier left: nothing to tell yet
+    // Each pass is told (OFFER_PASSED); "no carrier accepted" comes only when the last one has answered.
+    expect(forTrip(await list(anita), trip.id, trip.number).map((n) => n.kind)).toEqual(['OFFER_PASSED', 'OFFER_PASSED']);
     await carrierPasses(request, trip.number, r.northstar);
-    const mine = forTrip(await list(anita), trip.id, trip.number);
+    const mine = forTrip(await list(anita), trip.id, trip.number).filter((n) => n.kind === 'OFFERS_EXHAUSTED');
     expect(mine).toHaveLength(1);
     expect(text(mine[0])).toContain(`No carrier accepted ${trip.number}`);
     expect(mine[0].tripId).toBe(trip.id);
   });
 
-  test('a passed offer on its own does not notify; the list is capped and newest first; sign-in is required', async ({ request }) => {
+  test('a passed offer is told as one OFFER_PASSED notice; the list is capped and newest first; sign-in is required', async ({ request }) => {
     const anita = await asUser(request, USERS.shipperHead);
     const r = await refs(anita);
     const trip = await book(anita, r);
     await carrierPasses(request, trip.number, r.deccan);
-    expect(forTrip(await list(anita), trip.id, trip.number)).toEqual([]);
+    expect(forTrip(await list(anita), trip.id, trip.number).map((n) => n.kind)).toEqual(['OFFER_PASSED']);
     const l = await list(anita);
     expect(l.notifications.length).toBeLessThanOrEqual(30);
     const times = l.notifications.map((n) => +new Date(n.createdAt));
@@ -109,7 +110,7 @@ test.describe('Shipper bells: truck assigned and POD accepted automatically', ()
 
     const first = forTrip(await list(anita), trip.id, trip.number).filter((n) => n.kind === 'TRUCK_ASSIGNED');
     expect(first).toHaveLength(1);
-    expect(first[0].title).toBe(`Truck assigned for ${trip.number}`);
+    expect(first[0].title).toMatch(new RegExp(`^${trip.number} truck assigned: `));
     expect(first[0].body).toContain(f1.driver.name);
     expect(first[0].body).toContain('pickup');
     expect(text(first[0])).not.toMatch(/₹|margin|vendor/i);
@@ -120,7 +121,7 @@ test.describe('Shipper bells: truck assigned and POD accepted automatically', ()
     expect((await vijay.post(`/carrier/loads/${trip.id}/assign`, { truckId: f2.truck.id, driverId: f2.driver.id })).status()).toBe(200);
     const changed = forTrip(await list(anita), trip.id, trip.number).filter((n) => n.kind === 'TRUCK_CHANGED');
     expect(changed).toHaveLength(1);
-    expect(changed[0].title).toBe(`Truck changed for ${trip.number}`);
+    expect(changed[0].title).toMatch(new RegExp(`^${trip.number} truck changed: `));
     expect(changed[0].body).toContain(f2.driver.name);
     expect(forTrip(await list(meera), trip.id, trip.number)).toHaveLength(0);
   });

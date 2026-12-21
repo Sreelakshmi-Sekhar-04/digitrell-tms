@@ -4,6 +4,9 @@ import { audit } from '../../../lib/audit';
 import { badRequest, conflict, forbidden, notFound } from '../../../errors/http-error';
 import { driverView } from './fleet.mapper';
 import { busyTrips, userNames } from './fleet.service';
+import { loginStates } from './driver-login.service';
+import { notifyDriver, shortTitle } from '../../notifications/notification.service';
+import { NOTICE } from '../../notifications/notification.kinds';
 
 async function assertUniqueDriverPhone(phone: unknown, exceptId?: string) {
   if (typeof phone !== 'string') return;
@@ -35,7 +38,7 @@ export async function loadDriver(id: string, carrierId: string) {
 /** The driver as the API returns it (busy trip and who asked for a UPI change filled in). */
 async function viewOf(d: Driver, carrierId: string, me: string) {
   const [busy, names] = await Promise.all([busyTrips(carrierId), userNames(carrierId)]);
-  return driverView(d, busy.driver.get(d.id) ?? null, names, me);
+  return driverView(d, busy.driver.get(d.id) ?? null, names, me, busy.leave.get(d.id)?.text ?? null);
 }
 
 export async function listDrivers(carrierId: string, me: string, includeInactive: boolean) {
@@ -47,7 +50,12 @@ export async function listDrivers(carrierId: string, me: string, includeInactive
     busyTrips(carrierId),
     userNames(carrierId),
   ]);
-  return drivers.map((d) => driverView(d, busy.driver.get(d.id) ?? null, names, me));
+  const logins = await loginStates(drivers.map((d) => d.id));
+  return drivers.map((d) => ({
+    ...driverView(d, busy.driver.get(d.id) ?? null, names, me, busy.leave.get(d.id)?.text ?? null),
+    /** App login: NONE, INVITED (link not used yet), ACTIVE, or OFF. */
+    login: logins.get(d.id) ?? 'NONE',
+  }));
 }
 
 export async function createDriver(carrierId: string, me: string, data: Prisma.DriverUncheckedUpdateInput) {
@@ -116,6 +124,7 @@ export async function approveUpiChange(carrierId: string, me: string, driverId: 
     to: d.pendingUpiId,
     requestedBy: d.pendingUpiById,
   });
+  await notifyDriver(d.id, { kind: NOTICE.DRIVER_UPI_DECIDED, title: shortTitle(`Your UPI ID ${d.pendingUpiId} was approved`) });
   return viewOf(updated, carrierId, me);
 }
 
@@ -127,6 +136,7 @@ export async function rejectUpiChange(carrierId: string, me: string, driverId: s
     data: { pendingUpiId: null, pendingUpiById: null },
   });
   await audit(me, 'DRIVER_UPI_CHANGE_REJECTED', { id: d.id, rejected: d.pendingUpiId });
+  await notifyDriver(d.id, { kind: NOTICE.DRIVER_UPI_DECIDED, title: shortTitle(`Your UPI ID change to ${d.pendingUpiId} was rejected`) });
   return viewOf(updated, carrierId, me);
 }
 
@@ -145,5 +155,20 @@ export async function loadDriverForVerify(carrierId: string, driverId: string) {
 export async function verifyUpi(carrierId: string, me: string, d: Driver, reference: string | null) {
   const updated = await prisma.driver.update({ where: { id: d.id }, data: { upiVerifiedAt: new Date() } });
   await audit(me, 'DRIVER_UPI_VERIFIED', { id: d.id, upiId: d.upiId, reference });
+  return viewOf(updated, carrierId, me);
+}
+
+/** The pay per delivered trip (rupees; null clears it). It is copied onto each trip's account at delivery. */
+export async function setAllowance(carrierId: string, me: string, driverId: string, amount: number | null) {
+  const d = await loadDriver(driverId, carrierId);
+  const updated = await prisma.driver.update({
+    where: { id: d.id },
+    data: { tripAllowance: amount == null ? null : new Prisma.Decimal(amount) },
+  });
+  await audit(me, 'DRIVER_ALLOWANCE_SET', {
+    id: d.id,
+    from: d.tripAllowance == null ? null : Number(d.tripAllowance.toString()),
+    to: amount,
+  });
   return viewOf(updated, carrierId, me);
 }

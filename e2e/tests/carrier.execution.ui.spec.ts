@@ -31,6 +31,7 @@ test.describe('Carrier execution screens', () => {
     await expect(page.getByRole('heading', { name: 'You won this shipment · ₹38,500' })).toBeVisible({ timeout: 60_000 });
     await expect(page.getByRole('list', { name: 'Shipment progress' }).locator('[aria-current="step"]')).toBeVisible();
 
+    await expect(page.getByRole('button', { name: 'Assign truck and driver' })).toBeEnabled(); // the suggested truck and driver are already chosen
     // A ready truck and a free driver are pre-selected (no label); the user can pick others.
     await expect(page.getByLabel(/^Truck/)).not.toHaveValue('');
     await expect(page.getByLabel(/^Driver( \*)?$/)).not.toHaveValue('');
@@ -88,7 +89,7 @@ test.describe('Carrier execution screens', () => {
     await expect(driverSelect.locator(`option[value="${ok.driver.id}"]`)).toHaveCount(1);
     await expect(truckSelect.locator(`option[value="${expired.id}"]`)).toHaveCount(0);
     await truckSelect.selectOption(ok.truck.id);
-    await expect(driverSelect.locator(`option[value="${lowLicence.id}"]`)).toHaveCount(0); // licence class too low for a 20ft truck
+    await expect(driverSelect.locator(`option[value="${lowLicence.id}"]`)).toHaveCount(0); // licence class too low for a 32ft SXL truck
   });
 
   test('change the truck or driver before the LR is issued', async ({ page, request }) => {

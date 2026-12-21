@@ -6,6 +6,7 @@ import { istDate } from '@/utils/date.utils';
 import { pickupDateOk, reportingOk } from '@/utils/assistant-schedule.utils';
 import { contractIds, isBroadcast, isContract, validateBooking, weightOverLimit } from './booking.utils';
 import {
+  dateTimeLabel,
   friendlyDay,
   matchChoice,
   matchMany,
@@ -135,6 +136,7 @@ function parseBooking(T: TalkState, key: string, t: string, tapped: boolean): Pa
       return one(sets, friendlyDay(dt.date));
     }
     case 'reportingAt': {
+      if (T.quick) return parseWhen(T, t, tapped);
       const day = val(T, 'pickupDate');
       if (tapped && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(t)) return reportingOk(t) ? one({ reportingAt: t }, timeLabel(t.split('T')[1]!)) : invalid('That time has passed. Pick a later time.');
       const dt = parseDateTime(t);
@@ -174,10 +176,31 @@ function parseBooking(T: TalkState, key: string, t: string, tapped: boolean): Pa
   }
 }
 
+/** The short booking's one date and time answer: a pickup time, "tomorrow 10 am", or a day first and its time next. */
+function parseWhen(T: TalkState, t: string, tapped: boolean): Parsed {
+  if (tapped && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(t))
+    return reportingOk(t) ? one({ pickupDate: t.slice(0, 10), reportingAt: t }, dateTimeLabel(t)) : invalid('That time has already passed. Pick a later time.');
+  const dt = parseDateTime(t);
+  if (!dt) return none;
+  const known = val(T, 'pickupDate');
+  const date = dt.date ?? (pickupDateOk(known) ? known : '');
+  if (!date) return invalid('Tell me the day too. For example, tomorrow 10 am.');
+  if (!pickupDateOk(date)) return invalid(date < istDate(0) ? 'That date has already passed. Pick today or a later day, up to 60 days ahead.' : 'Pickup date must be today or within 60 days.');
+  if (!dt.time) return one({ pickupDate: date, reportingAt: '' }, friendlyDay(date));
+  const at = `${date}T${dt.time}`;
+  if (!reportingOk(at)) return invalid(`That time has already passed on ${friendlyDay(date).toLowerCase()}. Pick a later time.`);
+  return one({ pickupDate: date, reportingAt: at }, dateTimeLabel(at));
+}
+
 /** The AI's and the carrier's forms: each field by its kind. */
 function parseGeneric(T: TalkState, key: string, t: string, tapped: boolean): Parsed {
   const f = fieldOf(T, key);
   if (!f) return none;
+  if (key === 'ewayBill') {
+    // 12 digits (spaces allowed); anything else is asked again, the chip "No e-way bill" skips it.
+    const digits = t.replace(/[\s-]/g, '');
+    return /^\d{12}$/.test(digits) ? one({ ewayBill: digits }, digits.replace(/(\d{4})(?=\d)/g, '$1 ')) : invalid('An e-way bill number has 12 digits. Type it again, or tap No e-way bill.');
+  }
   const codes = T.form.guideAction?.codes?.[key];
   switch (f.kind) {
     case 'choice': {

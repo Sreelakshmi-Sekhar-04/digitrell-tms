@@ -15,11 +15,11 @@ export function WorkspaceGuard({ workspace, children }: { workspace: 'SHIPPER' |
   const { status, user } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
-  const wrongWorkspace = !!user && user.companyType !== workspace;
+  const wrongWorkspace = !!user && (user.role === 'DRIVER' || user.companyType !== workspace);
 
   useEffect(() => {
     if (status === 'signed-out') router.replace(`/login?next=${encodeURIComponent(pathname)}`);
-    else if (status === 'signed-in' && user && user.companyType !== workspace) router.replace(homeFor(user));
+    else if (status === 'signed-in' && user && (user.role === 'DRIVER' || user.companyType !== workspace)) router.replace(homeFor(user));
   }, [status, user, workspace, pathname, router]);
 
   if (status !== 'signed-in' || !user || wrongWorkspace) {

@@ -31,7 +31,18 @@ interface GuidedBookingRes {
   form?: AssistantForm;
   error?: string;
   fields?: Record<string, string>;
+  /** No carrier is free that day: the nearest days on which one is. */
+  freeDays?: { date: string; label: string }[];
+  /** One-step booking: all the answers of the card, and which ones the server suggested. */
+  values?: Record<string, string>;
+  suggested?: string[];
 }
+
+/** How a one-step booking ended. */
+export type QuickResult =
+  | { kind: 'card'; action: AssistantAction; reply: string; values: Record<string, string>; suggested: string[] }
+  | { kind: 'refused'; fields: Record<string, string>; error: string; freeDays?: { date: string; label: string }[] }
+  | { kind: 'stale' };
 
 interface GuidedActionRes {
   conversationId: string;
@@ -265,6 +276,27 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
     [chat, epochRef],
   );
 
+  /** The one-step booking's answers prepared by the server, which suggests the rest. Shows nothing itself; nothing is booked yet. */
+  const quickBooking = useCallback(
+    async (values: Record<string, string>, mine: number, autoFilled: string[] = []): Promise<QuickResult> => {
+      try {
+        const r = await api<GuidedBookingRes>('/assistant/guide/booking', {
+          method: 'POST',
+          json: { quick: true, values, ...(autoFilled.length ? { autoFilled } : {}), ...(chat.conversationId ? { conversationId: chat.conversationId } : {}) },
+        });
+        if (epochRef.current !== mine) return { kind: 'stale' };
+        chat.adoptConversation(r.conversationId);
+        if (r.action) return { kind: 'card', action: r.action, reply: r.reply, values: r.values ?? values, suggested: r.suggested ?? [] };
+        return { kind: 'refused', fields: r.fields ?? {}, error: r.error ?? r.reply, ...(r.freeDays ? { freeDays: r.freeDays } : {}) };
+      } catch (e) {
+        if (epochRef.current !== mine) return { kind: 'stale' };
+        const known = e instanceof ApiError && e.status < 500;
+        return { kind: 'refused', fields: (known && e.body.fields) || {}, error: known && e.body.message ? e.body.message : toChatError(e).message };
+      }
+    },
+    [chat, epochRef],
+  );
+
   /** A carrier action's answers (reason, ETA, units, LR number...) prepared as a card. */
   const submitAction = useCallback(
     async (action: GuideAction, values: Record<string, string>, mine: number, attachmentIds: string[] = []): Promise<PrepareResult> => {
@@ -276,7 +308,7 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
     [chat, prepareAction],
   );
 
-  return { busy, run, retry, submitBooking, submitAction, claim: begin, release: end };
+  return { busy, run, retry, quickBooking, submitBooking, submitAction, claim: begin, release: end };
 }
 
 export { MENU_NAV };

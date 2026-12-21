@@ -5,14 +5,18 @@
 | 1 Foundation | `feature/carrier-phase-1-foundation` | Built, not yet pushed | — | 149 / 149 passed (26 carrier + 123 shipper regression) |
 | 2 Fleet and rates | `feature/carrier-phase-2-fleet-rates` | Built on the phase 1 branch, not yet pushed | — | 183 / 183 passed (60 carrier + 123 shipper regression) |
 | 3 Quotes (+ Home) | `feature/carrier-phase-3-quotes` | Built on the phase 1 branch, not yet pushed | — | 204 / 204 passed (81 carrier + 123 shipper regression) |
-| 4 Accept and assign | `feature/carrier-phase-4-accept-assign` | Pending | — | — |
-| 5 Execution | `feature/carrier-phase-5-execution` | Pending | — | — |
-| 6 Billing | `feature/carrier-phase-6-billing` | Pending | — | — |
-| 7 Reports (Home done in phase 3) | `feature/carrier-phase-7-home-reports` | Pending | — | — |
-| 8 Integration and final validation | `feature/carrier-phase-8-integration` | Pending | — | — |
+| 4 Accept and assign | `feature/carrier-phase-4-accept-assign` | Built, not yet pushed (accept, assign, compliance, LR, e-way bill in code; carrier.docs and loads specs) | — | — |
+| 5 Execution | `feature/carrier-phase-5-execution` | Built, not yet pushed (trip events, exceptions, swap, POD, claims; carrier.execution and onroad specs) | — | — |
+| 6 Billing | `feature/carrier-phase-6-billing` | Built, not yet pushed (invoice and advance services, billing service) | — | — |
+| 7 Reports (Home done in phase 3) | `feature/carrier-phase-7-home-reports` | Partly built: Home, AI insights and approvals exist; Reports page is still a "coming" placeholder; scorecard and export not found | — | — |
+| 8 Integration and final validation | `feature/carrier-phase-8-integration` | Pending: `/api/integration` is still mounted; no final regression or report | — | — |
 
 Design: `docs/design/ui-prototype` (open `Main.dc.html` through a local web server, switch to *Carrier*).
 Open business questions: see `IMPLEMENTATION_PLAN.md` §7.
+
+## Branch `feature/assistant-simplified`
+
+Built (not committed): driver logins and the driver app (`driver-app.md`), driver leave and fleet availability, carrier chat one-tap Accept then assign truck and driver, issue LR from chat.
 
 ## Flow alignment, Phase A (carrier side), branch `feature/contract-rate-offers`
 

@@ -9,6 +9,22 @@ export interface AssistantConversation {
 
 export type ActionStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED';
 
+export interface ActionSelectOption {
+  id: string;
+  name: string;
+  detail: string;
+  note?: string;
+  warn?: boolean;
+  selected: boolean;
+}
+
+export interface ActionSelect {
+  key: 'carriers';
+  label: string;
+  min: 1;
+  options: ActionSelectOption[];
+}
+
 export interface AssistantAction {
   id: string;
   kind: string;
@@ -18,6 +34,12 @@ export interface AssistantAction {
   expiresAt: string;
   confirmLabel?: string;
   danger?: boolean;
+  /** Offers the other sourcing mode as a new card. */
+  switch?: { mode: 'BROADCAST' | 'CONTRACT'; label: string };
+  /** Client only: replaced by a newer card after a switch. */
+  superseded?: boolean;
+  /** Optional checklist; confirm then sends the ticked ids. */
+  select?: ActionSelect;
   /** Booking cards also keep the new trip. */
   tripId?: string;
   tripNumber?: string;
@@ -128,10 +150,11 @@ export type CarrierLoadView =
   | 'hold'
   | 'pod'
   | 'unbilled'
-  | 'invoiced';
+  | 'invoiced'
+  | 'lr';
 
 /** Small forms the carrier chat asks before preparing an action (each maps to one server action). */
-export type CarrierFormKind = 'decline' | 'loaded' | 'location' | 'delivered' | 'problem' | 'pod' | 'invoice' | 'dispute';
+export type CarrierFormKind = 'decline' | 'loaded' | 'location' | 'delivered' | 'problem' | 'pod' | 'invoice' | 'dispute' | 'lr';
 
 /** What a click in the guided (click-first) chat asks for. Each one maps to an existing page or API. */
 export type GuideIntent =
@@ -171,7 +194,7 @@ export type GuideIntent =
   | { kind: 'cLoads'; view: CarrierLoadView; label: string; filter?: { field: 'origin' | 'destination' | 'truckType'; value: string } }
   | { kind: 'cSearch'; q: string }
   | { kind: 'cLoad'; id: string }
-  | { kind: 'cAssign'; id: string; truck?: string }
+  | { kind: 'cAssign'; id: string; truck?: string; direct?: boolean }
   | { kind: 'cForm'; id: string; form: CarrierFormKind; claim?: string }
   /** Prepares a carrier action as a card (nothing changes until Confirm). */
   | { kind: 'cPrepare'; action: GuideAction; label: string }
@@ -179,7 +202,14 @@ export type GuideIntent =
   | { kind: 'cFleet'; what?: 'trucks' | 'drivers' }
   | { kind: 'cBilling' }
   | { kind: 'cApprovals' }
-  | { kind: 'cPerformance' };
+  | { kind: 'cPerformance' }
+  /** One-tap steps of the carrier chat's update messages: accept now, then assign the suggested pair (no confirm card). */
+  | { kind: 'nAccept'; id: string }
+  | { kind: 'nAssignStep'; id: string }
+  | { kind: 'nAssign'; id: string; truckId: string; driverId: string }
+  | { kind: 'nLater' }
+  /** "Show all (22)" of a grouped update: the full list replaces the short one in place. */
+  | { kind: 'expand'; msg: string; content: string; guide: GuideBlock };
 
 export interface GuideOption {
   label: string;
@@ -206,6 +236,8 @@ export interface GuideChip {
   href?: string;
   primary?: boolean;
   record?: GuideRecord;
+  /** More lines of a record row (each wraps): the details of a past trip. */
+  lines?: string[];
 }
 
 /** A compact selectable record (shipment, carrier, lane). */
@@ -234,6 +266,8 @@ export interface GuideDetail {
 
 /** The click-first parts of an assistant message. */
 export interface GuideBlock {
+  /** How many choices show before More options (default 2). */
+  visible?: number;
   /** The choices for the next step. */
   options?: GuideOption[];
   records?: GuideRecord[];
@@ -251,7 +285,9 @@ export interface GuideBlock {
   /** A tick list with Done (also the More list of a question that takes several answers). */
   multi?: { key: string; talk: string; options: GuideChip[]; extras?: GuideChip[] };
   /** A date, time or date-time input answering the open question. */
-  picker?: { key: string; talk: string; kind: 'date' | 'time' | 'datetime'; min?: string; max?: string; day?: string; label: string };
+  picker?: { key: string; talk: string; kind: 'date' | 'time' | 'datetime'; min?: string; max?: string; value?: string; day?: string; label: string };
+  /** A small inline form that saves a new address for the side being asked. */
+  newAddress?: { key: 'pickup' | 'drop'; talk: string; name: string };
 }
 
 export interface AssistantMessageRecord {
@@ -262,6 +298,16 @@ export interface AssistantMessageRecord {
   role: 'user' | 'assistant';
   content: string;
   createdAt: string;
+  /** The shipment this message is about (the backend adds these; absent on older backends). */
+  tripId?: string | null;
+  trip?: MessageTrip;
+}
+
+/** Shipment details the server sends with a message, for the By shipment view. */
+export interface MessageTrip {
+  number: string;
+  route?: string | null;
+  status?: string | null;
 }
 
 export interface ConversationListResponse {
@@ -286,7 +332,7 @@ export type AssistantStreamEvent =
   | { event: 'tool'; data: { name: string; label: string } }
   | { event: 'status'; data: { text: string } }
   | { event: 'delta'; data: { text: string } }
-  | { event: 'done'; data: { reply: string; toolsUsed: string[]; trips: TripRef[]; action?: AssistantAction | null; suggestions?: string[]; form?: AssistantForm } }
+  | { event: 'done'; data: { reply: string; toolsUsed: string[]; trips: TripRef[]; action?: AssistantAction | null; suggestions?: string[]; form?: AssistantForm; tripId?: string | null; trip?: MessageTrip } }
   | { event: 'action'; data: AssistantAction }
   | { event: 'error'; data: { code: string; message: string } };
 
@@ -304,6 +350,9 @@ export interface ChatMessage {
   content: string;
   status: 'streaming' | 'done' | 'stopped' | 'error';
   trips: TripRef[];
+  /** The shipment this message is about, when known (server, or the notification that made it). */
+  tripId?: string | null;
+  trip?: MessageTrip;
   attachments?: AttachmentRef[];
   action?: AssistantAction | null;
   suggestions?: string[];
@@ -323,6 +372,10 @@ export interface ChatMessage {
   greeting?: boolean;
   /** Sent to the AI but not shown (the answers of a form are already in the chat). */
   hidden?: boolean;
+  /** The choices already taken in this message (shown ticked, no longer tappable); kept in the saved chat. */
+  chosen?: string[];
+  /** An update message: its choices stay live until each is used, not until the user's next message. */
+  keepLive?: boolean | 'group';
   /** A guided reply that is loading: what it is looking up. */
   pendingLabel?: string;
   /** The guided booking's answers: "Edit details" on its card reopens the form with them. */
@@ -336,7 +389,7 @@ export interface SummaryEdit {
   key: string;
   label: string;
   /** goods: material, packages and unit; weight: number and unit; carriers: contract carriers to tick. */
-  kind: 'choice' | 'date' | 'time' | 'number' | 'text' | 'goods' | 'weight' | 'carriers';
+  kind: 'choice' | 'date' | 'time' | 'datetime' | 'number' | 'text' | 'goods' | 'weight' | 'carriers';
   /** The value as the input holds it (a time is HH:mm; carriers are comma-joined ids). */
   value: string;
   options?: { label: string; value: string; hint?: string }[];
@@ -359,4 +412,6 @@ export interface BookingEditor {
   extras: SummaryEdit[];
   /** Checks the change and prepares the summary again; resolves to the reason when it is refused. */
   save: (key: string, value: string, second?: string, third?: string) => Promise<string | null>;
+  /** The carriers the user unticked, so they stay unticked when the summary is prepared again. */
+  onUnticked?: (ids: string[]) => void;
 }
