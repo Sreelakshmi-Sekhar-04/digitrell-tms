@@ -216,7 +216,8 @@ export async function dashboard(shipperId: string, offset = 0) {
   const from = monthStart(offset);
   const to = offset === 0 ? new Date(Date.now() + DAY_MS) : monthStart(offset + 1);
   const span = offset === 0 ? Date.now() - from.getTime() : to.getTime() - from.getTime();
-  const [approvals, policy, laneCount, lanesWithCarriers, tripCount, active, m, podsPending] = await Promise.all([
+  const prevFrom = monthStart(offset - 1);
+  const [approvals, policy, laneCount, lanesWithCarriers, tripCount, active, m, podsPending, before, rateCardAlerts, addresses] = await Promise.all([
     listApprovals(shipperId),
     getPolicy(shipperId),
     prisma.lane.count({ where: { shipperId, isActive: true } }),
@@ -228,14 +229,13 @@ export async function dashboard(shipperId: string, offset = 0) {
     }),
     metrics(shipperId, from, to),
     prisma.trip.count({ where: { shipperId, status: 'DELIVERED' } }),
+    metrics(shipperId, prevFrom, new Date(Math.min(prevFrom.getTime() + span, from.getTime()))),
+    rateCardAlertsFor(shipperId),
+    prisma.address.count({ where: { companyId: shipperId, isActive: true } }),
   ]);
-  const prevFrom = monthStart(offset - 1);
-  const before = await metrics(shipperId, prevFrom, new Date(Math.min(prevFrom.getTime() + span, from.getTime())));
   const byKind: Record<string, number> = {};
   for (const a of approvals) byKind[a.kind] = (byKind[a.kind] ?? 0) + 1;
-  const rateCardAlerts = await rateCardAlertsFor(shipperId);
   const board = activeBoard(active, policy.podRule);
-  const addresses = await prisma.address.count({ where: { companyId: shipperId, isActive: true } });
   const setup = [
     { id: 'addresses', title: 'Save your addresses', done: addresses > 0 },
     { id: 'lanes', title: 'Add your lanes', done: laneCount > 0 },

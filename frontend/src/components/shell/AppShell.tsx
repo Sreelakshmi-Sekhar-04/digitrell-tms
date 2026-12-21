@@ -14,7 +14,9 @@ import { AccountMenu } from '@/components/shell/AccountMenu';
 import { Glyph } from '@/components/dashboard/Glyph';
 import { NavIcon } from '@/components/shell/NavIcon';
 import { NotificationBell } from '@/components/trips/NotificationBell';
-import { AssistantPopup } from '@/components/assistant/AssistantPopup';
+import dynamic from 'next/dynamic';
+
+const AssistantPopup = dynamic(() => import('@/components/assistant/AssistantPopup').then((m) => m.AssistantPopup), { ssr: false });
 
 const TAB =
   'flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-btn px-1 text-[11.5px] font-semibold leading-tight focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';

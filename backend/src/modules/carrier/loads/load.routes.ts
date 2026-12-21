@@ -3,6 +3,7 @@ import { requireCarrierRole } from '../../../middleware/auth.middleware';
 import { uploadSingle } from '../../../middleware/upload.middleware';
 import { POD_MAX_FILE } from '../../documents/pod-photo.service';
 import * as advanceController from './advance.controller';
+import * as settlementController from './settlement.controller';
 import * as billingController from './billing.controller';
 import * as executionController from './execution.controller';
 import * as loadController from './load.controller';
@@ -80,3 +81,10 @@ loadsRouter.post('/advances/:id/reverse', canReverse, advanceController.reverse)
 
 // Home (spec C2)
 loadsRouter.get('/home', loadController.home);
+
+// The driver's account for a trip: expenses, trip pay, settle (roles checked in the service).
+loadsRouter.get('/loads/:id/settlement', settlementController.get);
+loadsRouter.post('/loads/:id/expenses', canAdvance, settlementController.addExpense);
+loadsRouter.delete('/driver-expenses/:id', canAdvance, settlementController.removeExpense);
+loadsRouter.post('/loads/:id/settlement/allowance', canReverse, settlementController.overrideAllowance);
+loadsRouter.post('/loads/:id/settle', canReverse, settlementController.settle);

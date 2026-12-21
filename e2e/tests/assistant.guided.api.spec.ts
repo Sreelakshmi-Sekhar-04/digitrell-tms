@@ -163,8 +163,8 @@ test.describe('Guided booking API', () => {
     const v = VALUES();
     const body = await (await api.post('/assistant/guide/booking', { values: { ...v, reportingAt: `${v.pickupDate}T14:30` } })).json();
     const line = (label: string) => body.action.lines.find((l: { label: string }) => l.label === label)?.value;
-    expect(line('Pickup date')).toBe(v.pickupDate);
-    expect(line('Reporting at')).toBe(`${v.pickupDate} 14:30`);
+    expect(line('Pickup date')).toBe(`${v.pickupDate} 14:30`); // day and time on one line
+    expect(line('Reporting at')).toBeUndefined();
   });
 
   test('body type reaches the card and the confirmed trip; an invalid one is refused', async ({ request }) => {

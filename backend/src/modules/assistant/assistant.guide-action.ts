@@ -10,17 +10,25 @@
 import { prisma } from '../../lib/prisma';
 import { HttpError, badRequest, notFound } from '../../errors/http-error';
 import { CARRIER_ACTIONS } from './actions/carrier.index';
+import { SHIPPER_ACTIONS } from './actions/shipper.index';
 import { savePendingAction } from './assistant.actions';
 import { TITLE_LENGTH } from './assistant.constants';
 import { checkUsage } from './assistant.limits';
+import { visibleTripId } from './assistant.trips';
 import type { ActionDefinition, ActionView, AttachmentRef, ToolContext } from './assistant.types';
 
 const MAX_VALUE = 200;
 const MAX_SAID = 500;
 
-/** The actions a click can prepare, by company type. The shipper's guided chat books through assistant.guide.ts. */
+/**
+ * Shipper decisions a notification message offers as buttons (award a quote, ask all carriers, approve an invoice).
+ * Each still opens its own confirm card; the shipper's guided chat books through assistant.guide.ts.
+ */
+const SHIPPER_CLICKABLE = ['AWARD_QUOTE', 'BROADCAST_NOW', 'APPROVE_INVOICE'];
+
+/** The actions a click can prepare, by company type. */
 const GUIDED_ACTIONS: Record<'SHIPPER' | 'CARRIER', ActionDefinition[]> = {
-  SHIPPER: [],
+  SHIPPER: SHIPPER_ACTIONS.filter((a) => SHIPPER_CLICKABLE.includes(a.kind)),
   CARRIER: CARRIER_ACTIONS,
 };
 
@@ -89,7 +97,7 @@ export async function prepareGuidedAction(
 ): Promise<GuidedActionResult> {
   // Same per-user limits as a chat message.
   checkUsage(ctx.user.id);
-  const run: ToolContext = { ...ctx, trips: new Map(), attachments: input.attachments, userText: input.said };
+  const run: ToolContext = { ...ctx, trips: new Map(), attachments: input.attachments, userText: input.said, lastUserText: input.said };
   let prepared: Awaited<ReturnType<ActionDefinition['prepare']>> | null = null;
   let refusal: HttpError | null = null;
   try {
@@ -112,12 +120,15 @@ export async function prepareGuidedAction(
   const save = (role: 'user' | 'assistant', content: string) =>
     prisma.assistantMessage.create({ data: { conversationId, role, content } });
   const touch = () => prisma.assistantConversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
-  await save('user', input.said);
+  const userMsg = await save('user', input.said);
 
   if (prepared && 'payload' in prepared) {
     const action = await savePendingAction({ ...run, conversationId }, def, prepared);
     const reply = `Here's what I'll do. Have a look, and press ${def.confirmLabel} when you're happy. Nothing changes until then.`;
     const msg = await save('assistant', reply);
+    // An action on a known shipment tags the exchange with it (a new booking has no trip until it is confirmed).
+    const tripId = await visibleTripId(ctx.companyId, (prepared.payload as Record<string, unknown>).tripId);
+    if (tripId) await prisma.assistantMessage.updateMany({ where: { id: { in: [userMsg.id, msg.id] } }, data: { tripId } });
     await prisma.assistantAction.update({ where: { id: action.id }, data: { messageId: msg.id } });
     await touch();
     return { conversationId, reply, action };

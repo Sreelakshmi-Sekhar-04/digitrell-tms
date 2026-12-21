@@ -78,6 +78,7 @@ export const CARRIER_GUIDE_MENU: (GuideOption & { roles?: readonly string[] })[]
   { label: 'Manage trips', intent: { kind: 'cLoads', view: 'status', label: 'Ready for pickup and in transit' }, roles: CARRIER_CAN.run },
   { label: 'Assign truck and driver', intent: { kind: 'cLoads', view: 'assign', label: 'Waiting for a truck' }, roles: CARRIER_CAN.assign },
   { label: 'View shipments', intent: { kind: 'cShipments' } },
+  { label: 'Issue LR', intent: { kind: 'cLoads', view: 'lr', label: 'Waiting for the LR' }, roles: CARRIER_CAN.assign },
   { label: 'Submit POD', intent: { kind: 'cLoads', view: 'pod', label: 'Waiting for the POD' }, roles: CARRIER_CAN.run },
   { label: 'Problems and exceptions', intent: { kind: 'cLoads', view: 'hold', label: 'Shipments on hold' } },
   { label: 'Billing and payments', intent: { kind: 'cBilling' }, roles: CARRIER_CAN.bill },

@@ -21,8 +21,10 @@ export function AssignForm({ load, onDone, changing }: { load: LoadDetail; onDon
   const opts = x.assignment!;
   const isOwner = hasRole(user, 'OWNER');
   const canAssign = hasRole(user, 'OWNER', 'TRAFFIC_MANAGER');
-  const [truckId, setTruckId] = useState(x.truckId ?? '');
-  const [driverId, setDriverId] = useState(x.driverId ?? '');
+  // A load with no truck yet starts on the suggestion; the carrier can change either dropdown.
+  const sug = !x.truckId ? opts.suggested : null;
+  const [truckId, setTruckId] = useState(x.truckId ?? sug?.truckId ?? '');
+  const [driverId, setDriverId] = useState(x.driverId ?? sug?.driverId ?? '');
   const [reason, setReason] = useState('');
   const [blockedMsg, setBlockedMsg] = useState('');
   const [error, setError] = useState('');
@@ -154,6 +156,36 @@ export function AssignForm({ load, onDone, changing }: { load: LoadDetail; onDon
           )}
         </div>
       </div>
+      {!x.truckId &&
+        (opts.suggested ? (
+          truckId === opts.suggested.truckId && driverId === opts.suggested.driverId ? (
+            <p data-testid="assign-suggestion" className="mt-2 text-xs text-ink-muted">
+              <strong className="text-brand-dark">Suggested:</strong> {opts.suggested.reason}. You can change either.
+            </p>
+          ) : (
+            <p className="mt-2 text-xs text-ink-muted">
+              <button
+                type="button"
+                data-testid="assign-use-suggestion"
+                className="font-semibold text-brand-dark hover:underline"
+                onClick={() => {
+                  setTruckId(opts.suggested!.truckId);
+                  setDriverId(opts.suggested!.driverId);
+                  setBlockedMsg('');
+                }}
+              >
+                Use suggestion
+              </button>{' '}
+              · {opts.suggested.reason}
+            </p>
+          )
+        ) : (
+          opts.noSuggestionReason && (
+            <p data-testid="assign-no-suggestion" className="mt-2 text-xs text-ink-muted">
+              No suggestion: {opts.noSuggestionReason}
+            </p>
+          )
+        ))}
       {issue && (
         <div
           role="alert"

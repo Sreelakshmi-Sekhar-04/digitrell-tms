@@ -1,3 +1,5 @@
+import { clearAssistantSnapshots, clearOfferStorage, clearSharedFeed } from '@/utils/assistant-persist.utils';
+
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
 const TOKEN_KEY = 'dtms.token';
 
@@ -26,6 +28,8 @@ export const tokenStore = {
     }
   },
   set: (t: string) => {
+    clearAssistantSnapshots();
+    clearSharedFeed();
     try {
       window.localStorage.setItem(TOKEN_KEY, t);
     } catch {
@@ -33,6 +37,8 @@ export const tokenStore = {
     }
   },
   clear: () => {
+    clearAssistantSnapshots();
+    clearOfferStorage();
     try {
       window.localStorage.removeItem(TOKEN_KEY);
     } catch {

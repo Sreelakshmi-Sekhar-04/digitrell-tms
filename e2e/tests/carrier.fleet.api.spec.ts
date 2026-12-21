@@ -31,7 +31,9 @@ test.describe('Carrier fleet API: trucks', () => {
     const mine = (await (await vijay.get('/carrier/trucks')).json()).trucks.map((t: { number: string }) => t.number);
     const theirs = (await (await arjun.get('/carrier/trucks')).json()).trucks;
     expect(mine).not.toContain('KA 01 NS 1001');
-    expect(theirs.map((t: { number: string }) => t.number)).toEqual(['KA 01 NS 1001']);
+    // The e2e setup also gives NorthStar a free truck of the types it lacks (booking asks only carriers with a free truck and driver).
+    expect(theirs.map((t: { number: string }) => t.number)).toContain('KA 01 NS 1001');
+    for (const t of theirs) expect(mine).not.toContain(t.number);
     expect((await vijay.patch(`/carrier/trucks/${theirs[0].id}`, { make: 'Hacked' })).status()).toBe(404);
   });
 
@@ -176,7 +178,7 @@ test.describe('Carrier setup API: rate cards', () => {
   test('owner adds a rate; overlapping dates for the same lane are refused', async ({ request }) => {
     const vijay = await asUser(request, USERS.carrier);
     const city = `Salem${uniq()}`;
-    const base = { shipperId: null, origin: 'Chennai', destination: city, truckType: '20ft SXL', rate: '39,000', bandPct: 4, tripCost: 35000, validFrom: day(0), validTo: day(200) };
+    const base = { shipperId: null, origin: 'Chennai', destination: city, truckType: '32ft SXL', rate: '39,000', bandPct: 4, tripCost: 35000, validFrom: day(0), validTo: day(200) };
     const ok = await vijay.post('/carrier/rate-cards', base);
     expect(ok.status()).toBe(201);
     expect((await ok.json()).rateCard).toMatchObject({ rate: 39000, bandLow: 37440, bandHigh: 40560, marginPct: 10.3 });

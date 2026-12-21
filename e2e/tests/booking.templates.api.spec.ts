@@ -32,7 +32,8 @@ test.describe('Booking templates and suggestions (API)', () => {
       recent: { card: { number: string; goods: string; route: string }; values: Record<string, unknown> }[];
     };
     expect(chatKept.recent[0]!.card.number).toBe(a.number);
-    expect(chatKept.recent[0]!.card.goods).toContain('12 drums');
+    // The chat never shows the packages of a past trip; they are only booked again.
+    expect(chatKept.recent[0]!.card.goods).not.toContain('drums');
     // A template never carries a date or time: those are always fresh.
     expect(chatKept.recent[0]!.values).not.toHaveProperty('pickupDate');
     expect(chatKept.recent[0]!.values).not.toHaveProperty('reportingAt');

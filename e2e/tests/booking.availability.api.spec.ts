@@ -409,7 +409,9 @@ test.describe('Booking availability API', () => {
     const r = await refs(anita);
     const meera = await asUser(request, USERS.otherShipper);
     const body = await avail(anita, { mode: 'BROADCAST', pickupAddressId: r.ambattur, dropAddressId: r.hosur });
-    const meeraCarriers = ((await (await meera.get('/carriers')).json()).carriers as { id: string; name: string }[]).filter((c) => c.name !== 'Deccan Freight Carriers');
+    // Carriers both shippers list (Deccan, and Kaveri once another test adds it to Meera's list) are legitimately visible to Anita.
+    const anitaIds = new Set(((await (await anita.get('/carriers')).json()).carriers as { id: string }[]).map((c) => c.id));
+    const meeraCarriers = ((await (await meera.get('/carriers')).json()).carriers as { id: string; name: string }[]).filter((c) => !anitaIds.has(c.id));
     for (const c of meeraCarriers) expect(JSON.stringify(body)).not.toContain(c.id);
     expect(body.carriers.length).toBeGreaterThan(0);
   });

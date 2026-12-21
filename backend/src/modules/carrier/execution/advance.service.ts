@@ -15,6 +15,7 @@ import type { Actor } from '../../../types/auth.types';
 import { acceptedClaims, currentInvoice } from '../../billing/billing.service';
 import { loadTrip } from '../../tender/tender.service';
 import { getCarrierPolicy } from '../setup/policy.service';
+import { lockTrip, refresh } from './settlement.service';
 
 /**
  * Driver advances (carrier only; the shipper never sees any of it). Fixed rules, never AI:
@@ -38,11 +39,6 @@ export interface GiveInput {
   mode: AdvanceMode;
   reference: string | null;
   note: string | null;
-}
-
-/** Row lock on the trip: the second caller waits here until the first commits, then sees its advance. */
-async function lockTrip(tx: Tx, tripId: string) {
-  await tx.$queryRaw`SELECT id FROM "Trip" WHERE id = ${tripId} FOR UPDATE`;
 }
 
 /** Sums over the trip's advance rows (inside the lock when `tx` is given). */
@@ -240,6 +236,7 @@ export async function giveAdvance(tripId: string, carrierId: string, by: Actor, 
         createdById: by.id,
       },
     });
+    if (!needsApproval) await refresh(tx, carrierId, t.id, driver.id);
     const summary = { trip: t.number, driver: driver.name, amount: input.amount, purpose: input.purpose, mode: input.mode };
     if (needsApproval) {
       const a = await tx.approval.create({
@@ -327,6 +324,7 @@ export async function reverseAdvance(
         approvedById: by.id,
       },
     });
+    await refresh(tx, carrierId, a.tripId, a.driverId);
     const t = await tx.trip.findUniqueOrThrow({ where: { id: a.tripId }, select: { number: true } });
     await audit(
       by.id,
@@ -396,6 +394,7 @@ export async function decideAdvanceApproval(
       where: { id: ap.id },
       data: { status: 'APPROVED', approverId: by.id, decidedAt: now },
     });
+    await refresh(tx, carrierId, trip.id, a.driverId);
     await audit(by.id, 'DRIVER_ADVANCE_APPROVED', { trip: trip.number, amount }, { tripId: trip.id }, tx);
     return { paid: true };
   });
@@ -439,29 +438,4 @@ export async function pendingAdvanceApprovals(carrierId: string, by: Actor) {
   });
 }
 
-// ---------- Settlement: service stubs only (screens and routes come later) ----------
-
-/** The driver's account for a trip (draft or settled). Stub: returns the row or null. */
-export async function getSettlement(tripId: string, carrierId: string) {
-  const t = await ownTripRow(prisma, tripId, carrierId);
-  if (!t.driverId) return null;
-  return prisma.driverSettlement.findUnique({
-    where: { tripId_driverId: { tripId: t.id, driverId: t.driverId } },
-    include: { expenses: true },
-  });
-}
-
-/** Stub: add an expense to the draft settlement. Settlement stays possible after the trip is CLOSED. */
-export async function addExpense(): Promise<never> {
-  throw new HttpError(501, 'NOT_BUILT', 'Driver expenses are not built yet.');
-}
-
-/** Stub: remove an expense from the draft settlement. */
-export async function deleteExpense(): Promise<never> {
-  throw new HttpError(501, 'NOT_BUILT', 'Driver expenses are not built yet.');
-}
-
-/** Stub: close the account (balance = advances - expenses; OWNER or ACCOUNTS only). */
-export async function settle(): Promise<never> {
-  throw new HttpError(501, 'NOT_BUILT', 'Driver settlement is not built yet.');
-}
+// The driver's account (settlement, expenses, allowance) lives in settlement.service.ts.

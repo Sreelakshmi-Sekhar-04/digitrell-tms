@@ -44,21 +44,23 @@ interface Props {
   isLive?: (chip: GuideChip) => boolean;
   onNavigate: () => void;
   label?: string;
+  /** How many choices show before More options. */
+  visible?: number;
 }
 
 /**
  * The only chips of the chat: everything a reply offers is one ordered list; the first two show, and anything left is
  * behind one "More options" chip. Records show as compact rows.
  */
-export function SuggestionChips({ chips, onPick, onMore, expanded, disabled, isSelected, isLive, onNavigate, label = 'Choices' }: Props) {
+export function SuggestionChips({ chips, onPick, onMore, expanded, disabled, isSelected, isLive, onNavigate, label = 'Choices', visible = VISIBLE_CHOICES }: Props) {
   if (chips.length === 0) return null;
-  const shown = chips.slice(0, VISIBLE_CHOICES);
-  const hasMore = chips.length > VISIBLE_CHOICES;
+  const shown = chips.slice(0, visible);
+  const hasMore = chips.length > visible;
   const rows = shown.filter((c) => c.kind === 'record');
   const pills = shown.filter((c) => c.kind !== 'record');
 
   return (
-    <div role="group" aria-label={label} className="mt-1.5 flex flex-col items-start gap-1.5" data-testid="assistant-chips">
+    <div role="group" aria-label={label} className="mt-1.5 flex flex-col items-start gap-[5px]" data-testid="assistant-chips">
       {rows.map((c) => (
         <button
           key={c.label}
@@ -67,7 +69,7 @@ export function SuggestionChips({ chips, onPick, onMore, expanded, disabled, isS
           onClick={() => onPick(c)}
           data-testid="assistant-chip"
           data-value={c.label}
-          className="flex w-full min-w-0 flex-col gap-0.5 rounded-btn border border-line bg-white px-3 py-1.5 text-left transition enabled:hover:border-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-default disabled:opacity-70 [@media(pointer:coarse)]:min-h-[40px]"
+          className="flex w-full min-w-0 flex-col gap-0.5 rounded-btn border border-line bg-white px-3 py-1.5 text-left transition enabled:hover:border-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-default disabled:opacity-70 [@media(pointer:coarse)]:min-h-[44px]"
         >
           <span className="flex w-full min-w-0 items-center justify-between gap-1.5">
             <span className={`truncate ${TEXT.subheading} text-ink`}>{c.label}</span>
@@ -75,11 +77,16 @@ export function SuggestionChips({ chips, onPick, onMore, expanded, disabled, isS
             {c.record?.badge && <Chip tone={c.record.tone}>{c.record.badge}</Chip>}
           </span>
           {c.sub && <span className={`truncate ${TEXT.small} text-ink-soft`}>{c.sub}</span>}
-          {c.record?.meta && <span className={`line-clamp-1 ${TEXT.meta} text-ink-muted`}>{c.record.meta}</span>}
+          {c.lines?.map((l) => (
+            <span key={l} className={`break-words ${TEXT.small} text-ink-soft`}>
+              {l}
+            </span>
+          ))}
+          {c.record?.meta && <span className={`line-clamp-2 ${TEXT.meta} text-ink-muted`}>{c.record.meta}</span>}
         </button>
       ))}
       {(pills.length > 0 || hasMore) && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-[5px]">
           {pills.map((c) => {
             const on = !!isSelected?.(c);
             const off = disabled || (isLive ? !isLive(c) : false);
@@ -122,7 +129,7 @@ export function SuggestionChips({ chips, onPick, onMore, expanded, disabled, isS
               disabled={disabled}
               data-testid="assistant-more"
               aria-expanded={false}
-              className={`${optionClass(false)} border-dashed text-brand-dark`}
+              className={optionClass(false)}
             >
               <span aria-hidden="true" className="deco" data-icon="➕" />
               More options

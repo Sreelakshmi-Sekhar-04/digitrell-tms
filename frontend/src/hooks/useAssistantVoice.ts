@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { fixSpokenUnits } from '@/utils/speech-units.utils';
 
 export const VOICE_MAX_SECONDS = 90;
 export const VOICE_LANGS = [
@@ -111,7 +112,7 @@ export function useAssistantVoice(onText: (text: string) => void) {
   const ctxRef = useRef<AudioContext | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const onTextRef = useRef(onText);
-  onTextRef.current = onText;
+  onTextRef.current = (text) => onText(fixSpokenUnits(text));
 
   const supported =
     typeof window !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';

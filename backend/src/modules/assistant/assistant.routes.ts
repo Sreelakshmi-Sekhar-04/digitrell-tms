@@ -27,6 +27,8 @@ assistantRouter.post('/actions/:id/cancel', assistantController.cancelAction);
 assistantRouter.get('/guide/booking-form', assistantController.guidedBookingForm);
 /** Past shipments to repeat matching ?q= (reference, place, truck, goods, carrier); never cancelled or rejected ones. */
 assistantRouter.get('/guide/booking-templates', assistantController.guidedBookingTemplates);
+/** Past bookings between ?pickup= and ?drop= (the form's labels), to fill material, weight and usual time with one tap. */
+assistantRouter.get('/guide/route-templates', assistantController.guidedRouteTemplates);
 assistantRouter.get('/guide/booking-carriers', assistantController.guidedBookingCarriers);
 /** The shipper's active contracts, and who runs a route with a free truck (the same services as /bookings/contracts and /bookings/route-availability). */
 assistantRouter.get('/guide/booking-contracts', assistantController.guidedBookingContracts);

@@ -43,6 +43,9 @@ const refused = async (c: Client, message: string, why: RegExp) => {
   return body;
 };
 
+/** The carriers on the card's checklist. */
+const carriersOf = (b: Chat) => (b.action as unknown as { select: { options: { name: string }[] } }).select.options;
+
 const istDay = (days = 0) => new Date(Date.now() + 5.5 * 3600_000 + days * 86_400_000).toISOString().slice(0, 10);
 const bookMsg = (extra: Record<string, string> = {}) =>
   'book: ' +
@@ -61,13 +64,12 @@ const bookMsg = (extra: Record<string, string> = {}) =>
     .join('; ');
 
 test.describe('Smart booking: truck recommendation and handling (API)', () => {
-  test('no truck named: the smallest suitable truck is picked and the card says why, with the default reporting time', async ({ request }) => {
+  test('no truck named: the server picks it for the carrier, and the shipper’s card shows no truck, packages or availability', async ({ request }) => {
     const lakshmi = await asUser(request, USERS.demoHead);
     const body = await chat(lakshmi, bookMsg());
     expect(body.action, body.reply).toMatchObject({ kind: 'CREATE_BOOKING', status: 'PENDING' });
     const lines = lineMap(body.action!);
-    // 8 t: 19ft is 7 t, 32ft SXL carries up to 9 t. The truck is marked as suggested, with the reason, on the Truck line.
-    expect(lines['Truck']).toMatch(/^32 ft SXL.*\(suggested\).*smallest active truck that carries 8 T/);
+    for (const label of ['Truck', 'Body type', 'Truck availability', 'Packages']) expect(lines[label], label).toBeUndefined();
     expect(lines['Recommended']).toBeUndefined();
     expect(lines['Check truck']).toBeUndefined();
     expect(lines['Pickup date']).toContain(`${istDay(7)} 09:00`);
@@ -86,7 +88,7 @@ test.describe('Smart booking: truck recommendation and handling (API)', () => {
 
   test('a pickup time already past is asked again, no card', async ({ request }) => {
     const lakshmi = await asUser(request, USERS.demoHead);
-    await refused(lakshmi, bookMsg({ pickupDate: undefined as never, pickupAt: `${istDay(0)}T00:01` }), /pickupAt|date and time/i);
+    await refused(lakshmi, bookMsg({ pickupDate: undefined as never, pickupAt: `${istDay(0)}T00:01` }), /already gone by/i);
   });
 
   test('a truck too small for the weight: the card warns "Check truck" and can still be confirmed or cancelled', async ({ request }) => {
@@ -110,7 +112,7 @@ test.describe('Smart booking: truck recommendation and handling (API)', () => {
 
   test('40 tonnes: no suitable truck, no card, and the reply names the largest one', async ({ request }) => {
     const lakshmi = await asUser(request, USERS.demoHead);
-    await refused(lakshmi, bookMsg({ weight: '40' }), /No suitable truck.*No active truck type is recorded for 40 T.*largest is 40 ft Trailer/i);
+    await refused(lakshmi, bookMsg({ weight: '40' }), /40 t is more than one truck can carry.*biggest truck I have is a 40 ft Trailer/i);
   });
 
   test('recommend_truck is a read tool: weight 12 t picks the 32ft MXL, 40 t says none suitable; no weight unit is asked for', async ({ request }) => {
@@ -125,14 +127,14 @@ test.describe('Smart booking: truck recommendation and handling (API)', () => {
     expect(noUnit.reply).toMatch(/unit/i);
   });
 
-  test('frozen material: temperature is asked before any card; once given it goes into the notes with a reefer body', async ({ request }) => {
+  test('frozen material: temperature is asked before any card; once given it goes into the notes', async ({ request }) => {
     const lakshmi = await asUser(request, USERS.demoHead);
     await refused(lakshmi, bookMsg({ material: 'Frozen peas' }), /temperature/i);
     const body = await chat(lakshmi, bookMsg({ material: 'Frozen peas', temperature: '2-8 C' }));
     expect(body.action, body.reply).toBeTruthy();
     const lines = lineMap(body.action!);
     expect(lines['Notes']).toContain('Temperature: 2-8 C');
-    expect(lines['Body type']).toBe('Reefer');
+    expect(lines['Body type']).toBeUndefined(); // picked for the carrier, not shown to the shipper
     await cancel(lakshmi, body.action);
   });
 
@@ -444,7 +446,7 @@ test.describe('Smart booking: Confirm is idempotent (API)', () => {
     const lakshmi = await asUser(request, USERS.shipperHead);
     const body = await chat(lakshmi, bookMsg({ pickup: 'Ambattur DC', drop: 'Hosur Plant', weight: '14', reference: `IDEM-${uniq()}` }));
     expect(body.action, body.reply).toBeTruthy();
-    expect(lineMap(body.action!)['Truck']).toMatch(/^32 ft MXL/); // 14 t: the 9 t SXL is too small
+    expect(lineMap(body.action!)['Truck']).toBeUndefined();
     const [a, b] = await Promise.all([confirm(lakshmi, body.action!), confirm(lakshmi, body.action!)]);
     expect([a.status(), b.status()].sort(), `${await a.text()} | ${await b.text()}`).toEqual([200, 409]);
     const ok = a.status() === 200 ? a : b;
@@ -475,7 +477,7 @@ test.describe('Smart booking: five fields, suggestions and edits (API)', () => {
     const body = await chat(lakshmi, 'I want to book a truck');
     expect(body.action ?? null).toBeNull();
     expect(body.form, body.reply).toBeTruthy();
-    expect(body.form!.fields.map((f) => f.key)).toEqual(['pickup', 'drop', 'material', 'pickupAt', 'weight', 'weightUnit']);
+    expect(body.form!.fields.map((f) => f.key)).toEqual(['pickup', 'drop', 'material', 'weight', 'weightUnit', 'pickupAt']);
     expect(body.form!.fields.find((f) => f.key === 'weightUnit')!.value).toMatch(/tonne/i);
   });
 
@@ -487,13 +489,14 @@ test.describe('Smart booking: five fields, suggestions and edits (API)', () => {
     await cancel(lakshmi, body.action);
   });
 
-  test('a lane with contract carriers gets Contract (suggested) and one "Carrier n" line per carrier with its current rate', async ({ request }) => {
+  test('a lane with contract carriers gets Contract (suggested) and a checklist of the carriers with their current rates', async ({ request }) => {
     const lakshmi = await asUser(request, USERS.demoHead);
     const body = await chat(lakshmi, bookMsg());
     const lines = lineMap(body.action!);
-    expect(lines['Carrier search']).toMatch(/^Contract \(suggested\)/);
-    expect(lines['Carrier 1']).toMatch(/^\S.*\s\S+\s₹[\d,]+ \(contract rate/);
-    expect(lines['Carriers asked']).toBeUndefined();
+    expect(lines['Carrier search']).toMatch(/^Contract: first carrier to accept/);
+    const asked = carriersOf(body);
+    expect(asked.length).toBeGreaterThan(1);
+    for (const o of asked) expect(JSON.stringify(o)).toMatch(/₹[\d,]+.*contract rate/);
     await cancel(lakshmi, body.action);
   });
 
@@ -512,12 +515,10 @@ test.describe('Smart booking: five fields, suggestions and edits (API)', () => {
       const body = await chat(anita, bookMsg({ pickup: lane.from.name, drop: lane.to.name, weight: '5' }));
       expect(body.action, body.reply).toMatchObject({ kind: 'CREATE_BOOKING', status: 'PENDING' });
       const lines = lineMap(body.action!);
-      expect(lines['Truck']).toMatch(/^19 ft/);
-      expect(lines['Carrier search']).toMatch(/^Broadcast \(suggested\)/);
-      expect(lines['Carriers asked']).toMatch(/^2: .*Kaveri Roadlines/);
-      expect(lines['Carriers asked']).toContain('NorthStar Logistics');
-      expect(lines['Carrier 1']).toBeUndefined();
-      expect(JSON.stringify(body.action!.lines)).not.toContain('₹');
+      expect(lines['Truck']).toBeUndefined();
+      expect(lines['Carrier search']).toMatch(/^Broadcast: carriers quote/);
+      expect(carriersOf(body).map((o) => o.name).sort()).toEqual(['Kaveri Roadlines', 'NorthStar Logistics']);
+      expect(JSON.stringify([body.action!.lines, carriersOf(body)])).not.toContain('₹');
       await cancel(anita, body.action);
     } finally {
       await lane.restore();
@@ -534,12 +535,12 @@ test.describe('Smart booking: five fields, suggestions and edits (API)', () => {
     }
   });
 
-  test('packages: a new material gets a unit guessed from its name with a count of 1; the user can name both', async ({ request }) => {
+  test('packages: a count the server worked out is not shown; one the user names is', async ({ request }) => {
     const anita = await asUser(request, USERS.shipperHead);
     const base = { pickup: 'Ambattur DC', drop: 'Hosur Plant', weight: '14' };
-    const guessed = await chat(anita, bookMsg({ ...base, material: `Rice ${uniq()}` }));
+    const guessed = await chat(anita, bookMsg({ ...base, material: `no-estimate rice ${uniq()}` }));
     expect(guessed.action, guessed.reply).toBeTruthy();
-    expect(lineMap(guessed.action!)['Packages']).toMatch(/^1 Bags \(suggested\)/);
+    expect(lineMap(guessed.action!)['Packages']).toBeUndefined();
     await cancel(anita, guessed.action);
 
     const named = await chat(anita, bookMsg({ ...base, material: `Rice ${uniq()}`, packageQty: '200', packageUnit: 'Bags' }));
@@ -557,20 +558,25 @@ test.describe('Smart booking: five fields, suggestions and edits (API)', () => {
 
     const again = await chat(anita, bookMsg({ ...base, weight: '15.4' })); // 10 % heavier
     expect(again.action, again.reply).toBeTruthy();
-    expect(lineMap(again.action!)['Packages']).toMatch(/^110 Bags \(suggested\).*last booking/);
-    await cancel(anita, again.action);
+    expect(lineMap(again.action!)['Packages']).toBeUndefined();
+    const done = await confirm(anita, again.action!);
+    expect(done.status()).toBe(200);
+    // The booking, and so the carrier, has it.
+    const { trip } = await (await anita.get(`/trips/${(await done.json()).result.tripId}`)).json();
+    expect(trip.materials[0]).toMatchObject({ packageQty: 110, packageUnit: 'Bags' });
+    expect(trip.truckType).toBeTruthy();
   });
 
   test('chat edits prepare the card again: "make it broadcast", "use 32ft", "200 bags"; the old card can no longer be confirmed', async ({ request }) => {
     const lakshmi = await asUser(request, USERS.demoHead);
     const first = await chat(lakshmi, bookMsg());
-    expect(lineMap(card(first))['Carrier search']).toMatch(/^Contract \(suggested\)/);
+    expect(lineMap(card(first))['Carrier search']).toMatch(/^Contract: first carrier to accept/);
 
     const broadcast = await chat(lakshmi, bookMsg({ sourcingMode: 'broadcast' }), first.conversationId);
     expect(broadcast.action, broadcast.reply).toBeTruthy();
     expect(broadcast.action!.id).not.toBe(first.action!.id);
     expect(lineMap(broadcast.action!)['Carrier search']).toMatch(/^Broadcast: /); // asked for, so not "(suggested)"
-    expect(lineMap(broadcast.action!)['Carriers asked']).toBeTruthy();
+    expect(carriersOf(broadcast).length).toBeGreaterThan(0);
     expect((await confirm(lakshmi, first.action!)).status()).toBe(409); // replaced
 
     const truck = await chat(lakshmi, bookMsg({ truckType: '32ft SXL' }), first.conversationId);

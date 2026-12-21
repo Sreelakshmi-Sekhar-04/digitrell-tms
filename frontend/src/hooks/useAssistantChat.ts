@@ -109,7 +109,7 @@ export function useAssistantChat(carrier = false) {
               patchLast(replyId, () => ({ action: ev.data }));
             } else if (ev.event === 'done') {
               finished = true;
-              patchLast(replyId, () => ({ content: ev.data.reply, trips: ev.data.trips ?? [], ...(ev.data.action ? { action: ev.data.action } : {}), suggestions: ev.data.suggestions, form: ev.data.form, status: 'done' }));
+              patchLast(replyId, () => ({ content: ev.data.reply, trips: ev.data.trips ?? [], ...(ev.data.action ? { action: ev.data.action } : {}), suggestions: ev.data.suggestions, form: ev.data.form, ...(ev.data.tripId !== undefined ? { tripId: ev.data.tripId } : {}), ...(ev.data.trip ? { trip: ev.data.trip } : {}), status: 'done' }));
             } else if (ev.event === 'error') {
               finished = true;
               fail(streamChatError(ev.data.code));
@@ -193,7 +193,7 @@ export function useAssistantChat(carrier = false) {
           if (tripId && tripNumber)
             booked = { id: tripId, number: tripNumber, href: `${carrier ? '/carrier' : ''}/shipments/${encodeURIComponent(tripId)}` };
           const named: TripRef | null = booked && m.content.includes((booked as TripRef).number) ? booked : null;
-          return { id: m.id, role: m.role, content: m.content, status: 'done', trips: named ? [named] : [], action: m.action ?? null, suggestions: m.suggestions, at: m.createdAt };
+          return { id: m.id, role: m.role, content: m.content, status: 'done', trips: named ? [named] : [], action: m.action ?? null, suggestions: m.suggestions, at: m.createdAt, ...(m.tripId !== undefined ? { tripId: m.tripId } : {}), ...(m.trip ? { trip: m.trip } : {}) };
         });
         setMessages(decorate ? decorate(loaded) : loaded);
         return true;
@@ -203,6 +203,13 @@ export function useAssistantChat(carrier = false) {
     },
     [abort, bump, carrier],
   );
+
+  /** Puts back a chat saved before a page refresh: its messages and the conversation it continues. */
+  const restoreState = useCallback((items: ChatMessage[], id: string | null) => {
+    convRef.current = id;
+    setConversationId(id);
+    setMessages(items);
+  }, []);
 
   /** Adds messages made in the browser (guided steps) to the open chat. */
   const appendLocal = useCallback((items: ChatMessage[]) => setMessages((all) => [...all, ...items]), []);
@@ -273,6 +280,7 @@ export function useAssistantChat(carrier = false) {
   );
 
   return {
+    restoreState,
     appendLocal,
     patchMessage,
     adoptConversation,

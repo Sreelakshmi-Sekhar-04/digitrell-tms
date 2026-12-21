@@ -2,6 +2,9 @@ import { prisma } from '../../lib/prisma';
 import { audit } from '../../lib/audit';
 import { HttpError } from '../../errors/http-error';
 import { loadTrip } from '../tender/tender.service';
+import { shortTitle, tellShipper } from '../notifications/notification.service';
+import { NOTICE } from '../notifications/notification.kinds';
+import { tellDriverLr } from '../notifications/driver-notice';
 
 /**
  * The carrier issues the LR (lorry receipt) once it has assigned a truck and driver.
@@ -68,8 +71,8 @@ export async function issueLr(
     const number = o.number ?? (await nextLrNumber(tx, carrierCompanyId));
     const created = await tx.document.create({ data: { tripId: trip.id, kind: 'LR', number, issuedById: actor.id } });
     if (replaces) {
-      await tx.document.update({
-        where: { id: replaces.id },
+      const voided = await tx.document.updateMany({
+        where: { id: replaces.id, isVoid: false },
         data: {
           isVoid: true,
           voidReason: replaces.reason,
@@ -78,6 +81,7 @@ export async function issueLr(
           replacedById: created.id,
         },
       });
+      if (voided.count !== 1) throw wrongState('This LR was just changed by someone else. Reload and check it.');
     }
     const oldEway = activeOf(trip.documents, 'EWAY_BILL');
     if (eway && oldEway?.number !== eway) {
@@ -88,7 +92,12 @@ export async function issueLr(
         });
       await tx.document.create({ data: { tripId: trip.id, kind: 'EWAY_BILL', number: eway, issuedById: actor.id } });
     }
-    await tx.trip.update({ where: { id: trip.id }, data: { status: 'READY_FOR_PICKUP', lastUpdateAt: new Date() } });
+    // Only one concurrent issue can move the trip on; the loser throws and its LR number and documents roll back.
+    const moved = await tx.trip.updateMany({
+      where: { id: trip.id, status: { in: replaces ? [...LR_EDITABLE] : ['TRUCK_CONFIRMED'] } },
+      data: { status: 'READY_FOR_PICKUP', lastUpdateAt: new Date() },
+    });
+    if (moved.count !== 1) throw wrongState('This LR was just changed by someone else. Reload and check it.');
     return number;
   });
   const ewayShown = eway ?? activeOf(trip.documents, 'EWAY_BILL')?.number ?? 'to follow';
@@ -101,6 +110,13 @@ export async function issueLr(
       { tripId: trip.id, reason: replaces.reason },
     );
   }
+  await tellShipper(trip.shipperId, {
+    kind: replaces ? NOTICE.LR_REISSUED : NOTICE.LR_ISSUED,
+    tripId: trip.id,
+    title: shortTitle(`${trip.number} ${replaces ? 'LR reissued' : 'LR issued'}: ${lrNumber}`),
+    body: replaces ? 'The earlier LR number is void.' : undefined,
+  });
+  await tellDriverLr(trip.driverId, trip, lrNumber);
   return lrNumber;
 }
 

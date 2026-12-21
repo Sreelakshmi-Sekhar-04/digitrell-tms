@@ -23,6 +23,8 @@ export interface ActionSelect {
   label: string;
   min: 1;
   options: { id: string; name: string; detail: string; note?: string; warn?: boolean; selected: boolean }[];
+  /** What the carriers asked have in common: a free truck and driver that day. `truck` only when the user named it; `leftOut` counts usual carriers with none free. */
+  free?: { truck: string | null; leftOut: number };
 }
 
 /** One-tap change of how the booking card sources carriers (Contract or Broadcast); the server re-prepares the card. */
@@ -72,6 +74,8 @@ export interface ToolContext {
   lastUserText?: string;
   /** Set by request_details when every required value is known: the values (form key to value) for the server to prepare directly. */
   autoPrepare?: Record<string, string | number>;
+  /** The one-step booking form: what is missing is suggested, never asked, and refusals are worded for the user. */
+  quick?: boolean;
   /** Set by the service when a prepare_ tool returned problems this turn: a form is then always shown, never skipped. */
   prepareRejected?: boolean;
   /** Set by request_details: the form to show the user (the turn then ends). */
@@ -91,6 +95,8 @@ export interface ToolError {
   error?: string;
   problems?: Record<string, unknown>[];
   fields?: Record<string, string>;
+  /** No carrier is free on the chosen day: the nearest days on which one is (YYYY-MM-DD, with a label), for tap choices. */
+  freeDays?: { date: string; label: string }[];
 }
 
 export interface PreparedAction {
@@ -124,8 +130,6 @@ export interface ActionDefinition {
   kind: string;
   title: string;
   confirmLabel: string;
-  /** Labels of summary lines shown on the card but not returned to the AI model. */
-  cardOnly?: string[];
   danger?: boolean;
   /** The prepare_<kind> tool the model calls. */
   tool: { name: string; description: string; parameters: Record<string, unknown>; label?: string };

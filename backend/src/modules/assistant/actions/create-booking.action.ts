@@ -8,15 +8,15 @@ import {
   recommendTruck,
   refreshVehicleMasters,
   truckTypeNames,
-  type TruckRecommendation,
 } from '../../masters/vehicle-type.service';
-import { insertTrip, laneInfo, previewBooking, readBooking, recordNewTrip, type ReadBooking } from '../../trips/booking.service';
-import { broadcastEligible } from '../../tender/sourcing.service';
+import { broadcastFree, insertTrip, laneInfo, previewBooking, readBooking, recordNewTrip, type ReadBooking } from '../../trips/booking.service';
+import { dayLabel, noFreeMessage } from '../../trips/availability.service';
 import { inr } from '../../../utils/format.utils';
 import { istToday } from '../../../utils/date.utils';
 import { buildForm } from '../assistant.forms';
 import type { ActionDefinition, ActionSelect, ActionSwitch, SummaryLine } from '../assistant.types';
 import { carrierNotes } from '../assistant.carrier-review';
+import { carriedBefore, learnedTrucks, quickPackages, type LearnedTruck } from '../assistant.learned';
 import { matchAddress, option, OPTION_LIMIT, str, where } from '../tools/booking.tools';
 import {
   availableModes,
@@ -39,7 +39,7 @@ import {
 } from '../assistant.booking';
 
 /** On the card only: the carriers' free-truck counts are not sent to the AI model (see action.tool.ts). */
-const AVAILABILITY_LABEL = 'Truck availability';
+
 
 /** The booking form's field names, so field errors read the way the model asks the user. */
 const FIELD_NAME: Record<string, string> = {
@@ -121,6 +121,16 @@ function readDimensions(raw: unknown) {
 /** true/false from a boolean or the words yes/no; `inferred` when the model said nothing. */
 const flagOf = (v: unknown, inferred: boolean) => (typeof v === 'boolean' ? v : /^(true|yes)$/i.test(str(v)) ? true : /^(false|no)$/i.test(str(v)) ? false : inferred);
 
+/** What the one-step form says beside a required answer that is missing or unknown. */
+const QUICK_MISSING: Record<string, string> = {
+  pickup: 'Choose a saved pickup address.',
+  drop: 'Choose a saved drop address.',
+  material: 'Enter the material.',
+  weight: 'Enter the weight.',
+  pickupAt: 'Choose the pickup date and time.',
+};
+const quickRefusal = (field: string, error: string) => ({ prepared: false as const, error, fields: { [field]: error } });
+
 /** The hour the truck is asked to report when the user gave a date only: shown on the card as a default. */
 const DEFAULT_REPORTING_TIME = '09:00';
 const MAX_BROADCAST_NAMES = 8;
@@ -131,12 +141,25 @@ const snapshotOf = (b: ReadBooking) =>
     ? `contract:${b.chosen.map((c) => `${c.id}@${c.rate}`).sort().join(',')}`
     : `broadcast:${(b.broadcast?.carriers ?? []).map((c) => c.carrierId).sort().join(",")}`;
 
+/**
+ * Stale when the carriers or rates differ from the card, except that carriers which have no free truck and driver any more
+ * are simply dropped (the booking says so); a carrier the card never showed, or a changed rate, still makes it stale.
+ */
+const driftedFrom = (b: ReadBooking, offerSnapshot: string | undefined) => {
+  const now = snapshotOf(b);
+  if (now === (offerSnapshot ?? null)) return false;
+  if (!offerSnapshot || offerSnapshot.split(':')[0] !== now.split(':')[0]) return true;
+  const was = new Set(offerSnapshot.slice(offerSnapshot.indexOf(':') + 1).split(',').filter(Boolean));
+  const current = now.slice(now.indexOf(':') + 1).split(',').filter(Boolean);
+  const busy = new Set(b.leftOut.map((c) => c.id));
+  return current.some((t) => !was.has(t)) || [...was].some((t) => !current.includes(t) && !busy.has(t.split('@')[0]!));
+};
+
 /** Shipper: book a shipment. Same validation, sourcing and audit as the booking screen. */
 export const createBookingAction: ActionDefinition = {
   kind: 'CREATE_BOOKING',
   title: 'New booking',
   confirmLabel: 'Confirm booking',
-  cardOnly: [AVAILABILITY_LABEL],
   tool: {
     name: 'prepare_booking',
     label: 'Preparing the booking',
@@ -150,6 +173,8 @@ export const createBookingAction: ActionDefinition = {
   },
 
   async prepare(ctx, args) {
+    // One-step booking (kept with the card, so a re-prepared card follows the same rules): suggest, never ask.
+    const quick = ctx.quick === true || args.quick === true;
     const pickupText = str(args.pickup);
     const dropText = str(args.drop);
     const addresses = await prisma.address.findMany({ where: { companyId: ctx.companyId, isActive: true } });
@@ -174,6 +199,8 @@ export const createBookingAction: ActionDefinition = {
     };
     const pickup = resolve('pickup', pickupText, 'DROP');
     const drop = resolve('drop', dropText, 'PICKUP');
+
+    if (quick && pickup && drop && pickup.id === drop.id) return quickRefusal('drop', 'Drop must differ from pickup.');
 
     // Weight: a number; the unit is tonnes unless the user chose another (shown beside the weight on the card and form).
     const weightRaw = args.weight ?? args.weightTonnes;
@@ -205,13 +232,19 @@ export const createBookingAction: ActionDefinition = {
     const temperature = str(args.temperature) || noted('Temperature');
     const hazardClass = str(args.hazardClass) || noted('Hazard class');
     const dimensions = readDimensions(args.dimensions);
-    if (refrigerated && !temperature)
+    if (!quick && refrigerated && !temperature)
       problems.push({ field: 'temperature', problem: 'This cargo needs temperature control. Ask the user for the temperature range to keep (for example 2-8 C). If it does not need it, call again with refrigerated=false.' });
-    if (hazardous && !hazardClass)
+    if (!quick && hazardous && !hazardClass)
       problems.push({ field: 'hazardClass', problem: 'This cargo looks hazardous. Ask the user for the hazard class or UN number. If it is not hazardous, call again with hazardous=false.' });
-    if (oversized && !dimensions)
+    if (!quick && oversized && !dimensions)
       problems.push({ field: 'dimensions', problem: 'This cargo looks oversized. Ask the user for the length, width and height of one package and the unit (cm, m or ft). If it is not oversized, call again with oversized=false.' });
-    if (problems.length) return { prepared: false, problems };
+    if (problems.length) {
+      if (!quick) return { prepared: false, problems };
+      const fields = Object.fromEntries(problems.map((p) => [p.field === 'pickupAt' ? 'reportingAt' : String(p.field), QUICK_MISSING[String(p.field)] ?? 'Check this detail.']));
+      return { prepared: false, error: Object.values(fields).join(' '), fields };
+    }
+    // Oversized goods are booked with their size, which the one step does not ask: the card says so instead.
+    const oversizedBooking = oversized && !(quick && !dimensions);
 
     // Shows the five-question form again with the reason in plain words (the server writes the sentence; the model adds nothing).
     const askAgain = async (title: string, why: string, v: { pickupAt: string | undefined; weight: number | undefined }) => {
@@ -244,6 +277,7 @@ export const createBookingAction: ActionDefinition = {
     const nowIst = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 16);
     // With an explicit reporting time (the guided booking) that is the time that must not be past; the pickup default is only a placeholder.
     if ((str(args.reportingAt) ? reportingAt : pickupAt) < nowIst) {
+      if (quick) return quickRefusal('reportingAt', 'That pickup time has already passed. Choose a later one.');
       const today = istToday();
       const when = pickupAt.slice(0, 10) === today ? 'today' : `on ${pickupAt.slice(0, 10)}`;
       const say = (iso: string) => {
@@ -261,6 +295,10 @@ export const createBookingAction: ActionDefinition = {
     if (bad || (!str(args.truckType) && weightKg > 0 && !recommendTruck(weightKg, { refrigerated, hazardous, oversized, dimensions }).suitable)) {
       const rec = recommendTruck(weightKg, { refrigerated, hazardous, oversized, dimensions });
       const biggest = rec.suitable ? '' : ` ${rec.reason}`;
+      if (quick) {
+        const over = weightKg > 0 && !rec.suitable;
+        return quickRefusal('weight', over ? `${weightLine(weight, unit)} is more than one truck can carry. ${rec.reason} Enter the weight for one truck.` : bad);
+      }
       const why =
         weightKg > 0
           ? `${weightLine(weight, unit)} is more than one truck can carry.${biggest || ` ${bad}`} Did you mean a different weight (for example if ${weight} was a count of ${material || 'packages'})? Tell me the weight for one truck, and any further trucks can be booked as separate loads.`
@@ -272,9 +310,9 @@ export const createBookingAction: ActionDefinition = {
     let truckType = str(args.truckType);
     let bodyType = str(args.bodyType);
     let fitWarning = '';
-    let recommended: Extract<TruckRecommendation, { suitable: true }> | undefined;
+    let learned: LearnedTruck | undefined;
     const laneFor = (truck: string) =>
-      laneInfo(ctx.companyId, { pickupAddressId: pickup!.id, dropAddressId: drop!.id, truckType: truck, pickupDate });
+      laneInfo(ctx.companyId, { pickupAddressId: pickup!.id, dropAddressId: drop!.id, truckType: truck, pickupDate, weightTonnes: weightKg / 1000 });
     let lane: Awaited<ReturnType<typeof laneInfo>>;
     if (truckType) {
       if (!truckTypeNames().includes(truckType))
@@ -284,22 +322,51 @@ export const createBookingAction: ActionDefinition = {
     } else {
       const rec = recommendTruck(weightKg, { refrigerated, hazardous, oversized, dimensions });
       if (!rec.suitable) return { prepared: false, error: `No suitable truck: ${rec.reason} Tell the user; do not name a truck type of your own.` };
-      recommended = rec;
-      bodyType ||= rec.bodyType ?? '';
-      // Every fitting truck in size order: the smallest one that has a carrier to ask on this route.
+      // The trucks this company usually books here come first, then every fitting truck in size order: the first with a carrier to ask.
+      const usual = await learnedTrucks(ctx.companyId, {
+        pickupAddressId: pickup!.id,
+        dropAddressId: drop!.id,
+        material,
+        weightKg,
+        fits: rec.fits.map((t) => t.name),
+      });
       truckType = rec.primary.name;
       lane = await laneFor(truckType);
-      for (const t of rec.fits) {
+      const order = [...usual.map((u) => rec.fits.find((t) => t.name === u.truckType)!), ...rec.fits.filter((t) => !usual.some((u) => u.truckType === t.name))];
+      for (const t of order) {
         const l = t.name === rec.primary.name ? lane : await laneFor(t.name);
         if (!l.ready || availableModes(l).length) {
           (truckType = t.name), (lane = l);
-          if (t.name !== rec.primary.name)
-            recommended = { ...rec, primary: t, reason: `${rec.primary.label} has no carrier on this route; larger than needed for ${weightLine(weight, unit)}` };
+          learned = usual.find((u) => u.truckType === t.name);
           break;
         }
       }
+      // None of them has a carrier: a truck this company already used here for such a load, with the capacity warning on the card.
+      if (quick && lane.ready && !availableModes(lane).length) {
+        for (const name of await carriedBefore(ctx.companyId, { pickupAddressId: pickup!.id, dropAddressId: drop!.id, weightKg })) {
+          if (!truckTypeNames().includes(name)) continue;
+          const l = await laneFor(name);
+          if (!availableModes(l).length) continue;
+          (truckType = name), (lane = l);
+          fitWarning = checkTruckFit(name, weightKg).warning ?? '';
+          break;
+        }
+      }
+      // What the goods need comes first (a reefer), then the body usually booked with that truck.
+      bodyType ||= rec.bodyType ?? (learned?.bodyType && bodyTypeNames().includes(learned.bodyType) ? learned.bodyType : '');
     }
     const modes = lane.ready ? availableModes(lane) : [];
+    // Carriers exist for the route but none has a free truck and driver that day: say so and offer the nearest free days.
+    if (lane.ready && !modes.length && lane.unavailable) {
+      const truckSaid = str(args.truckType) !== '' && !(Array.isArray(args.autoFilled) && args.autoFilled.includes('truckType'));
+      const text = noFreeMessage(truckSaid ? truckType : null, pickupDate, lane.unavailable.freeDays);
+      return {
+        prepared: false,
+        error: text,
+        fields: { reportingAt: text },
+        freeDays: lane.unavailable.freeDays.map((d) => ({ date: d, label: dayLabel(d) })),
+      };
+    }
     if (lane.ready && !modes.length) {
       // Which truck types the route does have carriers for, so the user can choose one of them.
       const served: string[] = [];
@@ -307,10 +374,19 @@ export const createBookingAction: ActionDefinition = {
         const l = await laneFor(name);
         if (l.ready && availableModes(l).length) served.push(name);
       }
+      if (quick) {
+        const route = `${pickup!.city} → ${drop!.city}`;
+        return quickRefusal(
+          str(args.truckType) ? 'truckType' : 'drop',
+          served.length
+            ? `No carrier is available for ${route} with ${str(args.truckType) ? truckType : `a truck that carries ${weightLine(weight, unit)}`} on that date. This route has carriers for: ${served.join(', ')}.`
+            : noCarrierMessage(route),
+        );
+      }
       return {
         prepared: false,
         error: served.length
-          ? `No carrier can be asked for ${pickup!.city} → ${drop!.city} with ${truckType ? (recommended ? 'any truck that fits' : truckType) : 'this truck'} on ${pickupDate}. This route has carriers for: ${served.join(', ')}. Tell the user and offer these truck types (check the weight fits).`
+          ? `No carrier can be asked for ${pickup!.city} → ${drop!.city} with ${str(args.truckType) || 'any truck that fits'} on ${pickupDate}. This route has carriers for: ${served.join(', ')}. Tell the user and offer these truck types (check the weight fits).`
           : noCarrierMessage(`${pickup!.city} → ${drop!.city}`),
       };
     }
@@ -333,9 +409,9 @@ export const createBookingAction: ActionDefinition = {
     const budget = Number(str(args.budget).replace(/[,₹\s]/g, ''));
 
     // Packages: the user's, else a suggestion.
-    const sug = await suggestPackages(ctx.companyId, material, weightKg);
     const qtyGiven = str(args.packageQty) !== '';
     const unitGiven = str(args.packageUnit) !== '';
+    const sug = !(qtyGiven && unitGiven) ? await quickPackages(ctx.companyId, material, weightKg) : await suggestPackages(ctx.companyId, material, weightKg);
     const packageQty = qtyGiven ? args.packageQty : sug.qty;
     const packageUnit = unitGiven ? str(args.packageUnit) : sug.unit;
 
@@ -353,7 +429,7 @@ export const createBookingAction: ActionDefinition = {
       pickupDate,
       truckType,
       ...(bodyType ? { bodyType } : {}),
-      ...(oversized ? { oversized: true } : {}),
+      ...(oversizedBooking ? { oversized: true } : {}),
       material,
       // The booking form takes a list of materials; the assistant books one.
       materials: [{ name: material, packageQty, packageUnit, ...(oversized && dimensions ? { dimensions } : {}) }],
@@ -374,30 +450,41 @@ export const createBookingAction: ActionDefinition = {
     } catch (e) {
       if (!(e instanceof HttpError)) throw e;
       if (!e.fields) return { prepared: false, error: e.message };
+      if (quick) return { prepared: false, error: Object.values(e.fields).join(' '), fields: Object.fromEntries(Object.entries(e.fields).map(([k, m]) => [FIELD_NAME[k] ?? k, m])) };
       const fields = Object.fromEntries(Object.entries(e.fields).map(([k, m]) => [FIELD_NAME[k] ?? k, m]));
       if (e.fields.reportingAt || e.fields.pickupDate) fields.pickupAt = 'Ask the user for a pickup date and time that is not in the past.';
       return { prepared: false, error: e.message, fields };
     }
 
-    const suggested = ' (suggested)';
+    // Goods that look special are never asked about in one step: the card says what to add, until the user writes a note.
+    const cargoCheck = userNotes
+      ? ''
+      : [
+          refrigerated && 'this looks temperature controlled, so add the temperature range in Notes',
+          hazardous && 'this looks hazardous, so add the hazard class or UN number in Notes',
+          oversized && !dimensions && 'this looks oversized, so add the package size in Notes',
+        ]
+          .filter(Boolean)
+          .join('; ')
+          .replace(/^t/, 'T');
+    // The truck, body and packages the server worked out (or took from a past trip) are for the carrier: the shipper's card
+    // shows them only when the user said them.
+    const autoFilled = Array.isArray(args.autoFilled) ? args.autoFilled : [];
+    const said = (key: string) => str(args[key]) !== '' && !autoFilled.includes(key);
     const lines: SummaryLine[] = [
       { label: 'Pickup', value: where(pickup!) },
       { label: 'Drop', value: where(drop!) },
       { label: 'Material', value: material },
-      // A reporting time given on its own (the guided steps) keeps its own line, so date and time can each be changed there.
-      ...(str(args.reportingAt)
-        ? [{ label: 'Pickup date', value: pickupDate }, { label: 'Reporting at', value: reportingAt.replace('T', ' ') }]
-        : [{ label: 'Pickup date', value: `${pickupAt.replace('T', ' ')}${timeDefault ? ` (default ${DEFAULT_REPORTING_TIME}; say if you want another time)` : ''}` }]),
+      // One line for the day and time the truck reports (the guided steps give the time on its own; it wins).
+      { label: 'Pickup date', value: `${(str(args.reportingAt) ? reportingAt : pickupAt).replace('T', ' ')}${timeDefault && !str(args.reportingAt) ? ' (default time)' : ''}` },
       { label: 'Weight', value: weightLine(weight, unit) },
-      recommended
-        ? {
-            label: 'Truck',
-            value: `${recommended.primary.label}${recommended.primary.capacity ? ` (${recommended.primary.capacity})` : ''}${suggested}: ${recommended.reason}. Name another truck type to change it.`,
-          }
-        : { label: 'Truck', value: body.truckType },
-      ...(fitWarning ? [{ label: 'Check truck', value: `${fitWarning} You can still confirm, or ask to change the truck.` }] : []),
-      ...(body.bodyType ? [{ label: 'Body type', value: body.bodyType }] : []),
-      { label: 'Packages', value: `${Number(packageQty)} ${packageUnit}${qtyGiven && unitGiven ? '' : `${suggested}: ${qtyGiven || unitGiven ? 'partly ' : ''}${sug.basis}`}` },
+      ...(said('truckType') ? [{ label: 'Truck', value: body.truckType }] : []),
+      ...(fitWarning ? [{ label: 'Check truck', value: `${fitWarning} You can still confirm, or ${quick ? 'choose another' : 'ask to change the'} truck.` }] : []),
+      ...(quick && cargoCheck ? [{ label: 'Check cargo', value: cargoCheck }] : []),
+      ...(body.bodyType && said('bodyType') ? [{ label: 'Body type', value: body.bodyType }] : []),
+      ...(said('packageQty') || said('packageUnit')
+        ? [{ label: 'Packages', value: `${Number(packageQty)} ${packageUnit}` }]
+        : []),
       ...(oversized && dimensions ? [{ label: 'Package size', value: `${dimensions.length} x ${dimensions.width} x ${dimensions.height} ${dimensions.unit}` }] : []),
     ];
     const optional: [string, string][] = [
@@ -408,15 +495,13 @@ export const createBookingAction: ActionDefinition = {
       ['Budget', body.budget ? `₹${body.budget.toLocaleString('en-IN')}` : ''],
     ];
     for (const [label, value] of optional) if (value) lines.push({ label, value });
-    // What is known about free trucks right now; informs the card, is not part of what Confirm re-checks.
-    lines.push({ label: AVAILABILITY_LABEL, value: preview.availability.text });
     let offerSnapshot: string;
     // The carriers the booking would go to, each with a one-line review from this shipper's own history; the user can untick any.
     let options: { id: string; name: string; detail: string }[];
     if ('offeredTo' in preview) {
       lines.push({
         label: 'Carrier search',
-        value: `Contract${modeAuto ? suggested : ''}: offered at the contract rate, first to accept wins.${modeNote ? ` ${modeNote}` : ''}${modeAuto && modes.includes('BROADCAST') ? ' Say "make it broadcast" to ask for quotes instead.' : ''}`,
+        value: `Contract: first carrier to accept gets it.${modeNote ? ` ${modeNote}` : ''}`,
       });
       options = preview.offeredTo.map((c) => ({
         id: c.id,
@@ -428,9 +513,9 @@ export const createBookingAction: ActionDefinition = {
       const respond = 'respondHours' in preview ? preview.respondHours : (hours ?? 0);
       lines.push({
         label: 'Carrier search',
-        value: `Broadcast${modeAuto ? suggested : ''}: carriers quote within ${windowLabel(respond)} and you choose; nothing is awarded automatically.${modeNote ? ` ${modeNote}` : ''}`,
+        value: `Broadcast: carriers quote within ${windowLabel(respond)}, you choose.${modeNote ? ` ${modeNote}` : ''}`,
       });
-      const eligible = await broadcastEligible(ctx.companyId, pickup!.city, drop!.city, truckType, pickupDate);
+      const eligible = await broadcastFree(ctx.companyId, pickup!.city, drop!.city, truckType, pickupDate, weightKg / 1000);
       options = eligible.carriers.map((c) => ({ id: c.carrierId, name: c.carrierName, detail: 'will be asked for a quote' }));
       offerSnapshot = `broadcast:${eligible.carriers.map((c) => c.carrierId).sort().join(',')}`;
     }
@@ -440,22 +525,23 @@ export const createBookingAction: ActionDefinition = {
       label: 'Carriers to ask',
       min: 1,
       options: options.map((o) => ({ ...o, ...(reviews.get(o.id) ?? {}), selected: true })),
+      free: { truck: said('truckType') ? truckType : null, leftOut: lane.leftOut },
     };
     // One-tap switch to the other way of finding carriers, offered only when it has carriers (the server re-prepares the card).
     let alt: ActionSwitch | undefined;
     if (mode === 'CONTRACT') {
-      const b = await broadcastEligible(ctx.companyId, pickup!.city, drop!.city, truckType, pickupDate);
+      const b = await broadcastFree(ctx.companyId, pickup!.city, drop!.city, truckType, pickupDate, weightKg / 1000);
       if (b.carriers.length) alt = { mode: 'BROADCAST', label: 'Make it broadcast' };
     } else if (modes.includes('CONTRACT') && lane.contract.carriers.length) alt = { mode: 'CONTRACT', label: 'Use contract rates' };
     // What re-preparing needs: the same arguments, with the pickup time already resolved to an exact time.
-    const keep = { ...args, pickupAt };
+    const keep = { ...args, pickupAt, ...(quick ? { quick: true } : {}) };
     return { payload: body, lines, offerSnapshot, select, args: keep, ...(alt ? { switch: alt } : {}) };
   },
 
   /** The date, contracts or addresses may have changed since the card was shown: the carriers and rates must be the same. */
   async stale(ctx, payload, offerSnapshot) {
     const b = await readBooking(payload, ctx.companyId, { reportingRequired: true, sourcing: true });
-    return snapshotOf(b) !== (offerSnapshot ?? null);
+    return driftedFrom(b, offerSnapshot);
   },
 
   /** `selected` = the carrier ids the user left ticked on the card (undefined = all, as before). Only they get the offer or invite. */
@@ -488,7 +574,7 @@ export const createBookingAction: ActionDefinition = {
     const trip = await insertTrip(booking, { id: ctx.user.id, companyId: ctx.companyId }, tx);
     const label = (l: { id: string; name: string }[]) => l.map((c) => `${c.name} (${c.id})`).join(', ');
     return {
-      result: { message: `Booked ${trip.number}`, href: `/shipments/${trip.id}`, tripId: trip.id, tripNumber: trip.number },
+      result: { message: `Booked ${trip.number}${booking.leftOutUsual ? `. ${booking.leftOutUsual} usual ${booking.leftOutUsual === 1 ? 'carrier was' : 'carriers were'} left out: no free truck or driver that day.` : ''}`, href: `/shipments/${trip.id}`, tripId: trip.id, tripNumber: trip.number },
       // Audits and the first carrier's notification: the trip exists and is never undone. The audit records who was asked and who was unticked.
       afterCommit: (meta) =>
         recordNewTrip(trip, booking, ctx.user.id, 'assistant', {

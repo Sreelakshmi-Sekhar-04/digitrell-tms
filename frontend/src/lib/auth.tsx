@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError, tokenStore } from '@/lib/api';
+import { loginBody } from '@/utils/auth.utils';
 import type { SessionUser } from '@/types/auth.types';
 
 type Status = 'loading' | 'signed-in' | 'signed-out';
@@ -9,7 +10,8 @@ type Status = 'loading' | 'signed-in' | 'signed-out';
 interface AuthState {
   status: Status;
   user: SessionUser | null;
-  login: (email: string, password: string) => Promise<SessionUser>;
+  /** `identifier` is an email or a mobile number. */
+  login: (identifier: string, password: string) => Promise<SessionUser>;
   logout: () => Promise<void>;
   adoptSession: (token: string, user: SessionUser) => void;
 }
@@ -37,10 +39,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (identifier: string, password: string) => {
     const res = await api<{ token: string; user: SessionUser }>('/auth/login', {
       method: 'POST',
-      json: { email, password },
+      json: loginBody(identifier, password),
     });
     tokenStore.set(res.token);
     setUser(res.user);

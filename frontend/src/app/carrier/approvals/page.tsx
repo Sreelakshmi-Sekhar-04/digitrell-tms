@@ -5,6 +5,7 @@ import type { CarrierApproval } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
 import { ApprovalCard } from '@/components/carrier/ApprovalCard';
+import { DriverRequests } from '@/components/carrier/DriverRequests';
 
 /** Carrier approvals inbox. Quote requests are accepted or passed on the shipment itself; invoices and driver advances above your limits appear here; fixes and overrides join later. */
 export default function CarrierApprovalsPage() {
@@ -14,6 +15,7 @@ export default function CarrierApprovalsPage() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title="Approvals" subtitle="Invoices and driver advances waiting for the owner or accounts appear here." />
+      <DriverRequests />
       {res.loading && !res.data ? (
         <Skeleton />
       ) : res.error ? (

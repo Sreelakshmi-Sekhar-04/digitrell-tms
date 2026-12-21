@@ -118,6 +118,8 @@ export interface BookingPreview {
   respondBy: string;
   budget: number | null;
   warnings: { code: 'OVER_BUDGET'; budget?: number; carriers: string[] }[];
+  /** Usual carriers left out because they have no free truck and driver that day. */
+  leftOut?: number;
   /** Free trucks at the carriers being asked, for the chosen truck type and day. */
   availability?: { carriers: { id: string; name: string; fleet: FleetState; freeCount: number | null }[]; text: string };
   /** CONTRACT */
@@ -133,10 +135,15 @@ export interface BookingPreview {
 export interface LaneInfo {
   ready: boolean;
   route?: { origin: string; destination: string; truckType: string };
-  contract: { carriers: ContractCarrier[] };
+  /** `unfree`: contract carriers left out because they have no free truck and driver on the day. */
+  contract: { carriers: ContractCarrier[]; unfree?: string[]; away?: string[] };
   broadcast: { count: number; contractCount: number; notJoined: number };
   noContractRate?: boolean;
   message?: string | null;
+  /** Usual carriers left out: no free truck or driver on the day. */
+  leftOut?: number;
+  /** Carriers exist for the route but none is free that day: the message and the nearest free days (YYYY-MM-DD). */
+  unavailable?: { message: string; freeDays: string[] } | null;
 }
 /** The trip a confirmed booking returns. */
 export interface BookedTrip {
@@ -150,6 +157,7 @@ export interface BookedTrip {
   /** BROADCAST */
   carriersInvited?: number;
   notJoined?: number;
+  leftOut?: number;
 }
 
 /** Units the booking form accepts for weight. */

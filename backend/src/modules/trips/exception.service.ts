@@ -3,11 +3,14 @@ import { prisma } from '../../lib/prisma';
 import { HttpError, badRequest, forbidden, notFound } from '../../errors/http-error';
 import { fromRow, materialSummary, sameMaterials, toMaterialRows, type MaterialInput } from './material.mapper';
 import { inr } from '../../utils/format.utils';
+import { IST_TIME_ZONE } from '../../constants/time.constants';
 import type { ShipperActor } from './trip.types';
 import { toNumber } from '../../utils/number.utils';
 import { loadTrip, restartOffers, type TripFull } from '../tender/tender.service';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from './trip.tx';
-import { notifyCarrier, notifyOfferToCarrier } from '../notifications/notification.service';
+import { notifyCarrier, notifyOfferToCarrier, shortTitle, tellShipper } from '../notifications/notification.service';
+import { NOTICE } from '../notifications/notification.kinds';
+import { tellDriverCancelled, tellDriverRescheduled } from '../notifications/driver-notice';
 
 /*
  * Phase 5: when things don't go to plan (BRD §4.9, §5 "On hold" / "Cancelled", §6 Bids).
@@ -67,6 +70,19 @@ export function cancelPreview(trip: TripFull, role: string) {
   return { allowed: true, roleOnly: false, reason: null, consequences: c };
 }
 
+const etaText = (d: Date | string) =>
+  new Date(d).toLocaleString('en-GB', { timeZone: IST_TIME_ZONE, dateStyle: 'medium', timeStyle: 'short' });
+
+/** The shipper hears of a fix; one that costs them money waits for their decision. */
+async function tellFixProposed(trip: { id: string; number: string; shipperId: string }, p: Proposal, title?: string) {
+  await tellShipper(trip.shipperId, {
+    kind: NOTICE.FIX_PROPOSED,
+    tripId: trip.id,
+    title: shortTitle(title ?? `${trip.number} fix proposed: ${p.label}`),
+    body: needsShipper(p) ? `Extra cost ${inr(p.extraCost)}: your approval is needed.` : 'No extra cost to you.',
+  });
+}
+
 /** Cancel: the state change for a caller's own transaction. `after` audits and tells the carrier. */
 export async function cancelTripTx(
   db: Db,
@@ -122,6 +138,7 @@ export async function cancelTripTx(
         title: `${trip.number} was cancelled by the shipper`,
         body: reason,
       });
+    await tellDriverCancelled(trip.driverId, trip);
   };
 }
 
@@ -216,6 +233,39 @@ export async function editBookingTx(db: Db, tripId: string, shipperId: string, a
         { changes: Object.keys(e), requoted: restart },
         { tripId: trip.id },
       );
+      // The awarded carrier, or carriers holding an offer that was not rebuilt. Notes and reference stay internal.
+      const changed = [
+        dateChanged && 'pickup date',
+        e.weightTonnes !== undefined &&
+          loadChanged &&
+          Math.round(e.weightTonnes * 1000) !== toNumber(trip.weightKg) &&
+          'weight',
+        e.materials !== undefined && loadChanged && 'cargo',
+        e.oversized !== undefined && e.oversized !== trip.oversized && 'oversized flag',
+        e.receiverContact !== undefined && e.receiverContact !== trip.receiverContact && 'receiver contact',
+      ].filter(Boolean) as string[];
+      if (dateChanged && trip.driverId) await tellDriverRescheduled(trip.driverId, { ...trip, pickupDate: new Date(`${e.pickupDate}T00:00:00.000Z`) });
+      if (changed.length) {
+        const holders = trip.carrierId
+          ? [trip.carrierId]
+          : restart
+            ? []
+            : trip.quotes.filter((q) => ['REQUESTED', 'QUOTED'].includes(q.status)).map((q) => q.carrierId);
+        const body = [
+          dateChanged ? `New pickup date ${e.pickupDate}.` : null,
+          e.weightTonnes !== undefined && changed.includes('weight') ? `Weight now ${e.weightTonnes} t.` : null,
+          `Changed: ${changed.join(', ')}.`,
+        ]
+          .filter(Boolean)
+          .join(' ');
+        for (const h of holders)
+          await notifyCarrier(h, {
+            kind: NOTICE.BOOKING_EDITED,
+            tripId: trip.id,
+            title: shortTitle(`${trip.number} booking changed: ${changed.join(', ')}`),
+            body,
+          });
+      }
     },
   };
 }
@@ -351,6 +401,12 @@ export async function reportExceptionTx(
           { description, newEta: proposal?.newEta ?? null },
           { tripId: trip.id },
         );
+        await tellShipper(trip.shipperId, {
+          kind: NOTICE.TRIP_DELAYED,
+          tripId: trip.id,
+          title: shortTitle(`${trip.number} delayed${proposal?.newEta ? `: new ETA ${etaText(proposal.newEta)}` : ''}`),
+          body: description,
+        });
       },
     };
   }
@@ -362,13 +418,27 @@ export async function reportExceptionTx(
     after: async (meta?: AuditMeta) => {
       const audit = auditWith(meta);
       await audit(by, 'EXCEPTION_REPORTED', { kind, description }, { tripId: trip.id });
-      if (proposal)
+      // With a fix attached, the one FIX_PROPOSED notice below covers both.
+      if (!proposal)
+        await tellShipper(trip.shipperId, {
+          kind: NOTICE.TRIP_ON_HOLD,
+          tripId: trip.id,
+          title: shortTitle(`${trip.number} on hold: ${kind.toLowerCase().replace(/_/g, ' ')}`),
+          body: description,
+        });
+      if (proposal) {
         await audit(
           by,
           'FIX_PROPOSED',
           { label: proposal.label, extraCost: proposal.extraCost, payer: proposal.payer },
           { tripId: trip.id },
         );
+        await tellFixProposed(
+          trip,
+          proposal,
+          `${trip.number} on hold (${kind.toLowerCase().replace(/_/g, ' ')}): ${proposal.label}`,
+        );
+      }
     },
   };
 }
@@ -402,6 +472,7 @@ export async function proposeFixTx(
       { label: proposal.label, extraCost: proposal.extraCost, payer: proposal.payer },
       { tripId: trip.id },
     );
+    await tellFixProposed(trip, proposal);
   };
 }
 
@@ -502,6 +573,16 @@ export async function resolveExceptionTx(
       { label: p?.label ?? null, truck: d.truckNumber },
       { tripId: ex.tripId },
     );
+    const t = await prisma.trip.findUnique({
+      where: { id: ex.tripId },
+      select: { number: true, shipperId: true, eta: true },
+    });
+    await tellShipper(t?.shipperId, {
+      kind: NOTICE.TRIP_RESUMED,
+      tripId: ex.tripId,
+      title: shortTitle(`${t?.number} back on the road${t?.eta ? `: ETA ${etaText(t.eta)}` : ''}`),
+      body: d.truckNumber ? `Now on ${d.truckNumber}.` : undefined,
+    });
   };
 }
 

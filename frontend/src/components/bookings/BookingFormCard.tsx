@@ -6,6 +6,7 @@ import { RadioCards } from '@/components/ui/Choice';
 import { PlacesSection, TimingSection, PICKUP_ID, type SectionProps } from '@/components/bookings/RouteSection';
 import { BudgetSection, CargoSection } from '@/components/bookings/LoadSection';
 import { ReceiverSection } from '@/components/bookings/ReceiverSection';
+import { NoFreeDays } from '@/components/bookings/NoFreeDays';
 import { OfferOrder } from '@/components/bookings/OfferOrder';
 import { TruckSuggestions } from '@/components/bookings/TruckSuggestions';
 import { BookingGroup } from '@/components/bookings/BookingGroup';
@@ -39,6 +40,9 @@ interface Props extends SectionProps {
   /** The form was filled from a draft or a recent shipment before a method was chosen. */
   filledNote: boolean;
   formError: { message: string; noRate?: boolean } | null;
+  /** No carrier is free on the chosen day: the sentence and the nearest days that have one. */
+  noFree: { message: string; days: string[] } | null;
+  onPickDay: (day: string) => void;
   isLogisticsHead: boolean;
   showMore: boolean;
   onToggleMore: () => void;
@@ -81,6 +85,8 @@ export function BookingFormCard({
   waiting,
   filledNote,
   formError,
+  noFree,
+  onPickDay,
   isLogisticsHead,
   showMore,
   onToggleMore,
@@ -113,6 +119,12 @@ export function BookingFormCard({
             )}
             {formError.noRate && !isLogisticsHead && <> Ask your logistics head to add a rate card.</>}
           </div>
+        )}
+        {noFree && <NoFreeDays message={noFree.message} days={noFree.days} onPick={onPickDay} />}
+        {!noFree && !!laneInfo?.leftOut && (
+          <p role="status" data-testid="left-out-note" className="rounded-xl bg-[#FFF8EC] px-4 py-3 text-sm font-semibold text-[#6B4300]">
+            {laneInfo.leftOut} usual {laneInfo.leftOut === 1 ? 'carrier has' : 'carriers have'} no free truck or driver that day.
+          </p>
         )}
         {filledNote && !mode && (
           <p role="status" data-testid="filled-note" className="rounded-xl bg-brand-soft px-4 py-3 text-sm text-ink-soft">

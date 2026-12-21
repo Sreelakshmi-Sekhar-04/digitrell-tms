@@ -14,8 +14,11 @@ import {
   type Proposal,
 } from '../../trips/exception.service';
 import type { Actor } from '../../../types/auth.types';
+import { fixAllowance } from './settlement.service';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../../trips/trip.tx';
 import { busyIds, complianceIssues } from './assignment.service';
+import { tellDriverAssigned, tellDriverOff } from '../../notifications/driver-notice';
+import { remainingWindow } from '../fleet/occupancy';
 
 /**
  * Carrier phase 5: on the road. The Traffic Manager records the driver's steps from the load page (plan §7.6).
@@ -27,10 +30,17 @@ import { busyIds, complianceIssues } from './assignment.service';
 type EventType = (typeof TRACKING_EVENTS)[number];
 const wrongState = (code: string, m: string) => new HttpError(409, code, m);
 
-async function ownTrip(tripId: string, carrierId: string, db: Db = prisma) {
+/**
+ * The carrier's own trip. For a driver's call (`driverId`) the trip must also be assigned to that driver; the row is
+ * locked first, so a reassignment cannot slip in between this check and the update in the same transaction.
+ */
+async function ownTrip(tripId: string, carrierId: string, db: Db = prisma, driverId?: string) {
+  if (driverId) await db.$queryRaw`SELECT id FROM "Trip" WHERE id = ${tripId} FOR UPDATE`;
   const trip = await loadTrip(tripId, undefined, db);
-  if (trip.carrierId !== carrierId)
-    throw notFound('That shipment no longer exists, or it is not assigned to your company.');
+  if (trip.carrierId !== carrierId || (driverId && trip.driverId !== driverId))
+    throw notFound(
+      driverId ? 'That shipment is not assigned to you.' : 'That shipment no longer exists, or it is not assigned to your company.',
+    );
   return trip;
 }
 
@@ -86,8 +96,8 @@ export async function eventTimeline(tripId: string) {
 export type EventInput = { type: EventType; location: string | null; eta: Date | null };
 
 /** The checks of a driver step (order, needed location or ETA), with nothing written. */
-export async function planEvent(tripId: string, carrierId: string, d: EventInput, db: Db = prisma) {
-  const trip = await ownTrip(tripId, carrierId, db);
+export async function planEvent(tripId: string, carrierId: string, d: EventInput, db: Db = prisma, driverId?: string) {
+  const trip = await ownTrip(tripId, carrierId, db, driverId);
   const flags = (await trackFlags([trip.id], db)).get(trip.id) ?? { pickup: false, drop: false };
   let location = d.location;
   if (d.type === 'REACHED_PICKUP') {
@@ -116,22 +126,23 @@ export async function recordEventTx(
   carrierId: string,
   by: Actor,
   d: EventInput,
+  driverId?: string,
 ): Promise<After> {
-  const { trip, location, eta } = await planEvent(tripId, carrierId, d, db);
+  const { trip, location, eta } = await planEvent(tripId, carrierId, d, db, driverId);
   const after = await trackingEventTx(db, trip.id, d.type, location, eta, by.id);
   if (d.type === 'LOADED' && !trip.promisedEta && !d.eta && trip.eta)
     await db.trip.update({ where: { id: trip.id }, data: { promisedEta: trip.eta } });
   return after;
 }
 
-export const recordEvent = (tripId: string, carrierId: string, by: Actor, d: EventInput) =>
-  inTx((db) => recordEventTx(db, tripId, carrierId, by, d));
+export const recordEvent = (tripId: string, carrierId: string, by: Actor, d: EventInput, driverId?: string) =>
+  inTx((db) => recordEventTx(db, tripId, carrierId, by, d, driverId));
 
 export type DeliveredInput = { goodQty: number; damagedQty: number; remarks: string | null };
 
 /** The checks of the delivery (reached drop, units entered), with nothing written. */
-export async function checkDelivered(tripId: string, carrierId: string, d: DeliveredInput, db: Db = prisma) {
-  const trip = await ownTrip(tripId, carrierId, db);
+export async function checkDelivered(tripId: string, carrierId: string, d: DeliveredInput, db: Db = prisma, driverId?: string) {
+  const trip = await ownTrip(tripId, carrierId, db, driverId);
   if (trip.status === 'IN_TRANSIT') {
     const flags = (await trackFlags([trip.id], db)).get(trip.id);
     if (!flags?.drop) throw wrongState('OUT_OF_ORDER', 'Record “Reached drop” before delivery.');
@@ -149,13 +160,17 @@ export async function markDeliveredTx(
   carrierId: string,
   by: Actor,
   d: DeliveredInput,
+  driverId?: string,
 ): Promise<After> {
-  const trip = await checkDelivered(tripId, carrierId, d, db);
-  return deliveredTx(db, trip.id, d, by.id);
+  const trip = await checkDelivered(tripId, carrierId, d, db, driverId);
+  const after = await deliveredTx(db, trip.id, d, by.id);
+  // The driver's pay for this trip is fixed here, in the same transaction as the delivery.
+  await fixAllowance(db, trip.id);
+  return after;
 }
 
-export const markDelivered = (tripId: string, carrierId: string, by: Actor, d: DeliveredInput) =>
-  inTx((db) => markDeliveredTx(db, tripId, carrierId, by, d));
+export const markDelivered = (tripId: string, carrierId: string, by: Actor, d: DeliveredInput, driverId?: string) =>
+  inTx((db) => markDeliveredTx(db, tripId, carrierId, by, d, driverId));
 
 // ---------- problems on the road ----------
 
@@ -187,13 +202,15 @@ async function swapTarget(
   if (!driver) throw badRequest('Pick one of your drivers.', { driverId: 'Pick one of your drivers.' });
   if (!truck.isActive) throw badRequest('That truck is deactivated.', { truckId: 'That truck is deactivated.' });
   if (!driver.isActive) throw badRequest('That driver is deactivated.', { driverId: 'That driver is deactivated.' });
-  const busy = await busyIds(carrierId, trip.id, db);
+  const busy = await busyIds(carrierId, trip.id, db, remainingWindow(trip));
   if (busy.truck.has(truck.id))
     throw new HttpError(
       409,
       'TRUCK_BUSY',
       `${formatTruckNumber(truck.number)} is already on ${busy.truck.get(truck.id)}.`,
     );
+  if (busy.leave.has(driver.id))
+    throw new HttpError(409, 'DRIVER_ON_LEAVE', `${driver.name} is on leave ${busy.leave.get(driver.id)!.text}.`);
   if (busy.driver.has(driver.id))
     throw new HttpError(409, 'DRIVER_BUSY', `${driver.name} is already on ${busy.driver.get(driver.id)}.`);
   const issues = complianceIssues(truck, driver, trip.truckType);
@@ -275,8 +292,9 @@ export async function reportProblemTx(
   carrierId: string,
   by: Actor,
   d: { kind: (typeof EXCEPTION_KINDS)[number]; description: string; proposal: ProposalInput | null },
+  driverId?: string,
 ): Promise<{ exceptionId: string; after: After }> {
-  const trip = await ownTrip(tripId, carrierId, db);
+  const trip = await ownTrip(tripId, carrierId, db, driverId);
   const queued: After[] = [];
   const proposal = d.proposal ? await toProposal(trip, carrierId, by, d.proposal, db, queued) : null;
   const r = await reportExceptionTx(db, trip.id, d.kind, d.description, proposal, by.id);
@@ -288,8 +306,9 @@ export async function reportProblem(
   carrierId: string,
   by: Actor,
   d: { kind: (typeof EXCEPTION_KINDS)[number]; description: string; proposal: ProposalInput | null },
+  driverId?: string,
 ) {
-  return (await inTxValue((db) => reportProblemTx(db, tripId, carrierId, by, d))).exceptionId;
+  return (await inTxValue((db) => reportProblemTx(db, tripId, carrierId, by, d, driverId))).exceptionId;
 }
 
 async function ownException(exceptionId: string, carrierId: string, db: Db = prisma) {
@@ -366,6 +385,12 @@ export async function resumeTripTx(
         driverPhone: p.swap.driverPhone,
       },
     });
+    if (trip.driverId !== p.swap.driverId)
+      return async (meta) => {
+        await after(meta);
+        await tellDriverOff(trip.driverId, trip);
+        await tellDriverAssigned(p.swap!.driverId, trip, p.swap!.truckNumber);
+      };
   }
   return after;
 }
@@ -381,22 +406,39 @@ export type PodInput = {
   photoUrl: string | null;
   remarks: string | null;
   photo?: { data: Buffer; ext: string; mimeType: string; fileName: string };
+  /** A driver's photo is never QR-checked here: the flag stays false so a person reviews the POD. */
+  unverified?: boolean;
 };
 
 /** The checks of a POD upload (delivered, none yet) and whether the LR number matches, with nothing written. */
-export async function checkPod(tripId: string, carrierId: string, lrNumber: string, db: Db = prisma) {
-  const trip = await ownTrip(tripId, carrierId, db);
+export async function checkPod(
+  tripId: string,
+  carrierId: string,
+  lrNumber: string,
+  db: Db = prisma,
+  driverId?: string,
+  unverified = false,
+) {
+  const trip = await ownTrip(tripId, carrierId, db, driverId);
   if (trip.status !== 'DELIVERED') throw wrongState('WRONG_STATE', 'A POD can be uploaded once the shipment is delivered.');
   if (trip.documents.some((x) => x.kind === 'POD' && !x.isVoid))
     throw wrongState('DUPLICATE', 'The POD is already uploaded and with the shipper.');
   const lr = trip.documents.find((x) => x.kind === 'LR' && !x.isVoid);
   const matched =
+    !unverified &&
     !!lr?.number && lr.number.replace(/\s+/g, '').toLowerCase() === lrNumber.replace(/\s+/g, '').toLowerCase();
   return { trip, matched };
 }
 
-export async function uploadPodTx(db: Db, tripId: string, carrierId: string, by: Actor, d: PodInput): Promise<After> {
-  const { trip, matched } = await checkPod(tripId, carrierId, d.lrNumber, db);
+export async function uploadPodTx(
+  db: Db,
+  tripId: string,
+  carrierId: string,
+  by: Actor,
+  d: PodInput,
+  driverId?: string,
+): Promise<After> {
+  const { trip, matched } = await checkPod(tripId, carrierId, d.lrNumber, db, driverId, d.unverified);
   if (!d.photo)
     return podReceivedTx(db, trip.id, { qrMatched: matched, remarks: d.remarks, photoUrl: d.photoUrl }, by.id);
   // The photo is stored first; if the POD itself is refused the stored file is removed again.
@@ -428,8 +470,8 @@ export async function uploadPodTx(db: Db, tripId: string, carrierId: string, by:
   }
 }
 
-export const uploadPod = (tripId: string, carrierId: string, by: Actor, d: PodInput) =>
-  inTx((db) => uploadPodTx(db, tripId, carrierId, by, d));
+export const uploadPod = (tripId: string, carrierId: string, by: Actor, d: PodInput, driverId?: string) =>
+  inTx((db) => uploadPodTx(db, tripId, carrierId, by, d, driverId));
 
 export async function respondClaimTx(
   db: Db,

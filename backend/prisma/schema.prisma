@@ -249,6 +249,9 @@ model User {
   // One-time link token for an invited user to set a password.
   inviteToken            String?                 @unique
   inviteExpiresAt        DateTime?
+  // A DRIVER login belongs to exactly one fleet driver (one login per driver). Null for every other user.
+  driverId               String?                 @unique
+  driver                 Driver?                 @relation(fields: [driverId], references: [id])
   sessions               Session[]
   assistantConversations AssistantConversation[]
   assistantActions       AssistantAction[]
@@ -330,13 +333,44 @@ model Driver {
   upiVerifiedAt  DateTime?
   pendingUpiId   String?
   pendingUpiById String?
+  // What the carrier pays this driver for each delivered trip (their pay). Set per driver by the carrier.
+  tripAllowance  Decimal?           @db.Decimal(10, 2)
   isActive       Boolean            @default(true)
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @default(now()) @updatedAt
   advances       DriverAdvance[]
   settlements    DriverSettlement[]
+  leaves         DriverLeave[]
+  expenses       DriverExpense[]
+  // The driver's app login, when invited.
+  user           User?
 
   @@index([carrierId])
+}
+
+// Days a driver is away (leave): not offered for any load picking up in the window. Cancelled, never deleted.
+model DriverLeave {
+  id           String    @id @default(cuid())
+  carrierId    String
+  driverId     String
+  driver       Driver    @relation(fields: [driverId], references: [id])
+  // Whole days, inclusive at both ends.
+  fromDate     DateTime  @db.Date
+  toDate       DateTime  @db.Date
+  reason       String?
+  createdById  String
+  createdAt    DateTime  @default(now())
+  cancelledAt  DateTime?
+  // PENDING | APPROVED | REJECTED. Only APPROVED leave blocks the driver for loads.
+  status       String    @default("APPROVED")
+  // DRIVER | CARRIER
+  requestedBy  String    @default("CARRIER")
+  decidedById  String?
+  decidedAt    DateTime?
+  rejectReason String?
+
+  @@index([carrierId, driverId, fromDate])
+  @@index([carrierId, status])
 }
 
 // A carrier's agreed rates for one shipper: one card per shipper and carrier, one line per
@@ -482,12 +516,17 @@ model Trip {
   invoices          Invoice[]
   driverAdvances    DriverAdvance[]
   driverSettlements DriverSettlement[]
+  driverExpenses    DriverExpense[]
   exceptions        TripException[]
+  assistantMessages AssistantMessage[]
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
   @@index([shipperId, status])
   @@index([shipperId, createdAt])
+  @@index([carrierId, status])
+  @@index([driverId, status])
+  @@index([truckId])
 }
 
 // One cargo line on a trip: what, how many packages, and optional per-package dimensions.
@@ -539,6 +578,7 @@ model Quote {
   createdAt        DateTime  @default(now())
 
   @@unique([tripId, carrierId])
+  @@index([carrierId, status])
 }
 
 model Document {
@@ -604,6 +644,7 @@ model Invoice {
   updatedAt      DateTime  @updatedAt
 
   @@index([tripId])
+  @@index([carrierId])
 }
 
 model Approval {
@@ -618,6 +659,8 @@ model Approval {
   reason     String?
   decidedAt  DateTime?
   createdAt  DateTime       @default(now())
+
+  @@index([tripId])
 }
 
 model AuditLog {
@@ -628,6 +671,8 @@ model AuditLog {
   reason    String?
   data      Json?
   createdAt DateTime @default(now())
+
+  @@index([tripId])
 }
 
 // A problem on the road (BRD §4.9): breakdown, accident or delay, with the fix the agent proposes.
@@ -705,37 +750,45 @@ model DriverAdvance {
 
 // The end-of-trip account with the driver: balance = advances - expenses (negative: the carrier owes the driver).
 model DriverSettlement {
-  id           String          @id @default(cuid())
-  carrierId    String
-  tripId       String
-  trip         Trip            @relation(fields: [tripId], references: [id])
-  driverId     String
-  driver       Driver          @relation(fields: [driverId], references: [id])
-  advanceTotal Decimal         @default(0) @db.Decimal(12, 2)
-  expenseTotal Decimal         @default(0) @db.Decimal(12, 2)
-  balance      Decimal         @default(0) @db.Decimal(12, 2)
+  id               String          @id @default(cuid())
+  carrierId        String
+  tripId           String
+  trip             Trip            @relation(fields: [tripId], references: [id])
+  driverId         String
+  driver           Driver          @relation(fields: [driverId], references: [id])
+  // The driver's pay for this trip, copied from Driver.tripAllowance once at delivery.
+  allowance        Decimal         @default(0) @db.Decimal(12, 2)
+  allowanceFixedAt DateTime?
+  advanceTotal     Decimal         @default(0) @db.Decimal(12, 2)
+  expenseTotal     Decimal         @default(0) @db.Decimal(12, 2)
+  balance          Decimal         @default(0) @db.Decimal(12, 2)
   // DRIVER_RETURNS | CARRIER_PAYS | CARRY_FORWARD | NIL
-  direction    String          @default("NIL")
+  direction        String          @default("NIL")
   // DRAFT | SETTLED
-  status       String          @default("DRAFT")
-  balanceMode  String? // UPI | CASH
-  balanceRef   String?
-  settledById  String?
-  settledAt    DateTime?
-  note         String?
-  advances     DriverAdvance[]
-  expenses     DriverExpense[]
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
+  status           String          @default("DRAFT")
+  balanceMode      String? // UPI | CASH
+  balanceRef       String?
+  settledById      String?
+  settledAt        DateTime?
+  note             String?
+  advances         DriverAdvance[]
+  expenses         DriverExpense[]
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
 
   @@unique([tripId, driverId])
+  @@index([driverId, status])
 }
 
 model DriverExpense {
   id            String           @id @default(cuid())
+  carrierId     String
+  driverId      String
+  driver        Driver           @relation(fields: [driverId], references: [id])
   settlementId  String
   settlement    DriverSettlement @relation(fields: [settlementId], references: [id])
   tripId        String
+  trip          Trip             @relation(fields: [tripId], references: [id])
   // DIESEL | TOLL | FOOD | LOADING | REPAIR | OTHER
   type          String
   amount        Decimal          @db.Decimal(12, 2)
@@ -743,9 +796,19 @@ model DriverExpense {
   // FileUpload with ownerType DRIVER_EXPENSE.
   receiptFileId String?
   createdById   String
+  // PENDING | APPROVED | REJECTED | WITHDRAWN. Only APPROVED counts in the settlement.
+  status        String           @default("APPROVED")
+  // DRIVER | CARRIER (a carrier user adds it: approved straight away)
+  source        String           @default("CARRIER")
+  decidedById   String?
+  decidedAt     DateTime?
+  rejectReason  String?
   createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @default(now()) @updatedAt
 
   @@index([settlementId])
+  @@index([driverId, status])
+  @@index([carrierId, status])
 }
 
 // Master list of truck types. `name` is the value stored in the truckType columns (Lane, Truck, RateCardLine,
@@ -799,10 +862,14 @@ model AssistantMessage {
   toolName       String?
   toolCallId     String?
   toolCalls      Json?
+  // The shipment this message is about (null = general); lets the chat be shown grouped by shipment.
+  tripId         String?
+  trip           Trip?                 @relation(fields: [tripId], references: [id], onDelete: SetNull)
   createdAt      DateTime              @default(now())
   actions        AssistantAction[]
 
   @@index([conversationId])
+  @@index([conversationId, tripId])
 }
 
 // Something the assistant prepared for the user to confirm (for example a booking). The model can only

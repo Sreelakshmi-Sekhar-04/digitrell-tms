@@ -6,7 +6,9 @@ import { audit } from '../../lib/audit';
 import { getPolicy } from '../policies/policy.service';
 import { inr } from '../../utils/format.utils';
 import { broadcastEligible, matchContractLines } from './sourcing.service';
-import { notifyCarrier, notifyOfferToCarrier, notifyShipper, tripNumber } from '../notifications/notification.service';
+import { dayLabel, freeCarriers } from '../trips/availability.service';
+import { notifyCarrier, notifyOfferToCarrier, notifyShipper, tellShipper, tripNumber } from '../notifications/notification.service';
+import { NOTICE } from '../notifications/notification.kinds';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../trips/trip.tx';
 
 /*
@@ -603,6 +605,12 @@ export async function declineOfferTx(
   const total = await db.quote.count({ where: { tripId } });
   return async (meta) => {
     await auditWith(meta)(userId, 'OFFER_DECLINED', { carrier, reason: text }, { tripId, reason: text ?? undefined });
+    await tellShipper(quote.trip.shipperId, {
+      kind: NOTICE.OFFER_PASSED,
+      tripId,
+      title: `${carrier} passed on ${quote.trip.number}`,
+      body: text ?? undefined,
+    });
     if (round) await afterRoundClosed(tripId, round, meta);
     else if (next) await afterAdvance(tripId, next, total, meta);
   };
@@ -896,6 +904,18 @@ export async function broadcastNowTx(db: Db, tripId: string, shipperId: string, 
       400,
       'NO_CARRIERS',
       `No carriers to ask for ${origin} → ${destination}, ${trip.truckType ?? ''}.${eligible.notJoined ? ` ${eligible.notJoined} have not joined DigitRell yet.` : ''}`,
+    );
+  // Only carriers with a free truck and driver on the pickup day are asked.
+  const weight = trip.weightKg != null ? Number(trip.weightKg) / 1000 : null;
+  const open = (await freeCarriers(shipperId, eligible.carriers.map((c) => c.carrierId), trip.truckType ?? '', weight)).on(day);
+  eligible.carriers = eligible.carriers.filter((c) => open.has(c.carrierId));
+  eligible.count = eligible.carriers.length;
+  eligible.contractCount = eligible.carriers.filter((c) => c.rateCardLineId).length;
+  if (!eligible.count)
+    throw new HttpError(
+      409,
+      'NO_FREE_CARRIER',
+      `No carrier has a free ${trip.truckType ?? 'truck'} and driver on ${dayLabel(day)}. Change the pickup date to one when a carrier is free.`,
     );
   const windowHours = hours ?? (await getPolicy(shipperId)).quoteWindowHours;
   const now = new Date();

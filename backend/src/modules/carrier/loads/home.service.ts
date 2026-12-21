@@ -59,6 +59,8 @@ export async function getHome(carrierId: string, isOwner: boolean) {
       onRoad: loads.filter((l) => l.panel === 'transit' || l.panel === 'hold').length,
     },
     ...carrierBoard(trips, carrierId, extras),
+    /** Load offers waiting for an answer, earliest deadline first. */
+    requests: requests.slice(0, 5),
     approvals: invoiceApprovals.slice(0, 3),
     approvalsCount: invoiceApprovals.length,
     active: loads

@@ -14,7 +14,7 @@ const licence = () => `TN09${String(Math.floor(Math.random() * 1e11)).padStart(1
 
 async function fleet(request: APIRequestContext, truckOver: Record<string, unknown> = {}, driverOver: Record<string, unknown> = {}) {
   const vijay = await asUser(request, USERS.carrier);
-  const t = (await (await vijay.post('/carrier/trucks', { number: truckNo(), truckType: '20ft SXL', ownership: 'OWN', capacityKg: 9000, ...validDocs, ...truckOver })).json()).truck;
+  const t = (await (await vijay.post('/carrier/trucks', { number: truckNo(), truckType: '32ft SXL', ownership: 'OWN', capacityKg: 9000, ...validDocs, ...truckOver })).json()).truck;
   const d = (await (await vijay.post('/carrier/drivers', { name: `Ui Driver ${uniq()}`, phone: mobile(), licenceNumber: licence(), licenceClass: 'HGV', licenceExpiry: day(700), ...driverOver })).json()).driver;
   return { truck: t as { id: string; number: string }, driver: d as { id: string; name: string } };
 }
@@ -31,7 +31,7 @@ test.describe('Carrier execution screens', () => {
     await expect(page.getByRole('heading', { name: 'You won this shipment · ₹38,500' })).toBeVisible({ timeout: 60_000 });
     await expect(page.getByRole('list', { name: 'Shipment progress' }).locator('[aria-current="step"]')).toBeVisible();
 
-    await expect(page.getByRole('button', { name: 'Assign truck and driver' })).toBeDisabled(); // nothing chosen yet
+    await expect(page.getByRole('button', { name: 'Assign truck and driver' })).toBeEnabled(); // the suggested truck and driver are already chosen
     await page.getByLabel(/^Truck/).selectOption(truck.id);
     await page.getByLabel(/^Driver( \*)?$/).selectOption(driver.id);
     await page.getByRole('button', { name: 'Assign truck and driver' }).click();
@@ -73,7 +73,7 @@ test.describe('Carrier execution screens', () => {
     await expect(driverSelect.locator(`option[value="${ok.driver.id}"]`)).toHaveCount(1);
     await expect(truckSelect.locator(`option[value="${expired.id}"]`)).toHaveCount(0);
     await truckSelect.selectOption(ok.truck.id);
-    await expect(driverSelect.locator(`option[value="${lowLicence.id}"]`)).toHaveCount(0); // licence class too low for a 20ft truck
+    await expect(driverSelect.locator(`option[value="${lowLicence.id}"]`)).toHaveCount(0); // licence class too low for a 32ft SXL truck
   });
 
   test('change the truck or driver before the LR is issued', async ({ page, request }) => {

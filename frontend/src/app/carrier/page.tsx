@@ -85,6 +85,43 @@ export default function CarrierHomePage() {
 
       {d && s && (
         <>
+          {d.requests?.length > 0 && (
+            <section
+              aria-labelledby="offers-title"
+              data-testid="home-offers"
+              className="rounded-card border border-[#B9D9EE] bg-tone-progress-bg"
+            >
+              <h2 id="offers-title" className="px-4 pt-3.5 text-[17px] font-semibold text-[#0B3F60]">
+                New load offers waiting for your answer ({s.openRequests.count})
+              </h2>
+              <ul className="divide-y divide-[#B9D9EE]/60 px-4 pb-1.5">
+                {d.requests.map((r) => (
+                  <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                    <span>
+                      <strong>{r.number}</strong> · {r.origin ?? '—'} → {r.destination ?? '—'}
+                      {r.truckType ? `, ${r.truckType}` : ''}
+                      {r.respondBy ? ` — reply by ${timeIST(r.respondBy)}` : ''}
+                    </span>
+                    <Link
+                      href={`/carrier/shipments/${r.id}`}
+                      className="rounded-btn bg-brand px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-brand-dark"
+                    >
+                      View
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              {s.openRequests.count > d.requests.length && (
+                <Link
+                  href="/carrier/shipments?tab=action"
+                  data-testid="home-offers-all"
+                  className="block px-4 pb-3 text-[13.5px] font-semibold text-brand-dark hover:underline"
+                >
+                  See all {s.openRequests.count} offers
+                </Link>
+              )}
+            </section>
+          )}
           <StatGrid label="Your numbers">
             <Stat
               large

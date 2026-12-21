@@ -1,4 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test';
+import { giveFleet } from './fleet.helpers';
 import { USERS, asUser, expect, loginUi, uniq } from './helpers';
 
 /**
@@ -281,6 +282,8 @@ export async function world(request: APIRequestContext) {
   const b = await r.carrier('Bravo');
   const c = await r.carrier('Charlie');
   const l = await r.carrier('Laneonly');
+  // Booking asks only carriers with a free truck and driver that day.
+  giveFleet([a.id, b.id, c.id, l.id]);
   await r.card(a.id, [r.line(30000)]);
   await r.card(b.id, [r.line(32000), r.line(27000, '19ft'), r.line(26000, '32ft MXL', r.other)]);
   await r.card(c.id, [r.line(25000, '19ft')]);

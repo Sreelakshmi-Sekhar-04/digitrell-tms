@@ -151,6 +151,14 @@ export function BookingConfirmCard({ form, preview, pickup, drop, busy, onConfir
             <dd data-testid="preview-availability">{preview.availability.text}.</dd>
           </>
         )}
+        {!!preview.leftOut && (
+          <>
+            <dt className="text-ink-muted">Left out</dt>
+            <dd data-testid="preview-left-out">
+              {preview.leftOut} usual {preview.leftOut === 1 ? 'carrier has' : 'carriers have'} no free truck or driver that day.
+            </dd>
+          </>
+        )}
         {budgetNumber(form.budget) != null && (
           <>
             <dt className="text-ink-muted">Budget</dt>

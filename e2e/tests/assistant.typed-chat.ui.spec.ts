@@ -24,7 +24,8 @@ async function openChat(page: Page, user: { email: string; password: string } = 
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await page.getByTestId('assistant-open').click();
   await expect(panel(page)).toBeVisible();
-  await expect(replies(page).first()).toContainText('What can I help you with today?');
+  // Unread updates, when there are any, are summarised first; the greeting follows.
+  await expect(replies(page).filter({ hasText: 'What can I help you with today?' }).first()).toBeVisible();
 }
 /** Every message the page sends to the AI, in order. */
 function aiCalls(page: Page): { message: string; conversationId?: string }[] {
@@ -120,12 +121,12 @@ test.describe('Assistant: typed messages', () => {
     await expect(lastReply(page).getByTestId('assistant-more')).toBeVisible();
 
     await type(page, 'new shipemt');
-    await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
+    await expect(lastReply(page)).toContainText('Pickup from?');
     await shot(page, '01-shipper-typo-booking');
     expect(calls).toHaveLength(0);
   });
 
-  test('natural booking phrases: "book a contract shipment" skips the method; "repeat my last shipment" goes straight to the shipments', async ({
+  test('natural booking phrases: "book a contract shipment" asks the first question; "repeat my last shipment" goes straight to the card with its answers', async ({
     page,
     request,
   }) => {
@@ -136,18 +137,19 @@ test.describe('Assistant: typed messages', () => {
     expect((await carrierAccepts(request, past.number, r.kaveri)).status()).toBe(200);
     await openChat(page);
     await type(page, 'book a contract shipment');
-    await expect(lastReply(page)).toContainText('repeat a previous shipment, or create a new one?');
-    await expect(lastReply(page)).not.toContainText('How would you like to arrange transportation?');
+    await expect(lastReply(page)).toContainText('Pickup from?');
+    await expect(page.getByTestId('assistant-action-card')).toHaveCount(0);
 
     await page.getByTestId('assistant-new-chat').click();
-    await expect(replies(page).first()).toContainText('What can I help you with today?');
+    // Unread updates, when there are any, are summarised first; the greeting follows.
+  await expect(replies(page).filter({ hasText: 'What can I help you with today?' }).first()).toBeVisible();
     await type(page, 'can I repeat my last shipment?');
-    await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
-    await chips(page)
-      .filter({ hasText: /^Contract$/ })
-      .click();
-    // The repeat-or-new question is already answered: the shipments to repeat come next.
-    await expect(lastReply(page)).toContainText('Which shipment should I repeat?');
+    const card = page.getByTestId('assistant-action-card').last();
+    const cardLine = (label: string) => card.locator(`[data-testid="assistant-action-line"][data-label="${label}"]`);
+    await expect(card).toBeVisible();
+    await expect(cardLine('Pickup')).toContainText('Ambattur DC, Chennai');
+    await expect(cardLine('Drop')).toContainText('Hosur Plant, Bengaluru');
+    await expect(cardLine('Weight')).toContainText('14 t');
     await shot(page, '02-shipper-repeat-typed');
   });
 
@@ -217,12 +219,12 @@ test.describe('Assistant: typed messages', () => {
 
       // In the middle of a booking, the way back is offered first.
       await type(page, 'new shipment');
-      await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
+      await expect(lastReply(page)).toContainText('Pickup from?');
       await type(page, 'what does broadcast mean for the price we pay?');
       await expect(lastReply(page).getByTestId('assistant-error')).toBeVisible();
       await expect(chips(page).first()).toContainText('Continue booking');
       await chips(page).first().click();
-      await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
+      await expect(lastReply(page)).toContainText(/Pickup from/);
     });
 
     test('AI slow or unreachable: Try again works and the menu is offered meanwhile', async ({ page }) => {
@@ -240,10 +242,20 @@ test.describe('Assistant: typed messages', () => {
     });
   });
 
+  test('while a booking question is open the box says what to type, and no box appears under the question', async ({ page }) => {
+    await openChat(page);
+    await replies(page).filter({ hasText: 'What can I help you with today?' }).first().getByTestId('assistant-chip').filter({ hasText: 'Book a shipment' }).click();
+    await expect(lastReply(page)).toContainText('Pickup from?');
+    await expect(input(page)).toHaveAttribute('placeholder', 'Type a place or city');
+    await expect(lastReply(page).locator('input, select, textarea')).toHaveCount(0);
+    await type(page, 'track SH-0000001');
+    await settled(page);
+  });
+
   test('the menu chips still work next to typing', async ({ page }) => {
     await openChat(page);
-    await replies(page).first().getByTestId('assistant-chip').filter({ hasText: 'Book a shipment' }).click();
-    await expect(lastReply(page)).toContainText('How would you like to arrange transportation?');
+    await replies(page).filter({ hasText: 'What can I help you with today?' }).first().getByTestId('assistant-chip').filter({ hasText: 'Book a shipment' }).click();
+    await expect(lastReply(page)).toContainText('Pickup from?');
     await type(page, 'track SH-0000001');
     await settled(page);
     await expect(input(page)).toBeEnabled();

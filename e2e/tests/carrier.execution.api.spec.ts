@@ -17,7 +17,7 @@ const licence = () => `TN09${String(Math.floor(Math.random() * 1e11)).padStart(1
 
 /** Fresh truck and driver per test (shared seed trucks stay "busy" once assigned, which would couple tests). */
 async function truck(c: Client, over: Record<string, unknown> = {}) {
-  const res = await c.post('/carrier/trucks', { number: truckNo(), truckType: '20ft SXL', ownership: 'OWN', capacityKg: 9000, ...validDocs, ...over });
+  const res = await c.post('/carrier/trucks', { number: truckNo(), truckType: '32ft SXL', ownership: 'OWN', capacityKg: 9000, ...validDocs, ...over });
   expect(res.status(), await res.text()).toBe(201);
   return (await res.json()).truck as { id: string; number: string };
 }
@@ -109,8 +109,8 @@ test.describe('Carrier execution API: assign truck and driver', () => {
     const cases: [string, { truckId: string; driverId: string }, RegExp][] = [
       ['expired truck paper', { truckId: (await truck(vijay, { pucExpiry: day(-3) })).id, driverId: goodDriver.id }, /PUC expired/i],
       ['expired licence', { truckId: goodTruck.id, driverId: (await driver(vijay, { licenceExpiry: day(-10) })).id }, /licence expired/],
-      ['LGV driver on a 20ft truck', { truckId: goodTruck.id, driverId: (await driver(vijay, { licenceClass: 'LGV' })).id }, /LGV licence does not cover a 20ft SXL truck/],
-      ['truck type mismatch', { truckId: (await truck(vijay, { truckType: '32ft MXL', capacityKg: 18000 })).id, driverId: goodDriver.id }, /32ft MXL; the shipment needs 20ft SXL/],
+      ['LGV driver on a 32ft SXL truck', { truckId: goodTruck.id, driverId: (await driver(vijay, { licenceClass: 'LGV' })).id }, /LGV licence does not cover a 32ft SXL truck/],
+      ['truck type mismatch', { truckId: (await truck(vijay, { truckType: '32ft MXL', capacityKg: 18000 })).id, driverId: goodDriver.id }, /32ft MXL; the shipment needs 32ft SXL/],
     ];
     for (const [label, ids, issue] of cases) {
       const res = await vijay.post(`/carrier/loads/${trip.id}/assign`, ids);

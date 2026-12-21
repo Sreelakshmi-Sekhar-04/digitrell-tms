@@ -9,6 +9,7 @@ import {
 } from './carrier/billing.action';
 import { proposeFixAction, reportProblemAction, resolveProblemAction } from './carrier/exception.action';
 import { acceptOfferAction, declineOfferAction } from './carrier/offer.action';
+import { issueLrAction } from './carrier/issue-lr.action';
 import { uploadPodAction } from './carrier/pod.action';
 import { addTripEventAction, markDeliveredAction } from './carrier/tracking.action';
 
@@ -17,6 +18,7 @@ export const CARRIER_ACTIONS: ActionDefinition[] = [
   acceptOfferAction,
   declineOfferAction,
   assignTruckAction,
+  issueLrAction,
   addTripEventAction,
   markDeliveredAction,
   reportProblemAction,

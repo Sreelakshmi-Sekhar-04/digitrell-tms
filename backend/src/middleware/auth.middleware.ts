@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma';
 import { forbidden, unauthorized } from '../errors/http-error';
 import type { AuthUser } from '../types/auth.types';
 import { rolesOf } from '../utils/carrier.utils';
+import { DRIVER_ROLE } from '../constants/carrier.constants';
 
 /** Requires a valid `Authorization: Bearer <token>` session. */
 export async function requireAuth(req: Request, _res: Response, next: NextFunction) {
@@ -13,9 +14,12 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
     if (!token) return next(unauthorized());
     const session = await prisma.session.findUnique({
       where: { token },
-      include: { user: { include: { company: true } } },
+      include: { user: { include: { company: true, driver: { select: { isActive: true, carrierId: true } } } } },
     });
-    if (!session || session.expiresAt < new Date() || !session.user.isActive) {
+    // A driver login works only while its Driver record is active and still in the same carrier: checked on every request.
+    const du = session?.user;
+    const driverGone = !!du && du.role === DRIVER_ROLE && (!du.driver || !du.driver.isActive || du.driver.carrierId !== du.companyId);
+    if (!session || session.expiresAt < new Date() || !session.user.isActive || driverGone) {
       if (session) await prisma.session.delete({ where: { id: session.id } }).catch(() => undefined);
       return next(unauthorized('Your session has ended. Please sign in again.'));
     }
@@ -34,9 +38,17 @@ export function requireShipper(req: Request, _res: Response, next: NextFunction)
   next();
 }
 
-/** Allows only users of a carrier company (the carrier desk). */
+/** Allows only users of a carrier company (the carrier desk). A driver login is a carrier user but never reaches the desk. */
 export function requireCarrier(req: Request, _res: Response, next: NextFunction) {
   if (req.user?.companyType !== 'CARRIER') return next(forbidden('This part of the app is for carrier users.'));
+  if (req.user.roles.includes(DRIVER_ROLE)) return next(forbidden('Drivers use the driver app.'));
+  next();
+}
+
+/** Allows only a driver login (a DRIVER user linked to a Driver record). */
+export function requireDriver(req: Request, _res: Response, next: NextFunction) {
+  if (req.user?.companyType !== 'CARRIER' || req.user.role !== DRIVER_ROLE || !req.user.driverId)
+    return next(forbidden('This part of the app is for drivers.'));
   next();
 }
 
@@ -70,5 +82,6 @@ export function sessionUser(u: User & { company: Company }): AuthUser {
     companyName: u.company.name,
     companyType: u.company.type,
     approvalLimit: u.approvalLimit != null ? Number(u.approvalLimit.toString()) : null,
+    ...(u.driverId ? { driverId: u.driverId } : {}),
   };
 }

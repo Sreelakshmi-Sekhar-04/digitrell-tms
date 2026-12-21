@@ -2,6 +2,7 @@ import { api } from '@/lib/api';
 import { dateShort, dateTimeIST } from '@/utils/date.utils';
 import { rupees, tonnes } from '@/utils/format.utils';
 import { hasRole } from '@/utils/carrier.utils';
+import { acceptNow, assignNow, assignStepFor, laterReply } from '@/utils/assistant-guide.assign';
 import { CARRIER_CAN, CARRIER_GUIDE_MENU, GUIDE_LIST_LIMIT } from '@/constants/assistant.constants';
 import {
   CLAIM_STATUS_LABELS,
@@ -79,6 +80,7 @@ const VIEWS: Record<CarrierLoadView, { group: LoadsTabId; panels?: LoadPanel[]; 
   delivered: { group: 'delivered', empty: 'No delivered shipments yet.' },
   closed: { group: 'closed', empty: 'No closed shipments yet.' },
   offers: { group: 'all', panels: ['offer'], empty: 'No new shipments are waiting for your answer right now.' },
+  lr: { group: 'all', panels: ['assigned'], empty: 'No shipments are waiting for an LR right now.' },
   assign: { group: 'all', panels: ['won', 'assigned'], empty: 'No shipments are waiting for a truck right now.' },
   status: { group: 'all', panels: ['ready', 'transit'], empty: 'No trips are ready for pickup or on the road right now.' },
   report: { group: 'all', panels: ['transit'], empty: 'No trips are on the road, so there is nothing to report on.' },
@@ -246,7 +248,7 @@ export function loadOptions(l: LoadDetail, user: Who): GuideOption[] {
     case 'offer':
       if (!can(user, CARRIER_CAN.answer)) break;
       if (l.offer?.action !== 'QUOTE')
-        out.push(prep(`Accept${l.amount != null ? ` at ${rupees(l.amount)}` : ''}`, 'ACCEPT_OFFER', { number: n }));
+        out.push({ label: `Accept${l.amount != null ? ` at ${rupees(l.amount)}` : ''}`, intent: { kind: 'nAccept', id: l.id } });
       out.push(form('Pass', l, 'decline'));
       break;
     case 'won':
@@ -256,6 +258,7 @@ export function loadOptions(l: LoadDetail, user: Who): GuideOption[] {
           label: l.panel === 'won' ? 'Assign truck and driver' : 'Change truck or driver',
           intent: { kind: 'cAssign', id: l.id },
         });
+      if (l.panel === 'assigned' && can(user, CARRIER_CAN.assign)) out.push(form('Issue LR', l, 'lr'));
       break;
     case 'ready':
       if (!can(user, CARRIER_CAN.run) || !x) break;
@@ -367,6 +370,25 @@ async function loadDetail(id: string, user: Who): Promise<CarrierGuideReply> {
   };
 }
 
+/** One tap: the suggested free truck and its driver, first in the list (the server picks the same pair when none is named). */
+function suggestedRecord(l: LoadDetail, direct = false) {
+  const a = l.execution!.assignment!;
+  if (!a.suggested || l.panel !== 'won') return [];
+  const t = a.trucks.find((x) => x.id === a.suggested!.truckId);
+  const d = a.drivers.find((x) => x.id === a.suggested!.driverId);
+  return [
+    {
+      id: 'suggested',
+      title: `Suggested: ${t?.number ?? 'truck'}`,
+      subtitle: `with ${d?.name ?? 'driver'}`,
+      meta: a.suggested.reason,
+      badge: 'Suggested',
+      tone: 'success' as const,
+      intent: direct && a.suggested ? ({ kind: 'nAssign', id: l.id, truckId: a.suggested.truckId, driverId: a.suggested.driverId } as GuideIntent) : prep('Suggested truck and driver', 'ASSIGN_TRUCK', { number: l.number }).intent,
+    },
+  ];
+}
+
 /** Assign: pick a truck from the load's own list (type match, papers, free), then a free driver; then the card. */
 async function assign(intent: Extract<GuideIntent, { kind: 'cAssign' }>, user: Who): Promise<CarrierGuideReply> {
   const l = await getLoad(intent.id);
@@ -388,7 +410,7 @@ async function assign(intent: Extract<GuideIntent, { kind: 'cAssign' }>, user: W
         : `None of your trucks can take ${l.number} right now${l.truckType ? ` (it needs a ${l.truckType} that is free with valid papers)` : ''}. Let’s look at your fleet.`,
       guide: {
         options: usable.length ? [] : [FLEET, VIEW_ALL],
-        records: sorted.slice(0, 12).map((t) => {
+        records: [...suggestedRecord(l, intent.direct), ...sorted.slice(0, 12).map((t) => {
           const ok = isUsable(t);
           return {
             id: t.id,
@@ -397,9 +419,9 @@ async function assign(intent: Extract<GuideIntent, { kind: 'cAssign' }>, user: W
             meta: [t.matchesType ? '' : 'Different truck type', t.note].filter(Boolean).join(' · ') || undefined,
             badge: TRUCK_STATUS_UI[t.status]?.label ?? t.status,
             tone: TRUCK_STATUS_UI[t.status]?.tone,
-            ...(ok ? { intent: { kind: 'cAssign', id: l.id, truck: t.number } as GuideIntent } : {}),
+            ...(ok ? { intent: { kind: 'cAssign', id: l.id, truck: t.number, ...(intent.direct ? { direct: true } : {}) } as GuideIntent } : {}),
           };
-        }),
+        })],
         links: [page, { label: 'Open Carrier management', href: '/carrier/fleet' }],
         nav,
       },
@@ -421,9 +443,11 @@ async function assign(intent: Extract<GuideIntent, { kind: 'cAssign' }>, user: W
         title: d.name,
         subtitle: [d.licenceClass, d.licenceExpiry ? `Licence to ${dateShort(d.licenceExpiry)}` : ''].filter(Boolean).join(' · ') || undefined,
         meta: d.note || undefined,
-        badge: DRIVER_STATUS_UI[d.status]?.label ?? d.status,
-        tone: DRIVER_STATUS_UI[d.status]?.tone,
-        ...(d.status === 'FREE'
+        badge: DRIVER_STATUS_UI[d.status as keyof typeof DRIVER_STATUS_UI]?.label ?? d.status,
+        tone: DRIVER_STATUS_UI[d.status as keyof typeof DRIVER_STATUS_UI]?.tone,
+        ...(d.status === 'FREE' && intent.direct && truck
+          ? { intent: { kind: 'nAssign', id: l.id, truckId: truck.id, driverId: d.id } as GuideIntent }
+          : d.status === 'FREE'
           ? {
               intent: {
                 kind: 'cPrepare',
@@ -433,7 +457,7 @@ async function assign(intent: Extract<GuideIntent, { kind: 'cAssign' }>, user: W
             }
           : {}),
       })),
-      nav: [back('Pick another truck', { kind: 'cAssign', id: l.id }), CARRIER_MENU_NAV],
+      nav: [back('Pick another truck', { kind: 'cAssign', id: l.id, ...(intent.direct ? { direct: true } : {}) }), CARRIER_MENU_NAV],
     },
   };
 }
@@ -475,7 +499,7 @@ async function actionForm(intent: Extract<GuideIntent, { kind: 'cForm' }>): Prom
             kind: 'choice',
             options: ['No truck free', 'Rate too low', 'Route not served', 'Dates don’t suit'],
             required: false,
-            question: 'Would you like to tell them why?',
+            question: 'Reason for passing? (shown to the shipper, up to 200 characters)',
             help: 'A reason is optional. It helps the shipper plan, but you can pass without one.',
           }),
         ],
@@ -494,6 +518,23 @@ async function actionForm(intent: Extract<GuideIntent, { kind: 'cForm' }>): Prom
             required: true,
             question: `When do you expect the truck at ${l.drop ? l.drop.city : 'the drop'}?`,
             help: 'A rough time is fine. The shipper sees it, and you can update it later with a location update.',
+          }),
+        ],
+      );
+    case 'lr':
+      return make(
+        `LR for ${n}`,
+        `Let’s issue the LR for ${n}.`,
+        undefined,
+        { kind: 'ISSUE_LR', args: { number: n } },
+        [
+          field({
+            key: 'ewayBill',
+            label: 'E-way bill no.',
+            kind: 'text',
+            required: false,
+            question: `E-way bill no. for ${n}? Type the 12 digits, or tap No e-way bill.`,
+            help: 'The 12-digit number on the e-way bill. If there is none, tap No e-way bill.',
           }),
         ],
       );
@@ -554,7 +595,7 @@ async function actionForm(intent: Extract<GuideIntent, { kind: 'cForm' }>): Prom
             label: 'Remarks',
             kind: 'text',
             required: false,
-            question: 'Anything the shipper should know about the delivery?',
+            question: 'Anything the shipper should know about the delivery? (shown to the shipper, up to 200 characters)',
             help: 'A short note is enough, for example who received it. You can skip this.',
           }),
         ],
@@ -584,7 +625,7 @@ async function actionForm(intent: Extract<GuideIntent, { kind: 'cForm' }>): Prom
             label: 'What happened',
             kind: 'text',
             required: true,
-            question: 'What happened? A line or two is fine.',
+            question: 'What happened? (shown to the shipper, up to 200 characters)',
             help: 'Say what happened, where, and how long you think it will take to sort out.',
           }),
         ],
@@ -609,7 +650,7 @@ async function actionForm(intent: Extract<GuideIntent, { kind: 'cForm' }>): Prom
             label: 'Remarks',
             kind: 'text',
             required: false,
-            question: 'Any remarks to add with the POD?',
+            question: 'Any remarks to add with the POD? (shown to the shipper, up to 200 characters)',
             help: 'For example if the receiver wrote a note on the copy. You can skip this.',
           }),
         ],
@@ -644,7 +685,7 @@ async function actionForm(intent: Extract<GuideIntent, { kind: 'cForm' }>): Prom
             label: 'Reason',
             kind: 'text',
             required: true,
-            question: 'Why do you dispute this claim?',
+            question: 'Why do you dispute this claim? (shown to the shipper, up to 200 characters)',
             help: 'Say it in a line or two, for example what was actually delivered or what was agreed.',
           }),
         ],
@@ -686,19 +727,24 @@ async function advances(id: string, user: Who): Promise<CarrierGuideReply> {
 
 async function fleet(what: 'trucks' | 'drivers' | undefined): Promise<CarrierGuideReply> {
   if (!what) {
-    const [t, d] = await Promise.all([
-      api<{ trucks: Truck[]; counts: { total: number; ready: number } }>('/carrier/trucks'),
-      api<{ drivers: Driver[] }>('/carrier/drivers'),
-    ]);
-    const freeDrivers = d.drivers.filter((x) => x.status === 'FREE').length;
+    // The same date-aware data as the Availability page: who is free right now.
+    const av = await api<{ counts: { trucksFree: number; trucks: number; driversFree: number; drivers: number } }>('/carrier/fleet/availability?days=1');
+    const [t, d] = [
+      { counts: { ready: av.counts.trucksFree, total: av.counts.trucks } },
+      { drivers: { length: av.counts.drivers } },
+    ];
+    const freeDrivers = av.counts.driversFree;
     return {
-      content: `${t.counts.ready} of your ${t.counts.total} trucks are ready, and ${freeDrivers} of ${d.drivers.length} drivers are free. Want to see the trucks or the drivers?`,
+      content: `${t.counts.ready} of your ${t.counts.total} trucks are free now, and ${freeDrivers} of ${d.drivers.length} drivers are free. For another day or time, open the availability page. Want to see the trucks or the drivers?`,
       guide: {
         options: [
           { label: 'Trucks', hint: `${t.counts.ready}/${t.counts.total}`, intent: { kind: 'cFleet', what: 'trucks' } },
           { label: 'Drivers', hint: `${freeDrivers}/${d.drivers.length}`, intent: { kind: 'cFleet', what: 'drivers' } },
         ],
-        links: [{ label: 'Open Carrier management', href: '/carrier/fleet' }],
+        links: [
+          { label: 'Availability by date', href: '/carrier/fleet/availability', primary: true },
+          { label: 'Open Carrier management', href: '/carrier/fleet' },
+        ],
         nav: [CARRIER_MENU_NAV],
       },
     };
@@ -853,6 +899,11 @@ export function carrierPendingLabel(intent: GuideIntent): string | null {
       return 'Getting the shipment…';
     case 'cAssign':
       return 'Checking your trucks and drivers…';
+    case 'nAccept':
+      return 'Accepting…';
+    case 'nAssign':
+    case 'nAssignStep':
+      return 'Assigning…';
     case 'cPrepare':
       return 'Checking it with the app’s rules…';
     case 'cAdvances':
@@ -886,6 +937,14 @@ export async function runCarrierIntent(intent: GuideIntent, user: Who): Promise<
       return assign(intent, user);
     case 'cForm':
       return actionForm(intent);
+    case 'nAccept':
+      return acceptNow(intent.id, user);
+    case 'nAssignStep':
+      return assignStepFor(intent.id, user);
+    case 'nAssign':
+      return assignNow(intent);
+    case 'nLater':
+      return laterReply();
     case 'cAdvances':
       return advances(intent.id, user);
     case 'cFleet':

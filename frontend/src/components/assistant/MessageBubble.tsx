@@ -22,7 +22,7 @@ interface Props {
   onActionPatch: (id: string, patch: Partial<AssistantAction>) => void;
   onActionRefresh: (actionId: string) => Promise<boolean> | void;
   /** Switches a booking card's sourcing mode (a new card replaces it). */
-  onActionSwitch?: (id: string, mode: 'BROADCAST' | 'CONTRACT') => Promise<void>;
+  onActionSwitch?: (id: string, mode: 'BROADCAST' | 'CONTRACT') => Promise<string | void>;
   /** The AI's quick replies and a way back to the open question; only passed for the latest message. */
   suggestions?: string[];
   continueChip?: GuideChip | null;
@@ -31,6 +31,8 @@ interface Props {
   onMore: (m: ChatMessage) => void;
   /** True while any reply loads: choices wait. */
   guideDisabled?: boolean;
+  /** A message the chat has moved past: everything in it that acts is switched off (links to pages are not blocks of chat state, but the whole guide block is inert). */
+  locked?: boolean;
   isSelected?: (m: ChatMessage, chip: GuideChip) => boolean;
   isLive?: (intent: GuideIntent | undefined) => boolean;
   /** Retry for a guided step that failed to load. */
@@ -50,7 +52,7 @@ const stamp = (at?: string) => {
 /** Small square avatar beside the first message of an assistant run. */
 function Avatar() {
   return (
-    <span aria-hidden="true" className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-brand-tint">
+    <span aria-hidden="true" className="mt-0.5 inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-lg bg-brand-tint">
       <Sparkle size={14} className="text-brand" />
     </span>
   );
@@ -73,13 +75,14 @@ export function MessageBubble({
   onGuidePick,
   onMore,
   guideDisabled,
+  locked,
   isSelected,
   isLive,
   onGuideRetry,
   editorFor,
 }: Props) {
   if (m.hidden) return null;
-  const gap = grouped ? 'mt-1' : 'mt-3 first:mt-0';
+  const gap = grouped ? 'mt-1' : 'mt-2 first:mt-0';
   const time = stamp(m.at);
 
   if (m.role === 'user') {
@@ -90,7 +93,7 @@ export function MessageBubble({
     })();
     return (
       <li data-testid="assistant-message" data-role="user" data-status={m.status} className={`flex justify-end ${gap}`}>
-        <div className={`flow-root min-w-0 max-w-[85%] rounded-card rounded-br-sm bg-brand px-3 py-2 text-white ${TEXT.body}`}>
+        <div className={`flow-root min-w-0 max-w-[85%] rounded-card rounded-br-sm bg-brand px-2.5 py-1.5 text-white ${TEXT.body}`}>
           <span className="sr-only">You said: </span>
           <p className="whitespace-pre-wrap break-words">
             {m.source === 'voice' && (
@@ -103,8 +106,8 @@ export function MessageBubble({
               </>
             )}
             {spoken ? spoken.said : m.content}
-            {time && <span className={`float-right ml-2 mt-1.5 ${TEXT.time} text-white/85`}>{time}</span>}
           </p>
+          {time && <p className={`mt-0.5 text-right ${TEXT.time} text-white/85`}>{time}</p>}
           {m.attachments && m.attachments.length > 0 && (
             <ul aria-label="Attached files" className="mt-1 flex flex-wrap gap-1.5">
               {m.attachments.map((a) => (
@@ -173,6 +176,7 @@ export function MessageBubble({
         {m.action && (
           <div className="w-full max-w-full">
             <ActionCard
+              key={m.action.id}
               action={m.action}
               onPatch={onActionPatch}
               onRefresh={onActionRefresh}
@@ -181,17 +185,19 @@ export function MessageBubble({
               // A booking from the chat: Edit details sits in the card and asks what to change.
               onEdit={m.changeIntent && !carrier ? () => onGuidePick(m.changeIntent!, 'Edit details') : undefined}
               editDisabled={guideDisabled || (isLive ? !isLive(m.changeIntent) : false)}
-              editor={!carrier && !guideDisabled ? editorFor?.(m) : null}
+              // Kept while a change is worked out: the editor waits open, so a refusal is shown in it.
+              editor={!carrier ? editorFor?.(m) : null}
+              locked={guideDisabled}
               lead={leadInAction ? text : undefined}
             />
           </div>
         )}
-        <div className="w-full min-w-0 max-w-full">
+        <div className={`w-full min-w-0 max-w-full ${locked ? 'opacity-70' : ''}`} data-locked={locked ? 'true' : undefined} {...(locked ? ({ inert: '' } as Record<string, string>) : {})}>
           {m.status === 'done' && nextBlock && (
             <GuideBlock block={nextBlock} onPick={onGuidePick} onNavigate={onNavigate} onMore={() => onMore({ ...m, guide: nextBlock })} expanded={m.expanded} disabled={guideDisabled} />
           )}
           {(m.status === 'done' || m.status === 'error') && m.guide && (
-            <GuideBlock block={m.guide} onPick={onGuidePick} onNavigate={onNavigate} onMore={() => onMore(m)} expanded={m.expanded} disabled={guideDisabled} isSelected={select} isLive={isLive} />
+            <GuideBlock block={m.guide} onPick={onGuidePick} onNavigate={onNavigate} onMore={() => onMore(m)} expanded={m.expanded} disabled={guideDisabled || locked} isSelected={select} isLive={isLive} chosen={m.chosen} />
           )}
           {aiBlock && <GuideBlock block={aiBlock} onPick={onGuidePick} onNavigate={onNavigate} onMore={() => onMore({ ...m, guide: aiBlock })} expanded={m.expanded} disabled={guideDisabled} isLive={isLive} />}
         </div>

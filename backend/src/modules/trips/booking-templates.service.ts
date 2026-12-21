@@ -24,11 +24,18 @@ const tripInclude = {
 } satisfies Prisma.TripInclude;
 type HistoryTrip = Prisma.TripGetPayload<{ include: typeof tripInclude }>;
 
+/** Only the shipments between these two saved places. */
+export interface TemplateRoute {
+  pickupAddressId: string;
+  dropAddressId: string;
+}
+
 /** Shipments that may serve as a template: never cancelled, never with a rejected approval, both places still saved. */
-async function history(companyId: string): Promise<HistoryTrip[]> {
+async function history(companyId: string, route?: TemplateRoute): Promise<HistoryTrip[]> {
   return prisma.trip.findMany({
     where: {
       shipperId: companyId,
+      ...route,
       status: { not: 'CANCELLED' },
       approvals: { none: { status: 'REJECTED' } },
       truckType: { not: null },
@@ -102,10 +109,10 @@ const matches = (t: BookingTemplate, q: string) =>
 
 /**
  * The user's recent shipments, one per kind (same places, truck and goods), newest first. `q` searches the reference,
- * places, truck, goods and carrier. Cancelled and rejected shipments are never offered.
+ * places, truck, goods and carrier; `route` keeps one pickup and drop. Cancelled and rejected shipments are never offered.
  */
-export async function bookingTemplates(companyId: string, opts: { q?: string; limit?: number } = {}) {
-  const trips = await history(companyId);
+export async function bookingTemplates(companyId: string, opts: { q?: string; limit?: number; route?: TemplateRoute } = {}) {
+  const trips = await history(companyId, opts.route);
   const groups = new Map<string, HistoryTrip[]>();
   for (const t of trips) {
     const key = signature(t);

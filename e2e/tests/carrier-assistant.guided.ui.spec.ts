@@ -301,7 +301,7 @@ test.describe('Carrier guided assistant: workflows by clicks', () => {
   test('view shipments, fleet and performance read real data; links open the existing pages', async ({ page, request }) => {
     const vijay = await asUser(request, USERS.carrier);
     const res = await (await vijay.get('/carrier/loads?group=all&q=')).json();
-    const trucks = (await (await vijay.get('/carrier/trucks')).json()).counts;
+    const avail = (await (await vijay.get('/carrier/fleet/availability?days=1')).json()).counts;
 
     await openAssistant(page, USERS.carrier);
     await menu(page, 'View shipments');
@@ -310,7 +310,7 @@ test.describe('Carrier guided assistant: workflows by clicks', () => {
     await page.getByTestId('assistant-menu').click();
     await settled(page);
     await pick(page, 'Fleet availability');
-    await expect(lastReply(page)).toContainText(`${trucks.ready} of ${trucks.total} trucks are ready`);
+    await expect(lastReply(page)).toContainText(`${avail.trucksFree} of your ${avail.trucks} trucks are free now`);
     await pick(page, 'Drivers');
     await expect(lastReply(page).getByTestId('assistant-guide-record').first()).toBeVisible();
     await shot(page, '43-carrier-fleet-drivers');

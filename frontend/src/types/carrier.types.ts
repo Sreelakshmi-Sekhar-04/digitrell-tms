@@ -38,6 +38,8 @@ export interface Driver {
   licenceClass: string | null;
   licenceExpiry: string | null;
   licenceState: DocState;
+  /** Pay per delivered trip, in rupees (null = not set). */
+  tripAllowance?: number | null;
   upi: {
     id: string | null;
     verified: boolean;
@@ -45,8 +47,12 @@ export interface Driver {
     pending: { upiId: string; byName: string; byMe: boolean } | null;
   };
   currentTrip: string | null;
+  /** Leave covering today, e.g. "20–24 Dec". */
+  onLeave?: string | null;
   isActive: boolean;
   status: 'INACTIVE' | 'BLOCKED' | 'ON_TRIP' | 'FREE';
+  /** Driver app login: NONE, INVITED (link not used yet), ACTIVE (password set) or OFF (login switched off). */
+  login: 'NONE' | 'INVITED' | 'ACTIVE' | 'OFF';
   note: string;
 }
 
@@ -184,8 +190,16 @@ export interface AssignDriver {
   phone: string;
   licenceClass: string | null;
   licenceExpiry: string | null;
-  status: 'FREE' | 'ON_TRIP' | 'BLOCKED';
+  status: 'FREE' | 'ON_TRIP' | 'BLOCKED' | 'LEAVE';
   note: string;
+}
+
+/** Choices for the assign form plus the truck and driver to preselect (null when none is free and compliant). */
+export interface AssignOptions {
+  trucks: AssignTruck[];
+  drivers: AssignDriver[];
+  suggested: { truckId: string; driverId: string; reason: string } | null;
+  noSuggestionReason: string | null;
 }
 
 export interface TrackEvent {
@@ -232,7 +246,7 @@ export interface LoadDetail extends LoadSummary {
     driverId: string | null;
     pickupEta: string | null;
     /** Choices for the assign form (won and truck-assigned states only). */
-    assignment: { trucks: AssignTruck[]; drivers: AssignDriver[] } | null;
+    assignment: AssignOptions | null;
     lr: { number: string | null; issuedAt: string; ewayBill: string | null } | null;
     eta: string | null;
     lastLocation: string | null;
@@ -243,7 +257,7 @@ export interface LoadDetail extends LoadSummary {
     deliveryRemarks: string | null;
     tracking: { events: TrackEvent[]; reachedPickup: boolean; reachedDrop: boolean };
     /** Trucks and drivers for a swap (on-hold loads only). */
-    swapOptions: { trucks: AssignTruck[]; drivers: AssignDriver[] } | null;
+    swapOptions: AssignOptions | null;
     pod: { rule: string; uploaded: boolean; accepted: boolean; hardCopy: boolean; lrNumber: string | null } | null;
     billing: InvoiceDraft | null;
     receiverContact: string | null;
@@ -338,6 +352,7 @@ export interface CarrierHomeRes {
     margin: { pct: number | null; floorPct: number; trips: number };
     onRoad: number;
   };
+  requests: LoadSummary[];
   approvals: CarrierApproval[];
   approvalsCount: number;
   active: LoadSummary[];
@@ -426,6 +441,8 @@ export interface DocPick {
 /** Offer block on the load page (sourcing modes). WATERFALL = older one-by-one offers. */
 export interface LoadOffer {
   amount: number | null;
+  /** The free truck and driver this company would use (offers only); null when none is free on the date. */
+  suggested?: { truckNumber: string; driverName: string; reason: string } | null;
   respondBy: string | null;
   freeTrucks: string[];
   mode: 'CONTRACT' | 'BROADCAST' | 'WATERFALL';
@@ -492,4 +509,30 @@ export interface TripMoney {
   driver: { id: string; name: string; upiId: string | null; upiVerified: boolean } | null;
   canGive: boolean;
   reasonCannotGive: string | null;
+}
+
+/** One day of one truck or driver on the availability page. */
+export interface AvailCell {
+  date: string;
+  status: 'FREE' | 'BUSY' | 'BLOCKED' | 'INACTIVE' | 'LEAVE';
+  note: string;
+  tripId: string | null;
+  tripNumber: string | null;
+}
+export interface AvailRow {
+  id: string;
+  status: AvailCell['status'];
+  note: string;
+  tripId: string | null;
+  tripNumber: string | null;
+  cells: AvailCell[];
+}
+/** `/carrier/fleet/availability` response. */
+export interface FleetAvailability {
+  at: string;
+  days: string[];
+  truckTypes: string[];
+  counts: { trucksFree: number; trucks: number; driversFree: number; drivers: number };
+  trucks: (AvailRow & { number: string; truckType: string; capacityKg: number | null; usualDriver: string | null })[];
+  drivers: (AvailRow & { name: string; phone: string; licenceClass: string | null; licenceExpiry: string | null })[];
 }

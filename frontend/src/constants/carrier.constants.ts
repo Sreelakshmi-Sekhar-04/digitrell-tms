@@ -68,6 +68,13 @@ export const DRIVER_STATUS_UI: Record<Driver['status'], { label: string; tone: T
   INACTIVE: { label: 'Deactivated', tone: 'neutral' },
 };
 
+export const DRIVER_LOGIN_UI: Record<Driver['login'], { label: string; tone: Tone }> = {
+  NONE: { label: 'No app login', tone: 'neutral' },
+  INVITED: { label: 'Invited', tone: 'action' },
+  ACTIVE: { label: 'App active', tone: 'success' },
+  OFF: { label: 'Login off', tone: 'neutral' },
+};
+
 export const RATE_STATUS_UI: Record<RateCard['status'], { label: string; tone: Tone }> = {
   ACTIVE: { label: 'Active', tone: 'success' },
   UPCOMING: { label: 'Starts later', tone: 'progress' },

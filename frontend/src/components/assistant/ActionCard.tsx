@@ -6,7 +6,7 @@ import { ApiError, api } from '@/lib/api';
 import { safeHref } from '@/utils/assistant.utils';
 import { BTN_PRIMARY_CLASS, CARD_CLASS, TEXT, optionClass } from '@/constants/assistant.styles';
 import { effectiveStatus } from '@/utils/assistant-guide.utils';
-import { readable } from '@/utils/assistant-talk/parse';
+import { pickupWhen, readable } from '@/utils/assistant-talk/parse';
 import { SummaryEdit } from './SummaryEdit';
 import type { ActionStatus, AssistantAction, BookingEditor } from '@/types/assistant.types';
 
@@ -17,12 +17,15 @@ interface Props {
   onRefresh: (actionId: string) => Promise<boolean> | void;
   onNavigate: () => void;
   /** Switches sourcing mode (a new card replaces this one); resolves when the new card is in, rejects on failure. */
-  onSwitch?: (id: string, mode: 'BROADCAST' | 'CONTRACT') => Promise<void>;
+  /** Resolves to the reason when the switch is refused. */
+  onSwitch?: (id: string, mode: 'BROADCAST' | 'CONTRACT') => Promise<string | void>;
   /** A booking from the guided flow: reopens its form with every answer kept (shown as Edit details in the card). */
   onEdit?: () => void;
   editDisabled?: boolean;
   /** The open booking's summary: lines edited in place and suggested values marked. */
   editor?: BookingEditor | null;
+  /** The chat is working: an editable card is being prepared again, so its buttons wait for the new one. */
+  locked?: boolean;
   /** The assistant's text for this message, drawn at the top of the same card. */
   lead?: ReactNode;
 }
@@ -31,14 +34,22 @@ const EXPIRED_TEXT = 'This one has expired. Just ask me again and I will get it 
 const DANGER_TEXT = 'This cannot be undone.';
 
 const BTN = `${optionClass(false)}`;
+
+/** The rate of a carrier line ("₹44,500 · contract rate · 2 day transit" is "₹44,500"); a line without a rate shows only the name. */
+const rateOf = (detail?: string): string => {
+  const first = (detail ?? '').split('·')[0]?.trim() ?? '';
+  return first.startsWith('₹') ? first : '';
+};
 const BTN_DANGER = BTN_PRIMARY_CLASS.replace('bg-brand', '!bg-tone-danger').replace('hover:bg-brand-dark', 'hover:opacity-90');
 
 const Spinner = () => <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" aria-hidden="true" />;
 
 /** Confirm card under an assistant message: one white card (text, heading, lines), its buttons just below. All values are plain text. */
-export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, onEdit, editDisabled, editor, lead }: Props) {
+export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, onEdit, editDisabled, editor, locked, lead }: Props) {
   // The line (or added detail) being changed in the card.
   const [editing, setEditing] = useState<string | null>(null);
+  // "Add a detail" is a small link; the list opens only when it is tapped.
+  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState<'confirm' | 'cancel' | 'switch' | null>(null);
   // A second click in the same tick must not send twice (state is stale until the next render).
   const inFlight = useRef(false);
@@ -47,12 +58,18 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, o
 
   const select = action.select;
   const [picked, setPicked] = useState<string[]>(() => (select ? select.options.filter((o) => o.selected).map((o) => o.id) : []));
+  const pick = (ids: string[]) => {
+    setPicked(ids);
+    if (select) editor?.onUnticked?.(select.options.filter((o) => !ids.includes(o.id)).map((o) => o.id));
+  };
   const belowMin = !!select && picked.length < select.min;
 
   const status: ActionStatus = effectiveStatus(action);
   const pending = status === 'PENDING';
+  const waiting = busy !== null || (!!editor && !!locked);
   const editable = !!editor && pending && busy === null;
   const extraSpec = editing?.startsWith('+') ? (editor?.extras.find((x) => x.key === editing.slice(1)) ?? null) : null;
+  const booking = action.kind === 'CREATE_BOOKING';
   const base = `/assistant/actions/${encodeURIComponent(action.id)}`;
 
   async function run(kind: 'confirm' | 'cancel' | 'switch') {
@@ -64,7 +81,8 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, o
       if (kind === 'switch') {
         if (!action.switch || !onSwitch) return;
         try {
-          await onSwitch(action.id, action.switch.mode);
+          const why = await onSwitch(action.id, action.switch.mode);
+          if (why) setError({ message: why, detail: [] });
         } catch (e) {
           if (e instanceof ApiError && e.status === 409) {
             if (e.body.code === 'ACTION_EXPIRED') onPatch(action.id, { status: 'EXPIRED' });
@@ -115,7 +133,7 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, o
   const detailOnly = error?.detail !== undefined;
   const editBtn = (testId?: string) =>
     onEdit && (
-      <button type="button" className={BTN} data-testid={testId} disabled={busy !== null || editDisabled} onClick={onEdit}>
+      <button type="button" className={BTN} data-testid={testId} disabled={waiting || editDisabled} onClick={onEdit}>
         <span aria-hidden="true" className="deco" data-icon="✏️" />
         Edit details
       </button>
@@ -142,8 +160,12 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, o
         <dl className={`flex flex-col gap-0.5 ${TEXT.support} text-ink-soft`}>
           {action.lines.map((l, i) => {
             const key = /\b(offer|amount|price|total|rate)\b/i.test(l.label) || /^₹/.test(l.value);
+            const quiet = !key && /check truck|availability/i.test(l.label);
             const spec = editable ? editor!.rowFor(l.label) : null;
-            const hint = editable && editor!.suggested(l.label);
+            // One pickup line for the day and time, e.g. "Pickup time: Sat, 19 Dec, 9:00 am".
+            const when = booking && l.label === 'Pickup date';
+            const shownLabel = when ? 'Pickup time' : l.label;
+            const shownValue = when ? pickupWhen(l.value.replace(/\s*\(default time\)\s*$/, '')) : readable(l.value);
             if (spec && editing === l.label)
               return (
                 <SummaryEdit
@@ -154,29 +176,23 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, o
                 />
               );
             return (
-              <div key={`${l.label}-${i}`} data-testid="assistant-action-line" data-label={l.label} className="break-words">
-                <dt className="inline font-semibold text-ink">
-                  {l.label}:{' '}
-                  {hint && (
-                    <span data-testid="summary-suggested" className="mr-1 rounded-full bg-brand-soft px-1.5 text-[10.5px] font-semibold text-brand-dark">
-                      Suggested
-                    </span>
-                  )}
-                </dt>
-                <dd className={`inline ${key ? 'font-bold text-ink' : ''}`}>
-                  {readable(l.value)}
-                  {spec && (
+              <div key={`${l.label}-${i}`} data-testid="assistant-action-line" data-label={shownLabel} className="break-words">
+                <dt className={`inline font-semibold ${quiet ? 'text-ink-soft' : 'text-ink'}`}>{shownLabel}: </dt>
+                <dd className={`inline ${key ? 'font-bold text-ink' : quiet ? 'text-[12.5px] text-ink-muted' : ''}`}>
+                  {spec ? (
                     <button
                       type="button"
                       data-testid="summary-edit"
                       data-key={spec.key}
-                      aria-label={`Change ${l.label.toLowerCase()}`}
+                      aria-label={`Change ${shownLabel.toLowerCase()}, now ${shownValue}`}
                       disabled={editing !== null}
                       onClick={() => setEditing(l.label)}
-                      className="ml-1.5 rounded px-1 text-[12px] font-semibold text-brand-dark underline-offset-2 hover:underline disabled:opacity-50 [@media(pointer:coarse)]:min-h-[32px]"
+                      className="-my-2.5 inline-block max-w-full cursor-pointer rounded-sm py-2.5 text-left align-baseline underline decoration-line-strong decoration-dotted underline-offset-[3px] hover:text-brand-dark hover:decoration-brand focus-visible:text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-default disabled:opacity-60 sm:-my-1 sm:py-1 [@media(pointer:coarse)]:-my-3 [@media(pointer:coarse)]:py-3"
                     >
-                      Change
+                      {shownValue}
                     </button>
+                  ) : (
+                    shownValue
                   )}
                 </dd>
               </div>
@@ -184,7 +200,17 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, o
           })}
           {editable && extraSpec && <SummaryEdit spec={extraSpec} onCancel={() => setEditing(null)} onSave={(v, a, b) => editor!.save(extraSpec.key, v, a, b)} />}
         </dl>
-        {editable && editor!.extras.length > 0 && editing === null && (
+        {editable && editor!.extras.length > 0 && editing === null && !adding && (
+          <button
+            type="button"
+            data-testid="summary-add-link"
+            onClick={() => setAdding(true)}
+            className="-mt-0.5 inline-flex min-h-[28px] items-center self-start rounded-sm text-[12.5px] font-semibold text-brand-dark underline decoration-dotted underline-offset-[3px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand [@media(pointer:coarse)]:min-h-[44px]"
+          >
+            Add a detail (budget, notes…)
+          </button>
+        )}
+        {editable && editor!.extras.length > 0 && editing === null && adding && (
           <div>
             <label className="sr-only" htmlFor={`add-detail-${action.id}`}>
               Add a detail
@@ -192,11 +218,17 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, o
             <select
               id={`add-detail-${action.id}`}
               data-testid="summary-add"
+              autoFocus
               value=""
-              onChange={(e) => e.target.value && setEditing(`+${e.target.value}`)}
+              onKeyDown={(e) => e.key === 'Escape' && setAdding(false)}
+              onChange={(e) => {
+                if (!e.target.value) return;
+                setAdding(false);
+                setEditing(`+${e.target.value}`);
+              }}
               className="h-8 max-w-full rounded-btn border border-dashed border-line-strong bg-white px-2 text-[12.5px] text-brand-dark [@media(pointer:coarse)]:h-11"
             >
-              <option value="">+ Add a detail (budget, notes…)</option>
+              <option value="">Choose a detail…</option>
               {editor!.extras.map((x) => (
                 <option key={x.key} value={x.key}>
                   {x.label}
@@ -207,7 +239,7 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, o
         )}
 
         {select && (
-          <fieldset className="min-w-0 border-0 p-0" disabled={!pending || busy !== null}>
+          <fieldset className="min-w-0 border-0 p-0" disabled={!pending || waiting}>
             <legend className="sr-only">{select.label}</legend>
             <div className="flex items-center justify-between gap-2">
               <span aria-hidden="true" className={TEXT.subheading}>
@@ -217,7 +249,7 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, o
                 <button
                   type="button"
                   data-testid="assistant-select-all"
-                  onClick={() => setPicked(picked.length === select.options.length ? [] : select.options.map((o) => o.id))}
+                  onClick={() => pick(picked.length === select.options.length ? [] : select.options.map((o) => o.id))}
                   className="inline-flex min-h-[32px] items-center rounded-btn px-2 text-[13px] font-semibold text-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand [@media(pointer:coarse)]:min-h-[44px]"
                 >
                   {picked.length === select.options.length ? 'Clear all' : 'Select all'}
@@ -239,15 +271,27 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, o
                           type="checkbox"
                           checked={picked.includes(o.id)}
                           disabled={!pending}
-                          aria-describedby={o.note ? noteId : undefined}
-                          onChange={(e) => setPicked((p) => (e.target.checked ? [...p, o.id] : p.filter((x) => x !== o.id)))}
+                          aria-describedby={o.note && (!booking || o.warn) ? noteId : undefined}
+                          onChange={(e) => pick(e.target.checked ? [...picked, o.id] : picked.filter((x) => x !== o.id))}
                           className="mt-0.5 h-5 w-5 shrink-0 accent-[#0F766E]"
                         />
                         <span className="min-w-0 flex-1 break-words">
-                          {o.warn && <span aria-hidden="true">⚠️ </span>}
+                          {!booking && o.warn && <span aria-hidden="true">⚠️ </span>}
                           <strong className="font-semibold text-ink">{o.name}</strong>
-                          {o.detail && <span className="text-ink-soft"> · {o.detail}</span>}
-                          {o.note &&
+                          {booking ? (
+                            rateOf(o.detail) && <span className="text-ink-soft" data-testid="assistant-carrier-rate"> · {rateOf(o.detail)}</span>
+                          ) : (
+                            o.detail && <span className="text-ink-soft"> · {o.detail}</span>
+                          )}
+                          {booking && o.warn && o.note && (
+                            <span id={noteId} data-testid="assistant-carrier-warning" className="block font-medium text-attention">
+                              <span aria-hidden="true">⚠️ </span>
+                              <span className="sr-only">Warning: </span>
+                              {o.note}
+                            </span>
+                          )}
+                          {!booking &&
+                            o.note &&
                             (o.warn ? (
                               <span id={noteId} data-testid="assistant-carrier-warning" className="font-medium text-attention">
                                 {' · '}
@@ -367,7 +411,7 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, o
             <button
               type="button"
               data-testid="assistant-action-confirm"
-              disabled={busy !== null || belowMin}
+              disabled={waiting || belowMin}
               aria-describedby={belowMin ? `${action.id}-min-hint` : undefined}
               onClick={() => void run('confirm')}
               className={action.danger ? BTN_DANGER : BTN_PRIMARY_CLASS}
@@ -377,12 +421,12 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, o
             </button>
             {editBtn('assistant-action-edit')}
             {action.switch && onSwitch && (
-              <button type="button" data-testid="assistant-switch" disabled={busy !== null} onClick={() => void run('switch')} className={BTN}>
+              <button type="button" data-testid="assistant-switch" disabled={waiting} onClick={() => void run('switch')} className={BTN}>
                 {busy === 'switch' ? <Spinner /> : <span aria-hidden="true" className="deco" data-icon="🔁" />}
                 {action.switch.label}
               </button>
             )}
-            <button type="button" data-testid="assistant-action-cancel" disabled={busy !== null} onClick={() => void run('cancel')} className={BTN}>
+            <button type="button" data-testid="assistant-action-cancel" disabled={waiting} onClick={() => void run('cancel')} className={BTN}>
               {busy === 'cancel' ? <Spinner /> : <span aria-hidden="true" className="deco" data-icon="✖️" />}
               Cancel
             </button>

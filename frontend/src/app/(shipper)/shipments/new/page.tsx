@@ -16,6 +16,7 @@ import { onDay } from '@/utils/availability-text.utils';
 import { EMPTY_BOOKING, emptyMaterial } from '@/constants/booking.constants';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
 import { useToast } from '@/components/ui/Toast';
+import { NoFreeDays } from '@/components/bookings/NoFreeDays';
 import { BookingFormCard, type BookingNotes } from '@/components/bookings/BookingFormCard';
 import { BookingConfirmCard } from '@/components/bookings/BookingConfirmCard';
 import { RecentBookings } from '@/components/bookings/RecentBookings';
@@ -66,6 +67,8 @@ export default function NewBookingPage() {
   const [laneFor, setLaneFor] = useState('');
   const [notes, setNotes] = useState<BookingNotes>({});
   const [waiting, setWaiting] = useState(false);
+  // The server refused because no carrier is free that day (a re-check at Review): the nearest free days.
+  const [serverNoFree, setServerNoFree] = useState<{ message: string; days: string[] } | null>(null);
   // Contracts are read once a shipper chooses Contract: only to name a ticked carrier.
   const wantContracts = useRef(false);
   if (form.sourcingMode === 'CONTRACT') wantContracts.current = true;
@@ -77,11 +80,14 @@ export default function NewBookingPage() {
 
   // Once a method, pickup, drop, truck type and date are chosen: the contract carriers with a rate, and how many a broadcast reaches.
   // The budget is sent too so over-budget carriers are flagged; typing it waits a moment before asking again.
-  const laneKey = [form.pickupAddressId, form.dropAddressId, form.truckType, form.pickupDate].join('|');
+  const weightT = form.weight.trim() && !weightError(form) ? toTonnes(form.weight, form.weightUnit) : '';
+  const laneKey = [form.pickupAddressId, form.dropAddressId, form.truckType, form.pickupDate, weightT].join('|');
   const laneWanted = !!form.sourcingMode && !!form.pickupAddressId && !!form.dropAddressId && !!form.truckType && !!form.pickupDate;
   const laneCurrent = laneFor === laneKey;
   const laneInfo = laneWanted && laneCurrent ? rawLaneInfo : null;
   const laneLoading = laneWanted && !laneCurrent;
+  useEffect(() => setServerNoFree(null), [laneKey]);
+  const noFree = laneInfo?.ready && laneInfo.unavailable ? { message: laneInfo.unavailable.message, days: laneInfo.unavailable.freeDays } : serverNoFree;
   useEffect(() => {
     const { pickupAddressId: p, dropAddressId: d, truckType: t, pickupDate: when } = form;
     if (!laneWanted) {
@@ -94,6 +100,7 @@ export default function NewBookingPage() {
     const query = new URLSearchParams({ pickupAddressId: p, dropAddressId: d, truckType: t, pickupDate: when });
     const budget = budgetNumber(form.budget);
     if (budget) query.set('budget', String(budget));
+    if (weightT !== '' && weightT > 0) query.set('weightTonnes', String(weightT));
     const timer = window.setTimeout(() => {
       api<LaneInfo>(`/bookings/lane-info?${query}`)
         .then((info) => {
@@ -119,7 +126,6 @@ export default function NewBookingPage() {
 
   // Which trucks can be booked: asked once a method and both places are chosen. No truck type and no carriers are sent,
   // so the answer lists every type for the method and route.
-  const weightT = form.weight.trim() && !weightError(form) ? toTonnes(form.weight, form.weightUnit) : '';
   const mode = form.sourcingMode;
   const routeKey = [mode, form.pickupAddressId, form.dropAddressId].join('|');
   const askRoute = !!mode && !!form.pickupAddressId && !!form.dropAddressId;
@@ -187,13 +193,15 @@ export default function NewBookingPage() {
   const listed = new Set(laneInfo?.contract.carriers.map((c) => c.id));
   const dropped =
     form.sourcingMode === 'CONTRACT' && laneInfo?.ready && truckStays ? form.carrierIds.filter((id) => !listed.has(id)) : [];
+  const unfree = new Set(laneInfo?.contract.unfree ?? []);
+  const away = new Set(laneInfo?.contract.away ?? []);
   useEffect(() => {
     if (!dropped.length) return;
     const name = (id: string) => contracts.data?.contracts.find((c) => c.carrierId === id)?.carrierName ?? 'A carrier';
     setForm((f) => ({ ...f, carrierIds: f.carrierIds.filter((id) => listed.has(id)) }));
     setNotes((n) => ({
       ...n,
-      carriers: `${dropped.map(name).join(', ')} ${dropped.length > 1 ? 'were' : 'was'} unticked: no contract rate for ${form.truckType} on this route and date.`,
+      carriers: `${dropped.map(name).join(', ')} ${dropped.length > 1 ? 'were' : 'was'} unticked: ${dropped.every((id) => unfree.has(id)) ? 'no free truck or driver that day' : dropped.every((id) => unfree.has(id) || away.has(id)) ? 'no longer available on this date' : `no contract rate for ${form.truckType} on this route and date`}.`,
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [laneInfo, form.carrierIds, form.sourcingMode, truckStays]);
@@ -229,6 +237,11 @@ export default function NewBookingPage() {
   const showErrors = (err: unknown) => {
     if (err instanceof ApiError) {
       const f = { ...(err.body.fields ?? {}) };
+      if (err.body.code === 'NO_FREE_CARRIER') {
+        setServerNoFree({ message: err.body.message, days: (f.freeDays ?? '').split(',').filter(Boolean) });
+        delete f.freeDays;
+        delete f.pickupDate;
+      }
       if (f.receiverContact) f.receiverPhone = f.receiverContact;
       if (f.weightTonnes) f.weight = f.weightTonnes;
       setErrors(f);
@@ -269,6 +282,8 @@ export default function NewBookingPage() {
       setErrors((x) => ({ ...x, sourcingMode: 'Choose how to find a carrier.' }));
       return;
     }
+    // No carrier is free that day: nothing can be sent; the message and the free days are on the form.
+    if (laneInfo?.ready && laneInfo.unavailable) return;
     // A method with nobody for this route stays selectable, but cannot be sent: say what to do instead.
     if (laneInfo?.ready && form.sourcingMode === 'CONTRACT' && !laneInfo.contract.carriers.length) {
       setErrors((x) => ({ ...x, sourcingMode: `${NO_CONTRACT_CARRIERS} Use Broadcast or change the route.` }));
@@ -483,6 +498,11 @@ export default function NewBookingPage() {
             waiting={waiting}
             filledNote={!form.sourcingMode && !!(form.pickupAddressId || form.dropAddressId || form.truckType)}
             formError={formError}
+            noFree={noFree}
+            onPickDay={(d) => {
+              setServerNoFree(null);
+              set('pickupDate', d);
+            }}
             isLogisticsHead={user?.role === 'LOGISTICS_HEAD'}
             showMore={showMore}
             onToggleMore={() => setShowMore((s) => !s)}

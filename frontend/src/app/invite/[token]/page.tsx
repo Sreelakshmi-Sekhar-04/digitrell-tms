@@ -6,6 +6,7 @@ import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import type { InviteInfo, SessionUser } from '@/types/auth.types';
 import { ROLE_OPTIONS } from '@/constants/master.constants';
+import { homeFor } from '@/utils/auth.utils';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
@@ -43,7 +44,7 @@ export default function AcceptInvitePage({ params }: { params: { token: string }
         json: { password },
       });
       adoptSession(res.token, res.user);
-      router.replace('/');
+      router.replace(homeFor(res.user));
     } catch (err) {
       if (err instanceof ApiError && err.body.fields) setErrors(err.body.fields);
       setFormError(err instanceof ApiError ? err.body.message : 'Something went wrong. Please try again.');
@@ -52,7 +53,7 @@ export default function AcceptInvitePage({ params }: { params: { token: string }
     }
   };
 
-  const role = ROLE_OPTIONS.find((r) => r.value === invite?.role)?.label.toLowerCase();
+  const role = invite?.role === 'DRIVER' ? 'a driver' : ROLE_OPTIONS.find((r) => r.value === invite?.role)?.label.toLowerCase();
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-10">
@@ -74,7 +75,7 @@ export default function AcceptInvitePage({ params }: { params: { token: string }
             </>
           ) : !invite ? (
             <Skeleton />
-          ) : !invite.email ? (
+          ) : !invite.email && !invite.phone ? (
             <>
               <h1 className="text-[22px] font-bold">Hello {invite.name}</h1>
               <p className="mt-2 text-sm leading-relaxed text-ink-muted">
@@ -97,7 +98,11 @@ export default function AcceptInvitePage({ params }: { params: { token: string }
                   {formError}
                 </p>
               )}
-              <TextField label="Your sign-in email" value={invite.email} readOnly disabled />
+              {invite.email ? (
+                <TextField label="Your sign-in email" value={invite.email} readOnly disabled />
+              ) : (
+                <TextField label="Your sign-in mobile number" value={invite.phone ?? ''} readOnly disabled />
+              )}
               <TextField
                 label="New password"
                 type="password"

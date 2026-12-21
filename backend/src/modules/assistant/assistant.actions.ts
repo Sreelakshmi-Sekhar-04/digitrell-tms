@@ -2,6 +2,7 @@ import type { AssistantAction, Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { audit } from '../../lib/audit';
 import { HttpError, notFound } from '../../errors/http-error';
+import { visibleTripId } from './assistant.trips';
 import { ACTION_TTL_MS } from './assistant.constants';
 import { actionFor } from './actions/registry';
 import type {
@@ -173,9 +174,12 @@ export async function confirmAction(ctx: ToolContext, id: string, selection?: un
             : {}),
         },
       });
+      // The confirmation (and the card it answers) belong to the action's shipment, when this company can see it.
+      const tripId = await visibleTripId(ctx.companyId, (out.result as { tripId?: unknown }).tripId, tx);
       await tx.assistantMessage.create({
-        data: { conversationId: a.conversationId, role: 'assistant', content: `${out.result.message}.` },
+        data: { conversationId: a.conversationId, role: 'assistant', content: `${out.result.message}.`, tripId },
       });
+      if (tripId && a.messageId) await tx.assistantMessage.updateMany({ where: { id: a.messageId }, data: { tripId } });
       return out;
     });
   } catch (e) {
@@ -221,10 +225,11 @@ export async function switchAction(ctx: ToolContext, id: string, mode: unknown) 
   if ('prepared' in prepared) throw new HttpError(409, 'SWITCH_FAILED', String(prepared.error ?? 'That switch is not possible now.'));
 
   const count = prepared.select?.options.length ?? 0;
+  const n = `**${count} ${count === 1 ? 'carrier' : 'carriers'}**`;
   const message =
     mode === 'BROADCAST'
-      ? `Done, I've switched this to Broadcast. ${count} ${count === 1 ? 'carrier' : 'carriers'} will be asked for a quote; untick any you don't want and tap ${def.confirmLabel}.`
-      : `Done, I've switched this to contract rates. It will be offered to ${count} ${count === 1 ? 'carrier' : 'carriers'} at their contract rate, first to accept wins; untick any you don't want and tap ${def.confirmLabel}.`;
+      ? `Switched to **Broadcast**: I'll ask ${n} for quotes. Tap **${def.confirmLabel}** when ready.`
+      : `Switched to **contract rates**: I'll offer it to ${n}, first to accept gets it. Tap **${def.confirmLabel}** when ready.`;
   const payload = {
     ...prepared.payload,
     ...(prepared.offerSnapshot ? { [OFFER_KEY]: prepared.offerSnapshot } : {}),

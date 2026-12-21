@@ -13,7 +13,7 @@ import type { Address } from '@prisma/client';
 import { matchAddress, norm, str, where } from './tools/booking.tools';
 import { routeFromUserText } from './assistant.route';
 import { resolveSource, type FormField, type FormView } from './assistant.forms';
-import type { ToolContext } from './assistant.types';
+import type { ActionSelect, SummaryLine, ToolContext } from './assistant.types';
 
 export type WeightUnit = 't' | 'kg' | 'lb';
 export const WEIGHT_UNITS: { value: WeightUnit; label: string; tonnes: number }[] = [
@@ -311,7 +311,7 @@ const UNIT_WORDS: [RegExp, (typeof PACKAGE_UNITS)[number]][] = [
 
 /**
  * Packages the user did not give: the unit and count of this company's latest booking of the same material (count scaled
- * to the new weight), else a unit guessed from the material and a count of 1. Always shown as a suggestion on the card.
+ * to the new weight), else a unit guessed from the material and a count of 1 (known: false).
  */
 export async function suggestPackages(companyId: string, material: string, weightKg: number) {
   const last = await prisma.tripMaterial.findFirst({
@@ -322,10 +322,10 @@ export async function suggestPackages(companyId: string, material: string, weigh
   if (last && (PACKAGE_UNITS as readonly string[]).includes(last.packageUnit)) {
     const was = last.trip.weightKg ? Number(last.trip.weightKg) : 0;
     const qty = was > 0 ? Math.max(1, Math.round((last.packageQty * weightKg) / was)) : last.packageQty;
-    return { qty, unit: last.packageUnit, basis: 'from your last booking of this material' };
+    return { qty, unit: last.packageUnit, known: true };
   }
   const unit = UNIT_WORDS.find(([re]) => re.test(material))?.[1] ?? 'Pieces';
-  return { qty: 1, unit: unit as string, basis: 'a placeholder: tell me the real count, for example "200 bags"' };
+  return { qty: 1, unit: unit as string, known: false };
 }
 
 
@@ -364,4 +364,41 @@ export function fallbackBookingArgs(note: string, rows: Address[], lastText: str
       { key: 'weightUnit', label: 'Weight unit', kind: 'choice', source: 'weightUnit', value: known['Weight unit'] || 'tonnes' },
     ],
   };
+}
+
+// ---------- the short message that comes with a booking card ----------
+
+
+/** "2026-12-19 09:00" (India time, as the card has it) to "Sat, 19 Dec, 9:00 am"; the input as it is when it is not one. */
+function whenLabel(text: string): string {
+  const m = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
+  if (!m) return text;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  const day = `${DAYS[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+  if (!m[4]) return day;
+  const h = Number(m[4]);
+  return `${day}, ${h % 12 || 12}:${m[5]} ${h < 12 ? 'am' : 'pm'}`;
+}
+
+/**
+ * The message that comes with a booking card: two or three short lines, the main facts in bold (the chat draws **text**
+ * bold). Built from the card itself, so it never says more than the card or anything the card leaves out.
+ */
+export function bookingLead(card: { lines: SummaryLine[]; select?: ActionSelect }): string {
+  const get = (label: string) => card.lines.find((l) => l.label === label)?.value ?? '';
+  const place = (v: string) => v.split(',')[0]!.trim();
+  const when = whenLabel(get('Reporting at') || get('Pickup date'));
+  const what = [get('Material'), get('Weight')].filter(Boolean).join(', ');
+  const asked = (card.select?.options ?? []).filter((o) => o.selected);
+  const broadcast = /^Broadcast/.test(get('Carrier search'));
+  const free = card.select?.free;
+  const that = free ? ` with a free ${free.truck ?? 'truck'} that day` : '';
+  const who = asked.length
+    ? `I'll ask **${asked.length} ${asked.length === 1 ? 'carrier' : 'carriers'}**${that}${broadcast ? ' for quotes' : ' at contract rates'}.${free?.leftOut ? ` ${free.leftOut} usual ${free.leftOut === 1 ? 'carrier has' : 'carriers have'} no free truck or driver that day.` : ''}`
+    : '';
+  const warned = asked.filter((o) => o.warn);
+  const heads = warned.length
+    ? `\nHeads up: **${warned.map((o) => o.name).join(', ')}** ${warned.length === 1 ? 'has' : 'have'} a warning below; untick if you like.`
+    : '';
+  return `**${what}** from **${place(get('Pickup'))}** to **${place(get('Drop'))}**, **${when}**.\n${who} Tap **Confirm booking** when ready.${heads}`.replace('\n ', '\n');
 }
