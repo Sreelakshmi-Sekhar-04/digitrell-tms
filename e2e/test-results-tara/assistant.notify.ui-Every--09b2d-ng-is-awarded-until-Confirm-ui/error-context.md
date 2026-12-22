@@ -1,0 +1,263 @@
+# Instructions
+
+- Following Playwright test failed.
+- Explain why, be concise, respect Playwright best practices.
+- Provide a snippet of code with the fix, if possible.
+
+# Test info
+
+- Name: assistant.notify.ui.spec.ts >> Every update reaches the chat >> shipper: a quote on a broadcast offers Award, the card opens first, nothing is awarded until Confirm
+- Location: tests\assistant.notify.ui.spec.ts:35:3
+
+# Error details
+
+```
+Test timeout of 90000ms exceeded.
+```
+
+# Page snapshot
+
+```yaml
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - banner [ref=e3]:
+      - link "DigitRell TMS home" [ref=e4] [cursor=pointer]:
+        - /url: /
+        - generic [aria-hidden] [ref=e5]: D
+        - generic [ref=e6]:
+          - generic [ref=e7]: DigitRell TMS
+          - generic [ref=e8]: Sunrise Foods Pvt Ltd
+      - search [ref=e9]:
+        - generic [ref=e10]:
+          - textbox "Search all shipments" [ref=e14]:
+            - /placeholder: Search shipment, city, carrier, ref.
+          - generic [ref=e15]: Ctrl K
+      - generic [ref=e16]:
+        - button "Notifications, 1 unread" [ref=e18] [cursor=pointer]:
+          - generic [ref=e22]: "1"
+        - button "Account menu, Anita Rao" [ref=e24] [cursor=pointer]:
+          - generic [aria-hidden] [ref=e25]: AR
+          - generic [ref=e26]:
+            - generic [ref=e27]: Anita Rao
+            - generic [ref=e28]: Logistics head (approver)
+    - generic [ref=e31]:
+      - navigation "Main" [ref=e32]:
+        - link "Home" [ref=e33] [cursor=pointer]:
+          - /url: /
+        - link "Shipments" [ref=e37] [cursor=pointer]:
+          - /url: /shipments
+        - link "Approvals" [ref=e43] [cursor=pointer]:
+          - /url: /approvals
+        - link "Master data" [ref=e48] [cursor=pointer]:
+          - /url: /masters
+        - link "Reports" [ref=e53] [cursor=pointer]:
+          - /url: /reports
+        - link "AI insights" [ref=e57] [cursor=pointer]:
+          - /url: /ai-insights
+        - link "Policies" [ref=e62] [cursor=pointer]:
+          - /url: /policies
+        - button "Collapse sidebar" [expanded] [ref=e67] [cursor=pointer]
+      - main [ref=e71]:
+        - generic [ref=e72]:
+          - generic [ref=e73]:
+            - generic [ref=e74]:
+              - heading "Good afternoon, Anita" [level=1] [ref=e75]
+              - paragraph [ref=e76]: Here's your logistics overview for today. 1 decision is waiting for you.
+            - generic [ref=e77]:
+              - generic [ref=e78]: Fri, 18 Dec
+              - link "Repeat last shipment" [ref=e79] [cursor=pointer]:
+                - /url: /shipments/new?repeat=last
+              - link "Book a shipment" [ref=e82] [cursor=pointer]:
+                - /url: /shipments/new
+          - group "Today" [ref=e85]:
+            - link "In transit 0 Nothing on the road" [ref=e86] [cursor=pointer]:
+              - /url: /shipments?view=in_transit
+              - generic [ref=e93]:
+                - generic [ref=e94]: In transit
+                - generic [ref=e95]: "0"
+                - generic "Nothing on the road" [ref=e96]
+            - link "Arriving today 0 0 delivered today" [ref=e97] [cursor=pointer]:
+              - /url: /shipments?view=arriving_today
+              - generic [ref=e103]:
+                - generic [ref=e104]: Arriving today
+                - generic [ref=e105]: "0"
+                - generic "0 delivered today" [ref=e106]
+            - link "Delayed / at risk 0 None late or at risk" [ref=e107] [cursor=pointer]:
+              - /url: /shipments?view=late
+              - generic [ref=e112]:
+                - generic [ref=e113]: Delayed / at risk
+                - generic [ref=e114]: "0"
+                - generic "None late or at risk" [ref=e115]
+            - link "PODs to review 0 All reviewed" [ref=e116] [cursor=pointer]:
+              - /url: /shipments?view=pods_pending
+              - generic [ref=e122]:
+                - generic [ref=e123]: PODs to review
+                - generic [ref=e124]: "0"
+                - generic "All reviewed" [ref=e125]
+          - generic [ref=e126]:
+            - generic [ref=e127]: AI insights
+            - generic [ref=e131]: · 1 insight
+            - generic "1 rate card will expire within the next 30 days" [ref=e132]: — 1 rate card will expire within the next 30 days
+            - link "View AI Insights →" [ref=e133] [cursor=pointer]:
+              - /url: /ai-insights
+          - generic [ref=e134]:
+            - region "Needs your decision" [ref=e135]:
+              - generic [ref=e136]:
+                - heading "Needs your decision" [level=2] [ref=e137]
+                - generic [ref=e138]: "1"
+              - list [ref=e139]:
+                - listitem [ref=e140]:
+                  - generic [ref=e141]: Rate card
+                  - generic "Kaveri Roadlines's rate card ends in 21 days" [ref=e146]: Kaveri Roadlines
+                  - generic [ref=e149]: Due 8 Jan
+                  - link "Open rate cards" [ref=e151] [cursor=pointer]:
+                    - /url: /masters?tab=rate-cards
+              - link "View all 1 decision" [ref=e153] [cursor=pointer]:
+                - /url: /approvals
+                - text: View all 1 decision
+                - generic [aria-hidden] [ref=e154]: →
+            - region "Shipment exceptions" [ref=e155]:
+              - heading "Shipment exceptions" [level=2] [ref=e157]
+              - list [ref=e158]:
+                - listitem [ref=e159]:
+                  - link "SH-24147 Missed pickup ? → ? · Day Carrier 2sd1y" [ref=e160] [cursor=pointer]:
+                    - /url: /shipments/cmxsvmgo50001f4pjt5bkgsdb
+                    - generic [ref=e161]:
+                      - generic [ref=e162]:
+                        - generic [ref=e163]: SH-24147
+                        - generic [ref=e164]: Missed pickup
+                      - generic [ref=e167]: "? → ? · Day Carrier 2sd1y"
+                - listitem [ref=e170]:
+                  - link "SH-24137 No truck or driver assigned Chennai → Bengaluru · Kaveri Roadlines" [ref=e171] [cursor=pointer]:
+                    - /url: /shipments/cmxsvljov004l37g4hcga71jo
+                    - generic [ref=e172]:
+                      - generic [ref=e173]:
+                        - generic [ref=e174]: SH-24137
+                        - generic [ref=e175]: No truck or driver assigned
+                      - generic [ref=e178]: Chennai → Bengaluru · Kaveri Roadlines
+                - listitem [ref=e181]:
+                  - link "SH-24139 No truck or driver assigned Chennai → Bengaluru · Kaveri Roadlines" [ref=e182] [cursor=pointer]:
+                    - /url: /shipments/cmxsvln7y006r37g46cpfy9hy
+                    - generic [ref=e183]:
+                      - generic [ref=e184]:
+                        - generic [ref=e185]: SH-24139
+                        - generic [ref=e186]: No truck or driver assigned
+                      - generic [ref=e189]: Chennai → Bengaluru · Kaveri Roadlines
+                - listitem [ref=e192]:
+                  - link "SH-24141 No truck or driver assigned Chennai → Bengaluru · Kaveri Roadlines" [ref=e193] [cursor=pointer]:
+                    - /url: /shipments/cmxsvls63008837g4bcjbxx40
+                    - generic [ref=e194]:
+                      - generic [ref=e195]:
+                        - generic [ref=e196]: SH-24141
+                        - generic [ref=e197]: No truck or driver assigned
+                      - generic [ref=e200]: Chennai → Bengaluru · Kaveri Roadlines
+                - listitem [ref=e203]:
+                  - link "SH-24142 No truck or driver assigned Chennai → Bengaluru · Kaveri Roadlines" [ref=e204] [cursor=pointer]:
+                    - /url: /shipments/cmxsvlyk6009f37g467fvao7k
+                    - generic [ref=e205]:
+                      - generic [ref=e206]:
+                        - generic [ref=e207]: SH-24142
+                        - generic [ref=e208]: No truck or driver assigned
+                      - generic [ref=e211]: Chennai → Bengaluru · Kaveri Roadlines
+              - link "View all (10)" [ref=e215] [cursor=pointer]:
+                - /url: /shipments?view=exceptions
+                - text: View all (10)
+                - generic [aria-hidden] [ref=e216]: →
+    - dialog "AI assistant" [ref=e217]:
+      - generic [ref=e218]:
+        - generic [ref=e223]:
+          - heading "AI assistant" [level=2] [ref=e224]
+          - paragraph [ref=e225]:
+            - generic [ref=e227]: Online · asks before it changes anything
+        - generic [ref=e228]:
+          - button "Main menu" [ref=e229] [cursor=pointer]
+          - button "New chat" [ref=e232] [cursor=pointer]
+          - button "Past chats" [ref=e235] [cursor=pointer]
+          - button "Close assistant" [ref=e238] [cursor=pointer]
+      - list "Conversation" [ref=e243]:
+        - separator "Today" [ref=e244]
+        - listitem [ref=e246]:
+          - generic [ref=e251]:
+            - generic [ref=e252]: "Assistant said:"
+            - paragraph [ref=e255]:
+              - strong [ref=e256]: SH-24151
+              - text: · Kaveri Roadlines quoted
+              - strong [ref=e257]: ₹18,000
+            - group "Choices" [ref=e260]:
+              - generic [ref=e261]:
+                - button "Award" [disabled] [pressed] [ref=e262]:
+                  - generic [aria-hidden] [ref=e263]: 🏆
+                - button "View" [disabled] [ref=e265]:
+                  - generic [aria-hidden] [ref=e266]: 📋
+            - generic [ref=e268]: 16:31
+        - listitem [ref=e269]:
+          - generic [ref=e270]:
+            - generic [ref=e271]: "Assistant said:"
+            - paragraph [ref=e274]: Good afternoon, Anita! 👋 Welcome back. What can I help you with today?
+            - group "Choices" [ref=e277]:
+              - generic [ref=e278]:
+                - button "Book a shipment" [disabled] [ref=e279]:
+                  - generic [aria-hidden] [ref=e280]: 🚚
+                - button "Track a shipment" [disabled] [ref=e282]:
+                  - generic [aria-hidden] [ref=e283]: 📍
+                - button "More options" [disabled] [ref=e285]:
+                  - generic [aria-hidden] [ref=e286]: ➕
+                  - text: More options
+            - generic [ref=e287]: 16:31
+        - listitem [ref=e288]:
+          - generic [ref=e289]:
+            - generic [ref=e290]: "You said:"
+            - paragraph [ref=e291]: Award
+            - paragraph [ref=e292]: 16:31
+        - listitem [ref=e293]:
+          - generic [ref=e298]:
+            - generic [ref=e299]: "Assistant said:"
+            - region "Award a quote" [ref=e301]:
+              - generic [ref=e302]:
+                - heading "Award a quote" [level=4] [ref=e303]:
+                  - generic [aria-hidden] [ref=e304]: 🏆
+                  - text: Award a quote
+                - paragraph [ref=e306]: Here's what I'll do. Have a look, and press Award when you're happy. Nothing changes until then.
+                - separator [ref=e307]
+                - generic [ref=e308]:
+                  - generic [ref=e309]:
+                    - term [ref=e310]: "Shipment:"
+                    - definition [ref=e311]: SH-24151 · Madurai → Karur d9fo
+                  - generic [ref=e312]:
+                    - term [ref=e313]: "Award to:"
+                    - definition [ref=e314]: Kaveri Roadlines
+                  - generic [ref=e315]:
+                    - term [ref=e316]: "Amount:"
+                    - definition [ref=e317]: ₹18,000
+                  - generic [ref=e318]:
+                    - term [ref=e319]: "What happens:"
+                    - definition [ref=e320]: The carrier is awarded now and the other carriers are told.
+                - status [ref=e321]:
+                  - generic [ref=e322]:
+                    - generic [ref=e323]: ✅ Awarded SH-24151 to Kaveri Roadlines at ₹18,000
+                    - link "View" [ref=e324] [cursor=pointer]:
+                      - /url: /shipments/cmxsvn8i200hf37g45egs22vl
+            - generic [ref=e325]:
+              - group "Choices" [ref=e327]:
+                - generic [ref=e328]:
+                  - button "Track a shipment" [ref=e329] [cursor=pointer]:
+                    - generic [aria-hidden] [ref=e330]: 📍
+                  - button "Main menu" [ref=e332] [cursor=pointer]:
+                    - generic [aria-hidden] [ref=e333]: 🏠
+              - group "Choices" [ref=e336]:
+                - button "Main menu" [ref=e338] [cursor=pointer]:
+                  - generic [aria-hidden] [ref=e339]: 🏠
+            - generic [ref=e341]: 16:31
+      - generic [ref=e343]:
+        - status [ref=e344]
+        - generic [ref=e345]:
+          - textbox "Your message" [ref=e346]:
+            - /placeholder: Message
+          - generic [ref=e347]:
+            - button "Attach a file (JPG, PNG or PDF, up to 5 MB)" [ref=e349] [cursor=pointer]
+            - generic [ref=e352]:
+              - button "Start voice input" [ref=e353] [cursor=pointer]
+              - button "Send" [disabled] [ref=e357]
+        - generic [ref=e360]: Enter to send, Shift+Enter for a new line.
+  - alert [ref=e361]
+```
