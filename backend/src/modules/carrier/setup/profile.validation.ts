@@ -15,6 +15,12 @@ export async function parseProfile(body: Record<string, unknown>, currentPan: ()
       v.fail('gstin', 'Enter the 15-character GSTIN, e.g. 33ABCDE1234F1Z5.');
     data.gstin = gstin;
   }
+  if (v.has('transporterId')) {
+    const t = v.text('transporterId', 'the transporter ID', { max: 15 });
+    const tid = t ? t.toUpperCase().replace(/\s/g, '') : null;
+    if (tid && !/^[0-9A-Z]{15}$/.test(tid)) v.fail('transporterId', 'Enter the 15-character transporter ID (TRANS ID).');
+    data.transporterId = tid;
+  }
   if (v.has('pan')) {
     const p = v.text('pan', 'the PAN', { max: 10 });
     const pan = p ? p.toUpperCase().replace(/\s/g, '') : null;

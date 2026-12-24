@@ -9,6 +9,7 @@ import {
   PACKAGE_UNITS,
   emptyMaterial,
 } from '@/constants/booking.constants';
+import { EwayFields } from '@/components/bookings/EwayFields';
 import type { MaterialRow } from '@/types/booking.types';
 import { compareWeights, conflictingInvoices } from '@/utils/booking.utils';
 
@@ -24,6 +25,8 @@ interface Props {
   disabled?: boolean;
   /** The declared total weight in kg (null when not typed yet); line weights are compared against it. */
   declaredKg?: number | null;
+  /** Same state at pickup and drop (decides CGST+SGST or IGST); null when not known. */
+  intrastate?: boolean | null;
 }
 
 /**
@@ -39,6 +42,7 @@ export function MaterialsField({
   clearErrors,
   disabled,
   declaredKg = null,
+  intrastate = null,
 }: Props) {
   const id = useId();
   const weightCheck = compareWeights(materials, declaredKg);
@@ -174,6 +178,14 @@ export function MaterialsField({
                 placeholder="e.g. 18,40,000"
               />
             </div>
+            <EwayFields
+              row={m}
+              onPatch={(patch) => edit(i, patch)}
+              error={err}
+              intrastate={intrastate}
+              withHeader={!!m.invoiceNo?.trim()}
+              disabled={disabled}
+            />
             {materials.length > 1 && (
               <div className="mt-2.5 flex justify-end">
                 <Button

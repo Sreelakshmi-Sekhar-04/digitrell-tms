@@ -1,6 +1,7 @@
 import { HttpError } from '../../../../errors/http-error';
 import { prisma } from '../../../../lib/prisma';
 import { issueLr, readEwayBill } from '../../../documents/lr.service';
+import { recordManual } from '../../../eway/eway.service';
 import type { ActionDefinition } from '../../assistant.types';
 import { str } from '../../tools/booking.tools';
 import { ROLE, actorOf, loadByNumber, loadLines, needRole, resultFor, staleLoad, stateSignature, wrongState } from './carrier.shared';
@@ -62,8 +63,24 @@ export const issueLrAction: ActionDefinition = {
     const number = String(payload.number);
     const eway = str(payload.ewayBill) || null;
     const { id, name } = actorOf(ctx);
-    // issueLr runs its own transaction and writes its audit and the shipper's notice.
-    const lrNumber = await issueLr(tripId, ctx.companyId, { id, name }, { ewayBill: eway });
+    // A typed number is recorded as a MANUAL e-way bill (validity unknown in chat: 1 day, editable on the load page),
+    // on the first invoice without an active bill. Then issueLr runs its own transaction, audit and shipper notice.
+    if (eway) {
+      const t = await prisma.trip.findUniqueOrThrow({
+        where: { id: tripId },
+        select: { goodsInvoices: { orderBy: { createdAt: 'asc' }, select: { id: true } }, ewayBills: { where: { status: { in: ['PENDING', 'ACTIVE'] } }, select: { number: true, invoiceId: true } } },
+      });
+      if (!t.ewayBills.some((e) => e.number === eway)) {
+        const free = t.goodsInvoices.find((i) => !t.ewayBills.some((e) => e.invoiceId === i.id));
+        await recordManual(tripId, ctx.companyId, { id, name }, {
+          number: eway,
+          validUntil: new Date(Date.now() + 24 * 3600 * 1000),
+          invoiceId: free?.id ?? null,
+          reason: 'Typed in the carrier chat when issuing the LR',
+        });
+      }
+    }
+    const lrNumber = await issueLr(tripId, ctx.companyId, { id, name });
     return {
       result: {
         ...resultFor({ id: tripId, number }, `LR ${lrNumber} issued for ${number}${eway ? ` · e-way bill ${formatEway(eway)}` : ''}`),

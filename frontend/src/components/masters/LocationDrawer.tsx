@@ -157,6 +157,7 @@ export function LocationDrawer({ editing, defaults, onClose, onSaved, allowDeact
         />
         <TextField
           label="GSTIN"
+          help="Needed for e-way bills."
           optional
           value={form.gstin}
           onChange={(e) => set('gstin', e.target.value.toUpperCase().replace(/\s/g, '').slice(0, 15))}

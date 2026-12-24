@@ -93,6 +93,7 @@ export interface CarrierProfile {
   phone: string | null;
   address: string | null;
   gstin: string | null;
+  transporterId: string | null;
   pan: string | null;
   gstOption: string | null;
   tdsDeclared: boolean;
@@ -275,7 +276,7 @@ export interface LoadDetail extends LoadSummary {
     pickupEta: string | null;
     /** Choices for the assign form (won and truck-assigned states only). */
     assignment: AssignOptions | null;
-    lr: ({ number: string | null; issuedAt: string; ewayBill: string | null } & LrEntry) | null;
+    lr: ({ number: string | null; issuedAt: string; ewayBills: LrEwayBill[] } & LrEntry) | null;
     consignment: Consignment | null;
     /** The consignee's delivery code: status only, never the code. */
     deliveryCode: DeliveryCodeStatus | null;
@@ -418,7 +419,11 @@ export type CarrierActionKind =
   | 'CREATE_INVOICE'
   | 'CLAIM_RESPONSE'
   | 'INVOICE'
-  | 'DRIVER_ADVANCE';
+  | 'DRIVER_ADVANCE'
+  | 'EWB_MISSING'
+  | 'EWB_EXPIRING'
+  | 'EWB_VEHICLE_MISMATCH'
+  | 'EWB_CANCEL_DUE';
 
 /** One row of Home "Needs your action". Approve applies only when approvalId is set. */
 export interface CarrierAction {
@@ -463,7 +468,6 @@ export type PolicyForm = {
 
 /** What the carrier adds when issuing the LR. */
 export interface LrEntry {
-  ewayValidUntil: string | null;
   chargedWeightKg: number | null;
   branch: string | null;
   remarks: string | null;
@@ -492,6 +496,7 @@ export type DriverForm = {
 export type ProfileForm = {
   address: string;
   gstin: string;
+  transporterId: string;
   pan: string;
   gstOption: string;
   tdsDeclared: boolean;
@@ -613,6 +618,137 @@ export interface TripMoney {
   driver: { id: string; name: string; upiId: string | null; upiVerified: boolean } | null;
   canGive: boolean;
   reasonCannotGive: string | null;
+}
+
+// ---------- E-way bills ----------
+
+/** An active e-way bill as printed on the LR. */
+export interface LrEwayBill {
+  number: string;
+  validUntil: string | null;
+  vehicleNo: string | null;
+  invoiceNumber: string | null;
+}
+
+export type EwbStatus = 'PENDING' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED' | 'VOID';
+export type EwbSource = 'GENERATED' | 'FETCHED' | 'MANUAL';
+
+export interface EwbVehicleChange {
+  vehicleNo: string;
+  reasonCode: string;
+  remark: string | null;
+  fromPlace: string | null;
+  validUntil: string | null;
+  changedAt: string;
+}
+
+export interface EwbBill {
+  id: string;
+  number: string | null;
+  status: EwbStatus;
+  source: EwbSource;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  generatedAt: string | null;
+  validUntil: string | null;
+  vehicleNo: string | null;
+  distanceKm: number | null;
+  expiredNow: boolean;
+  provider: string;
+  extendCount: number;
+  consolidatedId: string | null;
+  cancelReasonCode: string | null;
+  cancelRemark: string | null;
+  cancelledAt: string | null;
+  vehicles: EwbVehicleChange[];
+  canCancel: boolean;
+  canExtend: boolean;
+  cancelNote: string | null;
+}
+
+export interface EwbRequirement {
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  required: boolean | null;
+  limit: number;
+  reason: string;
+}
+
+export interface EwbInvoice {
+  id: string;
+  number: string;
+  date: string | null;
+  value: number | null;
+  lines: number;
+}
+
+export interface EwbConsolidated {
+  id: string;
+  number: string;
+  vehicleNo: string;
+  status: string;
+  generatedAt: string;
+  ewayBills: { id: string; number: string | null }[];
+}
+
+export interface EwbList {
+  requirement: { perInvoice: EwbRequirement[] };
+  invoices: EwbInvoice[];
+  ewayBills: EwbBill[];
+  consolidated: EwbConsolidated[];
+  actions: {
+    canGenerate: boolean;
+    canUpdateVehicle: boolean;
+    vehicleMismatch: string[];
+    truckNumber: string | null;
+    override: { reason: string | null; at: string } | null;
+  };
+}
+
+export interface EwbParty {
+  gstin: string;
+  name: string;
+  addr1: string;
+  place: string;
+  pincode: string;
+  stateCode: string;
+}
+
+export interface EwbPayload {
+  docType: string;
+  docNo: string;
+  docDate: string;
+  from: EwbParty;
+  to: EwbParty;
+  items: {
+    name: string;
+    hsn: string;
+    quantity: number;
+    uqc: string;
+    taxable: number;
+    cgstRate: number;
+    sgstRate: number;
+    igstRate: number;
+    cessRate: number;
+  }[];
+  totals: { taxable: number; cgst: number; sgst: number; igst: number; cess: number; other: number; invoiceValue: number };
+  distanceKm: number;
+  transporterId: string;
+  transporterName: string;
+  vehicleNo: string | null;
+  vehicleType: 'R' | 'O';
+}
+
+export interface EwbMissing {
+  field: string;
+  label: string;
+  owner: 'SHIPPER' | 'CARRIER';
+}
+
+export interface EwbPreview {
+  payload: EwbPayload;
+  missing: EwbMissing[];
+  totalMismatch: number | null;
 }
 
 /** One day of one truck or driver on the availability page. */

@@ -2,7 +2,8 @@ import { Validator } from '../../validation/validator';
 import { DAY_MS } from '../../constants/time.constants';
 import { istToday } from '../../utils/date.utils';
 import { MAX_DAYS_AHEAD } from './booking.constants';
-import { parseMaterials, readFlag } from './booking.validation';
+import { invoiceNumbers, parseMaterials, readFlag } from './booking.validation';
+import { parseInvoiceHeaders } from './invoice.validation';
 import { CANCEL_REASONS, type BookingEdit } from './exception.service';
 
 export interface TripListQuery {
@@ -82,6 +83,8 @@ export function parseBookingEdit(body: Record<string, unknown>): BookingEdit {
   }
   if (v.has('oversized')) edit.oversized = readFlag(body.oversized);
   if (v.has('materials')) edit.materials = parseMaterials(v, body, edit.oversized ?? false);
+  if (v.has('invoices'))
+    edit.invoices = parseInvoiceHeaders(v, body, edit.materials ? invoiceNumbers(edit.materials) : null);
   if (v.has('receiverContact')) edit.receiverContact = v.text('receiverContact', 'the receiver contact', { max: 80 });
   if (v.has('reference')) edit.reference = v.text('reference', 'your reference', { max: 40 });
   if (v.has('notes')) edit.notes = v.text('notes', 'notes', { max: 200 });

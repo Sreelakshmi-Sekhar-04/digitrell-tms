@@ -12,6 +12,7 @@ import { notifyCarrier, notifyShipper, shortTitle, tellShipper } from '../notifi
 import { NOTICE } from '../notifications/notification.kinds';
 import { TRACKING_EVENTS } from '../../constants/trip.constants';
 import { issueLr } from '../documents/lr.service';
+import { generate as generateEwb, recordManual } from '../eway/eway.service';
 import { sendDeliveryCodeTx } from '../trips/delivery-code.service';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../trips/trip.tx';
 
@@ -101,8 +102,8 @@ export async function truckConfirmed(
     driverName: string;
     driverPhone: string;
     lrNumber: string;
-    ewayBillNumber: string;
-    ewayValidUntil: Date;
+    ewayBillNumber?: string | null;
+    ewayValidUntil?: Date | null;
   },
 ) {
   const trip = await loadTrip(tripId);
@@ -124,12 +125,45 @@ export async function truckConfirmed(
     { truck: d.truckNumber, driver: d.driverName },
     { tripId: trip.id },
   );
+  await standInEwayBills(trip.id, trip.carrierId!, d);
   // The stand-in supplies its own LR number (no series needed); the real flow takes it from the carrier's series.
-  await issueLr(trip.id, trip.carrierId!, 'documents-agent', { ewayBill: d.ewayBillNumber, number: d.lrNumber });
-  await prisma.document.updateMany({
-    where: { tripId: trip.id, kind: 'EWAY_BILL', number: d.ewayBillNumber },
-    data: { validUntil: d.ewayValidUntil },
-  });
+  await issueLr(trip.id, trip.carrierId!, 'documents-agent', { number: d.lrNumber });
+}
+
+/**
+ * Stand-in only: a given e-way bill number is recorded as MANUAL on the first invoice (or on the trip when it has no
+ * invoice); every other invoice that has all its data gets one through the mock provider. Failures are left to the LR gate.
+ */
+async function standInEwayBills(
+  tripId: string,
+  carrierId: string,
+  d: { ewayBillNumber?: string | null; ewayValidUntil?: Date | null },
+) {
+  const who = { id: 'documents-agent', name: 'Documents agent' };
+  const invoices = await prisma.goodsInvoice.findMany({ where: { tripId }, orderBy: { createdAt: 'asc' } });
+  let first = true;
+  if (d.ewayBillNumber) {
+    const day = (d.ewayValidUntil ?? new Date(Date.now() + 3 * DAY_MS)).toISOString().slice(0, 10);
+    await recordManual(
+      tripId,
+      carrierId,
+      who,
+      {
+        number: d.ewayBillNumber,
+        validUntil: new Date(`${day}T00:00:00.000Z`),
+        invoiceId: invoices[0]?.id ?? null,
+        reason: 'Recorded by the integration stand-in',
+      },
+      true,
+    ).catch(() => undefined);
+    first = false;
+  }
+  for (const inv of invoices.slice(first ? 0 : 1)) {
+    const lane = await prisma.trip.findUnique({ where: { id: tripId }, select: { lane: { select: { distanceKm: true } } } });
+    await generateEwb(tripId, inv.id, carrierId, who, { distanceKm: lane?.lane?.distanceKm ?? null, withVehicle: true }).catch(
+      () => undefined,
+    );
+  }
 }
 
 /** Driver status buttons and location (BRD §4.8). LOADED moves the trip to In transit. */

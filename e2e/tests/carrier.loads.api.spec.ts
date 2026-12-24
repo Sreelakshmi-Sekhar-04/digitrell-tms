@@ -130,7 +130,8 @@ test.describe('Carrier loads API: won and Home', () => {
     await integration.truck(request, trip.number);
     const d = await detail(vijay, trip.id);
     expect(d).toMatchObject({ panel: 'ready', group: 'transit', execution: { truckNumber: 'TN 10 AZ 2210', driverName: 'Murugan V' } });
-    expect(d.execution.documents.map((x: { kind: string }) => x.kind)).toEqual(['LR', 'EWAY_BILL']);
+    expect(d.execution.documents.map((x: { kind: string }) => x.kind)).toEqual(['LR']); // e-way bills are no longer documents
+    expect(d.execution.lr.ewayBills).toHaveLength(1); // the stand-in's typed number, recorded as MANUAL
     expect(d.activity.map((a: { text: string }) => a.text)).toContain('Awarded to you at ₹38,500');
   });
 

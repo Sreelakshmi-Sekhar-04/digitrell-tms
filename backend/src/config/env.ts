@@ -7,6 +7,17 @@ const list = (v?: string) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
+function ewayProvider(): 'mock' | 'gsp' {
+  const v = (process.env.EWAY_PROVIDER ?? '').trim().toLowerCase();
+  if (!v) {
+    if (isProduction) throw new Error('EWAY_PROVIDER must be set to "mock" or "gsp" in production');
+    return 'mock';
+  }
+  if (v !== 'mock' && v !== 'gsp') throw new Error('EWAY_PROVIDER must be "mock" or "gsp"');
+  if (v === 'mock' && isProduction) throw new Error('EWAY_PROVIDER=mock is not allowed in production: mock e-way bills are not valid. Use "gsp".');
+  return v;
+}
+
 /** Every environment setting the API reads, in one place. */
 export const env = {
   isProduction,
@@ -22,6 +33,10 @@ export const env = {
   smsWebhookUrl: process.env.SMS_WEBHOOK_URL || '',
   smsWebhookToken: process.env.SMS_WEBHOOK_TOKEN || '',
   integrationKey: process.env.INTEGRATION_KEY || (isProduction ? '' : 'dev-integration-key'),
+  /** E-way bill provider: 'mock' (simulated) or 'gsp'. Production must set it explicitly. */
+  ewayProvider: ewayProvider(),
+  /** Mock provider only: lets invoice-number suffixes force failures. Never on in production. */
+  ewayMockFailures: !isProduction && ['1', 'true'].includes((process.env.EWAY_MOCK_FAILURES ?? '').toLowerCase()),
   /** Shipper chat assistant on Azure OpenAI; without endpoint and key the assistant answers 503. */
   azureOpenAi: {
     endpoint: process.env.AZURE_OPENAI_ENDPOINT || '',

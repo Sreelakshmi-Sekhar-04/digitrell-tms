@@ -20,6 +20,7 @@ import type { Actor } from '../../../types/auth.types';
 import { fixAllowance } from './settlement.service';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../../trips/trip.tx';
 import { busyIds, complianceIssues } from './assignment.service';
+import { ewbVehicleUpdateNeeded } from '../../eway/eway.query';
 import { tellDriverAssigned, tellDriverOff } from '../../notifications/driver-notice';
 import { remainingWindow } from '../fleet/occupancy';
 
@@ -443,8 +444,12 @@ export async function resumeTripTx(
   return after;
 }
 
-export const resumeTrip = (exceptionId: string, carrierId: string, by: Actor, d: { newEta: Date | null }) =>
-  inTx((db) => resumeTripTx(db, exceptionId, carrierId, by, d));
+/** Back on the road. After a swap, returns the e-way bills that now name another vehicle (no provider call is made). */
+export async function resumeTrip(exceptionId: string, carrierId: string, by: Actor, d: { newEta: Date | null }) {
+  await inTx((db) => resumeTripTx(db, exceptionId, carrierId, by, d));
+  const ex = await prisma.tripException.findUnique({ where: { id: exceptionId }, select: { tripId: true } });
+  return { ewbVehicleUpdateNeeded: ex ? await ewbVehicleUpdateNeeded(ex.tripId) : [] };
+}
 
 // ---------- POD and claims ----------
 

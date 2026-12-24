@@ -34,7 +34,9 @@ test.describe('Cancel a booking', () => {
     let t = (await (await anita.get(`/trips/${trip.id}`)).json()).trip;
     const lrNo = `KR-${trip.number.slice(3)}`;
     expect(t.cancel.consequences).toContain('Deccan Freight Carriers is told the award is cancelled.');
-    expect(t.cancel.consequences.join(' ')).toContain(`LR ${lrNo} and e-way bill`);
+    const said = t.cancel.consequences.join(' ');
+    expect(said).toContain(`LR ${lrNo} is marked void`);
+    expect(said).toMatch(/E-way bill \d{12} entered by the carrier is marked void here/);
     await anita.post(`/trips/${trip.id}/cancel`, { reason: 'WRONG_DETAILS' });
     t = (await (await anita.get(`/trips/${trip.id}`)).json()).trip;
     expect(t.status).toBe('CANCELLED');

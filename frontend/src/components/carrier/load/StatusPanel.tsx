@@ -1,5 +1,5 @@
 import { rupees } from '@/utils/format.utils';
-import type { LoadDetail } from '@/types/carrier.types';
+import type { EwbList, LoadDetail } from '@/types/carrier.types';
 import { Chip } from '@/components/ui/Chip';
 import { Card } from '@/components/ui/Card';
 import { AssignForm } from '@/components/carrier/execution/AssignForm';
@@ -11,7 +11,7 @@ import { ClosedPanel, InvoicePanel, InvoicedPanel } from '@/components/carrier/B
 import { InfoPanel } from '@/components/carrier/load/InfoPanel';
 
 /** The panel for a load by its state: assign, LR, road, hold, delivered, billing. */
-export function StatusPanel({ load, onDone }: { load: LoadDetail; onDone: () => void }) {
+export function StatusPanel({ load, ewb = null, onDone }: { load: LoadDetail; ewb?: EwbList | null; onDone: () => void }) {
   const x = load.execution;
   const amt = (n: number | null | undefined) => (n != null ? rupees(n) : '—');
   switch (load.panel) {
@@ -62,7 +62,7 @@ export function StatusPanel({ load, onDone }: { load: LoadDetail; onDone: () => 
         </Card>
       );
     case 'assigned':
-      return <AssignedPanel load={load} onDone={onDone} />;
+      return <AssignedPanel load={load} ewb={ewb} onDone={onDone} />;
     case 'ready':
     case 'transit':
       return <RoadPanel load={load} onDone={onDone} />;

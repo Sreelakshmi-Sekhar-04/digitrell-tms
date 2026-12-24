@@ -5,6 +5,7 @@ import { currentInvoice } from '../../billing/billing.service';
 import type { Actor } from '../../../types/auth.types';
 import { pendingAdvanceApprovals } from '../execution/advance.service';
 import { pendingInvoiceApprovals } from '../execution/invoice.service';
+import { loadStateLimits } from '../../eway/eway.query';
 import { buildActions } from './home.actions';
 import { getCarrierPolicy } from '../setup/policy.service';
 import { latestReasons } from '../../trips/trip-reason.service';
@@ -52,7 +53,7 @@ export async function getHome(carrierId: string, by: Actor) {
     by.roles.includes('OWNER') ? pendingInvoiceApprovals(carrierId) : [],
     pendingAdvanceApprovals(carrierId, by),
   ]);
-  const actions = buildActions(trips, carrierId, by, extras, [...invoiceApprovals, ...advanceApprovals]);
+  const actions = buildActions(trips, carrierId, by, extras, [...invoiceApprovals, ...advanceApprovals], await loadStateLimits());
   const sum = (xs: typeof trips) => xs.reduce((s, t) => s + (toNumber(t.awardedAmount) ?? 0), 0);
   return {
     stats: {

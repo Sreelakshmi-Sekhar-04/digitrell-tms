@@ -1,6 +1,7 @@
 import { fromRupeeInput, toRupeeInput } from '@/components/ui/Choice';
 import { MAX_WEIGHT_TONNES, WEIGHT_UNITS, emptyMaterial } from '@/constants/booking.constants';
 import type { BookingForm, MaterialLine, MaterialRow, WeightUnit } from '@/types/booking.types';
+import { invoicesBody, rowTaxFields, slabOf, taxBody } from '@/utils/eway.utils';
 
 /** Receiver name and mobile are stored together as one contact line, e.g. "Ravi, +91 98765 43210". */
 export const phoneDigits = (s: string) => s.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
@@ -49,6 +50,7 @@ export const bookingBody = (form: BookingForm) => {
     ...clean,
     material: undefined, // old drafts: replaced by materials
     materials: materialsBody(form.materials, form.oversized),
+    invoices: invoicesBody(form.materials),
     receiverContact: receiverLine(form),
     weightTonnes: toTonnes(form.weight, form.weightUnit),
     budget: budgetNumber(form.budget) ?? undefined,
@@ -145,6 +147,8 @@ export const rowsFromLines = (lines: MaterialLine[] | undefined, fallbackName?: 
         invoiceNo: m.invoice?.number ?? '',
         invoiceDate: m.invoice?.date ?? '',
         invoiceValue: m.invoice?.value != null ? toRupeeInput(String(m.invoice.value)) : '',
+        ...rowTaxFields(m.tax),
+        gstSlab: slabOf({ ...emptyMaterial(), ...rowTaxFields(m.tax) }),
       }))
     : [{ ...emptyMaterial(), name: fallbackName ?? '' }];
 
@@ -163,6 +167,7 @@ export const materialsBody = (rows: MaterialRow[], oversized: boolean) =>
       invoice: r.invoiceNo?.trim()
         ? { number: r.invoiceNo.trim(), date: r.invoiceDate || undefined, value: fromRupeeInput(r.invoiceValue ?? '') }
         : undefined,
+      ...taxBody(r),
     };
   });
 /** A form row as one line for the confirm step: "Biscuits – 500 Cartons (40×30×30 cm)". */

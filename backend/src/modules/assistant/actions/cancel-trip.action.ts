@@ -1,4 +1,5 @@
-import { cancelPreview, cancelTripTx, CANCEL_REASONS, CANCEL_REASON_LABEL } from '../../trips/exception.service';
+import { prisma } from '../../../lib/prisma';
+import { cancelPreview, cancelTripTx, liveEwbs, CANCEL_REASONS, CANCEL_REASON_LABEL } from '../../trips/exception.service';
 import { parseCancel } from '../../trips/trip.validation';
 import type { ActionDefinition, SummaryLine } from '../assistant.types';
 import {
@@ -43,7 +44,7 @@ export const cancelTripAction: ActionDefinition = {
   async prepare(ctx, args) {
     const { reason, note } = parseCancel(given(args, ['reason', 'note']));
     const trip = await tripFor(ctx, args.trip);
-    const rules = cancelPreview(trip, ctx.user.role);
+    const rules = cancelPreview(trip, ctx.user.role, await liveEwbs(prisma, trip.id));
     if (!rules.allowed) return { prepared: false, error: rules.reason! };
     const lines: SummaryLine[] = [
       ...tripLines(trip),

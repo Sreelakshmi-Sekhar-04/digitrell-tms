@@ -29,6 +29,7 @@ import { addDays, bookingAvailability, freeCarriers, FREE_DAYS_AHEAD, FREE_DAYS_
 import { DAY_MS } from '../../constants/time.constants';
 import { MAX_DAYS_AHEAD } from './booking.constants';
 import { materialSummary, toMaterialCreates } from './material.mapper';
+import { syncGoodsInvoices } from './goods-invoice.service';
 
 /** A carrier left out of a booking because it has no free truck and driver that day (a chosen one that became busy). */
 export interface LeftOut {
@@ -168,6 +169,7 @@ export async function readBooking(body: Record<string, unknown>, companyId: stri
     truckType: truckType!,
     bodyType: f.bodyType,
     materials,
+    invoices: f.invoices,
     oversized,
     weight,
     // Consignment terms for the LR: the booking's own choice, else the shipper's policy default.
@@ -380,7 +382,7 @@ export async function insertTrip(
       : mode === 'BROADCAST'
         ? broadcastRows(b.broadcast!.carriers, b.respondHours)
         : offerRows(b.candidates, b.respondHours);
-  return db.trip.create({
+  const trip = await db.trip.create({
     data: {
       shipperId: user.companyId,
       laneId: b.lane?.id ?? null,
@@ -410,6 +412,8 @@ export async function insertTrip(
       quotes: { create: rows },
     },
   });
+  await syncGoodsInvoices(db, trip.id, b.invoices);
+  return trip;
 }
 
 /** After the trip exists: the audit entries and the notifications to the carriers asked. */

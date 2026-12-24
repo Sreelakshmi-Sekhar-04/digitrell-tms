@@ -22,6 +22,8 @@ import * as tripService from './trip.service';
 import { roleActorOf } from './trip.utils';
 import { inTxValue } from './trip.tx';
 import { listReasons, recordReasonTx } from './trip-reason.service';
+import { listGoodsInvoices, patchGoodsInvoice } from './goods-invoice.service';
+import { listForTrip, printEwb } from '../eway/eway.query';
 import {
   parseAward,
   parseBookingEdit,
@@ -198,4 +200,26 @@ export const addReason = asyncHandler(async (req, res) => {
 export const reasons = asyncHandler(async (req, res) => {
   await loadTrip(req.params.id, companyOf(req));
   res.json({ reasons: await listReasons(req.params.id!, companyOf(req)) });
+});
+
+/** The invoices behind this shipment with their cargo lines' tax data (HSN, unit, rates). */
+export const goodsInvoices = asyncHandler(async (req, res) => {
+  res.json(await listGoodsInvoices(req.params.id, companyOf(req)));
+});
+
+/** Fill in or correct invoice and tax data after award; blocked once an e-way bill exists for the invoice. */
+export const patchGoodsInvoiceOn = asyncHandler(async (req, res) => {
+  const r = await patchGoodsInvoice(req.params.id, req.params.invoiceId, companyOf(req), roleActorOf(req), bodyOf(req));
+  res.json({ ok: true, ...r });
+});
+
+/** The e-way bills the carrier made for this shipment (number, status, valid till, vehicle). Own company only. */
+export const eway = asyncHandler(async (req, res) => {
+  res.json(await listForTrip(req.params.id, { kind: 'SHIPPER', companyId: companyOf(req) }));
+});
+
+/** Printable e-way bill page. */
+export const ewayPrint = asyncHandler(async (req, res) => {
+  const r = await printEwb(req.params.id, req.params.ewbId, { kind: 'SHIPPER', companyId: companyOf(req) });
+  res.type(r.contentType).send(r.body);
 });

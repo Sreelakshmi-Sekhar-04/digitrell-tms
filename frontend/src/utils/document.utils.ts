@@ -42,3 +42,19 @@ export const openDeliveryPhoto = (side: 'carrier' | 'shipper', tripId: string, p
     false,
     'The photo could not be opened. Please try again.',
   );
+
+/** Opens the printable e-way bill of a trip, in a new tab. */
+export const openShipperEwb = (tripId: string, ewbId: string) =>
+  openDocument(`/trips/${tripId}/eway/${ewbId}/print`, true, 'The e-way bill could not be opened. Please try again.');
+
+/** Opens the printable e-way bill of a load, for the carrier that owns it, in a new tab. */
+export const openCarrierEwb = (loadId: string, ewbId: string) =>
+  openDocument(`/carrier/loads/${loadId}/eway/${ewbId}/print`, true, 'The e-way bill could not be opened. Please try again.');
+
+/** Opens the printable consolidated e-way bill of a load, in a new tab. */
+export const openCarrierConsolidatedEwb = (loadId: string, cid: string) =>
+  openDocument(
+    `/carrier/loads/${loadId}/eway/consolidated/${cid}/print`,
+    true,
+    'The consolidated e-way bill could not be opened. Please try again.',
+  );

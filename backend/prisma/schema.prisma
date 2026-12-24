@@ -63,6 +63,8 @@ model Company {
   bankAccountName        String?
   bankAccountNo          String?
   bankIfsc               String?
+  // GST transporter id (TRANS ID, 15 chars) for e-way bills.
+  transporterId          String?
   users                  User[]
   assistantConversations AssistantConversation[]
   assistantActions       AssistantAction[]
@@ -489,28 +491,28 @@ model LrSeries {
 }
 
 model Trip {
-  id                    String             @id @default(cuid())
+  id                    String                 @id @default(cuid())
   // Human shipment number, e.g. SH-24101, from a database sequence (never reused).
-  number                String             @unique @default(dbgenerated("'SH-' || nextval('trip_number_seq')"))
+  number                String                 @unique @default(dbgenerated("'SH-' || nextval('trip_number_seq')"))
   shipperId             String
-  shipper               Company            @relation("ShipperTrips", fields: [shipperId], references: [id])
+  shipper               Company                @relation("ShipperTrips", fields: [shipperId], references: [id])
   carrierId             String?
-  carrier               Company?           @relation("CarrierTrips", fields: [carrierId], references: [id])
+  carrier               Company?               @relation("CarrierTrips", fields: [carrierId], references: [id])
   laneId                String?
-  lane                  Lane?              @relation(fields: [laneId], references: [id])
+  lane                  Lane?                  @relation(fields: [laneId], references: [id])
   pickupAddressId       String?
-  pickupAddress         Address?           @relation("TripPickup", fields: [pickupAddressId], references: [id])
+  pickupAddress         Address?               @relation("TripPickup", fields: [pickupAddressId], references: [id])
   dropAddressId         String?
-  dropAddress           Address?           @relation("TripDrop", fields: [dropAddressId], references: [id])
+  dropAddress           Address?               @relation("TripDrop", fields: [dropAddressId], references: [id])
   pickupDate            DateTime?
   // When the truck must be at the plant (date and time), and the shipper's delivery order number.
   reportingAt           DateTime?
   deliveryOrderNo       String?
   // Summary of the material names ("Biscuits, Cooking oil"), rewritten by the service on every write.
   material              String?
-  oversized             Boolean            @default(false)
+  oversized             Boolean                @default(false)
   materials             TripMaterial[]
-  weightKg              Decimal?           @db.Decimal(12, 2)
+  weightKg              Decimal?               @db.Decimal(12, 2)
   truckType             String?
   // Body type from the BodyType master (Open, Container, Reefer...); optional, separate from the truck type.
   bodyType              String?
@@ -523,21 +525,21 @@ model Trip {
   riskType              String?
   insuranceNote         String?
   // Entered by the carrier when issuing the LR.
-  chargedWeightKg       Decimal?           @db.Decimal(12, 2)
+  chargedWeightKg       Decimal?               @db.Decimal(12, 2)
   lrBranch              String?
   lrRemarks             String?
   reference             String?
   notes                 String?
   // Freight budget for this trip (₹), entered at booking. Quotes above it are flagged; auto-award never exceeds it.
-  budget                Decimal?           @db.Decimal(12, 2)
+  budget                Decimal?               @db.Decimal(12, 2)
   // CONTRACT: ticked carriers get their contract rate, first to accept wins. BROADCAST: carriers quote, shipper awards.
   // Null = one-by-one waterfall (older trips, bulk upload).
   sourcingMode          SourcingMode?
-  status                TripStatus         @default(REQUEST_RECEIVED)
+  status                TripStatus             @default(REQUEST_RECEIVED)
   quoteDeadline         DateTime?
   // Set when every carrier replied or the deadline passed; awards are made after this or earlier by choice.
   quotesClosedAt        DateTime?
-  awardedAmount         Decimal?           @db.Decimal(12, 2)
+  awardedAmount         Decimal?               @db.Decimal(12, 2)
   awardedAt             DateTime?
   awardedById           String?
   createdById           String?
@@ -559,8 +561,8 @@ model Trip {
   deliveryOtpHash       String?
   deliveryOtpSentAt     DateTime?
   deliveryOtpExpiresAt  DateTime?
-  deliveryOtpTries      Int                @default(0)
-  deliveryLinkHash      String?            @unique
+  deliveryOtpTries      Int                    @default(0)
+  deliveryLinkHash      String?                @unique
   deliveryLinkExpiresAt DateTime?
   deliveryDevSms        String?
   deliveryCheckedAt     DateTime?
@@ -571,7 +573,7 @@ model Trip {
   shortQty              Int?
   consigneeRemarks      String?
   // After a refused delivery the shipper may send the goods back to the consignor: the code then goes to the consignor.
-  returnToConsignor     Boolean            @default(false)
+  returnToConsignor     Boolean                @default(false)
   goodQty               Int?
   damagedQty            Int?
   deliveryRemarks       String?
@@ -598,8 +600,15 @@ model Trip {
   // Pointers to the latest reason from each side (no FK; written in the same transaction as the reason row).
   carrierReasonId       String?
   shipperReasonId       String?
-  createdAt             DateTime           @default(now())
-  updatedAt             DateTime           @updatedAt
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  // Owner override of the e-way bill readiness gate at LR issue.
+  ewbOverrideReason     String?
+  ewbOverrideById       String?
+  ewbOverrideAt         DateTime?
+  goodsInvoices         GoodsInvoice[]
+  ewayBills             EwayBill[]
+  consolidatedEwbs      ConsolidatedEwayBill[]
 
   @@index([shipperId, status])
   @@index([shipperId, createdAt])
@@ -610,25 +619,40 @@ model Trip {
 
 // One cargo line on a trip: what, how many packages, and optional per-package dimensions.
 model TripMaterial {
-  id           String    @id @default(cuid())
+  id           String        @id @default(cuid())
   tripId       String
-  trip         Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  trip         Trip          @relation(fields: [tripId], references: [id], onDelete: Cascade)
   position     Int
   name         String
   packageQty   Int
   packageUnit  String
-  length       Decimal?  @db.Decimal(8, 2)
-  width        Decimal?  @db.Decimal(8, 2)
-  height       Decimal?  @db.Decimal(8, 2)
+  length       Decimal?      @db.Decimal(8, 2)
+  width        Decimal?      @db.Decimal(8, 2)
+  height       Decimal?      @db.Decimal(8, 2)
   dimUnit      String?
   // For the LR and e-way bill (optional): actual weight of this line and the shipper's invoice.
-  weightKg     Decimal?  @db.Decimal(12, 2)
+  weightKg     Decimal?      @db.Decimal(12, 2)
   invoiceNo    String?
-  invoiceDate  DateTime? @db.Date
-  invoiceValue Decimal?  @db.Decimal(14, 2)
-  createdAt    DateTime  @default(now())
+  invoiceDate  DateTime?     @db.Date
+  invoiceValue Decimal?      @db.Decimal(14, 2)
+  invoiceId    String?
+  invoice      GoodsInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  hsnCode      String?
+  uqc          String?
+  quantity     Decimal?      @db.Decimal(14, 3)
+  taxableValue Decimal?      @db.Decimal(14, 2)
+  cgstRate     Decimal?      @db.Decimal(5, 2)
+  sgstRate     Decimal?      @db.Decimal(5, 2)
+  igstRate     Decimal?      @db.Decimal(5, 2)
+  cessRate     Decimal?      @db.Decimal(5, 2)
+  cgstAmount   Decimal?      @db.Decimal(14, 2)
+  sgstAmount   Decimal?      @db.Decimal(14, 2)
+  igstAmount   Decimal?      @db.Decimal(14, 2)
+  cessAmount   Decimal?      @db.Decimal(14, 2)
+  createdAt    DateTime      @default(now())
 
   @@unique([tripId, position])
+  @@index([invoiceId])
 }
 
 // One row per carrier asked to quote on a trip (BRD §4.2–4.4).
@@ -1033,4 +1057,124 @@ model InsightRecord {
 
   @@unique([companyId, side, code, entityKey])
   @@index([companyId, side, status])
+}
+
+// ---- E-way bills (docs/carrier/eway-bill-design.md) ----
+
+model GoodsInvoice {
+  id              String         @id @default(cuid())
+  tripId          String
+  trip            Trip           @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  number          String // as printed
+  numberKey       String // lower(trim(number)), the uniqueness key
+  date            DateTime?      @db.Date
+  value           Decimal?       @db.Decimal(14, 2) // total incl. GST, declared by the shipper
+  otherValue      Decimal?       @db.Decimal(14, 2) // other charges on the invoice
+  docType         String? // INV | CHL | BIL | BOE | OTH
+  supplyType      String         @default("O") // O outward | I inward
+  subSupplyType   String? // SUPPLY | JOB_WORK | SKD_CKD | EXHIBITION | OTHERS ... [confirm with GSP]
+  transactionType String? // REGULAR | BILL_TO_SHIP_TO | BILL_FROM_DISPATCH_FROM | COMBINATION
+  fromGstin       String? // null = pickup Address.gstin; "URP" = unregistered
+  toGstin         String? // null = drop Address.gstin
+  materials       TripMaterial[]
+  ewayBills       EwayBill[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@unique([tripId, numberKey])
+}
+
+model EwayBill {
+  id               String                @id @default(cuid())
+  tripId           String
+  trip             Trip                  @relation(fields: [tripId], references: [id])
+  carrierId        String
+  invoiceId        String? // null only on migrated MANUAL rows
+  invoice          GoodsInvoice?         @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  number           String? // 12 digits; null while PENDING
+  status           String                @default("PENDING") // PENDING | ACTIVE | CANCELLED | EXPIRED | VOID
+  source           String // GENERATED | FETCHED | MANUAL
+  provider         String? // mock | <gsp name>
+  generatedAt      DateTime?
+  validUntil       DateTime? // null until Part-B (vehicle) is given
+  distanceKm       Int?
+  vehicleType      String                @default("R") // R | O
+  vehicleNo        String? // current Part-B, no spaces
+  transporterId    String?
+  extendCount      Int                   @default(0)
+  generatedById    String?
+  cancelReasonCode String?
+  cancelRemark     String?
+  cancelledById    String?
+  cancelledAt      DateTime?
+  consolidatedId   String?
+  consolidated     ConsolidatedEwayBill? @relation(fields: [consolidatedId], references: [id])
+  vehicles         EwayBillVehicle[]
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  @@index([tripId])
+  @@index([number])
+  @@index([status, validUntil])
+}
+
+model EwayBillVehicle {
+  id            String    @id @default(cuid())
+  ewayBillId    String
+  ewayBill      EwayBill  @relation(fields: [ewayBillId], references: [id], onDelete: Cascade)
+  vehicleNo     String
+  reasonCode    String // FIRST_TIME | BREAKDOWN | TRANSHIPMENT | OTHERS
+  remark        String?
+  fromPlace     String?
+  fromStateCode String?
+  validUntil    DateTime?
+  changedById   String
+  changedAt     DateTime  @default(now())
+
+  @@index([ewayBillId])
+}
+
+model ConsolidatedEwayBill {
+  id          String     @id @default(cuid())
+  tripId      String
+  trip        Trip       @relation(fields: [tripId], references: [id])
+  carrierId   String
+  number      String
+  vehicleNo   String
+  status      String     @default("ACTIVE") // ACTIVE | SUPERSEDED
+  generatedAt DateTime
+  createdById String
+  ewayBills   EwayBill[]
+  createdAt   DateTime   @default(now())
+
+  @@index([tripId])
+}
+
+model EwbApiLog {
+  id         String   @id @default(cuid())
+  carrierId  String
+  tripId     String?
+  ewayBillId String?
+  operation  String // GENERATE | GET | GET_BY_DOC | UPDATE_VEHICLE | CANCEL | EXTEND | CONSOLIDATE | PRINT | AUTH
+  provider   String
+  request    Json // redacted
+  response   Json? // redacted
+  ok         Boolean
+  errorCode  String?
+  httpStatus Int?
+  durationMs Int
+  actorId    String?
+  createdAt  DateTime @default(now())
+
+  @@index([carrierId, createdAt])
+  @@index([tripId])
+}
+
+model EwbStateLimit {
+  stateCode       String   @id // 2-digit GST code
+  stateName       String
+  intrastateLimit Decimal  @db.Decimal(14, 2)
+  note            String?
+  updatedById     String?
+  updatedAt       DateTime @updatedAt
 }

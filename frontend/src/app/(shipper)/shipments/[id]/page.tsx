@@ -11,6 +11,7 @@ import { Card, EmptyState, Skeleton } from '@/components/ui/Card';
 import { TripActions } from '@/components/trips/panels/TripActions';
 import { ClaimsCard } from '@/components/trips/panels/ClaimsCard';
 import { DocumentsCard } from '@/components/trips/panels/DocumentsCard';
+import { InvoiceTaxCard } from '@/components/trips/panels/InvoiceTaxCard';
 import { TripStepper } from '@/components/trips/TripStepper';
 import { TripTaskPanel } from '@/components/trips/TripTaskPanel';
 import { ReasonCard } from '@/components/trips/ReasonCard';
@@ -79,6 +80,7 @@ export default function TripPage({ params }: { params: { id: string } }) {
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
         <TripDetailsCard trip={trip} />
         <DocumentsCard trip={trip} />
+        <InvoiceTaxCard trip={trip} />
         <TripActivityCard trip={trip} />
       </div>
     </div>

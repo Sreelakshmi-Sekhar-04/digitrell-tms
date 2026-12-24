@@ -9,6 +9,8 @@ import type { ShipperActor } from './trip.types';
 import { toNumber } from '../../utils/number.utils';
 import { loadTrip, restartOffers, type TripFull } from '../tender/tender.service';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from './trip.tx';
+import { syncGoodsInvoices } from './goods-invoice.service';
+import type { InvoiceHeaderInput } from './invoice.validation';
 import { notifyCarrier, notifyOfferToCarrier, shortTitle, tellShipper } from '../notifications/notification.service';
 import { NOTICE } from '../notifications/notification.kinds';
 import { tellDriverCancelled, tellDriverRescheduled } from '../notifications/driver-notice';
@@ -34,8 +36,18 @@ export const CANCEL_REASON_LABEL: Record<string, string> = {
   OTHER: 'Other',
 };
 
+/** The e-way bills a cancel has to deal with: live ones only (PENDING and ACTIVE). */
+export type LiveEwb = { number: string | null; source: string };
+
+/** Live e-way bills of a trip, for cancelPreview and cancelTripTx. */
+export const liveEwbs = (db: Db, tripId: string): Promise<LiveEwb[]> =>
+  db.ewayBill.findMany({
+    where: { tripId, status: { in: ['PENDING', 'ACTIVE'] } },
+    select: { number: true, source: true },
+  });
+
 /** What cancelling will do, in plain words; shown in the dialog before anything happens. */
-export function cancelPreview(trip: TripFull, role: string) {
+export function cancelPreview(trip: TripFull, role: string, ewbs: LiveEwb[] = []) {
   if (DONE.includes(trip.status))
     return {
       allowed: false,
@@ -59,12 +71,17 @@ export function cancelPreview(trip: TripFull, role: string) {
       `${live.map((q) => q.carrier.name).join(', ')} ${live.length > 1 ? 'are' : 'is'} told the ${live.length > 1 ? 'offers are' : 'offer is'} withdrawn.`,
     );
   if (trip.carrierId) c.push(`${trip.carrier?.name} is told the award is cancelled.`);
-  const docs = trip.documents.filter((d) => ['LR', 'EWAY_BILL'].includes(d.kind) && !d.isVoid);
-  if (docs.length)
-    c.push(
-      `${docs.map((d) => (d.kind === 'LR' ? `LR ${d.number}` : `e-way bill ${d.number}`)).join(' and ')} ${docs.length > 1 ? 'are' : 'is'} marked void. The numbers are never reused.`,
-    );
+  const lr = trip.documents.find((d) => d.kind === 'LR' && !d.isVoid);
+  if (lr) c.push(`LR ${lr.number} is marked void. The number is never reused.`);
   else c.push('No LR has been issued yet, so nothing is voided.');
+  const manual = ewbs.filter((e) => e.source === 'MANUAL');
+  const gov = ewbs.filter((e) => e.source !== 'MANUAL');
+  if (manual.length)
+    c.push(`E-way bill ${manual.map((e) => e.number).join(', ')} entered by the carrier is marked void here.`);
+  if (gov.length)
+    c.push(
+      `E-way bill ${gov.map((e) => e.number).join(', ')} stays valid with the government until the carrier cancels it. ${trip.carrier?.name ?? 'The carrier'} is told to cancel within 24 hours of generating it; after that it can only expire.`,
+    );
   if (onRoad) c.push('The goods are on the truck: agree the return and any charges with the carrier directly.');
   if (trip.carrierId && !onRoad)
     c.push('Any cancellation charge follows your agreement with the carrier; none is calculated here.');
@@ -94,7 +111,8 @@ export async function cancelTripTx(
   note: string | null,
 ): Promise<After> {
   const trip = await loadTrip(tripId, shipperId, db);
-  const p = cancelPreview(trip, actor.role);
+  const ewbs = await liveEwbs(db, trip.id);
+  const p = cancelPreview(trip, actor.role, ewbs);
   if (!p.allowed) throw p.roleOnly ? forbidden(p.reason!) : conflictWith('WRONG_STATE', p.reason!);
   const reason = `${CANCEL_REASON_LABEL[reasonCode]}${note ? `: ${note}` : ''}`;
   const now = new Date();
@@ -106,10 +124,13 @@ export async function cancelTripTx(
     where: { tripId: trip.id, status: 'PENDING' },
     data: { status: 'REJECTED', approverId: actor.id, reason: 'Shipment cancelled', decidedAt: now },
   });
-  await db.document.updateMany({
-    where: { tripId: trip.id, kind: { in: ['LR', 'EWAY_BILL'] } },
-    data: { isVoid: true },
+  await db.document.updateMany({ where: { tripId: trip.id, kind: 'LR' }, data: { isVoid: true } });
+  // Carrier-typed e-way bills are only a record here: void them. Government ones stay until the carrier cancels.
+  await db.ewayBill.updateMany({
+    where: { tripId: trip.id, source: 'MANUAL', status: { in: ['PENDING', 'ACTIVE'] } },
+    data: { status: 'VOID' },
   });
+  const govEwbs = ewbs.filter((e) => e.source !== 'MANUAL' && e.number);
   await db.tripException.updateMany({
     where: { tripId: trip.id, status: { notIn: ['RESOLVED', 'NOTICE'] } },
     data: { status: 'RESOLVED', resolvedAt: now },
@@ -139,6 +160,15 @@ export async function cancelTripTx(
         title: `${trip.number} was cancelled by the shipper`,
         body: reason,
       });
+    for (const e of ewbs.filter((x) => x.source === 'MANUAL'))
+      await audit('system', 'EWB_VOIDED', { number: e.number, why: 'shipment cancelled' }, { tripId: trip.id });
+    if (trip.carrierId && govEwbs.length)
+      await notifyCarrier(trip.carrierId, {
+        kind: 'EWB_CANCEL_DUE',
+        tripId: trip.id,
+        title: `${trip.number}: cancel e-way bill ${govEwbs.map((e) => e.number).join(', ')}`,
+        body: 'The shipment was cancelled. An e-way bill can be cancelled only within 24 hours of generating it.',
+      });
     await tellDriverCancelled(trip.driverId, trip);
   };
 }
@@ -160,6 +190,8 @@ export interface BookingEdit {
   weightTonnes?: number;
   /** Replaces the whole cargo list; Trip.material is rewritten from the names. */
   materials?: MaterialInput[];
+  /** Optional invoice header fields keyed by invoice number (see goods-invoice.service). */
+  invoices?: InvoiceHeaderInput[];
   oversized?: boolean;
   receiverContact?: string | null;
   reference?: string | null;
@@ -193,6 +225,9 @@ export async function editBookingTx(db: Db, tripId: string, shipperId: string, a
       'Date, weight, materials and oversized are fixed once a carrier is awarded. Cancel and rebook to change them.',
     );
   if (!rules.extras) throw conflictWith('LOCKED', 'This shipment is closed.');
+  const invoicesGiven = !!e.invoices?.length;
+  if (invoicesGiven && !rules.load)
+    throw conflictWith('LOCKED', 'Invoice details are changed from the Invoice and tax details card once a carrier is awarded.');
   // Offers on a sourcing-mode trip are tied to the date's rate cards and the carriers asked: no restart path.
   if (dateChanged && trip.sourcingMode != null)
     throw conflictWith('REBOOK', 'The pickup date cannot change on this shipment. Cancel and rebook.');
@@ -224,6 +259,7 @@ export async function editBookingTx(db: Db, tripId: string, shipperId: string, a
     await db.tripMaterial.deleteMany({ where: { tripId: trip.id } });
     await db.tripMaterial.createMany({ data: toMaterialRows(trip.id, e.materials) });
   }
+  if ((loadChanged && e.materials !== undefined) || invoicesGiven) await syncGoodsInvoices(db, trip.id, e.invoices);
   return {
     requoted: restart,
     after: async (meta?: AuditMeta) => {

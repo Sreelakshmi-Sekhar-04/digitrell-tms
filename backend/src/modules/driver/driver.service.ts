@@ -45,6 +45,7 @@ const include = {
   dropAddress: true,
   materials: { orderBy: { position: 'asc' as const } },
   documents: { where: { isVoid: false }, orderBy: { createdAt: 'asc' as const } },
+  ewayBills: { where: { status: 'ACTIVE' }, orderBy: { createdAt: 'asc' as const } },
 };
 
 const place = (a: { name: string; city: string; line1: string; contactName: string | null; contactPhone: string | null; hours: string | null } | null) =>
@@ -105,7 +106,8 @@ export async function tripDetail(d: DriverCtx, id: string) {
   const t = await ownTrip(d, id);
   const flags = (await trackFlags([t.id])).get(t.id) ?? { pickup: false, drop: false };
   const lr = t.documents.find((x) => x.kind === 'LR');
-  const eway = t.documents.find((x) => x.kind === 'EWAY_BILL');
+  // E-way bills live in EwayBill (one per goods invoice); the driver sees the active numbers.
+  const ewbNumbers = t.ewayBills.map((e) => e.number).filter((n): n is string => !!n);
   const hasPod = t.documents.some((x) => x.kind === 'POD');
   const allowed = {
     reachedPickup: t.status === 'READY_FOR_PICKUP' && !flags.pickup,
@@ -133,7 +135,7 @@ export async function tripDetail(d: DriverCtx, id: string) {
     receiverContact: t.receiverContact,
     truckNumber: t.truckNumber,
     lrNumber: lr?.number ?? null,
-    ewayBillNumber: eway?.number ?? null,
+    ewayBillNumber: ewbNumbers.length ? ewbNumbers.join(', ') : null,
     steps: { reachedPickup: flags.pickup, reachedDrop: flags.drop },
     /** The consignee's delivery code: status only, never the code. */
     deliveryCode: allowed.delivered ? deliveryCodeForCarrier(t) : null,

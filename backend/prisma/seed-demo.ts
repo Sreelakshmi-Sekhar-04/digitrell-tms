@@ -399,11 +399,71 @@ async function main() {
   const driverOf = (k: CKey, name: string) => prisma.driver.findFirstOrThrow({ where: { carrierId: co[k].id, name } });
   const assign = async (tripId: string, k: CKey, truck: string, driver: string) =>
     assignTruck(tripId, C[k].id, C[k].by, { truckId: (await truckOf(truck)).id, driverId: (await driverOf(k, driver)).id, pickupEta: hours(6), override: null });
+  // One goods invoice per trip (its lines carry HSN, taxable value and GST). With `ewb`, an e-way bill is recorded as if
+  // generated through the mock provider; without it the invoice has no value, so the LR is not held for a bill.
   let eway = 0;
-  const withLr = async (tripId: string, k: CKey, truck: string, driver: string) => {
-    await assign(tripId, k, truck, driver);
+  const seedInvoice = async (tripId: string, k: CKey, ewb: boolean) => {
+    const trip = await prisma.trip.findUniqueOrThrow({
+      where: { id: tripId },
+      include: { materials: { orderBy: { position: 'asc' } }, pickupAddress: true, dropAddress: true, lane: true },
+    });
+    const intra = !!trip.pickupAddress?.state && trip.pickupAddress.state === trip.dropAddress?.state;
+    const number = `INV-${trip.number}`;
+    const perLine = 40000;
+    const gst = (r: number) => Math.round(perLine * r) / 100;
+    const total = trip.materials.length * (perLine + gst(18));
+    const inv = await prisma.goodsInvoice.create({
+      data: {
+        tripId,
+        number,
+        numberKey: number.toLowerCase(),
+        date: day(0),
+        value: ewb ? new Prisma.Decimal(total) : null,
+        docType: 'INV',
+      },
+    });
+    await prisma.tripMaterial.updateMany({
+      where: { tripId },
+      data: {
+        invoiceId: inv.id,
+        hsnCode: '19053100',
+        uqc: 'CTN',
+        taxableValue: new Prisma.Decimal(perLine),
+        ...(intra
+          ? { cgstRate: 9, sgstRate: 9, cgstAmount: gst(9), sgstAmount: gst(9) }
+          : { igstRate: 18, igstAmount: gst(18) }),
+      },
+    });
+    if (!ewb) return;
     eway += 1;
-    await issueLr(tripId, C[k].id, C[k].by, { ewayBill: `1810${String(44000000 + eway * 7919).slice(0, 8)}` });
+    const generatedAt = new Date();
+    const validUntil = new Date(generatedAt.getTime() + 3 * 24 * 3600 * 1000);
+    const bill = await prisma.ewayBill.create({
+      data: {
+        tripId,
+        carrierId: C[k].id,
+        invoiceId: inv.id,
+        number: `1810${String(44000000 + eway * 7919).slice(0, 8)}`,
+        status: 'ACTIVE',
+        source: 'GENERATED',
+        provider: 'mock',
+        generatedAt,
+        validUntil,
+        distanceKm: trip.lane?.distanceKm ?? null,
+        vehicleType: trip.oversized ? 'O' : 'R',
+        vehicleNo: (trip.truckNumber ?? '').replace(/[\s-]+/g, '').toUpperCase() || null,
+        generatedById: C[k].userId,
+      },
+    });
+    if (bill.vehicleNo)
+      await prisma.ewayBillVehicle.create({
+        data: { ewayBillId: bill.id, vehicleNo: bill.vehicleNo, reasonCode: 'FIRST_TIME', validUntil, changedById: C[k].userId },
+      });
+  };
+  const withLr = async (tripId: string, k: CKey, truck: string, driver: string, ewb = true) => {
+    await assign(tripId, k, truck, driver);
+    await seedInvoice(tripId, k, ewb);
+    await issueLr(tripId, C[k].id, C[k].by);
   };
   const lrOf = async (tripId: string) => (await prisma.document.findFirstOrThrow({ where: { tripId, kind: 'LR', isVoid: false } })).number!;
   const step = (tripId: string, k: CKey, type: 'REACHED_PICKUP' | 'LOADED' | 'LOCATION' | 'REACHED_DROP', location: string | null = null, eta: Date | null = null) =>

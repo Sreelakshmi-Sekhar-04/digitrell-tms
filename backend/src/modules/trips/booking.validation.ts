@@ -7,6 +7,7 @@ import { istToday } from '../../utils/date.utils';
 import { MAX_DIMENSION, MAX_MATERIALS, MAX_MATERIAL_NAME, MAX_PACKAGE_QTY, MIN_PACKAGE_QTY } from './trip.constants';
 import type { MaterialInput } from './material.mapper';
 import { MAX_DAYS_AHEAD } from './booking.constants';
+import { parseInvoiceHeaders, readTaxFields } from './invoice.validation';
 
 /** Options for reading a booking. */
 export interface BookingReadOptions {
@@ -28,6 +29,7 @@ export function parseBookingFields(v: Validator, body: Record<string, unknown>, 
   const bodyType = v.oneOf('bodyType', 'body type', bodyTypeNames(), { required: false });
   const oversized = readFlag(body.oversized);
   const materials = parseMaterials(v, body, oversized);
+  const invoices = parseInvoiceHeaders(v, body, invoiceNumbers(materials));
   const weightRaw = body.weightTonnes;
   const weight = typeof weightRaw === 'number' ? weightRaw : Number(String(weightRaw ?? '').replace(',', '.'));
   if (weightRaw == null || weightRaw === '' || !Number.isFinite(weight))
@@ -56,6 +58,7 @@ export function parseBookingFields(v: Validator, body: Record<string, unknown>, 
     truckType,
     bodyType,
     materials,
+    invoices,
     oversized,
     weight,
     deliveryType,
@@ -201,8 +204,8 @@ export function parseMaterials(v: Validator, body: Record<string, unknown>, over
 const MAX_INVOICE_VALUE = 10_000_000_000;
 
 /**
- * The optional LR / e-way bill fields of one cargo line: actual weight (kg) and the shipper's invoice
- * number, date and value. A date or value needs the invoice number.
+ * The optional LR / e-way bill fields of one cargo line: actual weight (kg), the shipper's invoice number,
+ * date and value (a date or value needs the invoice number), and the HSN and tax fields.
  */
 function readLrLine(v: Validator, m: Record<string, unknown>, k: (f: string) => string) {
   let weightKg: number | null = null;
@@ -240,8 +243,13 @@ function readLrLine(v: Validator, m: Record<string, unknown>, k: (f: string) => 
     else invoiceValue = Math.round(n * 100) / 100;
   }
   if (!invoiceNo && (!isBlank(inv.date) || !isBlank(inv.value))) v.fail(k('invoiceNo'), 'Enter the invoice number.');
-  return { weightKg, invoiceNo, invoiceDate, invoiceValue };
+  return { weightKg, invoiceNo, invoiceDate, invoiceValue, ...readTaxFields(v, m, k) };
 }
+
+/** The distinct invoice numbers the cargo lines carry. */
+export const invoiceNumbers = (list: MaterialInput[]) => [
+  ...new Set(list.map((m) => m.invoiceNo).filter((n): n is string => !!n)),
+];
 
 /** Longest quote window a shipper may set for a broadcast, in hours. */
 export const MAX_QUOTE_WINDOW_HOURS = 72;

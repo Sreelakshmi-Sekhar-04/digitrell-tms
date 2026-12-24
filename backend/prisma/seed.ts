@@ -567,6 +567,15 @@ async function main() {
     });
   }
 
+  // Intrastate e-way bill limits above the Rs 50,000 default.
+  for (const [stateCode, stateName] of [['27', 'Maharashtra'], ['07', 'Delhi']]) {
+    await prisma.ewbStateLimit.upsert({
+      where: { stateCode },
+      update: {},
+      create: { stateCode, stateName, intrastateLimit: 100000, note: 'confirm with current notification' },
+    });
+  }
+
   console.log('Seed complete.');
 }
 

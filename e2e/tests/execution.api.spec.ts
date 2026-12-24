@@ -16,7 +16,9 @@ test.describe('Execution and billing API', () => {
     let t = await get();
     expect(t).toMatchObject({ status: 'READY_FOR_PICKUP', truck: { number: 'TN 10 AZ 2210', driverName: 'Murugan V', driverPhone: '+919790000008' } });
     expect(t.nextStep).toBe('Truck TN 10 AZ 2210 reporting for pickup');
-    expect(t.documents.map((d: { kind: string }) => d.kind)).toEqual(['LR', 'EWAY_BILL']);
+    expect(t.documents.map((d: { kind: string }) => d.kind)).toEqual(['LR']); // e-way bills are no longer documents
+    const bills = (await (await anita.get(`/trips/${trip.id}/eway`)).json()).ewayBills;
+    expect(bills).toEqual([expect.objectContaining({ source: 'MANUAL', status: 'ACTIVE' })]);
 
     await integration.event(request, trip.number, 'REACHED_PICKUP');
     const eta = new Date(Date.now() + 86400_000).toISOString();
