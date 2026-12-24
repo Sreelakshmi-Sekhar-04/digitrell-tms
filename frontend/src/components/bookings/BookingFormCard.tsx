@@ -19,6 +19,7 @@ import { BookingGroup } from '@/components/bookings/BookingGroup';
 import type { RouteAvailabilityState } from '@/hooks/useRouteAvailability';
 import type { ContractSummary, LaneInfo, SourcingMode } from '@/types/booking.types';
 import type { Address } from '@/types/master.types';
+import { isIntrastate } from '@/utils/eway.utils';
 
 /** What the page tells the shipper after it cleared or changed something for them. */
 export interface BookingNotes {
@@ -202,7 +203,16 @@ export function BookingFormCard({
               }
             >
               <Note text={notes.fleet} testId="fleet-note" />
-              <CargoSection form={form} errors={errors} set={set} clearErrors={clearErrors} />
+              <CargoSection
+                form={form}
+                errors={errors}
+                set={set}
+                clearErrors={clearErrors}
+                intrastate={isIntrastate(
+                  pickups.find((a) => a.id === form.pickupAddressId),
+                  drops.find((a) => a.id === form.dropAddressId),
+                )}
+              />
               <TimingSection form={form} errors={errors} set={set} clearErrors={clearErrors} />
               <Note text={notes.carriers} testId="carriers-note" />
               {mode && (

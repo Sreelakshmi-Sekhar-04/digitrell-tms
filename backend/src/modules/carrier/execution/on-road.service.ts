@@ -19,6 +19,7 @@ import { reasonRequired, recordReasonTx } from '../../trips/trip-reason.service'
 import type { Actor } from '../../../types/auth.types';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../../trips/trip.tx';
 import { busyIds, complianceIssues } from './assignment.service';
+import { ewbVehicleUpdateNeeded } from '../../eway/eway.query';
 
 /**
  * Carrier phase 5: on the road. The Traffic Manager records the driver's steps from the load page (plan §7.6).
@@ -419,8 +420,12 @@ export async function resumeTripTx(
   return after;
 }
 
-export const resumeTrip = (exceptionId: string, carrierId: string, by: Actor, d: { newEta: Date | null }) =>
-  inTx((db) => resumeTripTx(db, exceptionId, carrierId, by, d));
+/** Back on the road. After a swap, returns the e-way bills that now name another vehicle (no provider call is made). */
+export async function resumeTrip(exceptionId: string, carrierId: string, by: Actor, d: { newEta: Date | null }) {
+  await inTx((db) => resumeTripTx(db, exceptionId, carrierId, by, d));
+  const ex = await prisma.tripException.findUnique({ where: { id: exceptionId }, select: { tripId: true } });
+  return { ewbVehicleUpdateNeeded: ex ? await ewbVehicleUpdateNeeded(ex.tripId) : [] };
+}
 
 // ---------- POD and claims ----------
 

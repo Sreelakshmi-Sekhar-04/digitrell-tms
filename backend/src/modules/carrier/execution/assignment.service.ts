@@ -7,6 +7,7 @@ import { docState, formatTruckNumber } from '../../../utils/carrier.utils';
 import type { Actor } from '../../../types/auth.types';
 import { loadTrip } from '../../tender/tender.service';
 import { auditWith, inTx, type After, type Db } from '../../trips/trip.tx';
+import { ewbVehicleUpdateNeeded } from '../../eway/eway.query';
 import { notifyTruckAssigned } from '../../notifications/shipper-trip.notices';
 import { truckStatus } from '../fleet/fleet.mapper';
 import { BUSY } from '../fleet/fleet.constants';
@@ -258,5 +259,8 @@ export async function assignTruckTx(
   };
 }
 
-export const assignTruck = (tripId: string, carrierId: string, by: Actor, d: AssignInput) =>
-  inTx((db) => assignTruckTx(db, tripId, carrierId, by, d));
+/** Assign or change the truck. Returns the e-way bills that now name another vehicle (no provider call is made). */
+export async function assignTruck(tripId: string, carrierId: string, by: Actor, d: AssignInput) {
+  await inTx((db) => assignTruckTx(db, tripId, carrierId, by, d));
+  return { ewbVehicleUpdateNeeded: await ewbVehicleUpdateNeeded(tripId) };
+}

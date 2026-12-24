@@ -222,3 +222,64 @@ export interface Consignment {
   riskType: string | null;
   insuranceNote: string | null;
 }
+
+/** One e-way bill of a shipment, as the shipper sees it (GET /trips/:id/eway). */
+export interface ShipperEwb {
+  id: string;
+  number: string | null;
+  status: 'PENDING' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED' | 'VOID' | string;
+  source: 'GENERATED' | 'FETCHED' | 'MANUAL' | string;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  generatedAt: string | null;
+  validUntil: string | null;
+  vehicleNo: string | null;
+  distanceKm: number | null;
+  /** Past its valid-until time but still shown as active for the 8-hour grace. */
+  expiredNow: boolean;
+}
+
+export interface ShipperEwbList {
+  ewayBills: ShipperEwb[];
+  dataRequests: { at: string; invoiceId?: string; fields?: string[]; note?: string }[];
+}
+
+/** The tax fields of one cargo line (GET /trips/:id/goods-invoices). Numbers; null = not given. */
+export interface LineTax {
+  hsnCode: string | null;
+  uqc: string | null;
+  quantity: number | null;
+  taxableValue: number | null;
+  cgstRate: number | null;
+  sgstRate: number | null;
+  igstRate: number | null;
+  cessRate: number | null;
+  cgstAmount: number | null;
+  sgstAmount: number | null;
+  igstAmount: number | null;
+  cessAmount: number | null;
+}
+
+export interface GoodsInvoiceView {
+  id: string;
+  number: string;
+  date: string | null;
+  value: number | null;
+  otherValue: number | null;
+  docType: string | null;
+  supplyType: string;
+  subSupplyType: string | null;
+  transactionType: string | null;
+  fromGstin: string | null;
+  toGstin: string | null;
+  /** A pending or active e-way bill exists: the data cannot change. */
+  locked: boolean;
+  materials: ({ id: string; name: string; packageQty: number; packageUnit: string; weightKg: number | null } & LineTax)[];
+}
+
+export interface GoodsInvoicesRes {
+  pickupGstin: string | null;
+  dropGstin: string | null;
+  editable: boolean;
+  invoices: GoodsInvoiceView[];
+}

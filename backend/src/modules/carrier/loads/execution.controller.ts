@@ -33,8 +33,13 @@ async function ownLoad(id: string, carrierId: string) {
 export const assign = asyncHandler(async (req, res) => {
   const carrierId = companyOf(req);
   await loadService.loadFor(req.params.id, carrierId);
-  await assignTruck(req.params.id, carrierId, actorOf(req), v.parseAssign(bodyOf(req)));
-  res.json({ ok: true });
+  const { ewbVehicleUpdateNeeded } = await assignTruck(
+    req.params.id,
+    carrierId,
+    actorOf(req),
+    v.parseAssign(bodyOf(req)),
+  );
+  res.json({ ok: true, ewbVehicleUpdateNeeded });
 });
 
 /** Fresh truck and driver choices for the assign form (after a quick-add): same rules as the load detail. */
@@ -48,13 +53,13 @@ export const assignmentChoices = asyncHandler(async (req, res) => {
   res.json({ assignment: await assignmentOptions(carrierId, trip) });
 });
 
-/** Issue the LR (and the e-way bill record when given) from the carrier's own series: Truck assigned → Ready for pickup. */
+/** Issue the LR from the carrier's own series: Truck assigned → Ready for pickup. */
 export const issue = asyncHandler(async (req, res) => {
   const carrierId = companyOf(req);
   await loadService.loadFor(req.params.id, carrierId);
-  const { ewayBill, lr } = v.parseLrIssue(bodyOf(req));
-  const { id, name } = actorOf(req);
-  res.json({ ok: true, lrNumber: await issueLr(req.params.id, carrierId, { id, name }, { ewayBill, lr }) });
+  const { lr, ewbOverride } = v.parseLrIssue(bodyOf(req));
+  const { id, name, roles } = actorOf(req);
+  res.json({ ok: true, lrNumber: await issueLr(req.params.id, carrierId, { id, name, roles }, { lr, ewbOverride }) });
 });
 
 /** Void the current LR and issue a new number (reason required), until the truck leaves for the drop. */
@@ -62,8 +67,8 @@ export const reissue = asyncHandler(async (req, res) => {
   const carrierId = companyOf(req);
   await loadService.loadFor(req.params.id, carrierId);
   const input = v.parseLrReissue(bodyOf(req));
-  const { id, name } = actorOf(req);
-  res.json({ ok: true, lrNumber: await reissueLr(req.params.id, carrierId, { id, name }, input) });
+  const { id, name, roles } = actorOf(req);
+  res.json({ ok: true, lrNumber: await reissueLr(req.params.id, carrierId, { id, name, roles }, input) });
 });
 
 /** Printable LR (any carrier user; the load must be this carrier's). */
@@ -130,8 +135,13 @@ export const proposeFix = asyncHandler(async (req, res) => {
 
 /** The fix is done: back on the road (after a swap, the new truck and driver are checked again). Optional newEta (ISO). */
 export const resolveException = asyncHandler(async (req, res) => {
-  await resumeTrip(req.params.id, companyOf(req), actorOf(req), v.parseResolve(bodyOf(req)));
-  res.json({ ok: true });
+  const { ewbVehicleUpdateNeeded } = await resumeTrip(
+    req.params.id,
+    companyOf(req),
+    actorOf(req),
+    v.parseResolve(bodyOf(req)),
+  );
+  res.json({ ok: true, ewbVehicleUpdateNeeded });
 });
 
 /** Signed POD: the LR number as on the signed copy (compared with the issued LR), optional photo, optional remarks. */

@@ -32,6 +32,12 @@ export const tripInclude = {
   approvals: { where: { kind: 'AWARD', status: 'PENDING' as const } },
   materials: { orderBy: { position: 'asc' as const } },
   documents: { orderBy: { createdAt: 'asc' as const } },
+  goodsInvoices: { orderBy: { createdAt: 'asc' as const } },
+  ewayBills: {
+    where: { status: { in: ['ACTIVE', 'PENDING'] } },
+    include: { invoice: { select: { number: true } } },
+    orderBy: { createdAt: 'asc' as const },
+  },
   claims: { orderBy: { createdAt: 'asc' as const } },
   invoices: { orderBy: { createdAt: 'desc' as const } },
   exceptions: { orderBy: { createdAt: 'desc' as const } },

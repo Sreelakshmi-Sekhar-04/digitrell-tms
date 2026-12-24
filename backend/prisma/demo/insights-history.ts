@@ -541,6 +541,8 @@ async function main() {
       const documents: Prisma.DocumentCreateManyInput[] = [];
       const approvals: Prisma.ApprovalCreateManyInput[] = [];
       const invoices: Prisma.InvoiceCreateManyInput[] = [];
+      const goodsInvoices: Prisma.GoodsInvoiceUncheckedCreateInput[] = [];
+      const ewayBills: Prisma.EwayBillUncheckedCreateInput[] = [];
       const truckNo = `${pick(r, ['KA', 'TN', 'KL', 'MH', 'TS'])} ${String(10 + Math.floor(r() * 80))} DM ${1000 + Math.floor(r() * 8999)}`;
       const driver = pick(r, DRIVERS);
       const driverPhone = `+91900000${String(1000 + Math.floor(r() * 8999))}`;
@@ -552,10 +554,32 @@ async function main() {
         trip.status = 'TRUCK_CONFIRMED';
         log('TRUCK_CONFIRMED', truckAt, c.userId, { truck: truckNo });
         const lr = `DEMO-LR-${String(lrSeq++).padStart(5, '0')}`;
-        documents.push(
-          { tripId, kind: 'LR', number: lr, issuedById: c.userId, createdAt: at(truckAt + 20 * MIN) },
-          { tripId, kind: 'EWAY_BILL', number: `9100${String(10000000 + Math.floor(r() * 89999999))}`, issuedById: c.userId, createdAt: at(truckAt + 25 * MIN) },
-        );
+        documents.push({ tripId, kind: 'LR', number: lr, issuedById: c.userId, createdAt: at(truckAt + 20 * MIN) });
+        const invId = `${tripId}-inv`;
+        goodsInvoices.push({
+          id: invId,
+          tripId,
+          number: `DEMO-INV-${lr.slice(-5)}`,
+          numberKey: `demo-inv-${lr.slice(-5)}`.toLowerCase(),
+          date: at(truckAt),
+          value: 60000 + Math.floor(r() * 90000),
+        });
+        const genAt = truckAt + 25 * MIN;
+        const until = genAt + 3 * 24 * H;
+        ewayBills.push({
+          tripId,
+          carrierId: c.id,
+          invoiceId: invId,
+          number: `9100${String(10000000 + Math.floor(r() * 89999999))}`,
+          status: until < NOW ? 'EXPIRED' : 'ACTIVE',
+          source: 'GENERATED',
+          provider: 'mock',
+          generatedAt: at(genAt),
+          validUntil: at(until),
+          vehicleNo: truckNo.replace(/\s+/g, ''),
+          generatedById: c.userId,
+          createdAt: at(genAt),
+        });
         log('DOCUMENTS_ISSUED', truckAt + 25 * MIN, c.userId, { lr });
       };
 
@@ -645,7 +669,7 @@ async function main() {
       const materials: Prisma.TripMaterialCreateManyInput[] = [
         { tripId, position: 1, name: L.cargo, packageQty: Math.round(weightKg / 100), packageUnit: 'boxes' },
       ];
-      await write(dry, ins, tripId, { trip, quotes, materials, documents, invoices, approvals, audits });
+      await write(dry, ins, tripId, { trip, quotes, materials, documents, invoices, approvals, audits, goodsInvoices, ewayBills });
     }
     console.log(`  ${key}: ${specs.length} trips`);
   }
@@ -680,6 +704,8 @@ async function write(
     invoices: Prisma.InvoiceCreateManyInput[];
     approvals: Prisma.ApprovalCreateManyInput[];
     audits: Prisma.AuditLogCreateManyInput[];
+    goodsInvoices: Prisma.GoodsInvoiceUncheckedCreateInput[];
+    ewayBills: Prisma.EwayBillUncheckedCreateInput[];
   },
 ) {
   ins.trips! += 1;
@@ -694,6 +720,8 @@ async function write(
     prisma.trip.create({ data: p.trip }),
     prisma.quote.createMany({ data: p.quotes }),
     prisma.tripMaterial.createMany({ data: p.materials }),
+    prisma.goodsInvoice.createMany({ data: p.goodsInvoices }),
+    prisma.ewayBill.createMany({ data: p.ewayBills }),
     prisma.document.createMany({ data: p.documents }),
     prisma.invoice.createMany({ data: p.invoices }),
     prisma.approval.createMany({ data: p.approvals }),

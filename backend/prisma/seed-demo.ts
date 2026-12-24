@@ -248,13 +248,71 @@ async function main() {
       override: override ? { reason: override } : null,
     });
   };
+  // One goods invoice per trip (its lines carry HSN, taxable value and GST). With `ewb`, an e-way bill is recorded as if
+  // generated through the mock provider; without it the invoice has no value, so the LR is not held for a bill.
   let eway = 0;
+  const seedInvoice = async (tripId: string, ewb: boolean) => {
+    const trip = await prisma.trip.findUniqueOrThrow({
+      where: { id: tripId },
+      include: { materials: { orderBy: { position: 'asc' } }, pickupAddress: true, dropAddress: true, lane: true },
+    });
+    const intra = !!trip.pickupAddress?.state && trip.pickupAddress.state === trip.dropAddress?.state;
+    const number = `INV-${trip.number}`;
+    const perLine = 40000;
+    const gst = (r: number) => Math.round(perLine * r) / 100;
+    const total = trip.materials.length * (perLine + gst(18));
+    const inv = await prisma.goodsInvoice.create({
+      data: {
+        tripId,
+        number,
+        numberKey: number.toLowerCase(),
+        date: day(0),
+        value: ewb ? new Prisma.Decimal(total) : null,
+        docType: 'INV',
+      },
+    });
+    await prisma.tripMaterial.updateMany({
+      where: { tripId },
+      data: {
+        invoiceId: inv.id,
+        hsnCode: '19053100',
+        uqc: 'CTN',
+        taxableValue: new Prisma.Decimal(perLine),
+        ...(intra
+          ? { cgstRate: 9, sgstRate: 9, cgstAmount: gst(9), sgstAmount: gst(9) }
+          : { igstRate: 18, igstAmount: gst(18) }),
+      },
+    });
+    if (!ewb) return;
+    eway += 1;
+    const generatedAt = new Date();
+    const validUntil = new Date(generatedAt.getTime() + 3 * 24 * 3600 * 1000);
+    const bill = await prisma.ewayBill.create({
+      data: {
+        tripId,
+        carrierId: kaveri.id,
+        invoiceId: inv.id,
+        number: `1810${String(44000000 + eway * 7919).slice(0, 8)}`,
+        status: 'ACTIVE',
+        source: 'GENERATED',
+        provider: 'mock',
+        generatedAt,
+        validUntil,
+        distanceKm: trip.lane?.distanceKm ?? null,
+        vehicleType: trip.oversized ? 'O' : 'R',
+        vehicleNo: (trip.truckNumber ?? '').replace(/[\s-]+/g, '').toUpperCase() || null,
+        generatedById: vijay.id,
+      },
+    });
+    if (bill.vehicleNo)
+      await prisma.ewayBillVehicle.create({
+        data: { ewayBillId: bill.id, vehicleNo: bill.vehicleNo, reasonCode: 'FIRST_TIME', validUntil, changedById: vijay.id },
+      });
+  };
   const withLr = async (tripId: string, truckNo: string, driverName: string, ewb = true, override?: string) => {
     await assign(tripId, truckNo, driverName, override);
-    eway += 1;
-    await issueLr(tripId, kaveri.id, by, {
-      ewayBill: ewb ? `1810${String(44000000 + eway * 7919).slice(0, 8)}` : undefined,
-    });
+    await seedInvoice(tripId, ewb);
+    await issueLr(tripId, kaveri.id, by);
   };
   // Kaveri's staff work through the real carrier services (carrier/execution/on-road.service.ts and invoice.service.ts): the
   // owner (Vijay) records the driver's steps and sends invoices; Suresh (Accounts) sends one above the invoice limit,

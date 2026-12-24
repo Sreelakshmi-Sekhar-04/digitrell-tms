@@ -3,6 +3,7 @@ import { prisma } from '../../lib/prisma';
 import { HttpError } from '../../errors/http-error';
 import { loadTrip, type TripFull } from '../tender/tender.service';
 import { partyOf } from '../masters/address.mapper';
+import { activeForLr } from '../eway/eway.query';
 import { toNumber } from '../../utils/number.utils';
 import {
   DEFAULT_LR_TERMS,
@@ -144,7 +145,7 @@ export async function lrHtml(tripId: string) {
     trip.documents.find((d) => d.kind === 'LR' && !d.isVoid) ??
     [...trip.documents].reverse().find((x) => x.kind === 'LR');
   if (!lr) throw new HttpError(404, 'NOT_FOUND', 'No LR has been issued for this shipment yet.');
-  const eway = trip.documents.find((d) => d.kind === 'EWAY_BILL' && !d.isVoid);
+  const ewbs = activeForLr(trip);
   const [carrier, series] = await Promise.all([
     trip.carrierId ? prisma.company.findUnique({ where: { id: trip.carrierId } }) : null,
     trip.carrierId ? prisma.lrSeries.findUnique({ where: { carrierId: trip.carrierId } }) : null,
@@ -176,7 +177,7 @@ export async function lrHtml(tripId: string) {
 <table><tr>${cell('LR No.', esc(lr.number))}${cell('LR date', esc(lrDate))}${cell('Booking branch', esc(trip.lrBranch ?? '—'))}${cell('Booking ref. (TMS)', `${esc(trip.number)}${ref ? `<div class="n">${ref}</div>` : ''}`)}${cell('Delivery order no.', esc(trip.deliveryOrderNo ?? '—'))}</tr></table>
 <table><tr>${cell('Consignor (sender)', `<span class="n">${party(trip.pickupAddress)}</span>`, ' colspan="2" style="width:50%"')}${cell('Consignee (receiver)', `<span class="n">${party(trip.dropAddress)}</span>`, ' colspan="2"')}</tr>
 <tr>${cell('From', esc(trip.pickupAddress?.city ?? trip.lane?.origin ?? '—'))}${cell('To', esc(trip.dropAddress?.city ?? trip.lane?.destination ?? '—'))}${cell('Distance (approx.)', distance ? `${distance.toLocaleString('en-IN')} km` : '—')}${cell('Delivery', esc(DELIVERY_TYPE_LABELS[trip.deliveryType ?? 'DOOR']))}</tr></table>
-<table><tr>${cell('Vehicle No.', esc(trip.truckNumber ?? '—'))}${cell('Truck type', esc([trip.truckType, trip.bodyType].filter(Boolean).join(' · ') || '—'))}${cell('Driver', `${esc(trip.driverName ?? '—')}${trip.driverPhone ? `<div class="n">Ph: ${esc(trip.driverPhone)}</div>` : ''}`)}${cell('E-way bill No.', `${esc(eway?.number ?? 'To follow')}${eway?.validUntil ? `<div class="n">valid till ${esc(day(eway.validUntil))}</div>` : ''}`)}</tr></table>
+<table><tr>${cell('Vehicle No.', esc(trip.truckNumber ?? '—'))}${cell('Truck type', esc([trip.truckType, trip.bodyType].filter(Boolean).join(' · ') || '—'))}${cell('Driver', `${esc(trip.driverName ?? '—')}${trip.driverPhone ? `<div class="n">Ph: ${esc(trip.driverPhone)}</div>` : ''}`)}${cell('E-way bill No.', ewbs.length ? ewbs.map((e) => `${esc(e.number)}${e.mock ? '<div class="n" style="color:#b42318">TEST - mock e-way bill, not valid</div>' : ''}${e.validUntil ? `<div class="n">${e.invoiceNumber ? `Inv ${esc(e.invoiceNumber)}, ` : ''}valid till ${esc(day(e.validUntil))}</div>` : ''}`).join('') : 'To follow')}</tr></table>
 <div class="v" style="margin:4px 0">Goods</div>
 ${goods(trip)}
 <table><tr>${cell('Freight', `${rupees(freight)} <span class="n">(${basis})</span>${winner?.includes ? `<div class="n" style="font-size:11px">${esc(winner.includes)}</div>` : ''}`, ' style="width:34%"')}

@@ -5,22 +5,19 @@ import type { LoadSummary, LrEntry } from '@/types/carrier.types';
 
 /** The LR fields the carrier fills in when issuing it, as typed. */
 export interface LrEntryForm {
-  ewayValidUntil: string;
   chargedWeightKg: string;
   branch: string;
   remarks: string;
 }
 
 export const lrEntryForm = (e?: Partial<LrEntry> | null): LrEntryForm => ({
-  ewayValidUntil: e?.ewayValidUntil ?? '',
   chargedWeightKg: e?.chargedWeightKg != null ? String(e.chargedWeightKg) : '',
   branch: e?.branch ?? '',
   remarks: e?.remarks ?? '',
 });
 
 /** Request body part: empty fields are sent as empty so a reissue can clear them. */
-export const lrEntryBody = (f: LrEntryForm, hasEway: boolean) => ({
-  ...(hasEway ? { ewayValidUntil: f.ewayValidUntil } : {}),
+export const lrEntryBody = (f: LrEntryForm) => ({
   chargedWeightKg: f.chargedWeightKg,
   branch: f.branch,
   remarks: f.remarks,
@@ -88,37 +85,24 @@ export function LrWeightConfirm({
   );
 }
 
-/** E-way bill validity, charged weight, booking branch and remarks, printed on the LR. */
+/** Charged weight, booking branch and remarks, printed on the LR. (E-way bills come from the E-way bills card.) */
 export function LrEntryFields({
   value,
   onChange,
   errors,
   disabled,
-  hasEway,
   weights,
 }: {
   value: LrEntryForm;
   onChange: (v: LrEntryForm) => void;
   errors: Record<string, string>;
   disabled?: boolean;
-  /** An e-way bill number is typed: only then can its validity be given. */
-  hasEway: boolean;
   /** The booked weights, shown read-only beside the charged weight. */
   weights: LrWeights;
 }) {
   const set = (k: keyof LrEntryForm, v: string) => onChange({ ...value, [k]: v });
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <TextField
-        label="E-way bill valid till"
-        optional
-        type="date"
-        disabled={disabled || !hasEway}
-        value={hasEway ? value.ewayValidUntil : ''}
-        onChange={(e) => set('ewayValidUntil', e.target.value)}
-        error={errors.ewayValidUntil}
-        help={hasEway ? undefined : 'Enter the e-way bill number first.'}
-      />
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <TextField
         label="Charged weight (kg)"
         optional

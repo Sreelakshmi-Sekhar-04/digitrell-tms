@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import * as carrierController from './carrier.controller';
+import { ewayRouter } from '../eway/eway.routes';
 import { fleetRouter } from './fleet/fleet.routes';
 import { carrierInsightsRouter } from './insights/insight.routes';
 import { loadsRouter } from './loads/load.routes';
@@ -19,5 +20,7 @@ carrierRouter.use(fleetRouter);
 carrierRouter.use(setupRouter);
 // Phase 3: loads, quotes, quote approvals and Home.
 carrierRouter.use(loadsRouter);
+// E-way bills of a load (mock provider now, a GSP later).
+carrierRouter.use('/loads/:id/eway', ewayRouter);
 // AI Insights on Home (read-only, this carrier's records only).
 carrierRouter.use('/insights', carrierInsightsRouter);

@@ -142,7 +142,7 @@ export interface HomeToday {
   podsPending: number;
 }
 
-export type HomeExceptionType = 'DELAYED' | 'MISSED_PICKUP' | 'NO_TRUCK_DRIVER' | 'NO_TRACKING' | 'MISSING_DOCS';
+export type HomeExceptionType = 'DELAYED' | 'MISSED_PICKUP' | 'NO_TRUCK_DRIVER' | 'NO_TRACKING' | 'MISSING_DOCS' | 'EWB_EXPIRING';
 
 export interface HomeExceptionRow {
   tripId: string;
@@ -156,6 +156,8 @@ export interface HomeExceptionRow {
   /** Whole hours since the last tracking update; null = none received yet. */
   trackingStaleHours: number | null;
   missingDocs: string[];
+  /** Earliest valid-until of the active e-way bills (ISO); null = none. */
+  ewbValidUntil: string | null;
   /** The carrier's latest reason or reported problem; null = none yet. */
   carrierReason: ReasonView | null;
 }

@@ -1,15 +1,17 @@
 'use client';
 
 import Link from 'next/link';
+import { useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import { useApi } from '@/hooks/useApi';
 import { tonnes } from '@/utils/format.utils';
 import { dateShort } from '@/utils/date.utils';
-import type { LoadDetail } from '@/types/carrier.types';
+import type { EwbList, LoadDetail } from '@/types/carrier.types';
 import { Chip } from '@/components/ui/Chip';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Card';
 import { ReasonsCard } from '@/components/carrier/ReasonsCard';
 import { DriverAdvanceCard } from '@/components/carrier/execution/DriverAdvanceCard';
+import { EwayBillsCard } from '@/components/carrier/eway/EwayBillsCard';
 import { ReadyExtras } from '@/components/carrier/execution/ReadyExtras';
 import { LoadStepper } from '@/components/carrier/load/LoadStepper';
 import { OfferPanel } from '@/components/carrier/load/OfferPanel';
@@ -21,6 +23,15 @@ import { LoadActivityCard } from '@/components/carrier/load/LoadActivityCard';
 export default function CarrierLoadPage() {
   const { id } = useParams<{ id: string }>();
   const res = useApi<{ load: LoadDetail }>(`/carrier/loads/${id}`);
+  // E-way bills exist once the load is this carrier's (the API answers 404 before that).
+  const mine = !!res.data?.load.execution;
+  const ewb = useApi<EwbList>(mine ? `/carrier/loads/${id}/eway` : null);
+  const { reload: reloadLoad } = res;
+  const { reload: reloadEwb } = ewb;
+  const refresh = useCallback(() => {
+    reloadLoad();
+    reloadEwb();
+  }, [reloadLoad, reloadEwb]);
 
   if (res.loading && !res.data) return <Skeleton lines={6} />;
   if (res.error || !res.data)
@@ -64,9 +75,19 @@ export default function CarrierLoadPage() {
       {l.offer && (l.panel === 'offer' || (l.panel === 'quoted' && l.offer.action === 'QUOTE')) ? (
         <OfferPanel load={l} onDone={res.reload} />
       ) : (
-        <StatusPanel load={l} onDone={res.reload} />
+        <StatusPanel load={l} ewb={ewb.data} onDone={refresh} />
       )}
-      {l.panel === 'ready' && <ReadyExtras load={l} onDone={res.reload} />}
+      {l.panel === 'ready' && <ReadyExtras load={l} ewb={ewb.data} onDone={refresh} />}
+      {l.execution && (
+        <EwayBillsCard
+          loadId={l.id}
+          ewb={ewb.data}
+          loading={ewb.loading}
+          error={ewb.error}
+          truckNumber={l.execution.truckNumber}
+          onChanged={refresh}
+        />
+      )}
       {l.execution?.truckId && l.execution.driverId && <DriverAdvanceCard tripId={l.id} />}
       {l.execution && (
         <ReasonsCard key={`${l.execution.tracking.events.length}-${l.execution.exception?.id ?? ''}-${l.label}`} loadId={l.id} shipper={l.shipper} />

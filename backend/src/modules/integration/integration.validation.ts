@@ -30,16 +30,17 @@ export function parseTruck(body: Record<string, unknown>) {
   const driverName = v.text('driverName', 'the driver name', { required: true, max: 60 });
   const driverPhone = v.phone('driverPhone', 'the driver mobile', { required: true });
   const lrNumber = v.text('lrNumber', 'the LR number', { required: true, max: 30 });
-  const ewayBillNumber = v.text('ewayBillNumber', 'the e-way bill number', { required: true, max: 30 });
-  const ewayValidUntil = isoDateTime(v, 'ewayValidUntil', 'the e-way bill expiry', true);
+  // Optional: without a number the stand-in generates through the mock provider where the invoices have their data.
+  const ewayBillNumber = v.text('ewayBillNumber', 'the e-way bill number', { max: 30 });
+  const ewayValidUntil = isoDateTime(v, 'ewayValidUntil', 'the e-way bill expiry');
   v.done();
   return {
     truckNumber: truckNumber!,
     driverName: driverName!,
     driverPhone: driverPhone!,
     lrNumber: lrNumber!,
-    ewayBillNumber: ewayBillNumber!,
-    ewayValidUntil: ewayValidUntil!,
+    ewayBillNumber,
+    ewayValidUntil,
   };
 }
 

@@ -173,7 +173,7 @@ export const DOC_FILE_MAX = 5 * 1024 * 1024;
 /** Names for the document kinds on a load. */
 export const LOAD_DOC_LABELS: Record<string, string> = {
   LR: 'LR',
-  EWAY_BILL: 'E-way bill',
+  EWAY_BILL: 'E-way bill (old record)',
   POD: 'POD photo',
   INVOICE: 'Invoice',
 };
@@ -205,3 +205,19 @@ export const PAYER_OPTIONS = [
 ];
 
 export const CLAIM_STATUS_TONES: Record<string, Tone> = { RAISED: 'action', ACCEPTED: 'billing', DISPUTED: 'danger' };
+
+/** E-way bill status as the carrier sees it: label and chip tone. */
+export const EWB_STATUS_LABEL: Record<string, string> = {
+  PENDING: 'Being generated',
+  ACTIVE: 'Active',
+  CANCELLED: 'Cancelled',
+  EXPIRED: 'Expired',
+  VOID: 'Void',
+};
+export const EWB_STATUS_TONE: Record<string, 'success' | 'neutral' | 'danger' | 'action'> = {
+  PENDING: 'action',
+  ACTIVE: 'success',
+  CANCELLED: 'danger',
+  EXPIRED: 'neutral',
+  VOID: 'neutral',
+};

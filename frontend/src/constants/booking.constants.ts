@@ -68,6 +68,23 @@ export const emptyMaterial = (): MaterialRow => ({
   invoiceNo: '',
   invoiceDate: '',
   invoiceValue: '',
+  hsnCode: '',
+  uqc: '',
+  quantity: '',
+  taxableValue: '',
+  gstSlab: '',
+  cgstRate: '',
+  sgstRate: '',
+  igstRate: '',
+  cessRate: '',
+  cgstAmount: '',
+  sgstAmount: '',
+  igstAmount: '',
+  cessAmount: '',
+  docType: '',
+  supplyType: '',
+  subSupplyType: '',
+  transactionType: '',
 });
 
 /** Mirrors the API lists (backend/src/constants/master.constants.ts); keep both in step. */

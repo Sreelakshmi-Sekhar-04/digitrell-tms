@@ -44,7 +44,7 @@ test.describe('Carrier execution screens', () => {
     await expect(page.getByRole('button', { name: 'Change truck or driver' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Void and reissue/ })).toHaveCount(0);
 
-    await page.getByLabel(/^E-way bill number/).fill('331012345678');
+    await expect(page.getByRole('heading', { name: 'E-way bills on this LR' })).toBeVisible(); // read-only: bills are made in the E-way bills card
 
     // Booked weights are shown read-only; a charged weight below them asks for confirmation first.
     await expect(page.getByTestId('booked-weights')).toContainText('Declared total:');
@@ -63,7 +63,6 @@ test.describe('Carrier execution screens', () => {
     const lrHeading = page.getByRole('heading', { name: /^LR / });
     await expect(lrHeading).toBeVisible({ timeout: 60_000 });
     const lrNo = ((await lrHeading.textContent()) ?? '').replace('LR ', '').trim();
-    await expect(page.getByText('e-way bill 331012345678').first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Generate LR' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Void and reissue/ })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Change truck or driver' })).toHaveCount(0);

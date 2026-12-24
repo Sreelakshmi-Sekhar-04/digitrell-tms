@@ -12,6 +12,7 @@ Each agent is a prompt with a role, a scope in this repo and working methods. Th
 | --- | --- | --- |
 | A shipper screen or API (booking, quotes, award, trips, POD, claims, invoices, masters, policies, reports) | `meena` | `arun` for tests |
 | A carrier screen or API (loads, quotes, fleet, rates, profile, truck assignment, LR, tracking, billing) | `kiran` | `arun` for tests; `sam` if visibility changes |
+| E-way bills (backend/src/modules/eway, GSP provider, carrier e-way bill screens) | `kiran` (`meena` for shipper goods invoices and booking tax fields) | `ravi` for schema or rules; `sam` for credentials, redaction and visibility; `arun` for tests |
 | The database schema, a migration, the seed, shared contracts, trip status or money rules | `ravi` (plan) | the owning builder (`meena` or `kiran`) to apply it |
 | The chat assistant (backend/src/modules/assistant: loop, LLM client, tools) | `meena` (`kiran` for carrier tools, `tara` for the chat panel and voice) | `sam` (review, required for what reaches the model); `arun` for tests |
 | Shared UI components, the app shell, navigation, layout, responsive or accessibility | `tara` | `arun` for the foundation suites |
