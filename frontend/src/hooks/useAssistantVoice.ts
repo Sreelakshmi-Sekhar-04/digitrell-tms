@@ -2,19 +2,20 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { fixSpokenUnits } from '@/utils/speech-units.utils';
 
 export const VOICE_MAX_SECONDS = 90;
 export const VOICE_LANGS = [
-  { code: 'en-IN', label: 'English (India)' },
-  { code: 'hi-IN', label: 'हिन्दी' },
-  { code: 'ta-IN', label: 'தமிழ்' },
-  { code: 'ml-IN', label: 'മലയാളം' },
-  { code: 'te-IN', label: 'తెలుగు' },
-  { code: 'kn-IN', label: 'ಕನ್ನಡ' },
-  { code: 'mr-IN', label: 'मराठी' },
-  { code: 'bn-IN', label: 'বাংলা' },
-  { code: 'gu-IN', label: 'ગુજરાતી' },
-  { code: 'pa-IN', label: 'ਪੰਜਾਬੀ' },
+  { code: 'en-IN', label: 'English (India)', short: 'EN' },
+  { code: 'hi-IN', label: 'हिन्दी', short: 'हि' },
+  { code: 'ta-IN', label: 'தமிழ்', short: 'த' },
+  { code: 'ml-IN', label: 'മലയാളം', short: 'മ' },
+  { code: 'te-IN', label: 'తెలుగు', short: 'తె' },
+  { code: 'kn-IN', label: 'ಕನ್ನಡ', short: 'ಕ' },
+  { code: 'mr-IN', label: 'मराठी', short: 'म' },
+  { code: 'bn-IN', label: 'বাংলা', short: 'বা' },
+  { code: 'gu-IN', label: 'ગુજરાતી', short: 'ગુ' },
+  { code: 'pa-IN', label: 'ਪੰਜਾਬੀ', short: 'ਪੰ' },
 ] as const;
 const LANG_KEY = 'assistant.voiceLang';
 const SILENCE_MS = 3000;
@@ -111,7 +112,7 @@ export function useAssistantVoice(onText: (text: string) => void) {
   const ctxRef = useRef<AudioContext | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const onTextRef = useRef(onText);
-  onTextRef.current = onText;
+  onTextRef.current = (text) => onText(fixSpokenUnits(text));
 
   const supported =
     typeof window !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';

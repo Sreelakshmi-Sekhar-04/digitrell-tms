@@ -72,6 +72,8 @@ test.describe('Access control', () => {
   test('sign out ends the session and protects screens again', async ({ page }) => {
     await loginUi(page, USERS.shipperHead);
     await expect(page.getByTestId('user-name')).toBeVisible();
+    await page.getByRole('button', { name: /^Account menu/ }).click();
+
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/login/);
     await page.goto('/shipments');

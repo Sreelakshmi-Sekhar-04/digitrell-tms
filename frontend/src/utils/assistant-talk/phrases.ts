@@ -131,6 +131,7 @@ const ALIASES: [RegExp, string[]][] = [
   [/^available shipments$/, ['available shipments', 'available loads', 'quote requests', 'quotes', 'offers', 'new requests', 'available']],
   [/^manage trips$/, ['manage trips', 'trips', 'my trips', 'update status', 'update trip']],
   [/^assign truck( and driver)?$/, ['assign', 'assign truck', 'assign a truck', 'assign driver', 'assign truck and driver']],
+  [/^issue lr$/, ['issue lr', 'generate lr', 'create lr', 'lr', 'issue an lr', 'make lr']],
   [/^submit pod$/, ['pod', 'upload pod', 'submit a pod', 'proof of delivery']],
   [/^problems and exceptions$/, ['problems', 'exceptions', 'report a problem']],
   [/^billing and payments$/, ['billing', 'payments', 'invoices', 'invoice']],

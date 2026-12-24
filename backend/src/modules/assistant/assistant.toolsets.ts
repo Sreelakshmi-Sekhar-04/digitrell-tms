@@ -1,6 +1,6 @@
 import type { ToolSpec } from './llm/chat-model';
 import type { Tool } from './assistant.types';
-import { SYSTEM_PROMPT } from './assistant.constants';
+import { SMART_BOOKING_PROMPT, SYSTEM_PROMPT } from './assistant.constants';
 import { CARRIER_SYSTEM_PROMPT } from './assistant.carrier.constants';
 import { SHIPPER_ACTIONS } from './actions/shipper.index';
 import { CARRIER_ACTIONS } from './actions/carrier.index';
@@ -24,7 +24,7 @@ const build = (tools: Tool[], systemPrompt: string, tripHref: (id: string) => st
   tripHref,
 });
 
-const SHIPPER = build([REQUEST_DETAILS_TOOL, ...SHIPPER_TOOLS, ...SHIPPER_ACTIONS.map(actionTool)], SYSTEM_PROMPT, (id) => `/shipments/${id}`);
+const SHIPPER = build([REQUEST_DETAILS_TOOL, ...SHIPPER_TOOLS, ...SHIPPER_ACTIONS.map(actionTool)], `${SYSTEM_PROMPT}\n\n${SMART_BOOKING_PROMPT}`, (id) => `/shipments/${id}`);
 const CARRIER = build(
   [REQUEST_DETAILS_TOOL, ...CARRIER_TOOLS, ...CARRIER_ACTIONS.map(actionTool)],
   CARRIER_SYSTEM_PROMPT,
@@ -32,14 +32,15 @@ const CARRIER = build(
 );
 
 const GREETING = /^\s*(hi+|hello|hey|namaste|namaskar|vanakkam|thanks?|thank you|ok(ay)?|good (morning|evening|afternoon))\W*$/i;
-const BOOKING_NAMES = ['list_addresses', 'prepare_booking', 'prepare_edit_booking'];
+const BOOKING_NAMES = ['list_addresses', 'prepare_booking', 'prepare_edit_booking', 'recent_bookings', 'recommend_truck'];
 const SHIPPER_READS = ['search_trips', 'get_trip', 'list_quotes', 'list_approvals', 'list_addresses', 'get_invoice', 'list_claims'];
 const CARRIER_READS = ['list_loads', 'get_load'];
 
 /** Keyword rules: a matching message gets that group of tools (groups of several matches are joined). */
 const RULES: Record<'SHIPPER' | 'CARRIER', { test: RegExp; names: string[] }[]> = {
   SHIPPER: [
-    { test: /\b(book|booking|truck|gaadi|gadi|chahiye|pickup|drop|bags?|tonnes?|tons?|kgs?|kilos?|contract|broadcast|reporting|spoken|se)\b/i, names: BOOKING_NAMES },
+    { test: /\b(book|booking|truck|gaadi|gadi|chahiye|pickup|drop|bags?|tonnes?|tons?|kgs?|kilos?|contract|broadcast|reporting|spoken|se|repeat|same|usual|recent|last time|frozen|refrigerated|reefer|hazardous|oversized)\b/i, names: BOOKING_NAMES },
+    { test: /\b(award\w*|broadcast|nobody|no one|expired?|not accepted|switch|quotes?)\b/i, names: [...SHIPPER_READS, 'prepare_award_quote', 'prepare_broadcast_now', 'prepare_send_again'] },
     { test: /\b(shipments?|trips?|sh-\d+|lr|status|road|transit|where|quotes?|show|list|latest|pending|delayed|late|carriers?)\b/i, names: SHIPPER_READS },
     { test: /\b(approv\w*|reject\w*)\b/i, names: [...SHIPPER_READS, 'prepare_approve_item', 'prepare_reject_item', 'prepare_approve_fix', 'prepare_reject_fix'] },
     {

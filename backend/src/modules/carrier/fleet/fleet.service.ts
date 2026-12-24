@@ -1,16 +1,9 @@
 import { prisma } from '../../../lib/prisma';
-import { BUSY } from './fleet.constants';
+import { busyDuring, today } from './occupancy';
 
-/** Trucks and drivers currently on a trip, as Map<id, trip number>. */
+/** Trucks and drivers on a trip today, as Map<id, "SH-x until 21 Dec">. */
 export async function busyTrips(carrierId: string) {
-  const trips = await prisma.trip.findMany({
-    where: { carrierId, status: { in: [...BUSY] } },
-    select: { number: true, truckId: true, driverId: true },
-  });
-  return {
-    truck: new Map(trips.filter((t) => t.truckId).map((t) => [t.truckId!, t.number])),
-    driver: new Map(trips.filter((t) => t.driverId).map((t) => [t.driverId!, t.number])),
-  };
+  return busyDuring(carrierId, today());
 }
 
 export async function driverNames(carrierId: string) {

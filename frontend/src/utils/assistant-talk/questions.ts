@@ -2,8 +2,8 @@
  * The words and choices of each question: the question, what it says when the user does not know, and the choices
  * (as one ordered list; the chat shows two and puts the rest behind More options). Pure: state in, message out.
  */
-import { REPORTING_TIMES, MAX_DAYS_AHEAD, quickDates, timePassed } from '@/utils/assistant-schedule.utils';
-import { istDate, istDayOf } from '@/utils/date.utils';
+import { REPORTING_TIMES, MAX_DAYS_AHEAD, quickDates, timePassed, pickupDateOk, reportingOk } from '@/utils/assistant-schedule.utils';
+import { istDate, istDayOf, nowIstLocal } from '@/utils/date.utils';
 import { onDay } from '@/utils/availability-text.utils';
 import { rupees } from '@/utils/format.utils';
 import { suggestTrucks, suggestedFleetText, type SuggestedTruck } from '@/utils/booking-trucks.utils';
@@ -20,6 +20,10 @@ export interface Asked {
   chips: GuideChip[];
   multi?: GuideBlock['multi'];
   picker?: GuideBlock['picker'];
+  /** How many choices show before More options (default 2). */
+  visible?: number;
+  /** A small form that saves a new address. */
+  newAddress?: GuideBlock['newAddress'];
 }
 
 export const MENU_CHIP: GuideChip = { kind: 'nav', label: 'Main menu', value: 'Main menu', intent: { kind: 'menu' } };
@@ -40,8 +44,8 @@ export const actChip = (T: TalkState, label: string, act: string, arg?: string, 
 });
 export const skipChip = (T: TalkState, key: string): GuideChip => ({
   kind: 'option',
-  label: 'Skip for now',
-  value: 'Skip for now',
+  label: key === 'ewayBill' ? 'No e-way bill' : 'Skip for now',
+  value: key === 'ewayBill' ? 'No e-way bill' : 'Skip for now',
   intent: { kind: 'skip', talk: T.id, key },
 });
 export const resumeChip = (T: TalkState, label: string): GuideChip => ({
@@ -68,6 +72,8 @@ export function choicesFor(T: TalkState, key: string): Choice[] {
         { label: 'Broadcast', value: o.find(isBroadcast) ?? 'Broadcast' },
       ];
     }
+    // The short booking never suggests a truck: a typed one is matched against the master list.
+    if (key === 'truckType' && T.quick) return (f?.options ?? []).map((o) => ({ label: o, value: o }));
     if (key === 'truckType') return (T.help ? helpTrucks(T) : suggestedTrucks(T)).map((t) => ({ label: t.truckType, value: t.truckType, hint: truckHint(T, t), sub: truckSub(T, t) }));
     if (key === 'drop') return (f?.options ?? []).filter((o) => o !== val(T, 'pickup')).map((o) => ({ label: o, value: o }));
     if (key === 'pickup') return (f?.options ?? []).filter((o) => o !== val(T, 'drop')).map((o) => ({ label: o, value: o }));
@@ -113,15 +119,21 @@ function truckSub(T: TalkState, t: SuggestedTruck): string {
 const toChips = (T: TalkState, key: string, list: Choice[], x: Partial<GuideChip> = {}): GuideChip[] =>
   list.map((c) => answerChip(T, key, c.label, c.value, { hint: c.hint, sub: c.sub, suggested: c.suggested, ...x }));
 
+
+/** A question's choices: `shown` of them show before More options. Anything else is typed in the composer. */
+export function shown(chips: GuideChip[], n = 3): Pick<Asked, 'chips' | 'visible'> {
+  return { chips, visible: Math.min(n, chips.length) };
+}
+
 /** Saved places, the user's recent ones first. */
-export function placeChips(T: TalkState, key: 'pickup' | 'drop'): GuideChip[] {
+export function placeChips(T: TalkState, key: 'pickup' | 'drop', link = true): GuideChip[] {
   const f = fieldOf(T, key);
   const all = choicesFor(T, key);
   const recent = (f?.recentOptions ?? []).filter((o) => all.some((c) => c.value === o));
   const ordered = [...recent.map((o) => all.find((c) => c.value === o)!), ...all.filter((c) => !recent.includes(c.value))];
   return [
     ...toChips(T, key, ordered),
-    { kind: 'link', label: 'Add an address', value: 'Add an address', href: '/masters?tab=addresses' },
+    ...(link ? [{ kind: 'link', label: 'Add an address', value: 'Add an address', href: '/masters?tab=addresses' } as GuideChip] : []),
   ];
 }
 
@@ -256,8 +268,12 @@ function bookingQuestion(T: TalkState, key: string): Asked | null {
       };
     }
     case 'pickup':
+      if (T.quick) return { text: 'Pickup from?', ...shown(placeChips(T, 'pickup', false)) };
       return { text: 'Where should we pick up your shipment?', chips: placeChips(T, 'pickup') };
+    case 'route':
+      return routeAsked(T, null);
     case 'drop':
+      if (T.quick) return { text: 'Drop to?', ...shown(placeChips(T, 'drop', false)) };
       return { text: 'And where is it going?', chips: placeChips(T, 'drop') };
     case 'truckType': {
       const trucks = suggestedTrucks(T);
@@ -273,6 +289,7 @@ function bookingQuestion(T: TalkState, key: string): Asked | null {
       };
     }
     case 'material':
+      if (T.quick) return { text: 'Material?', ...shown(toChips(T, 'material', materialsFirst(T))) };
       return { text: 'What are you shipping?', chips: toChips(T, 'material', choicesFor(T, 'material')) };
     case 'packageQty':
       return {
@@ -282,6 +299,7 @@ function bookingQuestion(T: TalkState, key: string): Asked | null {
     case 'packageUnit':
       return { text: `${val(T, 'packageQty')} of what?`, chips: toChips(T, 'packageUnit', choicesFor(T, 'packageUnit')) };
     case 'weight': {
+      if (T.quick) return quickWeight(T);
       const figs = capacityFigures(T);
       const example = figs[0] ?? '12 tonnes';
       return {
@@ -313,6 +331,7 @@ function bookingQuestion(T: TalkState, key: string): Asked | null {
     }
     case 'reportingAt': {
       const day = val(T, 'pickupDate');
+      if (T.quick) return quickWhen(T);
       return {
         text: 'What time should the truck report at the pickup?',
         chips: timeChips(T, 'reportingAt', day, true),
@@ -325,6 +344,100 @@ function bookingQuestion(T: TalkState, key: string): Asked | null {
   }
 }
 
+// ---------- the short booking ----------
+
+/** One past trip of the route as a tappable card with all its data (never a price). */
+function routeCard(T: TalkState, r: RecentShipment, i: number): GuideChip {
+  const v = r.values;
+  const c = r.card;
+  const when = [r.usualTime ? `Usually ${timeLabel(r.usualTime)}` : '', c?.carrier ? `Carrier: ${c.carrier}` : ''].filter(Boolean).join(' · ');
+  const booked = c ? [c.number, (c.times ?? 1) > 1 ? `booked ${c.times} times` : 'booked once', `last ${dayLabel(istDayOf(new Date(c.bookedAt)))}`].join(' · ') : '';
+  // Goods, weight and history only: never the truck, packages or availability.
+  const lines = [when, booked].filter(Boolean);
+  return {
+    kind: 'record',
+    label: `${v.material} · ${v.weight} ${v.weightUnit ?? 'tonnes'}`,
+    value: String(i),
+    lines,
+    intent: { kind: 'act', talk: T.id, act: 'useRoutePast', arg: String(i) },
+    record: { id: String(i), title: String(v.material) },
+  };
+}
+
+/**
+ * The past trips of the chosen route and, in the same message, the next question (`after`) with its choices. With
+ * nothing left to ask, the trips come with a way to keep the answers as they are.
+ */
+export function routeAsked(T: TalkState, after: string | null, lead = ''): Asked {
+  const cards = (T.quick?.route.recent ?? []).map((r, i) => routeCard(T, r, i));
+  const q = after ? ask(T, after) : null;
+  // One short line above the cards; the next question follows it.
+  const rest = q ? q.chips : [actChip(T, 'Keep my answers', 'routeElse')];
+  return {
+    text: [lead.trim(), 'Your past trips on this route:', q?.text].filter(Boolean).join('\n\n'),
+    chips: [...cards, ...rest],
+    visible: cards.length + (q ? (q.visible ?? 4) : 1),
+    ...(q?.picker ? { picker: q.picker } : {}),
+  };
+}
+
+/** The materials the user ships most come first, then the rest of the master list. */
+function materialsFirst(T: TalkState): Choice[] {
+  const all = choicesFor(T, 'material');
+  const usual = (T.habits?.goods ?? []).map((g) => String(g.values.material ?? '').toLowerCase());
+  const rank = (c: Choice) => {
+    const i = usual.indexOf(c.value.toLowerCase());
+    return i < 0 ? usual.length : i;
+  };
+  return all.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map((x) => x.c);
+}
+
+const COMMON_WEIGHTS = ['5 tonnes', '10 tonnes', '15 tonnes', '20 tonnes'];
+/** Weights this material was booked at before, then common ones. */
+function quickWeight(T: TalkState): Asked {
+  const material = val(T, 'material').toLowerCase();
+  const past = (T.habits?.goods ?? [])
+    .filter((g) => String(g.values.material ?? '').toLowerCase() === material && g.values.weight)
+    .map((g) => `${g.values.weight} ${g.values.weightUnit ?? 'tonnes'}`);
+  const list = [...new Set([...past, ...COMMON_WEIGHTS])].slice(0, 5);
+  return { text: 'Weight?', ...shown(list.map((w) => answerChip(T, 'weight', w))) };
+}
+
+/** Date and time in one question: the next pickup times, or another date and time. Once a day is known, its times. */
+function quickWhen(T: TalkState): Asked {
+  const day = val(T, 'pickupDate');
+  const known = pickupDateOk(day) && !reportingOk(val(T, 'reportingAt'));
+  // One date and time input, no suggestions: tomorrow 9:00 to start, nothing earlier than now (IST).
+  return {
+    text: known ? `Pickup time on ${friendlyDay(day).toLowerCase()}?` : 'Pickup time?',
+    chips: [],
+    picker: {
+      key: 'reportingAt',
+      talk: T.id,
+      kind: 'datetime',
+      label: 'Pickup date and time',
+      min: nowIstLocal(),
+      max: `${istDate(60)}T23:59`,
+      value: `${known ? day : istDate(1)}T09:00`,
+    },
+  };
+}
+
+/** "What would you like to change?" on the short booking: the five answers. */
+export function quickEditChoices(T: TalkState): GuideChip[] {
+  const g = (k: string) => val(T, k);
+  const rows: [string, string, string][] = [
+    ['pickup', 'Pickup', g('pickup')],
+    ['drop', 'Drop', g('drop')],
+    ['material', 'Material', g('material')],
+    ['weight', 'Weight', `${g('weight')} ${g('weightUnit')}`.trim()],
+    ['reportingAt', 'Date and time', g('reportingAt') ? readable(g('reportingAt')) : ''],
+  ];
+  return rows
+    .filter(([, , v]) => v)
+    .map(([key, label, v]) => ({ kind: 'option', label: `${label}: ${v}`, value: `${label}: ${v}`, intent: { kind: 'again', talk: T.id, key } }));
+}
+
 /** One past shipment as a compact card: reference, route, booked date, carrier, truck and body, method and goods. */
 export function templateChip(T: TalkState, r: RecentShipment): GuideChip {
   const c = r.card!;
@@ -332,7 +445,7 @@ export function templateChip(T: TalkState, r: RecentShipment): GuideChip {
     kind: 'record',
     label: `${c.number} · ${c.lane}`,
     value: c.number,
-    sub: [c.truck, c.method, c.goods].filter(Boolean).join(' · '),
+    sub: [c.method, c.goods].filter(Boolean).join(' · '),
     intent: { kind: 'act', talk: T.id, act: 'useTemplate', arg: c.number },
     record: {
       id: c.number,
@@ -485,6 +598,8 @@ export function recover(T: TalkState, key: string): Asked {
     switch (key) {
       case 'sourcingMode':
         return mk('No problem! Contract uses the rates you have agreed with your carriers. Broadcast asks several carriers to quote, and you pick one.');
+      case 'route':
+        return mk('Tap one of your past bookings to use it again, or choose Something else and tell me what you are shipping.');
       case 'pickup':
       case 'drop':
         return {

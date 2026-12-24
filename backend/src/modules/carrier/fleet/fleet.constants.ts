@@ -13,3 +13,11 @@ export const FILE_TYPES: Record<string, string> = {
 
 /** Sort order of the truck list by status. */
 export const TRUCK_STATUS_ORDER = { BLOCKED: 0, EXPIRING: 1, READY: 2, ON_TRIP: 3, INACTIVE: 4 } as const;
+
+/**
+ * Days a trip keeps its truck and driver when nothing says otherwise: pickup day plus this many days. Used when the trip
+ * has no promised or expected arrival and the carrier's quote gives no transit days. Two days covers most domestic lanes.
+ */
+export const DEFAULT_TRIP_DAYS = 2;
+/** Trips physically out: busy until delivered, whatever the expected end says (a late truck is still on the road). */
+export const OPEN_ENDED = ['IN_TRANSIT', 'ON_HOLD'] as const;

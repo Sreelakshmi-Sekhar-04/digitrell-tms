@@ -1,0 +1,190 @@
+- generic [active] [ref=f9e1]:
+  - generic [ref=f9e7]:
+    - banner [ref=f9e8]:
+      - link "DigitRell TMS home" [ref=f9e9] [cursor=pointer]:
+        - /url: /
+        - generic [aria-hidden] [ref=f9e10]: D
+        - generic [ref=f9e11]:
+          - generic [ref=f9e12]: DigitRell TMS
+          - generic [ref=f9e13]: Vasudha Agro Foods Pvt Ltd
+      - generic [ref=f9e14]:
+        - button "Notifications, 30 unread" [ref=f9e16] [cursor=pointer]:
+          - generic [ref=f9e20]: 9+
+        - button "Account menu, Lakshmi Menon" [ref=f9e22] [cursor=pointer]:
+          - generic [aria-hidden] [ref=f9e23]: LM
+    - main [ref=f9e27]:
+      - generic [ref=f9e28]:
+        - generic [ref=f9e29]:
+          - generic [ref=f9e30]:
+            - heading "Good evening, Lakshmi" [level=1] [ref=f9e31]
+            - paragraph [ref=f9e32]: Here's your logistics overview for today. 5 decisions are waiting for you.
+          - generic [ref=f9e33]:
+            - generic [ref=f9e34]: Thu, 10 Dec
+            - link "Repeat last shipment" [ref=f9e35] [cursor=pointer]:
+              - /url: /shipments/new?repeat=last
+            - link "Book a shipment" [ref=f9e38] [cursor=pointer]:
+              - /url: /shipments/new
+        - group "Today" [ref=f9e41]:
+          - link "In transit 2 0 moving as expected" [ref=f9e42] [cursor=pointer]:
+            - /url: /shipments?view=in_transit
+            - generic [ref=f9e43]:
+              - generic [ref=f9e44]: In transit
+              - generic [ref=f9e45]: "2"
+              - generic "0 moving as expected" [ref=f9e46]
+          - link "Arriving today 0 0 delivered today" [ref=f9e47] [cursor=pointer]:
+            - /url: /shipments?view=arriving_today
+            - generic [ref=f9e48]:
+              - generic [ref=f9e49]: Arriving today
+              - generic [ref=f9e50]: "0"
+              - generic "0 delivered today" [ref=f9e51]
+          - link "Delayed / at risk 3 3 delayed, 0 at risk" [ref=f9e52] [cursor=pointer]:
+            - /url: /shipments?view=late
+            - generic [ref=f9e53]:
+              - generic [ref=f9e54]: Delayed / at risk
+              - generic [ref=f9e55]: "3"
+              - generic "3 delayed, 0 at risk" [ref=f9e56]
+          - link "PODs to review 1 Delivered, waiting for you" [ref=f9e57] [cursor=pointer]:
+            - /url: /shipments?view=pods_pending
+            - generic [ref=f9e58]:
+              - generic [ref=f9e59]: PODs to review
+              - generic [ref=f9e60]: "1"
+              - generic "Delivered, waiting for you" [ref=f9e61]
+        - generic [ref=f9e62]:
+          - generic [ref=f9e63]: AI insights
+          - generic [ref=f9e67]: · 5 insights · 1 critical
+          - generic "2 shipments are past their promised delivery time" [ref=f9e68]: — 2 shipments are past their promised delivery time
+          - link "View AI Insights →" [ref=f9e69] [cursor=pointer]:
+            - /url: /ai-insights
+        - generic [ref=f9e70]:
+          - region "Needs your decision" [ref=f9e71]:
+            - generic [ref=f9e72]:
+              - heading "Needs your decision" [level=2] [ref=f9e73]
+              - generic [ref=f9e74]: "5"
+            - list [ref=f9e75]:
+              - listitem [ref=f9e76]:
+                - generic [ref=f9e77]: Invoice
+                - generic "Pay Shivam Transport Co for SH-24119 (Chennai → Hyderabad) · POD accepted, invoice matches the award." [ref=f9e82]:
+                  - generic [ref=f9e83]: STC/26-27/410
+                  - generic [ref=f9e84]: Pay Shivam Transport Co for SH-24119 (Chennai → Hyderabad)
+                  - generic [ref=f9e85]: Urgent
+                - generic [ref=f9e86]: ₹48,900
+                - generic [ref=f9e87]: Due 16 Dec
+                - generic [ref=f9e88]:
+                  - button "Approve" [ref=f9e89] [cursor=pointer]
+                  - link "Review" [ref=f9e90] [cursor=pointer]:
+                    - /url: /shipments/cmxd4i5na00pwem318gmsd9ce
+              - listitem [ref=f9e91]:
+                - generic [ref=f9e92]: Invoice
+                - 'generic "Pay Shivam Transport Co for SH-24120 (Chennai → Bengaluru) · Check: detention — ₹2,500 billed; no delay is logged on this shipment." [ref=f9e97]':
+                  - generic [ref=f9e98]: STC/26-27/411
+                  - generic [ref=f9e99]: Pay Shivam Transport Co for SH-24120 (Chennai → Bengaluru)
+                  - generic [ref=f9e100]: Urgent
+                - generic [ref=f9e101]: ₹44,800
+                - generic [ref=f9e102]: Due 17 Dec
+                - generic [ref=f9e103]:
+                  - button "Approve" [ref=f9e104] [cursor=pointer]
+                  - link "Review" [ref=f9e105] [cursor=pointer]:
+                    - /url: /shipments/cmxd4i5xp00r5em3155b5ayjj
+              - listitem [ref=f9e106]:
+                - generic [ref=f9e107]: POD
+                - generic "SH-24123 is delivered; review the POD · Shivam Transport Co" [ref=f9e112]:
+                  - generic [ref=f9e113]: SH-24123
+                  - generic [ref=f9e114]: SH-24123 is delivered; review the POD
+                  - generic [ref=f9e115]: Urgent
+                - generic [ref=f9e116]: Waiting 5 days
+                - link "Review POD" [ref=f9e118] [cursor=pointer]:
+                  - /url: /shipments/cmxd4i6uq00urem31seb0r638
+              - listitem [ref=f9e119]:
+                - generic [ref=f9e120]: Exception
+                - generic "Send a replacement 19ft truck from Salem and transfer the load on Bengaluru → Coimbatore · Gearbox failure on NH 544 near Dharmapuri. New ETA 8 Dec, 00:24. Extra ₹4,500, billed to you." [ref=f9e124]:
+                  - generic [ref=f9e125]: SH-24125
+                  - generic [ref=f9e126]: Send a replacement 19ft truck from Salem and transfer the load on Bengaluru → Coimbatore
+                  - generic [ref=f9e127]: Urgent
+                - generic [ref=f9e128]: ₹4,500
+                - generic [ref=f9e129]: Waiting 3 days
+                - generic [ref=f9e130]:
+                  - button "Approve" [ref=f9e131] [cursor=pointer]
+                  - link "Review" [ref=f9e132] [cursor=pointer]:
+                    - /url: /shipments/cmxd4i7e100wuem310h1obeak
+              - listitem [ref=f9e133]:
+                - generic [ref=f9e134]: Rate card
+                - generic "Thirumala Roadways's rate card ends in 18 days" [ref=f9e139]: Thirumala Roadways
+                - generic [ref=f9e142]: Due 28 Dec
+                - link "Open rate cards" [ref=f9e144] [cursor=pointer]:
+                  - /url: /masters?tab=rate-cards
+            - link "View all 5 decisions" [ref=f9e146] [cursor=pointer]:
+              - /url: /approvals
+              - text: View all 5 decisions
+              - generic [aria-hidden] [ref=f9e147]: →
+          - region "Shipment exceptions" [ref=f9e148]:
+            - heading "Shipment exceptions" [level=2] [ref=f9e150]
+            - list [ref=f9e151]:
+              - listitem [ref=f9e152]:
+                - link "SH-24125 Delayed 3 d 3 h late Bengaluru → Coimbatore · Thirumala Roadways · due 7 Dec, 18:24" [ref=f9e153] [cursor=pointer]:
+                  - /url: /shipments/cmxd4i7e100wuem310h1obeak
+                  - generic [ref=f9e154]:
+                    - generic [ref=f9e155]:
+                      - generic [ref=f9e156]: SH-24125
+                      - generic [ref=f9e157]: Delayed
+                      - generic [ref=f9e160]: 3 d 3 h late
+                    - generic [ref=f9e161]: Bengaluru → Coimbatore · Thirumala Roadways · due 7 Dec, 18:24
+              - listitem [ref=f9e164]:
+                - link "SH-24126 Delayed No tracking update for 78h 3 d 1 h late Chennai → Bengaluru · Shivam Transport Co · due 7 Dec, 20:24" [ref=f9e165] [cursor=pointer]:
+                  - /url: /shipments/cmxd4i7lg00xsem314cvyf0bc
+                  - generic [ref=f9e166]:
+                    - generic [ref=f9e167]:
+                      - generic [ref=f9e168]: SH-24126
+                      - generic [ref=f9e169]:
+                        - generic [ref=f9e170]: Delayed
+                        - generic [ref=f9e172]: No tracking update for 78h
+                      - generic [ref=f9e174]: 3 d 1 h late
+                    - generic [ref=f9e175]: Chennai → Bengaluru · Shivam Transport Co · due 7 Dec, 20:24
+              - listitem [ref=f9e178]:
+                - link "SH-24124 Delayed No tracking update for 81h 3 d 0 h late Chennai → Hyderabad · Shivam Transport Co · due 7 Dec, 21:24" [ref=f9e179] [cursor=pointer]:
+                  - /url: /shipments/cmxd4i75q00vyem31is83thh1
+                  - generic [ref=f9e180]:
+                    - generic [ref=f9e181]:
+                      - generic [ref=f9e182]: SH-24124
+                      - generic [ref=f9e183]:
+                        - generic [ref=f9e184]: Delayed
+                        - generic [ref=f9e186]: No tracking update for 81h
+                      - generic [ref=f9e188]: 3 d 0 h late
+                    - generic [ref=f9e189]: Chennai → Hyderabad · Shivam Transport Co · due 7 Dec, 21:24
+              - listitem [ref=f9e192]:
+                - link "SH-24129 Missed pickup No truck or driver assigned Chennai → Hyderabad · Shivam Transport Co" [ref=f9e193] [cursor=pointer]:
+                  - /url: /shipments/cmxd4i83d0101em31u3j1yf0a
+                  - generic [ref=f9e194]:
+                    - generic [ref=f9e195]:
+                      - generic [ref=f9e196]: SH-24129
+                      - generic [ref=f9e197]:
+                        - generic [ref=f9e198]: Missed pickup
+                        - generic [ref=f9e200]: No truck or driver assigned
+                    - generic [ref=f9e202]: Chennai → Hyderabad · Shivam Transport Co
+              - listitem [ref=f9e205]:
+                - link "SH-24130 Missed pickup No truck or driver assigned Chennai → Hyderabad · Godavari Freight Lines" [ref=f9e206] [cursor=pointer]:
+                  - /url: /shipments/cmxd4i85x010iem31ilxae86a
+                  - generic [ref=f9e207]:
+                    - generic [ref=f9e208]:
+                      - generic [ref=f9e209]: SH-24130
+                      - generic [ref=f9e210]:
+                        - generic [ref=f9e211]: Missed pickup
+                        - generic [ref=f9e213]: No truck or driver assigned
+                    - generic [ref=f9e215]: Chennai → Hyderabad · Godavari Freight Lines
+            - link "View all (6)" [ref=f9e219] [cursor=pointer]:
+              - /url: /shipments?view=exceptions
+              - text: View all (6)
+              - generic [aria-hidden] [ref=f9e220]: →
+    - button "Open AI assistant" [ref=f9e221] [cursor=pointer]
+    - navigation "Main (phone)" [ref=f9e225]:
+      - link "Home" [ref=f9e226] [cursor=pointer]:
+        - /url: /
+      - link "Shipments" [ref=f9e228] [cursor=pointer]:
+        - /url: /shipments
+      - link "Approvals , 3 waiting" [ref=f9e230] [cursor=pointer]:
+        - /url: /approvals
+        - generic [ref=f9e231]:
+          - text: Approvals
+          - generic [aria-hidden] [ref=f9e232]: "3"
+          - generic [ref=f9e233]: ", 3 waiting"
+      - button "More" [ref=f9e234] [cursor=pointer]
+  - alert [ref=f9e235]

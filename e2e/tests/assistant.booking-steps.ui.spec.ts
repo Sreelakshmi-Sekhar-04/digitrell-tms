@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { USERS, asUser, expect, test, uniq } from './helpers';
+import { giveFleet } from './fleet.helpers';
 import { awardedTrip, book, refs } from './trips.helpers';
 import {
   LANE_A,
@@ -319,6 +320,7 @@ test.describe('Contract carriers follow the route, truck and date', () => {
   test('only carriers with a rate for them are listed, equal to lane-info; none is ticked; the date can add a carrier', async ({ page, request }) => {
     const w = await world(request);
     const later = await w.carrier('Latestart');
+    giveFleet([later.id]); // booking asks only carriers with a free truck and driver
     await w.card(later.id, [w.line(21000)], { validFrom: dayIn(5) }); // a contract that starts in five days
     await openBooking(page);
     await chooseMethod(page, 'Contract');

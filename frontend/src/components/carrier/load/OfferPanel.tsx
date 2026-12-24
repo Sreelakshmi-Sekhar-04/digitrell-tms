@@ -126,7 +126,7 @@ export function OfferPanel({ load, onDone }: { load: LoadDetail; onDone: () => v
         <div className="flex flex-wrap items-end gap-3">
           <div className="w-full max-w-sm">
             <TextField
-              label="Why are you passing?"
+              label="Why are you passing? (shown to the shipper)"
               optional
               value={reason}
               onChange={(e) => setReason(e.target.value)}

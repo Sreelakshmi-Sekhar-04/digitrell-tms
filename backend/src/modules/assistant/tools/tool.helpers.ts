@@ -10,6 +10,10 @@ export async function tripIdByNumber(companyId: string, raw: unknown): Promise<s
   return findTripIdByNumber(companyId, number!);
 }
 
+/** Numbers of the company's trips with these ids, so a reply can link them. */
+export const tripNumbers = (shipperId: string, ids: string[]) =>
+  prisma.trip.findMany({ where: { shipperId, id: { in: ids } }, select: { id: true, number: true } });
+
 /**
  * Names to hide from the model: users of the shipper's company and of the carrier companies it works
  * with (plus any carrier on this trip). Loaded by company id; only used to redact, never returned.

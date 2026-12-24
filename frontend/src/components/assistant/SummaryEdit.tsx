@@ -1,8 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button } from '@/components/ui/Button';
-import { INPUT_CLASS, TEXT } from '@/constants/assistant.styles';
+import { BTN_PRIMARY_CLASS, INPUT_CLASS, TEXT, optionClass } from '@/constants/assistant.styles';
 import type { SummaryEdit as Spec } from '@/types/assistant.types';
 
 interface Props {
@@ -50,6 +49,8 @@ export function SummaryEdit({ spec, onSave, onCancel }: Props) {
         );
       case 'date':
         return <input id={id} aria-label={spec.label} type="date" className={SMALL_INPUT} value={value} min={spec.min} max={spec.max} onChange={(e) => setValue(e.target.value)} />;
+      case 'datetime':
+        return <input id={id} aria-label={spec.label} type="datetime-local" className={SMALL_INPUT} value={value} min={spec.min} max={spec.max} onChange={(e) => setValue(e.target.value)} />;
       case 'time':
         return <input id={id} aria-label={spec.label} type="time" className={SMALL_INPUT} value={value} onChange={(e) => setValue(e.target.value)} />;
       case 'number':
@@ -102,7 +103,7 @@ export function SummaryEdit({ spec, onSave, onCancel }: Props) {
     <div
       data-testid="summary-editor"
       data-key={spec.key}
-      className="col-span-2 my-1 rounded-btn border border-brand bg-white p-2"
+      className="my-1 rounded-btn border border-line-strong bg-brand-soft p-2"
       onKeyDown={(e) => {
         if (e.key === 'Escape') onCancel();
         if (e.key === 'Enter' && spec.kind !== 'carriers') {
@@ -121,12 +122,13 @@ export function SummaryEdit({ spec, onSave, onCancel }: Props) {
         </p>
       )}
       <div className="mt-1.5 flex gap-1.5">
-        <Button size="sm" data-testid="summary-save" loading={busy} onClick={() => void save()}>
+        <button type="button" data-testid="summary-save" disabled={busy} onClick={() => void save()} className={BTN_PRIMARY_CLASS}>
+          {busy && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" aria-hidden="true" />}
           Save
-        </Button>
-        <Button size="sm" variant="secondary" data-testid="summary-cancel" disabled={busy} onClick={onCancel}>
+        </button>
+        <button type="button" data-testid="summary-cancel" disabled={busy} onClick={onCancel} className={optionClass(false)}>
           Cancel
-        </Button>
+        </button>
       </div>
     </div>
   );

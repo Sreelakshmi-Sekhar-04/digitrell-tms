@@ -11,7 +11,7 @@ import { openException } from '../../trips/trip.mapper';
 import { assignmentOptions } from '../execution/assignment.service';
 import { draftFor } from '../execution/invoice.service';
 import { eventTimeline, trackFlags } from '../execution/on-road.service';
-import { BUSY } from '../fleet/fleet.constants';
+import { busyDuring, loadWindow } from '../fleet/occupancy';
 import { LIST_LIMIT, RANK } from './load.constants';
 import { toLoadDetail } from './load-detail.mapper';
 import { myQuoteOf, summary, toActivity } from './load.mapper';
@@ -107,14 +107,8 @@ export async function freeTrucks(carrierId: string, truckType: string | null, on
     where: { carrierId, truckType, isActive: true },
     orderBy: { number: 'asc' },
   });
-  const busy = new Set(
-    (
-      await prisma.trip.findMany({
-        where: { carrierId, truckId: { not: null }, status: { in: [...BUSY] } },
-        select: { truckId: true },
-      })
-    ).map((t) => t.truckId),
-  );
+  const w = loadWindow({ pickupDate: day });
+  const busy = new Set((await busyDuring(carrierId, w)).truck.keys());
   const ok = (d: Date | null) => !!d && d >= day;
   return trucks.filter(
     (t) =>
@@ -165,9 +159,18 @@ export async function getLoadDetail(carrierId: string, id: string) {
     const free = await freeTrucks(carrierId, t.truckType, t.pickupDate);
     const mode = t.sourcingMode;
     const contract = q.rateCardLineId != null;
+    // The truck and driver this company would put on it (the Assign form's suggestion), only if a truck is free on the date.
+    const opts = await assignmentOptions(carrierId, t);
+    const sug = free.length ? opts.suggested : null;
+    const sugTruck = sug && opts.trucks.find((x) => x.id === sug.truckId);
+    const sugDriver = sug && opts.drivers.find((x) => x.id === sug.driverId);
     offer = {
       amount: toNumber(q.amount),
       respondBy: q.respondBy,
+      suggested:
+        sug && sugTruck && sugDriver
+          ? { truckNumber: sugTruck.number, driverName: sugDriver.name, reason: sug.reason }
+          : null,
       freeTrucks: free.map((f) => formatTruckNumber(f.number)),
       mode: mode ?? 'WATERFALL',
       action: mode === 'BROADCAST' && !contract ? 'QUOTE' : 'ACCEPT_OR_PASS',

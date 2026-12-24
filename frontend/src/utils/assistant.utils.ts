@@ -24,8 +24,23 @@ export function streamChatError(code: string): ChatError {
   return known ? { code, ...known } : { code, message: ASSISTANT_GENERIC_ERROR, retryable: true };
 }
 
-export type TextPart = { text: string; href?: string };
-export type TextBlock = { kind: 'p'; parts: TextPart[] } | { kind: 'ul' | 'ol'; items: TextPart[][] };
+export type TextPart = { text: string; href?: string; bold?: true };
+export type CardRow = { title: TextPart[] | null; detail: TextPart[] | null; amount: TextPart[] | null; status: string | null; note: TextPart[] | null };
+export type TextBlock =
+  | { kind: 'p'; parts: TextPart[] }
+  | { kind: 'ul' | 'ol'; items: TextPart[][] }
+  | { kind: 'cards'; rows: CardRow[] };
+
+/** Chip tone from the status wording: danger first, then action. */
+export function statusTone(s: string): 'neutral' | 'action' | 'progress' | 'success' | 'danger' | 'billing' {
+  const t = s.toLowerCase();
+  if (/delay|\blate\b|problem|\bhold\b|reject|overdue/.test(t)) return 'danger';
+  if (/approv|waiting|needed|review|\bdue\b|unpaid/.test(t)) return 'action';
+  if (/transit|on the road|pickup|assigned|awarded/.test(t)) return 'progress';
+  if (/delivered|\bpaid\b|accepted|closed|complete/.test(t)) return 'success';
+  if (/invoice|bill/.test(t)) return 'billing';
+  return 'neutral';
+}
 
 const BULLET = /^\s*[-*•]\s+(.*)$/;
 const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
@@ -49,7 +64,29 @@ export function linkTrips(line: string, trips: TripRef[]): TextPart[] {
     .map((s) => (byNumber.has(s) ? { text: s, href: byNumber.get(s) } : { text: s }));
 }
 
-/** Plain-text reply to paragraphs and simple lists. Nothing is interpreted as markup. */
+/** **bold** to parts (then trip links inside each). An unclosed ** (still streaming) bolds the rest; no raw asterisks show. */
+export function inlineParts(line: string, trips: TripRef[]): TextPart[] {
+  const out: TextPart[] = [];
+  line
+    .replace(/(^|[^*])\*$/, '$1') // a half-received closing ** at the very end
+    .split('**')
+    .forEach((seg, i) => {
+      if (seg === '') return;
+      for (const p of linkTrips(seg, trips)) out.push(i % 2 === 1 ? { ...p, bold: true } : p);
+    });
+  return out.length ? out : [{ text: '' }];
+}
+
+/** A bullet or numbered item with " | " separators is a row (card); so is a plain line with three or more (the model sometimes drops the dash). */
+const ROW_SEP = ' | ';
+const plainRow = (l: string) => l.split(ROW_SEP).length > 3;
+export function hasRichRows(content: string): boolean {
+  return content.split('\n').some((l) => ((BULLET.test(l) || NUMBERED.test(l)) && l.includes(ROW_SEP)) || plainRow(l));
+}
+
+const blank = (s: string) => s === '' || s === '-' || s === '—' || s === '–';
+
+/** Plain-text reply to paragraphs, simple lists and rich rows. Only **bold** is interpreted; never HTML. */
 export function toBlocks(content: string, trips: TripRef[]): TextBlock[] {
   const blocks: TextBlock[] = [];
   for (const raw of content.replace(/\r\n?/g, '\n').split('\n')) {
@@ -57,11 +94,24 @@ export function toBlocks(content: string, trips: TripRef[]): TextBlock[] {
     const bullet = BULLET.exec(raw);
     const numbered = bullet ? null : NUMBERED.exec(raw);
     const kind = bullet ? 'ul' : numbered ? 'ol' : 'p';
-    if (kind === 'p') {
-      blocks.push({ kind: 'p', parts: linkTrips(raw.trim(), trips) });
+    if (kind === 'p' && !plainRow(raw)) {
+      blocks.push({ kind: 'p', parts: inlineParts(raw.trim(), trips) });
       continue;
     }
-    const item = linkTrips((bullet ?? numbered)![1]!.trim(), trips);
+    const body = ((bullet ?? numbered)?.[1] ?? raw).trim();
+    if (body.includes(ROW_SEP)) {
+      const f = body.split(ROW_SEP).map((s) => s.replace(/,\s*[-–—]\s*$/, '').trim());
+      const [title, detail, amount, status, ...noteRest] = f;
+      const note = noteRest.join(' | ');
+      const pick = (s: string | undefined) => (s === undefined || blank(s) ? null : inlineParts(s, trips));
+      const row: CardRow = { title: pick(title), detail: pick(detail), amount: pick(amount), status: status === undefined || blank(status) ? null : status.replace(/\*\*/g, ''), note: pick(note) };
+      const last = blocks[blocks.length - 1];
+      if (last && last.kind === 'cards') last.rows.push(row);
+      else blocks.push({ kind: 'cards', rows: [row] });
+      continue;
+    }
+    if (kind === 'p') continue; // plain rows are handled above
+    const item = inlineParts(body, trips);
     const last = blocks[blocks.length - 1];
     if (last && last.kind === kind) last.items.push(item);
     else blocks.push({ kind, items: [item] });

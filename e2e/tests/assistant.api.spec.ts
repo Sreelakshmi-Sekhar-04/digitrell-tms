@@ -258,7 +258,10 @@ test.describe('Shipper chat assistant: book a truck (API)', () => {
     expect(lines['Drop']).toContain('Kompally DC');
     expect(lines['Truck']).toBe('32ft SXL');
     expect(lines['Weight']).toBe('14 t');
-    expect(lines['Material']).toBe('Packed rice bags (40 Bags)');
+    expect(lines['Material']).toBe('Packed rice bags');
+    expect(lines['Packages']).toBe('40 Bags');
+    // 14 t is above the recorded 7-9 t of a 32ft SXL: a warning, the card is still there to confirm.
+    expect(lines['Check truck']).toMatch(/below 14 T/);
     expect((await (await lakshmi.get('/trips')).json()).trips.length).toBe(before);
     await lakshmi.post(`/assistant/actions/${body.action.id}/cancel`);
   });

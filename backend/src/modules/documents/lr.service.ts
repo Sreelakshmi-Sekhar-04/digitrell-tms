@@ -4,6 +4,9 @@ import { HttpError, forbidden } from '../../errors/http-error';
 import { loadTrip } from '../tender/tender.service';
 import { activeForLr, requirementFor } from '../eway/eway.query';
 import { normaliseVehicle } from '../eway/eway.rules';
+import { shortTitle, tellShipper } from '../notifications/notification.service';
+import { NOTICE } from '../notifications/notification.kinds';
+import { tellDriverLr } from '../notifications/driver-notice';
 
 /**
  * The carrier issues the LR (lorry receipt) once it has assigned a truck and driver.
@@ -35,6 +38,13 @@ export const LR_EDITABLE = ['TRUCK_CONFIRMED', 'CLEARED', 'READY_FOR_PICKUP'] as
 
 const activeOf = <T extends { kind: string; isVoid: boolean }>(docs: T[], kind: string) =>
   docs.find((d) => d.kind === kind && !d.isVoid);
+
+/** A typed e-way bill number (spaces allowed): 12 digits, or none. Used by the carrier chat's Issue LR. */
+export function readEwayBill(raw: unknown): { value: string | null; error?: string } {
+  const n = typeof raw === 'string' ? raw.replace(/\s+/g, '') : '';
+  if (!n) return { value: null };
+  return /^\d{12}$/.test(n) ? { value: n } : { value: null, error: 'An e-way bill number has 12 digits.' };
+}
 
 const lrNumberOf = (prefix: string, n: number) => `${prefix}-${String(n).padStart(6, '0')}`;
 
@@ -113,8 +123,8 @@ export async function issueLr(
     const number = o.number ?? (await nextLrNumber(tx, carrierCompanyId));
     const created = await tx.document.create({ data: { tripId: trip.id, kind: 'LR', number, issuedById: actor.id } });
     if (replaces) {
-      await tx.document.update({
-        where: { id: replaces.id },
+      const voided = await tx.document.updateMany({
+        where: { id: replaces.id, isVoid: false },
         data: {
           isVoid: true,
           voidReason: replaces.reason,
@@ -123,9 +133,12 @@ export async function issueLr(
           replacedById: created.id,
         },
       });
+      if (voided.count !== 1) throw wrongState('This LR was just changed by someone else. Reload and check it.');
     }
-    await tx.trip.update({
-      where: { id: trip.id },
+    // E-way bills live in EwayBill now (see ewbGate above); the LR no longer writes EWAY_BILL documents.
+    // Only one concurrent issue can move the trip on; the loser throws and its LR number and documents roll back.
+    const moved = await tx.trip.updateMany({
+      where: { id: trip.id, status: { in: replaces ? [...LR_EDITABLE] : ['TRUCK_CONFIRMED'] } },
       data: {
         status: 'READY_FOR_PICKUP',
         lastUpdateAt: new Date(),
@@ -137,6 +150,7 @@ export async function issueLr(
         ...(lr.remarks !== undefined ? { lrRemarks: lr.remarks } : {}),
       },
     });
+    if (moved.count !== 1) throw wrongState('This LR was just changed by someone else. Reload and check it.');
     return number;
   });
   const numbers = activeForLr(trip).map((e) => e.number);
@@ -157,6 +171,13 @@ export async function issueLr(
       { tripId: trip.id, reason: replaces.reason },
     );
   }
+  await tellShipper(trip.shipperId, {
+    kind: replaces ? NOTICE.LR_REISSUED : NOTICE.LR_ISSUED,
+    tripId: trip.id,
+    title: shortTitle(`${trip.number} ${replaces ? 'LR reissued' : 'LR issued'}: ${lrNumber}`),
+    body: replaces ? 'The earlier LR number is void.' : undefined,
+  });
+  await tellDriverLr(trip.driverId, trip, lrNumber);
   return lrNumber;
 }
 

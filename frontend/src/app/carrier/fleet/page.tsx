@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { Suspense, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
@@ -45,9 +46,16 @@ function FleetInner() {
             : `You can view this tab. Only the ${who} can change it.`
         }
         actions={
-          def.add && canEdit[tab] ? (
-            <Button onClick={() => setAddSignal((n) => n + 1)}>+ Add {def.add}</Button>
-          ) : undefined
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/carrier/fleet/availability"
+              data-testid="fleet-availability-link"
+              className="inline-flex min-h-[44px] items-center rounded-btn border border-line-strong px-4 text-sm font-semibold text-brand-dark hover:bg-brand-tint"
+            >
+              Availability by date
+            </Link>
+            {def.add && canEdit[tab] && <Button onClick={() => setAddSignal((n) => n + 1)}>+ Add {def.add}</Button>}
+          </div>
         }
       />
       <Card className="overflow-hidden">
@@ -65,6 +73,7 @@ function FleetInner() {
           {tab === 'drivers' && (
             <DriversTab
               canManage={canEdit.drivers}
+              canInviteApp={isTraffic || isOwner}
               canApproveUpi={isTraffic || isOwner}
               canVerifyUpi={hasRole(user, 'TRAFFIC_MANAGER', 'OWNER', 'ACCOUNTS')}
               addSignal={addSignal}

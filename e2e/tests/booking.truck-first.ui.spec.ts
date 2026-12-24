@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test, uniq } from './helpers';
+import { giveFleet } from './fleet.helpers';
 import { awardedTrip, book, refs, shipperHead } from './trips.helpers';
 import { apiSuggested, dayIn, ownRoute, world, type Suggested } from './assistant.booking-steps.helpers';
 import {
@@ -95,6 +96,7 @@ test.describe('Book a shipment: method, route, suggested trucks, details', () =>
   test('Contract step 4 lists only carriers with a rate for the route, truck and date, none ticked; Review with none ticked says so; only the ticked are offered', async ({ page, request }) => {
     const w = await world(request);
     const later = await w.carrier('Latestart');
+    giveFleet([later.id]); // booking asks only carriers with a free truck and driver
     await w.card(later.id, [w.line(21000)], { validFrom: dayIn(5) });
     await openBooking(page);
     await chooseMethod(page, 'Contract');

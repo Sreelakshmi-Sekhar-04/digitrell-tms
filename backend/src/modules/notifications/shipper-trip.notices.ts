@@ -1,12 +1,5 @@
 import { IST_TIME_ZONE } from '../../constants/time.constants';
-import { notifyShipper } from './notification.service';
-
-/** "98765 43210" from "+919876543210" or "9876543210"; anything else is shown as stored. */
-function phoneText(phone: string | null | undefined) {
-  const digits = (phone ?? '').replace(/\D/g, '');
-  const ten = digits.length >= 10 ? digits.slice(-10) : '';
-  return ten ? `${ten.slice(0, 5)} ${ten.slice(5)}` : (phone ?? '').trim();
-}
+import { notifyShipper, shortTitle } from './notification.service';
 
 /** "19 Dec 08:00" in IST. */
 function pickupText(at: Date) {
@@ -25,23 +18,23 @@ function pickupText(at: Date) {
   return `${p.day} ${p.month} ${p.hour}:${p.minute}`;
 }
 
-/** Bell for the shipper's users when the carrier assigns (or changes) the truck. No vendor, cost or margin. Never throws. */
+/** Bell for the shipper's users when the carrier assigns (or changes) the truck. No vendor, cost or margin; the
+ * driver's phone stays on the trip page. Never throws. */
 export async function notifyTruckAssigned(
   shipperId: string,
   tripId: string,
   number: string,
   changed: boolean,
-  d: { truckNumber: string | null; driverName: string | null; driverPhone: string | null; pickupEta?: Date | null },
+  d: { truckNumber: string | null; driverName: string | null; pickupEta?: Date | null },
 ) {
   try {
-    const driver = d.driverName ? `driver ${d.driverName}${d.driverPhone ? ` (${phoneText(d.driverPhone)})` : ''}` : '';
-    const body = [d.truckNumber, driver, d.pickupEta ? `pickup ${pickupText(d.pickupEta)}` : '']
+    const body = [d.driverName ? `Driver ${d.driverName}` : '', d.pickupEta ? `pickup ${pickupText(d.pickupEta)}` : '']
       .filter(Boolean)
       .join(' · ');
     await notifyShipper(shipperId, {
       kind: changed ? 'TRUCK_CHANGED' : 'TRUCK_ASSIGNED',
       tripId,
-      title: `${changed ? 'Truck changed' : 'Truck assigned'} for ${number}`,
+      title: shortTitle(`${number} ${changed ? 'truck changed' : 'truck assigned'}${d.truckNumber ? `: ${d.truckNumber}` : ''}`),
       body: body || undefined,
     });
   } catch {

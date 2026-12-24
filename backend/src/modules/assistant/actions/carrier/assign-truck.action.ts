@@ -1,7 +1,7 @@
 import { prisma } from '../../../../lib/prisma';
 import { HttpError } from '../../../../errors/http-error';
 import { formatTruckNumber } from '../../../../utils/carrier.utils';
-import { assignTruckTx, checkAssignment } from '../../../carrier/execution/assignment.service';
+import { assignTruckTx, assignmentOptions, checkAssignment } from '../../../carrier/execution/assignment.service';
 import type { ActionDefinition } from '../../assistant.types';
 import { str } from '../../tools/booking.tools';
 import {
@@ -33,7 +33,7 @@ export const assignTruckAction: ActionDefinition = {
     name: 'prepare_assign_truck',
     label: 'Checking the truck and driver',
     description:
-      'Prepare assigning a truck and driver to a shipment you won. Changes nothing: the user must press Confirm on the card. truck is the registration number (or its last digits) and driver the name, as listed by list_fleet. If papers are expired it is refused: tell the user to fix the papers (an owner can override on the Shipments screen).',
+      'Prepare assigning a truck and driver to a shipment you won. Changes nothing: the user must press Confirm on the card. truck is the registration number (or its last digits) and driver the name, as listed by list_fleet. Leave truck and driver out to use the suggested free truck and driver (the same one the Assign form preselects). If papers are expired it is refused: tell the user to fix the papers (an owner can override on the Shipments screen).',
     parameters: {
       type: 'object',
       properties: {
@@ -42,7 +42,7 @@ export const assignTruckAction: ActionDefinition = {
         driver: { type: 'string', description: 'Driver name' },
         pickupEta: { type: 'string', description: 'Expected arrival at pickup, YYYY-MM-DD, optional' },
       },
-      required: ['number', 'truck', 'driver'],
+      required: ['number'],
     },
   },
 
@@ -55,9 +55,15 @@ export const assignTruckAction: ActionDefinition = {
       prisma.truck.findMany({ where: { carrierId: ctx.companyId, isActive: true }, orderBy: { number: 'asc' } }),
       prisma.driver.findMany({ where: { carrierId: ctx.companyId, isActive: true }, orderBy: { name: 'asc' } }),
     ]);
+    // No truck or driver named: start from the same suggestion the Assign form preselects.
+    const sug = !str(args.truck) || !str(args.driver) ? (await assignmentOptions(ctx.companyId, trip)).suggested : null;
+    if ((!str(args.truck) || !str(args.driver)) && !sug)
+      return { prepared: false, error: 'No free truck and driver fit this shipment. Name a truck and driver, or free one up.' };
+    const sugTruck = sug && trucks.find((x) => x.id === sug.truckId);
+    const sugDriver = sug && drivers.find((x) => x.id === sug.driverId);
     const t = pickOne(
       trucks,
-      str(args.truck),
+      str(args.truck) || (sugTruck ? sugTruck.number : ''),
       (x) => [x.number, formatTruckNumber(x.number)],
       'truck',
       (x) => `${formatTruckNumber(x.number)} (${x.truckType})`,
@@ -65,7 +71,7 @@ export const assignTruckAction: ActionDefinition = {
     if ('prepared' in t) return t;
     const d = pickOne(
       drivers,
-      str(args.driver),
+      str(args.driver) || (sugDriver ? sugDriver.name : ''),
       (x) => [x.name],
       'driver',
       (x) => x.name,
@@ -94,6 +100,7 @@ export const assignTruckAction: ActionDefinition = {
       { label: 'Driver', value: d.item.name },
       { label: 'Papers', value: 'Truck and driver documents are valid' },
     ];
+    if (sug) lines.push({ label: 'Suggested', value: sug.reason });
     if (pickupEta) lines.push({ label: 'Pickup ETA', value: pickupEta });
     return {
       payload: { tripId: trip.id, number: trip.number, truckId: t.item.id, driverId: d.item.id, pickupEta },

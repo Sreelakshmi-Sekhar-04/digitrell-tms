@@ -31,7 +31,9 @@ test.describe('Carrier fleet API: trucks', () => {
     const mine = (await (await vijay.get('/carrier/trucks')).json()).trucks.map((t: { number: string }) => t.number);
     const theirs = (await (await arjun.get('/carrier/trucks')).json()).trucks;
     expect(mine).not.toContain('KA 01 NS 1001');
-    expect(theirs.map((t: { number: string }) => t.number)).toEqual(['KA 01 NS 1001']);
+    // The e2e setup also gives NorthStar a free truck of the types it lacks (booking asks only carriers with a free truck and driver).
+    expect(theirs.map((t: { number: string }) => t.number)).toContain('KA 01 NS 1001');
+    for (const t of theirs) expect(mine).not.toContain(t.number);
     expect((await vijay.patch(`/carrier/trucks/${theirs[0].id}`, { make: 'Hacked' })).status()).toBe(404);
   });
 

@@ -17,7 +17,11 @@ export interface NotificationInput {
 
 /** Tells every active user of the shipper company (in-app bell). */
 export async function notifyShipper(companyId: string, n: NotificationInput, tx: Tx | typeof prisma = prisma) {
-  const users = await tx.user.findMany({ where: { companyId, isActive: true }, select: { id: true } });
+  // A driver login gets only its own trips' notices (notifyDriver), never the company's.
+  const users = await tx.user.findMany({
+    where: { companyId, isActive: true, role: { not: 'DRIVER' } },
+    select: { id: true },
+  });
   if (!users.length) return;
   await tx.notification.createMany({
     data: users.map((u) => ({
@@ -26,7 +30,7 @@ export async function notifyShipper(companyId: string, n: NotificationInput, tx:
       kind: n.kind,
       tripId: n.tripId ?? null,
       title: n.title,
-      body: n.body ?? null,
+      body: n.body ? n.body.slice(0, 300) : null,
     })),
   });
 }
@@ -121,4 +125,44 @@ export async function markRead(userId: string, companyId: string, id: string) {
   if (r.count === 0 && !(await prisma.notification.findFirst({ where: { id, userId } })))
     throw notFound('That notification no longer exists.');
   return { ok: true };
+}
+
+/** Same as notifyShipper but never throws: a bell must not fail a business action. */
+export async function tellShipper(
+  shipperCompanyId: string | null | undefined,
+  n: NotificationInput,
+  tx: Tx | typeof prisma = prisma,
+) {
+  if (!shipperCompanyId) return;
+  try {
+    await notifyShipper(shipperCompanyId, n, tx);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Notice titles stay short: key fact first, at most 70 characters. */
+export const shortTitle = (s: string) => (s.length <= 70 ? s : `${s.slice(0, 69)}…`);
+
+/** Tells one driver (their app login), when they have one. Never throws. */
+export async function notifyDriver(driverId: string | null | undefined, n: NotificationInput, tx: Tx | typeof prisma = prisma) {
+  if (!driverId) return;
+  try {
+    const u = await tx.user.findFirst({ where: { driverId, isActive: true }, select: { id: true, companyId: true } });
+    if (!u) return;
+    await tx.notification.create({
+      data: { companyId: u.companyId, userId: u.id, kind: n.kind, tripId: n.tripId, title: n.title, body: n.body ? n.body.slice(0, 300) : null },
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
+/** "Sat 19 Dec 9:00" in India time; the time is left out for a bare date. */
+export function whenText(d: Date | null | undefined, withTime = true) {
+  if (!d) return '';
+  const day = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: IST_TIME_ZONE }).replace(',', '');
+  if (!withTime) return day;
+  const time = d.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: false, timeZone: IST_TIME_ZONE });
+  return `${day} ${time}`;
 }

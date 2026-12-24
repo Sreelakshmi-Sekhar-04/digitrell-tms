@@ -16,7 +16,11 @@ export function actionTool(def: ActionDefinition): Tool {
       if (ctx.prepared) ctx.prepared.action = action;
       return {
         prepared: true,
-        summary: out.lines.filter((l) => !def.cardOnly?.includes(l.label)),
+        summary: out.lines,
+        // The carriers on the card with this shipper's own review of each; the reply may mention a warning using only these notes.
+        ...(out.select
+          ? { carriers: out.select.options.map((o) => ({ name: o.name, detail: o.detail, ...(o.note ? { note: o.note, warning: !!o.warn } : {}) })) }
+          : {}),
         next: 'Nothing is done yet. Tell the user to check the card and press the confirm button.',
       };
     },

@@ -84,7 +84,7 @@ export function OptionList({ items, onPick, disabled, isSelected, isLive, onNavi
   };
 
   return (
-    <div className="mt-1.5 overflow-hidden rounded-xl border border-line bg-white" data-testid="assistant-list-wrap">
+    <div className="mt-1.5 overflow-hidden rounded-card border border-line bg-white" data-testid="assistant-list-wrap">
       {rows.length > FILTER_FROM && (
         <div className="border-b border-line p-1.5">
           <input

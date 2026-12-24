@@ -53,8 +53,8 @@ test.describe('Booking materials API', () => {
     const created = await book(anita, r, {
       oversized: true,
       materials: [
-        { name: 'Conveyor', packageQty: 2, packageUnit: 'Crates', dimensions: { length: 320, width: 110, height: 140, unit: 'cm' } },
-        { name: 'Rollers', packageQty: 40, packageUnit: 'Pieces', dimensions: { length: 1.2, width: 0.3, height: 0.3, unit: 'm' } },
+        { name: 'Conveyor', packageQty: 2, packageUnit: 'Crates', dimensions: { length: 320, width: 110, height: 140, unit: 'cm' }, weightKg: null, invoice: null },
+        { name: 'Rollers', packageQty: 40, packageUnit: 'Pieces', dimensions: { length: 1.2, width: 0.3, height: 0.3, unit: 'm' }, weightKg: null, invoice: null },
       ],
     });
     const get = async () => (await (await anita.get(`/trips/${created.id}`)).json()).trip;
@@ -62,8 +62,8 @@ test.describe('Booking materials API', () => {
     expect(t.oversized).toBe(true);
     expect(t.material).toBe('Conveyor, Rollers');
     expect(t.materials).toEqual([
-      { name: 'Conveyor', packageQty: 2, packageUnit: 'Crates', weightKg: null, invoice: null, dimensions: { length: 320, width: 110, height: 140, unit: 'cm' } },
-      { name: 'Rollers', packageQty: 40, packageUnit: 'Pieces', weightKg: null, invoice: null, dimensions: { length: 1.2, width: 0.3, height: 0.3, unit: 'm' } },
+      { name: 'Conveyor', packageQty: 2, packageUnit: 'Crates', dimensions: { length: 320, width: 110, height: 140, unit: 'cm' }, weightKg: null, invoice: null },
+      { name: 'Rollers', packageQty: 40, packageUnit: 'Pieces', dimensions: { length: 1.2, width: 0.3, height: 0.3, unit: 'm' }, weightKg: null, invoice: null },
     ]);
 
     const patch = await anita.patch(`/trips/${created.id}`, { oversized: false, materials: [{ name: 'Tea', packageQty: 7, packageUnit: 'Bags' }] });
@@ -71,7 +71,7 @@ test.describe('Booking materials API', () => {
     const after = await get();
     expect(after.oversized).toBe(false);
     expect(after.material).toBe('Tea');
-    expect(after.materials).toEqual([{ name: 'Tea', packageQty: 7, packageUnit: 'Bags', weightKg: null, invoice: null, dimensions: null }]);
+    expect(after.materials).toEqual([{ name: 'Tea', packageQty: 7, packageUnit: 'Bags', dimensions: null, weightKg: null, invoice: null }]);
 
     const bad = await anita.patch(`/trips/${created.id}`, { materials: [{ name: 'Tea', packageQty: 0, packageUnit: 'Bags' }] });
     expect(bad.status()).toBe(400);

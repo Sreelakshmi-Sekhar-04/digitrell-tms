@@ -1,4 +1,5 @@
 import { expect, type APIRequestContext } from '@playwright/test';
+import { giveFleet } from './fleet.helpers';
 import { API_URL } from '../test-env';
 import { USERS, asUser, LOC } from './helpers';
 
@@ -129,6 +130,8 @@ export async function ownLane(client: Client, carriers = 1) {
   const phone = () => `9${Math.floor(100000000 + Math.random() * 899999999)}`;
   const made = [];
   for (let i = 0; i < carriers + 1; i++) made.push((await (await client.post('/carriers', { name: `Lane Carrier ${i} ${tag}`, phone: phone() })).json()).carrier);
+  // Booking asks only carriers with a free truck and driver.
+  giveFleet(made.map((c) => c.id));
   const from = (await (await client.post('/addresses', { ...LOC, name: `Madurai Hub ${tag}`, city: 'Madurai', line1: 'Kappalur SIDCO', kind: 'PICKUP' })).json()).address;
   // A city of its own per call: lanes are unique per pickup city, drop city and truck type.
   const city = `Karur ${tag}`;
@@ -189,6 +192,8 @@ export async function sourcingLane(client: Client, opts: { laneCarriers: string[
   const city = `Karur ${tag}`;
   const from = (await (await client.post('/addresses', { ...LOC, name: `Src Hub ${tag}`, city: opts.pickupCity ?? origin, line1: 'Kappalur SIDCO', kind: 'PICKUP' })).json()).address;
   const to = (await (await client.post('/addresses', { ...LOC, name: `Src DC ${tag}`, city, line1: 'Thanthonimalai', kind: 'DROP' })).json()).address;
+  // Booking asks only carriers with a free 19ft truck and a driver.
+  giveFleet(opts.laneCarriers, ['19ft']);
   const laneRes = await client.post('/lanes', { origin, destination: city, truckType: '19ft', carrierIds: opts.laneCarriers });
   expect(laneRes.status(), await laneRes.text()).toBe(201);
   const lane = (await laneRes.json()).lane;

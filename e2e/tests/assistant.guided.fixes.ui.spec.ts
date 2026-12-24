@@ -27,7 +27,7 @@ async function openAssistant(page: Page, user = USERS.shipperHead) {
 }
 
 async function startBooking(page: Page) {
-  await page.getByTestId('assistant-starter').filter({ hasText: 'Book a shipment' }).click();
+  await page.getByTestId('assistant-chip').filter({ hasText: 'Book a shipment' }).click();
   await expect(form(page)).toBeVisible();
 }
 
@@ -255,14 +255,14 @@ test.describe('F6: races', () => {
       await held;
       await route.continue();
     });
-    await page.getByTestId('assistant-starter').filter({ hasText: 'Track a shipment' }).click();
+    await page.getByTestId('assistant-chip').filter({ hasText: 'Track a shipment' }).click();
     await expect(lastReply(page).getByTestId('assistant-status')).toBeVisible();
     await page.getByTestId('assistant-new-chat').click();
     await expect(page.getByTestId('assistant-empty')).toBeVisible();
     // Not busy: the menu works at once, while the old request is still pending.
-    await expect(page.getByTestId('assistant-starter').first()).toBeEnabled();
+    await expect(page.getByTestId('assistant-chip').first()).toBeEnabled();
     release();
-    await page.getByTestId('assistant-starter').filter({ hasText: 'View shipments' }).click();
+    await page.getByTestId('assistant-chip').filter({ hasText: 'View shipments' }).click();
     await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
     await expect(page.getByTestId('assistant-message')).toHaveCount(2);
     await expect(lastReply(page)).toContainText('Which shipments would you like to see?');
@@ -292,7 +292,7 @@ test.describe('F6: races', () => {
       await held;
       await route.continue();
     });
-    await page.getByTestId('assistant-starter').filter({ hasText: 'Track a shipment' }).click();
+    await page.getByTestId('assistant-chip').filter({ hasText: 'Track a shipment' }).click();
     await page.getByTestId('assistant-history-toggle').click();
     await page.getByTestId('assistant-conversation').first().click();
     await expect(page.getByTestId('assistant-action-card').last()).toBeVisible();
@@ -326,7 +326,7 @@ test.describe('F6: races', () => {
 
   test('a double click on an option runs it once', async ({ page }) => {
     await openAssistant(page, USERS.demoHead);
-    await page.getByTestId('assistant-starter').filter({ hasText: 'View shipments' }).dblclick();
+    await page.getByTestId('assistant-chip').filter({ hasText: 'View shipments' }).dblclick();
     await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
     await expect(page.locator('[data-testid="assistant-message"][data-role="user"]')).toHaveCount(1);
     await expect(replies(page)).toHaveCount(1);
@@ -366,7 +366,7 @@ test.describe('Carrier desk keeps the same chat rules', () => {
     const answered = page.waitForResponse('**/api/assistant/guide/action');
     release();
     await answered;
-    await expect(page.getByTestId('assistant-starter').first()).toBeEnabled();
+    await expect(page.getByTestId('assistant-chip').first()).toBeEnabled();
     await expect(page.getByTestId('assistant-message')).toHaveCount(0);
     await expect(page.getByTestId('assistant-action-card')).toHaveCount(0);
   });

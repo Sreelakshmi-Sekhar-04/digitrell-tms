@@ -441,19 +441,19 @@ test.describe('BROADCAST mode', () => {
     }
   });
 
-  test('a carrier not yet on DigitRell (INVITED) is never asked and is counted in notJoined', async ({ request }) => {
+  test('a carrier added by the shipper (INVITED) is asked like any other; notJoined stays 0 until a join step exists', async ({ request }) => {
     const { anita } = await people(request);
     const r = await refs(anita);
     const invited = (await (await anita.post('/carriers', { name: `Invited Co ${Math.random().toString(36).slice(2, 6)}`, phone: `9${Math.floor(100000000 + Math.random() * 899999999)}` })).json()).carrier;
     const lane = await sourcingLane(anita, { laneCarriers: [r.kaveri, invited.id], contract: [] });
     try {
       const info = await (await anita.get(`/bookings/lane-info?${lane.query()}`)).json();
-      expect(info.broadcast).toMatchObject({ count: 1, contractCount: 0, notJoined: 1 });
+      expect(info.broadcast).toMatchObject({ count: 2, contractCount: 0, notJoined: 0 });
       const res = await lane.book('BROADCAST');
       const trip = (await res.json()).trip;
-      expect(trip).toMatchObject({ carriersInvited: 1, notJoined: 1 });
+      expect(trip).toMatchObject({ carriersInvited: 2, notJoined: 0 });
       const t = await getTrip(anita, trip.id);
-      expect(t.quotes.map((q: Q) => q.carrier)).toEqual(['Kaveri Roadlines']);
+      expect(t.quotes.map((q: Q) => q.carrier).sort()).toEqual([invited.name, 'Kaveri Roadlines'].sort());
     } finally {
       await lane.restore();
     }

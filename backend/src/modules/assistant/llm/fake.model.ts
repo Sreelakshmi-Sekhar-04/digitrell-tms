@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatModel, ChatReply, CompleteOptions, ToolSpec } from './chat-model';
+﻿import type { ChatMessage, ChatModel, ChatReply, CompleteOptions, ToolSpec } from './chat-model';
 
 import { formatToolReply } from './fake.format';
 import { carrierFakeReply } from './fake.carrier';
@@ -26,8 +26,10 @@ const ACTION_TOOL: Record<string, string> = {
   approve_invoice: 'prepare_approve_invoice',
   query_invoice: 'prepare_query_invoice',
   pay: 'prepare_record_payment',
+  award: 'prepare_award_quote',
+  broadcast: 'prepare_broadcast_now',
 };
-const NUMERIC_KEYS = ['hours', 'qty', 'unitValue', 'weightTonnes', 'weight', 'amount'];
+const NUMERIC_KEYS = ['hours', 'qty', 'unitValue', 'weightTonnes', 'weight', 'amount', 'quoteWindowHours'];
 const ACTION_LINE = new RegExp(`^\s*(${Object.keys(ACTION_TOOL).join('|')})\s*:(.*)$`, 'is');
 
 /** "key=value; key=value" to an object (tests only). */
@@ -46,22 +48,20 @@ const BOOKING_FORM = {
   fields: [
     { key: 'pickup', label: 'Pickup', kind: 'choice', source: 'pickupAddress' },
     { key: 'drop', label: 'Drop', kind: 'choice', source: 'dropAddress' },
-    { key: 'pickupDate', label: 'Pickup date', kind: 'date' },
-    { key: 'truckType', label: 'Truck type', kind: 'choice', source: 'truckType' },
     { key: 'material', label: 'Material', kind: 'choice', source: 'material' },
-    { key: 'packageQty', label: 'Packages', kind: 'number' },
-    { key: 'packageUnit', label: 'Unit', kind: 'choice', source: 'packageUnit' },
+    { key: 'pickupAt', label: 'Pickup date and time', kind: 'datetime' },
     { key: 'weight', label: 'Weight', kind: 'number' },
-    { key: 'weightUnit', label: 'Weight unit', kind: 'choice', source: 'weightUnit' },
-    { key: 'reportingAt', label: 'Reporting time', kind: 'datetime' },
-    { key: 'sourcingMode', label: 'How to find a carrier', kind: 'choice', source: 'sourcingMode' },
-    { key: 'reference', label: 'Reference', kind: 'text', required: false },
+    { key: 'weightUnit', label: 'Weight unit', kind: 'choice', source: 'weightUnit', value: 'tonnes' },
   ],
 };
 const BOOKING_LABELS: Record<string, string> = {
   pickup: 'pickup',
   drop: 'drop',
   'pickup date': 'pickupDate',
+  'pickup date and time': 'pickupAt',
+  'pickup date & time': 'pickupAt',
+  'pickup at': 'pickupAt',
+  'date and time': 'pickupAt',
   'truck type': 'truckType',
   material: 'material',
   packages: 'packageQty',
@@ -87,6 +87,8 @@ function bookingFromForm(text: string): Record<string, unknown> {
     if (!key) continue;
     const v = line.slice(i + 1).trim();
     out[key] = ['packageQty', 'weight', 'budget', 'quoteWindowHours'].includes(key) ? Number(v.replace(/[^\d.]/g, '')) : v;
+    // "Weight: 6 tonnes" (the form appends the unit) also gives the unit.
+    if (key === 'weight' && /[a-z]/i.test(v) && out.weightUnit === undefined) out.weightUnit = v.replace(/[^a-z]/gi, '');
   }
   return out;
 }
@@ -120,7 +122,13 @@ const cardShown = (messages: ChatMessage[]) => {
  */
 export class FakeChatModel implements ChatModel {
   async complete(messages: ChatMessage[], tools: ToolSpec[], options?: CompleteOptions): Promise<ChatReply> {
-    const reply = this.reply(messages, tools);
+    // The packaging estimate of a one-step booking: 50 kg bags; goods named "no-estimate" play an AI that fails.
+    if (messages[0]?.content.startsWith('PACKAGING ESTIMATE')) {
+      const q = JSON.parse(messages[1]!.content) as { goods: string; weightKg: number };
+      if (/no-estimate/i.test(q.goods)) throw new Error('fake model: no estimate');
+      return { content: JSON.stringify({ count: Math.ceil(q.weightKg / 50), unit: 'Bags' }), toolCalls: [] };
+    }
+    const reply = options?.toolChoice === "request_details" ? { content: "", toolCalls: [{ id: "fake-forced", name: "request_details", arguments: JSON.stringify(BOOKING_FORM) }] } : this.reply(messages, tools);
     // Like the real model, a final answer ends with the suggestions block (the service strips it).
     if (!reply.toolCalls.length && reply.content)
       reply.content += `\n<suggestions>${JSON.stringify(fakeSuggestions(reply.content, cardShown(messages)))}</suggestions>`;
@@ -157,9 +165,9 @@ export class FakeChatModel implements ChatModel {
     // A submitted booking form ("Pickup: ...", one line per field) goes straight to prepare_booking.
     if (/^Pickup:/m.test(text) && /^Drop:/m.test(text)) return call('prepare_booking', bookingFromForm(text));
     // Chosen form lines plus a final "Spoken: ..." line: merge them (spoken wins); all known goes to prepare_booking, else a pre-filled form.
-    const spoken = text.match(/^Spoken:\s*(.*)$/im);
+    const spoken = text.match(/(?:^|\s)Spoken:\s*(.*)$/is);
     if (spoken) {
-      const known = bookingFromForm(text.replace(/^Spoken:.*$/gim, ''));
+      const known = bookingFromForm(text.replace(/(?:^|\s)Spoken:.*$/gis, ''));
       const s = spoken[1];
       const w = s.match(/(\d+(?:\.\d+)?)\s*(?:ton|tonne|tonnes)/i);
       const q = s.match(/(\d+)\s*(bags?|cartons?|boxes)/i);
@@ -171,7 +179,9 @@ export class FakeChatModel implements ChatModel {
       if (/tomorrow|kal/i.test(s)) known.pickupDate = istToday(1);
       if (rep && typeof known.pickupDate === 'string')
         known.reportingAt = `${known.pickupDate}T${rep[1].padStart(2, '0')}:${rep[2] ?? '00'}`;
-      const need = ['pickup', 'drop', 'pickupDate', 'truckType', 'material', 'packageQty', 'packageUnit', 'weight', 'weightUnit', 'reportingAt', 'sourcingMode'];
+      if (known.pickupDate && !known.pickupAt) known.pickupAt = `${known.pickupDate}T${typeof known.reportingAt === 'string' ? known.reportingAt.slice(11) : '09:00'}`;
+      if (known.weight !== undefined && !known.weightUnit) known.weightUnit = 'tonnes';
+      const need = ['pickup', 'drop', 'material', 'pickupAt', 'weight'];
       if (need.every((k) => known[k] !== undefined && known[k] !== '')) return call('prepare_booking', known);
       return call('request_details', {
         ...BOOKING_FORM,
@@ -186,17 +196,17 @@ export class FakeChatModel implements ChatModel {
       const q = text.match(/(\d+)\s*(bags?|cartons?|boxes)\s+(?:of\s+)?([A-Za-z ]+?)(?:,|\s+\d|$)/i);
       const t = text.match(/,\s*([^,]*?(?:ft|feet)[^,]*?)\s*,/i);
       const rep = text.match(/reporting\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?/i);
-      if (r && wm.weight && wm.weightUnit && wm.sourcingMode && q && t && rep && /tomorrow|kal/i.test(text))
+      if (r && wm.weight && q && /tomorrow|kal/i.test(text))
         return call('prepare_booking', {
           pickup: r[1],
           drop: r[2],
           pickupDate: istToday(1),
-          truckType: t[1].trim(),
+          ...(t ? { truckType: t[1].trim() } : {}),
           material: q[3].trim(),
           packageQty: Number(q[1]),
           packageUnit: q[2].replace(/s$/i, '').replace(/^./, (c) => c.toUpperCase()) + 's',
           ...wm,
-          reportingAt: `${istToday(1)}T${rep[1].padStart(2, '0')}:${rep[2] ?? '00'}`,
+          ...(rep ? { reportingAt: `${istToday(1)}T${rep[1].padStart(2, '0')}:${rep[2] ?? '00'}` } : {}),
         });
     }
     // A voice transcript (the service adds the voice note): the form comes back pre-filled with what was heard.
@@ -215,6 +225,15 @@ export class FakeChatModel implements ChatModel {
     }
     if (/book a (truck|shipment)/i.test(text)) return call('request_details', BOOKING_FORM);
     if (/addresses/i.test(text)) return call('list_addresses', {});
+    // Smart booking reads (tests only): "recent bookings" / "repeat", and "recommend: weight=12; weightUnit=t; refrigerated=true".
+    if (/recent bookings|repeat (my )?last|same as last time/i.test(text)) return call('recent_bookings', {});
+    const rec = text.match(/^\s*recommend:(.*)$/is);
+    if (rec) {
+      const a: Record<string, unknown> = parsePairs(rec[1]);
+      if (typeof a.weight === 'string') a.weight = Number(a.weight);
+      for (const k of ['refrigerated', 'hazardous', 'oversized']) if (a[k] !== undefined) a[k] = a[k] === 'true';
+      return call('recommend_truck', a);
+    }
     const read = text.match(/^\s*(invoice|claims)\s*:(.*)$/is);
     if (read)
       return call(read[1].toLowerCase() === 'invoice' ? 'get_invoice' : 'list_claims', {

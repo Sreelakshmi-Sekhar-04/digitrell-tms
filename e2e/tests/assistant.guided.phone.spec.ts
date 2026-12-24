@@ -11,11 +11,11 @@ test.describe('Guided assistant on a phone', () => {
   test('main options, a guided list and the grouped booking card fit the screen', async ({ page }) => {
     await loginUi(page, USERS.demoHead);
     await page.getByTestId('assistant-open').click();
-    await expect(page.getByTestId('assistant-starter')).toHaveCount(7);
+    await expect(page.getByTestId('assistant-chip')).toHaveCount(7);
     await noOverflow(page);
     await shot(page, '20-phone-welcome');
 
-    await page.getByTestId('assistant-starter').filter({ hasText: 'Track a shipment' }).click();
+    await page.getByTestId('assistant-chip').filter({ hasText: 'Track a shipment' }).click();
     await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
     await expect(lastReply(page).getByTestId('assistant-guide-record').first()).toBeVisible();
     await noOverflow(page);

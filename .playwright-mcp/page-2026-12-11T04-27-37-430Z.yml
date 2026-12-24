@@ -1,0 +1,29 @@
+- generic [active] [ref=f18e1]:
+  - main [ref=f18e7]:
+    - generic [ref=f18e8]:
+      - generic [ref=f18e9]:
+        - generic [aria-hidden] [ref=f18e10]: D
+        - generic [ref=f18e11]:
+          - generic [ref=f18e12]: DigitRell TMS
+          - generic [ref=f18e13]: Shipper and carrier workspace
+      - generic [ref=f18e14]:
+        - heading "Sign in" [level=1] [ref=f18e15]
+        - paragraph [ref=f18e16]: Book shipments or quote on them, approve decisions and track them.
+        - generic [ref=f18e17]:
+          - paragraph [ref=f18e18]: Please sign in to continue.
+          - generic [ref=f18e19]:
+            - generic [ref=f18e20]:
+              - text: Work email
+              - generic [aria-hidden] [ref=f18e21]: "*"
+            - textbox "Work email" [ref=f18e23]:
+              - /placeholder: name@company.com
+          - generic [ref=f18e24]:
+            - generic [ref=f18e25]:
+              - text: Password
+              - generic [aria-hidden] [ref=f18e26]: "*"
+            - generic [ref=f18e27]:
+              - textbox "Password" [ref=f18e28]
+              - button "Show" [ref=f18e30] [cursor=pointer]
+          - button "Sign in" [ref=f18e31] [cursor=pointer]
+          - paragraph [ref=f18e32]: Forgot your password? Ask your logistics head to reset it.
+  - alert [ref=f18e33]

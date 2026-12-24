@@ -100,6 +100,7 @@ export const ADVANCE_TRIP_STATUSES = [
 export const SETTLEMENT_STATUSES = ['DRAFT', 'SETTLED'] as const;
 export const SETTLEMENT_DIRECTIONS = ['DRIVER_RETURNS', 'CARRIER_PAYS', 'CARRY_FORWARD', 'NIL'] as const;
 export const EXPENSE_TYPES = ['DIESEL', 'TOLL', 'FOOD', 'LOADING', 'REPAIR', 'OTHER'] as const;
+export type ExpenseType = (typeof EXPENSE_TYPES)[number];
 
 export const DEFAULT_MAX_ADVANCE_PCT = 60;
 export const DEFAULT_ADVANCE_APPROVAL_ABOVE = 15000;
@@ -121,4 +122,48 @@ export const CARRIER_PRIVATE_ACTIONS = [
   'SETTLEMENT_SETTLED',
   'EWB_REQUIREMENT_OVERRIDDEN',
   'EWB_CONSOLIDATED',
+  'SETTLEMENT_ALLOWANCE_OVERRIDDEN',
+  'DRIVER_ALLOWANCE_SET',
+  'DRIVER_EXPENSE_ADDED',
+  'DRIVER_EXPENSE_APPROVED',
+  'DRIVER_EXPENSE_REJECTED',
+  'DRIVER_EXPENSE_WITHDRAWN',
+  'DRIVER_LEAVE_REQUESTED',
+  'DRIVER_LEAVE_APPROVED',
+  'DRIVER_LEAVE_REJECTED',
+  'DRIVER_LEAVE_REQUEST_CANCELLED',
+  'DRIVER_UPI_CHANGE_REQUESTED_BY_DRIVER',
+  'DRIVER_LICENCE_PHOTO_UPLOADED',
 ] as string[];
+
+// ---------- Driver app money, leave and files ----------
+
+/** A driver-added expense waits for the carrier (PENDING); only APPROVED counts in the settlement. */
+export const EXPENSE_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN'] as const;
+export type ExpenseStatus = (typeof EXPENSE_STATUSES)[number];
+export const EXPENSE_SOURCES = ['DRIVER', 'CARRIER'] as const;
+/** Who may decide a driver's expense, set a trip pay override and settle. Never the driver. */
+export const EXPENSE_APPROVER_ROLES = ['OWNER', 'ACCOUNTS'] as const;
+/** Who may add an expense on the driver's behalf (approved at once). */
+export const EXPENSE_ADDER_ROLES = ['OWNER', 'ACCOUNTS', 'TRAFFIC_MANAGER'] as const;
+
+export const LEAVE_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const;
+export const LEAVE_APPROVED = 'APPROVED';
+export const LEAVE_APPROVER_ROLES = ['OWNER', 'TRAFFIC_MANAGER'] as const;
+/** Furthest ahead (days) a driver may ask for leave, and the longest single request. */
+export const LEAVE_MAX_DAYS_AHEAD = 180;
+export const LEAVE_MAX_LENGTH_DAYS = 31;
+
+/** FileUpload.ownerType values for the driver app. DRIVER_EXPENSE: ownerId = expense id (docKey receipt). DRIVER: ownerId = driver id (docKey licence). */
+export const FILE_OWNER_DRIVER_EXPENSE = 'DRIVER_EXPENSE';
+export const FILE_OWNER_DRIVER = 'DRIVER';
+
+/** Licence expiry warning: amber under this many days (the driver app), red once expired. */
+export const LICENCE_WARNING_DAYS = 30;
+
+/**
+ * DRIVER is a carrier-company login linked to one Driver record (User.driverId). It is deliberately not in
+ * CARRIER_ROLES: it cannot be given from the users screen, only by "Invite driver to the app". A driver reaches
+ * /api/driver only; every /api/carrier route refuses it (requireCarrier).
+ */
+export const DRIVER_ROLE = 'DRIVER';

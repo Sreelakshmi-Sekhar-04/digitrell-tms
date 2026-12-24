@@ -9,11 +9,15 @@ import { editBookingAction } from './edit-booking.action';
 import { extendDeadlineAction } from './extend-deadline.action';
 import { acceptPodAction, hardCopyAction } from './pod.action';
 import { sendAgainAction } from './send-again.action';
+import { awardQuoteAction } from './award-quote.action';
+import { broadcastNowAction } from './broadcast.action';
 
 /** Shipper actions. Add one line per action; the owner of the shipper assistant edits this file only. */
 export const SHIPPER_ACTIONS: ActionDefinition[] = [
   createBookingAction,
   sendAgainAction,
+  broadcastNowAction,
+  awardQuoteAction,
   extendDeadlineAction,
   editBookingAction,
   cancelTripAction,

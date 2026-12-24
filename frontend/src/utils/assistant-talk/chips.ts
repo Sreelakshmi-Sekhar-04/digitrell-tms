@@ -55,3 +55,6 @@ export const saidFor = (c: Pick<GuideChip, 'label' | 'kind'>) => c.label.replace
 /** Chips from plain strings (the AI's suggestions), said as typed text. */
 export const suggestionChips = (items: string[]): GuideChip[] =>
   items.map((s) => ({ kind: 'option', label: s, value: s, intent: { kind: 'say', text: s } }));
+
+/** Separates the parts of a custom place carried in one intent argument ("pickup", then what was typed, or the saved address). */
+export const PLACE_SEP = '\u001f';
