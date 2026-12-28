@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
+import { env } from '../../config/env';
 import { notFound } from '../../errors/http-error';
 import { toNumber } from '../../utils/number.utils';
 import type { Db } from '../trips/trip.tx';
@@ -184,6 +185,6 @@ export async function printConsolidated(tripId: string, cid: string, carrierId: 
   const list = c.ewayBills.map((e) => `<li>${esc(e.number)}</li>`).join('');
   return {
     contentType: 'text/html' as const,
-    body: `<!doctype html><meta charset="utf-8"><title>Consolidated e-way bill ${esc(c.number)}</title><body style="font-family:Arial;margin:24px"><h1>Consolidated e-way bill ${esc(c.number)}</h1><p>Vehicle ${esc(c.vehicleNo)}. Status ${esc(c.status)}.</p><ul>${list}</ul><p style="color:#b42318;font-size:12px">TEST - mock e-way bill, not valid.</p></body>`,
+    body: `<!doctype html><meta charset="utf-8"><title>Consolidated e-way bill ${esc(c.number)}</title><body style="font-family:Arial;margin:24px">${env.ewayProvider === 'mock' ? '<p style="background:#b42318;color:#fff;font-weight:700;text-align:center;padding:8px">MOCK &ndash; NOT A VALID E-WAY BILL</p>' : ''}<h1>Consolidated e-way bill ${esc(c.number)}</h1><p>Vehicle ${esc(c.vehicleNo)}. Status ${esc(c.status)}.</p><ul>${list}</ul>${env.ewayProvider === 'mock' ? '<p style="background:#b42318;color:#fff;font-weight:700;text-align:center;padding:8px">MOCK &ndash; NOT A VALID E-WAY BILL</p>' : ''}</body>`,
   };
 }

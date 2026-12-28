@@ -644,6 +644,8 @@ export interface EwbVehicleChange {
 
 export interface EwbBill {
   id: string;
+  /** Made by the mock provider: not a valid e-way bill. */
+  isMock?: boolean;
   number: string | null;
   status: EwbStatus;
   source: EwbSource;
@@ -746,6 +748,8 @@ export interface EwbMissing {
 }
 
 export interface EwbPreview {
+  /** True when the active provider is the mock: the bill will not be valid. */
+  mock?: boolean;
   payload: EwbPayload;
   missing: EwbMissing[];
   totalMismatch: number | null;

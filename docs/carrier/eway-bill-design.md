@@ -203,7 +203,7 @@ Checks: `npx prisma validate`, then apply to a database copy with data.
 
 Shared lists: `backend/src/constants/eway.constants.ts` — UQC, doc types, sub-supply types, transaction types, reason codes, GST rates, `EWB_INTERSTATE_LIMIT = 50000`, `EWB_DEFAULT_INTRASTATE_LIMIT = 50000`.
 
-`env.ts`: `ewayProvider` (`EWAY_PROVIDER`, `mock | gsp`, default `mock`; production must set it explicitly or startup fails); `ewayMockFailures` (`EWAY_MOCK_FAILURES`, never in production). Phase 2: `GSP_BASE_URL`, `GSP_CLIENT_ID`, `GSP_CLIENT_SECRET`, `EWAY_CRED_KEY`.
+`env.ts`: `ewayProvider` (`EWAY_PROVIDER`, `mock | gsp`, default `mock`; production must set it explicitly or startup fails); `ewayMockFailures` (`EWAY_MOCK_FAILURES`, never in production); `ewayAllowMockInProd` (`EWAY_ALLOW_MOCK_IN_PROD`, demo/staging only: lets `mock` start under `NODE_ENV=production`, logs a warning, and every mock bill is labelled "Mock - not valid" in print and UI). Phase 2: `GSP_BASE_URL`, `GSP_CLIENT_ID`, `GSP_CLIENT_SECRET`, `EWAY_CRED_KEY`.
 
 Provider interface:
 ```ts
