@@ -28,7 +28,10 @@ export function EwayBillList({ tripId, pending }: { tripId: string; pending: str
           <div key={b.id} className="flex flex-col gap-1 border-b border-line-faint py-2 text-sm last:border-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="break-all font-semibold">E-way bill {b.number ?? '(being generated)'}</span>
-              <Chip tone={ui.tone}>{b.expiredNow ? 'Expired' : ui.label}</Chip>
+              <span className="flex flex-wrap gap-1.5">
+                {b.isMock && <Chip tone="danger">Mock – not valid</Chip>}
+                <Chip tone={ui.tone}>{b.expiredNow ? 'Expired' : ui.label}</Chip>
+              </span>
             </div>
             <p className="text-xs text-ink-muted">
               {b.invoiceNumber ? `Invoice ${b.invoiceNumber} · ` : ''}

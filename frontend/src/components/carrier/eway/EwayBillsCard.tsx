@@ -94,6 +94,7 @@ export function EwayBillsCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="break-all font-semibold">{b.number ?? 'Being generated…'}</span>
           <span className="flex flex-wrap gap-1.5">
+            {b.isMock && <Chip tone="danger">Mock – not valid</Chip>}
             {warn && <Chip tone="danger">{expired ? 'Expired' : `Expires in ${Math.max(1, Math.ceil(left!))}h`}</Chip>}
             <Chip tone={tone}>{EWB_STATUS_LABEL[b.status] ?? b.status}</Chip>
           </span>

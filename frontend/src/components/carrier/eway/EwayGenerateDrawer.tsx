@@ -239,6 +239,11 @@ export function EwayGenerateDrawer({
 
         {mode === 'generate' && (
           <>
+            {preview?.mock && (
+              <p role="status" className="rounded-xl bg-tone-action-bg px-3 py-2 text-sm font-semibold text-[#6B2E08]">
+                Demo mode: this e-way bill is simulated and is not valid. Do not use it to move goods.
+              </p>
+            )}
             {loading && !preview && <p className="text-sm text-ink-muted">Loading the details…</p>}
             {loadError && (
               <p role="alert" className={ERR_BOX}>

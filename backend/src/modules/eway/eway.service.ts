@@ -8,6 +8,7 @@ import { istToday } from '../../utils/date.utils';
 import { notifyShipper } from '../notifications/notification.service';
 import type { Actor } from '../../types/auth.types';
 import { buildPayload, type Missing, type PayloadInvoice } from './eway.payload';
+import { env } from '../../config/env';
 import { EwayProviderError, type EwayProvider, type ProviderCtx } from './eway.provider';
 import { ownTripForEwb, type EwbTrip } from './eway.query';
 import { toConsolidatedView, toEwbView } from './eway.mapper';
@@ -76,7 +77,7 @@ export async function preview(tripId: string, invoiceId: string, carrierId: stri
   const trip = await ownTripForEwb(tripId, { kind: 'CARRIER', companyId: carrierId });
   const inv = invoiceOf(trip, invoiceId);
   const { payload, missing, totalMismatch } = buildPayload(trip, inv as PayloadInvoice, trip.carrier!, o);
-  return { payload, missing, totalMismatch };
+  return { payload, missing, totalMismatch, mock: env.ewayProvider === 'mock' };
 }
 
 async function activate(

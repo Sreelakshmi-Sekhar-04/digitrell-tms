@@ -22,6 +22,8 @@ export function toEwbView(e: EwbRow, kind: 'SHIPPER' | 'CARRIER', now = new Date
     vehicleNo: e.vehicleNo,
     distanceKm: e.distanceKm,
     expiredNow,
+    // Only the flag, never the provider name, reaches the shipper.
+    isMock: e.provider === 'mock',
   };
   if (kind === 'SHIPPER') return base;
   const live = e.status === 'ACTIVE';

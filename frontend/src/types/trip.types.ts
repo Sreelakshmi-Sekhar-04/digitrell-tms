@@ -226,6 +226,8 @@ export interface Consignment {
 /** One e-way bill of a shipment, as the shipper sees it (GET /trips/:id/eway). */
 export interface ShipperEwb {
   id: string;
+  /** Made by the mock provider: not a valid e-way bill. */
+  isMock?: boolean;
   number: string | null;
   status: 'PENDING' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED' | 'VOID' | string;
   source: 'GENERATED' | 'FETCHED' | 'MANUAL' | string;
