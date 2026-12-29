@@ -1,4 +1,4 @@
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import path from 'path';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { API_URL, testDatabaseUrl } from '../test-env';
@@ -14,7 +14,7 @@ const notices = async (c: { get(p: string): Promise<{ json(): Promise<any> }> },
   ((await (await c.get('/notifications')).json()).notifications as N[]).filter((n) => n.tripId === tripId);
 /** Runs a few lines against the test database with the Prisma client (the audit log has no API a carrier can read). */
 const db = (code: string) =>
-  execSync(`node -e "const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{${code}})().finally(()=>p.$disconnect())"`, {
+  execFileSync(process.execPath, ['-e', `const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{${code}})().finally(()=>p.$disconnect())`], {
     cwd: path.join(__dirname, '..', '..', 'backend'),
     env: { ...process.env, DATABASE_URL: testDatabaseUrl() },
     stdio: 'pipe',

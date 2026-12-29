@@ -1,4 +1,4 @@
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import path from 'path';
 import { testDatabaseUrl } from '../test-env';
 
@@ -30,7 +30,7 @@ for (const c of carriers) {
 
 function run(carrierIds: string[] | null, only: string[] | null = null, drivers = 2) {
   if (carrierIds && !carrierIds.length) return;
-  execSync(`node -e "const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{${SCRIPT(carrierIds, only, drivers).replace(/"/g, '\\"').replace(/\r?\n/g, ' ')}})().finally(()=>p.$disconnect())"`, {
+  execFileSync(process.execPath, ['-e', `const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{${SCRIPT(carrierIds, only, drivers)}})().finally(()=>p.$disconnect())`], {
     cwd: path.join(__dirname, '..', '..', 'backend'),
     env: { ...process.env, DATABASE_URL: testDatabaseUrl() },
     stdio: 'pipe',
@@ -45,7 +45,7 @@ export const giveFleetToCarriersWithoutTrucks = () => run(null);
 /** Runs lines against the test database with the Prisma client and returns what `out(...)` printed (JSON). */
 export function dbJson<T = unknown>(code: string): T {
   const wrapped = `const out = (v) => console.log('@@' + JSON.stringify(v)); ${code}`;
-  const text = execSync(`node -e "const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{${wrapped.replace(/"/g, '\\"').replace(/\r?\n/g, ' ')}})().finally(()=>p.$disconnect())"`, {
+  const text = execFileSync(process.execPath, ['-e', `const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{${wrapped}})().finally(()=>p.$disconnect())`], {
     cwd: path.join(__dirname, '..', '..', 'backend'),
     env: { ...process.env, DATABASE_URL: testDatabaseUrl() },
     stdio: 'pipe',
