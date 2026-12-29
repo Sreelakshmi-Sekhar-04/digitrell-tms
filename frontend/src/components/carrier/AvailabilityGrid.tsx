@@ -103,7 +103,7 @@ function Cell({ c, who }: { c: AvailCell; who: string }) {
     );
   }
   return (
-    <span role="img" title={title} aria-label={`${who}, ${title}`} data-status={c.status} className={cls}>
+    <span role="img" title={title} aria-label={`${who}, ${title}`} aria-disabled={disabled(c.status) ? true : undefined} data-status={c.status} className={cls}>
       {c.status === 'BLOCKED' ? '⚠ Blocked' : c.status === 'LEAVE' ? 'Leave' : c.status === 'BUSY' ? 'Assigned' : c.status === 'INACTIVE' ? 'Off' : <span aria-hidden>—</span>}
     </span>
   );

@@ -168,6 +168,10 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   const streamed = useRef<Set<string>>(new Set());
   const nearBottom = useRef(true);
   const lastTop = useRef(0);
+  const readerMoved = useRef(0);
+  const onReaderMove = () => {
+    readerMoved.current = Date.now();
+  };
   const wasOpen = useRef(false);
   const greeted = useRef<number>(-1);
   const seenForms = useRef<Set<string>>(new Set());
@@ -255,10 +259,10 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   const onScroll = () => {
     const b = bodyRef.current;
     if (!b) return;
-    // Only the reader scrolling up stops the follow: a reply growing under them leaves scrollTop as it is.
+    // Only the reader scrolling up stops the follow, not content growing or shrinking under them.
     const near = b.scrollHeight - b.scrollTop - b.clientHeight < NEAR_BOTTOM;
     if (near) nearBottom.current = true;
-    else if (b.scrollTop < lastTop.current) nearBottom.current = false;
+    else if (b.scrollTop < lastTop.current && Date.now() - readerMoved.current < 1000) nearBottom.current = false;
     lastTop.current = b.scrollTop;
     if (nearBottom.current) setNewBelow(false);
   };
@@ -691,7 +695,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
 
         {/* Body */}
         <div className="relative min-h-0 flex-1">
-          <div ref={bodyRef} onScroll={onScroll} data-testid="assistant-body" className="assistant-chat-bg relative h-full overflow-y-auto overflow-x-hidden px-3 py-3 [scrollbar-color:#CBD5D1_transparent] [scrollbar-width:thin]">
+          <div ref={bodyRef} onScroll={onScroll} onWheel={onReaderMove} onTouchMove={onReaderMove} onPointerMove={(e) => e.buttons && onReaderMove()} onPointerDown={(e) => e.target === e.currentTarget && onReaderMove()} onKeyDown={(e) => ['ArrowUp', 'PageUp', 'Home'].includes(e.key) && onReaderMove()} data-testid="assistant-body" className="assistant-chat-bg relative h-full overflow-y-auto overflow-x-hidden px-3 py-3 [scrollbar-color:#CBD5D1_transparent] [scrollbar-width:thin]">
             {view === 'history' ? (
               <div className="w-full rounded-xl border border-line bg-white">
                 <p className={`border-b border-line px-3 py-2 ${TEXT.subheading}`}>Past chats</p>
