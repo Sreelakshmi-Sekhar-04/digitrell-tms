@@ -42,7 +42,7 @@ test.describe('Trip execution on the trip page', () => {
     await integration.pod(request, trip.number, { remarks: '2 ctn damaged' });
     await loginUi(page, USERS.shipperHead, `/shipments/${trip.id}`);
     await expect(page.getByRole('heading', { name: 'Delivered · POD needs a look' })).toBeVisible();
-    await expect(page.getByText('Received 218 good, 2 damaged of 10 booked.')).toBeVisible();
+    await expect(page.getByText('Received 8 good, 2 damaged of 10 booked.')).toBeVisible();
     await expect(field(page, 'Units')).toHaveValue('2');
 
     await field(page, 'What is wrong').fill('2 cartons crushed');

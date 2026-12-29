@@ -300,7 +300,8 @@ export default function NewBookingPage() {
   // Contract with exactly one carrier who can take the load: tick it for the shipper (never one of several).
   const eligible = form.sourcingMode === 'CONTRACT' && laneInfo?.ready && truckStays && !noFree ? laneInfo.contract.carriers : null;
   const only = eligible?.length === 1 ? eligible[0]!.id : null;
-  const tickOnly = !!only && !form.carrierIds.length && form.declinedCarrierId !== only;
+  // Not after a carrier the shipper had was cleared (the note says so): the next choice is theirs.
+  const tickOnly = !!only && !form.carrierIds.length && !notes.carriers && form.declinedCarrierId !== only;
   const autoStale =
     !!eligible && eligible.length > 1 && !!form.autoCarrierId && form.carrierIds.length === 1 && form.carrierIds[0] === form.autoCarrierId;
   useEffect(() => {

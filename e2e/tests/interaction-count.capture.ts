@@ -454,7 +454,7 @@ task({
 
 task({
   id: '11',
-  name: 'carrier: mark Reached pickup then Loaded with ETA',
+  name: 'carrier: mark Reached pickup then Loaded',
   user: USERS.carrier,
   setup: async (request) => {
     const { anita, r } = await anitaSetup(request);
@@ -464,7 +464,8 @@ task({
     await openLoad(c, page, trip, /Active shipments/);
     await c.click(page.getByRole('button', { name: 'Reached pickup' }));
     const eta = new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10) + 'T18:00';
-    await c.type(field(page, 'Expected arrival at drop'), eta);
+    // The first measurement was on the code that still asked for the arrival time here.
+    if (await field(page, 'Expected arrival at drop').count()) await c.type(field(page, 'Expected arrival at drop'), eta);
     await c.click(page.getByRole('button', { name: 'Loaded: start trip' }));
     await expect(page.getByRole('heading', { name: 'On the road' })).toBeVisible();
   },
@@ -473,7 +474,6 @@ task({
     await c.click(page.getByRole('button', { name: `Update trip ${trip.number}` }));
     const dialog = page.getByRole('dialog');
     await c.click(dialog.getByRole('button', { name: 'Reached pickup' }));
-    await c.click(dialog.getByRole('button', { name: 'Tomorrow 09:00' }));
     await c.click(dialog.getByRole('button', { name: 'Loaded: start trip' }));
     await expect(dialog).toHaveCount(0);
     await expect(page.getByTestId('trip-update-row').filter({ hasText: trip.number })).toContainText('On the road');

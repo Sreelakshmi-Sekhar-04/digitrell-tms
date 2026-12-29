@@ -138,8 +138,8 @@ test('master data to booking: carrier → rate card → lane → booking asks th
   await page.getByRole('link', { name: '+ Book a shipment' }).first().click();
   await page.getByRole('button', { name: 'Clear' }).click();
   await page.getByRole('radio', { name: /^Broadcast/ }).check();
-  await field(page, 'Pickup').selectOption({ label: `${pickup.name}, Madurai` });
-  await field(page, 'Delivery').selectOption({ label: `${drop.name}, ${dropCity}` });
+  await pickPlace(page, 'Pickup', `${pickup.name}, Madurai`);
+  await pickPlace(page, 'Delivery', `${drop.name}, ${dropCity}`);
   await page.locator('[data-testid="truck-suggestion"][data-truck="32ft MXL"]').click();
   await field(page, 'Total weight (declared)').fill('6');
   await field(page, 'Reporting time').fill(reportAt());
