@@ -51,11 +51,14 @@ test.describe('WhatsApp bot removed (screens)', () => {
     const nav = page.getByRole('navigation', { name: 'Main', exact: true });
     await expect(nav.getByRole('link')).toHaveText(NAV.map((n) => (n === 'Approvals' ? /^Approvals/ : n))); // the badge count is part of the link text
     await expect(nav).not.toContainText(/whatsapp/i);
+    // My messages lives in the account menu.
+    await page.getByRole('button', { name: /^Account menu/ }).click();
     await expect(page.getByRole('link', { name: 'My messages' })).toBeVisible();
   });
 
   test('My messages sets email updates: language and quiet hours, no "Send to" channel', async ({ page }) => {
     await loginUi(page, USERS.shipperExec);
+    await page.getByRole('button', { name: /^Account menu/ }).click();
     await page.getByRole('link', { name: 'My messages' }).click();
     await expect(page.getByRole('heading', { name: 'My messages', level: 1 })).toBeVisible();
     await expect(page.getByText('Which updates are emailed to you, and when.', { exact: false })).toBeVisible();

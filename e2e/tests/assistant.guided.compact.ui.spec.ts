@@ -41,6 +41,13 @@ const noOverflow = async (page: Page) => {
   expect(await body.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
 };
 
+/** A message shows two choices; the others are rows behind its "More options" chip. */
+const choose = async (page: Page, name: string) => {
+  await page.getByTestId('assistant-more').last().click();
+  await noOverflow(page);
+  await page.getByTestId('assistant-list-option').filter({ hasText: name }).last().click();
+};
+
 test.describe('Assistant is compact (1493 x 718)', () => {
   test.use({ viewport: { width: 1493, height: 718 } });
 
@@ -155,11 +162,11 @@ for (const [w, h] of [
     test('carrier: welcome, a list and the fleet', async ({ page }) => {
       await open(page, USERS.carrier);
       await noOverflow(page);
-      await page.getByTestId('assistant-chip').filter({ hasText: 'View shipments' }).click();
+      await choose(page, 'View shipments');
       await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
       await noOverflow(page);
       await page.getByTestId('assistant-menu').click();
-      await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'Fleet' }).click();
+      await choose(page, 'Fleet availability');
       await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
       await noOverflow(page);
     });

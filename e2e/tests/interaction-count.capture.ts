@@ -70,13 +70,13 @@ type Task<C> = {
   startAt?: (ctx: C) => string;
   before: Route<C>;
   /** The new UI's shorter route. */
-  after?: Route<C>;
+  after?: Route<C> | 'same';
 };
 
 function task<C>(t: Task<C>) {
   test(`${t.id} ${t.name}`, async ({ page, request }) => {
     test.setTimeout(240_000);
-    const route = ROUTE === 'after' ? t.after : t.before;
+    const route = ROUTE !== 'after' ? t.before : t.after === 'same' ? t.before : t.after;
     test.skip(!route, 'no "after" route written yet');
     const ctx = await t.setup(request);
     await loginUi(page, t.user);
@@ -124,6 +124,12 @@ task({
     await c.click(page.getByRole('table', { name: 'Shipments' }).getByRole('link', { name: trip.number }));
     await detail(page, trip.number);
   },
+  after: async (c, page, trip) => {
+    await c.type(page.getByRole('textbox', { name: 'Search all shipments' }), trip.number);
+    // The header search now lists the matching shipment: one click opens it, with no list page in between.
+    await c.click(page.getByRole('listbox', { name: 'Quick results' }).getByRole('option').filter({ hasText: trip.number }));
+    await detail(page, trip.number);
+  },
 });
 
 task({
@@ -148,6 +154,7 @@ task({
     await expect(page.getByTestId('repeat-filled')).toContainText(older.number);
     await expect(page.getByTestId('filled-note')).toBeVisible();
   },
+  after: 'same',
 });
 
 task({
@@ -163,6 +170,29 @@ task({
     await expect(field(page, 'Pickup')).toHaveValue('');
     await c.pick(field(page, 'Pickup'), { label: 'Ambattur DC, Chennai' });
     await c.pick(field(page, 'Delivery'), { label: 'Hosur Plant, Bengaluru' });
+    await c.click(truckSuggestion(page, '32ft MXL'));
+    await c.type(field(page, 'Total weight (declared)'), '14');
+    await c.click(page.getByRole('group', { name: 'Reporting time on the pickup date' }).getByRole('button', { name: '09:00' }));
+    await c.type(field(page, 'Material name'), 'Biscuits (packed cartons)');
+    await c.type(field(page, 'Qty'), '10');
+    await c.pick(page.getByLabel(/^Unit/).first(), 'Cartons');
+    await c.click(page.getByTestId('finalize-carrier').first().getByRole('checkbox'));
+    await c.click(page.getByRole('button', { name: 'Review and confirm' }));
+    await c.click(page.getByRole('button', { name: 'Confirm and offer the shipment' }));
+    await expect(page).toHaveURL(/\/shipments\/(?!new)[a-z0-9]+$/, { timeout: 60_000 });
+    await expect(page.getByRole('heading', { name: /Offered to 1 carrier/ })).toBeVisible();
+  },
+  after: async (c, page, _ctx) => {
+    await c.click(page.getByRole('main').getByRole('link', { name: 'Book a shipment' }));
+    const method = page.getByRole('radio', { name: /^Contract/ });
+    await expect(method).not.toBeChecked({ timeout: 60_000 });
+    await c.click(method);
+    await expect(field(page, 'Pickup')).toHaveValue('');
+    // Searchable pickers: open, choose (2 clicks, as a dropdown).
+    await c.click(field(page, 'Pickup'));
+    await c.click(page.getByRole('option', { name: 'Ambattur DC, Chennai', exact: true }));
+    await c.click(field(page, 'Delivery'));
+    await c.click(page.getByRole('option', { name: 'Hosur Plant, Bengaluru', exact: true }));
     await c.click(truckSuggestion(page, '32ft MXL'));
     await c.type(field(page, 'Total weight (declared)'), '14');
     await c.click(page.getByRole('group', { name: 'Reporting time on the pickup date' }).getByRole('button', { name: '09:00' }));
@@ -203,6 +233,7 @@ task({
     await expect(page).toHaveURL(/\/shipments\/(?!new)[a-z0-9]+$/, { timeout: 60_000 });
     await expect(page.getByRole('heading', { name: /Offered to 1 carrier/ })).toBeVisible();
   },
+  after: 'same',
 });
 
 task({
@@ -232,6 +263,7 @@ task({
     if (onHome < waiting.length) await c.click(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /Approvals/ }));
     await buttons();
   },
+  after: 'same',
 });
 
 task({
@@ -258,6 +290,7 @@ task({
     await expect(dialog).toBeHidden();
     await expect(page.getByText('Awarded', { exact: true }).first()).toBeVisible();
   },
+  after: 'same',
 });
 
 task({
@@ -282,6 +315,7 @@ task({
     await expect.poll(() => status(page.request, trip.id)).toBe('POD_RECEIVED');
     await expect(page.getByRole('heading', { name: 'Delivered · POD needs a look' })).toHaveCount(0);
   },
+  after: 'same',
 });
 
 task({
@@ -295,6 +329,7 @@ task({
     await c.click(page.getByRole('button', { name: 'Edit rate card for Kaveri Roadlines' }));
     await expect(page.getByRole('dialog', { name: 'Rate card: Kaveri Roadlines' })).toBeVisible();
   },
+  after: 'same',
 });
 
 task({
@@ -313,6 +348,16 @@ task({
     await c.click(page.getByRole('table', { name: 'Shipments' }).getByRole('link', { name: ctx.number }));
     await detail(page, ctx.number);
     await c.back(); // the "← Shipments" breadcrumb drops the lane and date filters
+    await expect(page).toHaveURL(new RegExp(ctx.url.replace('?', '\\?') + '$'));
+    await expect(page.getByRole('table', { name: 'Shipments' }).getByRole('link', { name: ctx.number })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Booked in' })).toHaveValue('all');
+    await expect(page.getByRole('combobox', { name: 'Lane' })).not.toHaveValue('');
+  },
+  after: async (c, page, ctx) => {
+    await c.click(page.getByRole('table', { name: 'Shipments' }).getByRole('link', { name: ctx.number }));
+    await detail(page, ctx.number);
+    // The breadcrumb now returns to the list as it was (it used to drop the filters).
+    await c.click(page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Shipments' }));
     await expect(page).toHaveURL(new RegExp(ctx.url.replace('?', '\\?') + '$'));
     await expect(page.getByRole('table', { name: 'Shipments' }).getByRole('link', { name: ctx.number })).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Booked in' })).toHaveValue('all');
@@ -347,6 +392,7 @@ task({
     await c.click(page.getByRole('button', { name: /^Accept ₹/ }));
     await expect(page.getByRole('heading', { name: /^You won this shipment/ })).toBeVisible();
   },
+  after: 'same',
 });
 
 task({
@@ -370,6 +416,22 @@ task({
     await c.click(page.getByRole('button', { name: 'Assign truck and driver' }));
     await expect(page.getByText('Truck and driver assigned.')).toBeVisible();
   },
+  after: async (c, page, trip) => {
+    await openLoad(c, page, trip, /Active shipments/);
+    const truck = field(page, 'Truck');
+    const driver = field(page, 'Driver');
+    await expect(truck).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    const prefilled = !!(await truck.inputValue()) && !!(await driver.inputValue());
+    c.notes.push(prefilled ? 'truck and driver pre-filled by suggestion' : 'truck and driver chosen by hand');
+    for (const box of [truck, driver])
+      if (!(await box.inputValue())) {
+        await c.click(box);
+        await c.click(page.getByRole('listbox').getByRole('option').first());
+      }
+    await c.click(page.getByRole('button', { name: 'Assign truck and driver' }));
+    await expect(page.getByText('Truck and driver assigned.')).toBeVisible();
+  },
 });
 
 task({
@@ -388,6 +450,14 @@ task({
     await c.click(page.getByRole('button', { name: 'Loaded: start trip' }));
     await expect(page.getByRole('heading', { name: 'On the road' })).toBeVisible();
   },
+  after: async (c, page, trip) => {
+    await openLoad(c, page, trip, /Active shipments/);
+    await c.click(page.getByRole('button', { name: 'Reached pickup' }));
+    // One tap instead of typing a date and time.
+    await c.click(page.getByRole('group', { name: 'Quick arrival times' }).getByRole('button', { name: 'Tomorrow 09:00' }));
+    await c.click(page.getByRole('button', { name: 'Loaded: start trip' }));
+    await expect(page.getByRole('heading', { name: 'On the road' })).toBeVisible();
+  },
 });
 
 task({
@@ -403,4 +473,5 @@ task({
     await c.click(page.getByRole('button', { name: `Edit ${number}` }));
     await expect(page.getByRole('dialog')).toContainText(number);
   },
+  after: 'same',
 });

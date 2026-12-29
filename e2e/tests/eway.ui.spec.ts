@@ -29,6 +29,10 @@ test.describe('E-way bill UI', () => {
     await expect(row.getByRole('button', { name: 'View / print' })).toBeVisible();
     const number = ((await row.textContent()) ?? '').match(/\d{12}/)![0];
 
+    // The next person signs in after the carrier has signed out.
+    await page.getByRole('button', { name: /^Account menu/ }).click();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(/\/login/);
     await loginUi(page, USERS.shipperHead, `/shipments/${t.trip.id}`);
     const list = page.getByTestId('eway-list');
     await expect(list).toBeVisible({ timeout: 60_000 });

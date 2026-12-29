@@ -225,6 +225,6 @@ export const EWB_STATUS_TONE: Record<string, 'success' | 'neutral' | 'danger' | 
   PENDING: 'action',
   ACTIVE: 'success',
   CANCELLED: 'danger',
-  EXPIRED: 'neutral',
+  EXPIRED: 'danger',
   VOID: 'neutral',
 };

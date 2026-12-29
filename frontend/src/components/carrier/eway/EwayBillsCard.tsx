@@ -88,15 +88,16 @@ export function EwayBillsCard({
     const left = hoursLeft(b);
     const warn = b.status === 'ACTIVE' && left != null && left <= 8;
     const expired = b.status === 'ACTIVE' && (b.expiredNow || (left != null && left <= 0));
-    const tone = EWB_STATUS_TONE[b.status] ?? 'neutral';
+    // Past its validity the portal status can still read ACTIVE: show it as expired, never as a green "Active".
+    const tone = expired ? 'danger' : (EWB_STATUS_TONE[b.status] ?? 'neutral');
     return (
       <li data-testid="ewb-row" className="flex flex-col gap-1.5 border-t border-line-faint py-3 text-sm first:border-t-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="break-all font-semibold">{b.number ?? 'Being generated…'}</span>
           <span className="flex flex-wrap gap-1.5">
             {b.isMock && <Chip tone="danger">Mock – not valid</Chip>}
-            {warn && <Chip tone="danger">{expired ? 'Expired' : `Expires in ${Math.max(1, Math.ceil(left!))}h`}</Chip>}
-            <Chip tone={tone}>{EWB_STATUS_LABEL[b.status] ?? b.status}</Chip>
+            {warn && !expired && <Chip tone="danger">{`Expires in ${Math.max(1, Math.ceil(left!))}h`}</Chip>}
+            <Chip tone={tone}>{expired ? 'Expired' : (EWB_STATUS_LABEL[b.status] ?? b.status)}</Chip>
           </span>
         </div>
         <dl className="grid grid-cols-1 gap-x-4 gap-y-0.5 text-sm text-ink-muted sm:grid-cols-2">

@@ -87,7 +87,8 @@ test.describe('Demo data (API)', () => {
 
     let failed = '';
     try {
-      runLoader('load', { NODE_ENV: 'production' });
+      // A production setting that the API accepts (the mock e-way bill provider is refused before the loader is reached).
+      runLoader('load', { NODE_ENV: 'production', EWAY_PROVIDER: 'gsp' });
     } catch (e) {
       failed = String((e as { stderr?: Buffer }).stderr ?? e);
     }

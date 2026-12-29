@@ -69,7 +69,7 @@ test.describe('Home: live tiles, exceptions, AI preview', () => {
     // Rows on the card are the top ones, each shipment once, worst first; the worst is a delay (we seeded one).
     const first = home.exceptions!.items[0]!;
     expect(first.types[0]).toBe('DELAYED');
-    await expect(exceptions.getByRole('link', { name: new RegExp(first.number) }).getByText('Delayed', { exact: true })).toBeVisible();
+    await expect(exceptions.getByRole('link', { name: new RegExp(first.number) }).getByText('Running late', { exact: true })).toBeVisible();
     const numbers = home.exceptions!.items.map((e) => e.number);
     expect(new Set(numbers).size).toBe(numbers.length);
 
@@ -86,12 +86,14 @@ test.describe('Home: live tiles, exceptions, AI preview', () => {
     await expect(page).toHaveURL(new RegExp(`/shipments/${first.tripId}$`));
   });
 
-  test('the AI insights preview links to /ai-insights', async ({ page }) => {
-    await loginUi(page, USERS.shipperHead);
-    await expect(page.getByText('AI insights', { exact: true }).first()).toBeVisible();
-    await page.getByRole('link', { name: /^View AI Insights/ }).click();
-    await expect(page).toHaveURL(/\/ai-insights$/);
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  test('the AI insights rail lists the open insights; opening one shows its problem and fix', async ({ page }) => {
+    await loginUi(page, USERS.demoHead); // the demo company has the history that raises insights
+    const rail = page.getByRole('complementary', { name: 'AI insights' });
+    await expect(rail.getByRole('heading', { name: /^AI insights · [1-9]\d* open$/ })).toBeVisible();
+    const first = rail.getByRole('button', { name: /\. Problem and fix$/ }).first();
+    const title = (await first.getByRole('heading', { level: 3 }).innerText()).trim();
+    await first.click();
+    await expect(page.getByRole('dialog')).toContainText(title);
   });
 });
 
@@ -110,9 +112,11 @@ test.describe('Home: empty states', () => {
     const exceptions = page.getByRole('region', { name: 'Shipment exceptions' });
     await expect(exceptions.getByText('All shipments are progressing without reported exceptions.')).toBeVisible();
     await expect(exceptions.getByRole('link', { name: /^View all/ })).toHaveCount(0);
-    await expect(page.getByText('No open insights')).toBeVisible();
-    // The AI link and the empty tiles still work.
-    await expect(page.getByRole('link', { name: /^View AI Insights/ })).toHaveAttribute('href', '/ai-insights');
+    const rail = page.getByRole('complementary', { name: 'AI insights' });
+    await expect(rail.getByRole('heading', { name: 'AI insights · 0 open' })).toBeVisible();
+    await expect(rail.getByText('No open insights right now.')).toBeVisible();
+    await expect(rail.getByRole('button', { name: /Problem and fix$/ })).toHaveCount(0);
+    // The empty tiles still work.
     await today.getByRole('link', { name: /^In transit/ }).click();
     await expect(page).toHaveURL(/\/shipments\?view=in_transit$/);
   });

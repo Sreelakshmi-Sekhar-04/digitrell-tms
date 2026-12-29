@@ -1,4 +1,5 @@
 import { USERS, asUser, expect, loginUi, test } from './helpers';
+import { homeOf } from './home.helpers';
 import { book, carrierAccepts, deliveredTrip, integration, refs } from './trips.helpers';
 
 test.describe('Home dashboard', () => {
@@ -24,8 +25,11 @@ test.describe('Home dashboard', () => {
     await expect(page.getByText(/items? (is|are) waiting for you to act\./)).toBeVisible();
     const today = page.getByRole('group', { name: 'Today' });
     for (const tile of ['Quotes to award', 'In transit', 'Delayed / at risk', 'PODs to review']) await expect(today.getByText(tile, { exact: true })).toBeVisible();
-    // The month tiles, the month selector and the Active shipments table are gone.
-    for (const gone of ['Shipments booked', 'Freight awarded']) await expect(page.getByText(gone, { exact: true })).toHaveCount(0);
+    // The month tiles, the month selector and the Active shipments table are gone. The only month figures are the
+    // AI insights rail's "This month vs last month" comparison.
+    await expect(page.getByText('Shipments booked', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('complementary', { name: 'AI insights' }).getByText('Freight awarded', { exact: true })).toBeVisible();
+    await expect(page.getByText('Freight awarded', { exact: true })).toHaveCount(1);
     await expect(page.getByRole('table', { name: 'Active shipments' })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Shipment exceptions' })).toBeVisible();
 
@@ -41,8 +45,13 @@ test.describe('Home dashboard', () => {
     // The badge shows the new count, or disappears when nothing is left.
     if (before > 1) {
       await expect(badge).toHaveText(String(before - 1));
-      await decisions.getByRole('link', { name: /^View all \d+ decisions?/ }).click();
-      await expect(page).toHaveURL(/\/approvals$/);
+      // Home shows five items; the link to the rest appears only when there are more.
+      const left = (await homeOf(anita)).decisions as { count: number };
+      const viewAll = decisions.getByRole('link', { name: `View all ${left.count} item${left.count === 1 ? '' : 's'}` });
+      if (left.count > 5) {
+        await viewAll.click();
+        await expect(page).toHaveURL(/\/approvals$/);
+      } else await expect(decisions.getByRole('link', { name: /^View all/ })).toHaveCount(0);
     } else {
       await expect(badge).toHaveCount(0);
     }

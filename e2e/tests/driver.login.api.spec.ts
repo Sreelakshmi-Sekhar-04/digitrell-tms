@@ -4,7 +4,7 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 import { API_URL, testDatabaseUrl } from '../test-env';
 import { USERS, asUser } from './helpers';
 import { awardedTrip, refs, setPolicy, shipperHead } from './trips.helpers';
-import { deliveryCode, freshFleet } from './lr.helpers';
+import { deliveryCode, freshFleet, recordEwayBill } from './lr.helpers';
 
 type N = { kind: string; tripId: string | null; title: string; body?: string | null };
 const rnd = (n: number) => String(Math.floor(Math.random() * 10 ** n)).padStart(n, '0');
@@ -150,10 +150,11 @@ test.describe('Driver logins (API)', () => {
 
     // Not ready yet: no LR, so no step is allowed. Then the carrier issues it and the driver is told.
     expect((await d.post(`${base}/events`, { type: 'REACHED_PICKUP' })).status()).toBe(409);
-    expect((await vijay.post(`/carrier/loads/${trip.id}/lr`, { ewayBill: '123456789012' })).status()).toBe(200);
+    const ewayBill = await recordEwayBill(request, trip.id);
+    expect((await vijay.post(`/carrier/loads/${trip.id}/lr`, {})).status()).toBe(200);
     expect(kinds(await notices(d, trip.id))).toContain('LR_ISSUED');
     const ready = (await (await d.get(base)).json()).trip;
-    expect(ready).toMatchObject({ ewayBillNumber: '123456789012', allowed: { reachedPickup: true, loaded: false } });
+    expect(ready).toMatchObject({ ewayBillNumber: ewayBill, allowed: { reachedPickup: true, loaded: false } });
     expect(ready.lrNumber).toBeTruthy();
 
     expect((await d.post(`${base}/events`, { type: 'LOADED', eta: eta() })).status()).toBe(409); // pickup first

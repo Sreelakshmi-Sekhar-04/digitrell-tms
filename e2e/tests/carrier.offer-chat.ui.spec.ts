@@ -150,7 +150,7 @@ test.describe('Carrier: a new order reaches the chat', () => {
     await expect(lastReply(page).getByTestId('assistant-action-result')).toContainText(/LR|KRL/i);
     const d = (await (await vijay.get(`/carrier/loads/${trip.id}`)).json()).load;
     expect(d.execution.lr?.number).toBeTruthy();
-    expect(d.execution.lr?.ewayBill).toContain('123456789012');
+    expect(d.execution.lr?.ewayBills.map((e: { number: string }) => e.number)).toEqual(['123456789012']);
   });
 
   test('Pass still asks to confirm; View shows the shipment', async ({ page, request }) => {

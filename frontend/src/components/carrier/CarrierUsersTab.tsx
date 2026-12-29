@@ -106,7 +106,7 @@ export function CarrierUsersTab({ canManage, addSignal }: { canManage: boolean; 
       {rows.length === 0 && <NoMatch q={table.q} />}
       <DataTable
         label="Users and roles"
-        cards
+        cards="compact"
         sort={table.sort}
         dir={table.dir}
         onSort={table.onSort}
@@ -121,12 +121,12 @@ export function CarrierUsersTab({ canManage, addSignal }: { canManage: boolean; 
       >
         {rows.map((u) => (
           <tr key={u.id} className={u.isActive ? '' : 'text-ink-muted'}>
-            <td className={`${td} font-semibold`}>
+            <td data-slot="title" className={`${td} font-semibold`}>
               {u.name}
               {u.id === me?.id && <span className="ml-1.5 text-xs font-normal text-ink-muted">(you)</span>}
             </td>
-            <td className={td} data-label="Roles">{u.roles.map(carrierRoleLabel).join(', ')}</td>
-            <td className={td} data-label="Contact">
+            <td data-slot="main" className={td} data-label="Roles">{u.roles.map(carrierRoleLabel).join(', ')}</td>
+            <td data-slot="fact" className={td} data-label="Contact">
               <div>
                 <div className="whitespace-nowrap">
                   <PhoneLink phone={u.phone} />
@@ -134,9 +134,9 @@ export function CarrierUsersTab({ canManage, addSignal }: { canManage: boolean; 
                 <div className="text-xs text-ink-muted">{u.email ?? 'No web login'}</div>
               </div>
             </td>
-            <td className={td} data-label="Language">{LANGUAGE_LABELS[u.language] ?? u.language}</td>
-            <td className={td}>{statusChip(u)}</td>
-            <td className={`${td} text-right`}>
+            <td data-slot="fact" className={td} data-label="Language">{LANGUAGE_LABELS[u.language] ?? u.language}</td>
+            <td data-slot="status" className={td}>{statusChip(u)}</td>
+            <td data-slot="actions" className={`${td} text-right`}>
               {canManage && (
                 <Button
                   size="sm"

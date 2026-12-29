@@ -13,6 +13,7 @@ import type { LoadDetail } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Card } from '@/components/ui/Card';
+import { ComboField } from '@/components/ui/ComboField';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { EventTimeline } from '@/components/carrier/road/EventTimeline';
 import { DeliveryPhotos } from '@/components/trips/DeliveryPhotos';
@@ -226,37 +227,32 @@ export function HoldPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
           </div>
           {fix === 'SWAP' && (
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <SelectField
+              <ComboField
                 label="Swap to truck"
                 required
                 value={truckId}
                 error={c.fields['swap.truckId']}
-                onChange={(e) => setTruckId(e.target.value)}
-              >
-                <option value="">{trucks.length ? 'Select a truck' : 'No truck of this type is ready'}</option>
-                {trucks.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.number} · {t.truckType}
-                    {t.status === 'EXPIRING' ? ` · ${t.note}` : ''}
-                  </option>
-                ))}
-              </SelectField>
-              <SelectField
+                onChange={setTruckId}
+                placeholder={trucks.length ? 'Select a truck' : 'No truck of this type is ready'}
+                options={trucks.map((t) => ({
+                  value: t.id,
+                  label: `${t.number} · ${t.truckType}`,
+                  hint: t.status === 'EXPIRING' ? t.note : 'All documents valid',
+                }))}
+              />
+              <ComboField
                 label="Driver"
                 required
                 value={driverId}
                 error={c.fields['swap.driverId']}
-                onChange={(e) => setDriverId(e.target.value)}
-              >
-                <option value="">
-                  {swapDrivers.length ? 'Select a driver' : 'No free driver can drive this truck'}
-                </option>
-                {swapDrivers.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name} · {d.licenceClass ?? 'no licence'}
-                  </option>
-                ))}
-              </SelectField>
+                onChange={setDriverId}
+                placeholder={swapDrivers.length ? 'Select a driver' : 'No free driver can drive this truck'}
+                options={swapDrivers.map((d) => ({
+                  value: d.id,
+                  label: `${d.name} · ${d.licenceClass ?? 'no licence'}`,
+                  hint: 'Free',
+                }))}
+              />
               <p className="text-xs text-ink-muted sm:col-span-2">
                 The new truck and driver go through the same document and licence check as an assignment.
               </p>

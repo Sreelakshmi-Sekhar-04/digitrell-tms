@@ -111,7 +111,7 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
       ) : (
         <DataTable
           label="Own price list"
-          cards
+          cards="compact"
           sort={table.sort}
           dir={table.dir}
           onSort={table.onSort}
@@ -131,26 +131,26 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
             const ui = RATE_STATUS_UI[r.status];
             return (
               <tr key={r.id} className={r.status === 'ACTIVE' || r.status === 'UPCOMING' ? '' : 'text-ink-muted'}>
-                <td className={td}>{r.shipper?.name ?? 'Any shipper'}</td>
-                <td className={`${td} whitespace-nowrap font-semibold`}>
+                <td data-slot="title" className={td}>{r.shipper?.name ?? 'Any shipper'}</td>
+                <td data-slot="main" className={`${td} whitespace-nowrap font-semibold`}>
                   {r.origin} → {r.destination}
                 </td>
-                <td className={`${td} whitespace-nowrap`} data-label="Truck type">{truckLabel(r.truckType)}</td>
-                <td className={`${td} ${num} font-semibold`} data-label="Rate">{rupees(r.rate)}</td>
-                <td className={`${td} whitespace-nowrap`} data-label="Band">
+                <td data-slot="fact" className={`${td} whitespace-nowrap`} data-label="Truck type">{truckLabel(r.truckType)}</td>
+                <td data-slot="fact" className={`${td} ${num} font-semibold`} data-label="Rate">{rupees(r.rate)}</td>
+                <td data-slot="fact" className={`${td} whitespace-nowrap`} data-label="Band">
                   ±{r.bandPct}%
                   <div className="text-xs text-ink-muted tabular">
                     {rupees(r.bandLow)} – {rupees(r.bandHigh)}
                   </div>
                 </td>
-                <td className={`${td} ${num}`} data-label="Margin">{r.marginPct != null ? `${r.marginPct}%` : '—'}</td>
-                <td className={`${td} whitespace-nowrap`} data-label="Valid">
+                <td data-slot="fact" className={`${td} ${num}`} data-label="Margin">{r.marginPct != null ? `${r.marginPct}%` : '—'}</td>
+                <td data-slot="fact" className={`${td} whitespace-nowrap`} data-label="Valid">
                   {prettyDate(r.validFrom)} – {prettyDate(r.validTo)}
                 </td>
-                <td className={td}>
+                <td data-slot="status" className={td}>
                   <Chip tone={ui.tone}>{ui.label}</Chip>
                 </td>
-                <td className={`${td} text-right`}>
+                <td data-slot="actions" className={`${td} text-right`}>
                   {canManage && (
                     <Button
                       size="sm"

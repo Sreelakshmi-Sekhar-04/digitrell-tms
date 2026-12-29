@@ -91,7 +91,7 @@ export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSig
       ) : (
         <DataTable
           label="Trucks"
-          cards
+          cards="compact"
           sort={table.sort}
           dir={table.dir}
           onSort={table.onSort}
@@ -117,18 +117,18 @@ export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSig
             const ui = TRUCK_STATUS_UI[t.status];
             return (
               <tr key={t.id} className={t.isActive ? '' : 'text-ink-muted'}>
-                <td className={td}>
+                <td data-slot="title" className={td}>
                   <div className={`${nowrap} font-semibold tabular`}>{t.number}</div>
                   <div className="text-xs text-ink-muted">{t.make || '—'}</div>
                 </td>
-                <td className={`${td} ${nowrap}`} data-label="Type">{truckLabel(t.truckType)}</td>
-                <td className={`${td} ${num}`} data-label="Capacity">{t.capacityKg ? `${t.capacityKg / 1000} t` : '—'}</td>
-                <td className={`${td} ${nowrap}`} data-label="Insurance">{docCell('insuranceExpiry')}</td>
-                <td className={`${td} ${nowrap}`} data-label="Fitness">{docCell('fitnessExpiry')}</td>
-                <td className={td} data-label="Next expiry">
+                <td data-slot="fact" className={`${td} ${nowrap}`} data-label="Type">{truckLabel(t.truckType)}</td>
+                <td data-slot="fact" className={`${td} ${num}`} data-label="Capacity">{t.capacityKg ? `${t.capacityKg / 1000} t` : '—'}</td>
+                <td data-slot="fact" className={`${td} ${nowrap}`} data-label="Insurance">{docCell('insuranceExpiry')}</td>
+                <td data-slot="fact" className={`${td} ${nowrap}`} data-label="Fitness">{docCell('fitnessExpiry')}</td>
+                <td data-slot="fact" className={td} data-label="Next expiry">
                   {t.nextExpiry ? `${t.nextExpiry.label} · ${prettyDate(t.nextExpiry.date)}` : '—'}
                 </td>
-                <td className={td}>
+                <td data-slot="main" className={td}>
                   <Chip tone={ui.tone}>{ui.label}</Chip>
                   <div className="mt-1 whitespace-nowrap text-xs text-ink-muted" data-testid="truck-papers">
                     {t.docs.filter((x) => x.file).length} of {t.docs.length} papers uploaded
@@ -137,7 +137,7 @@ export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSig
                     <div className="mt-1 text-xs text-ink-muted">{t.note}</div>
                   )}
                 </td>
-                <td className={`${td} text-right`}>
+                <td data-slot="actions" className={`${td} text-right`}>
                   {canManage && (
                     <Button size="sm" variant="ghost" onClick={() => setTarget(t)} aria-label={`Edit ${t.number}`}>
                       Edit

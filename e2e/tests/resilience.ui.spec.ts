@@ -56,6 +56,7 @@ test.describe('When the network or server fails', () => {
 test.describe('Keyboard only', () => {
   test('sign in, move through the menu and switch tabs without a mouse', async ({ page }) => {
     await page.goto('/login');
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible(); // the form renders after the page loads
     await page.keyboard.press('Tab');
     await expect(page.getByRole('textbox', { name: 'Work email' })).toBeFocused();
     await page.keyboard.type(USERS.shipperHead.email);

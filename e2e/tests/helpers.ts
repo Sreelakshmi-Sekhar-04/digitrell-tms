@@ -43,7 +43,7 @@ export const test = base.extend<{ consoleErrors: string[]; allowedConsole: RegEx
         // shown to the user by the app; the browser still logs the HTTP status, which is expected.
         if (/status of 40[0139]/.test(text)) return;
         if (allowedConsole?.test(text)) return;
-        errors.push(`console: ${text}`);
+        errors.push(`console: ${text} [${m.location().url}]`); // the URL says which resource failed
       });
       await use(errors);
       expect(errors, 'browser console errors').toEqual([]);

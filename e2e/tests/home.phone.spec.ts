@@ -16,21 +16,24 @@ test.describe('Home on a phone (390 × 844)', () => {
     await expect(exceptions.getByRole('table')).toHaveCount(0);
     await expect(exceptions.getByRole('listitem')).toHaveCount(home.exceptions!.items.length);
     await expect(exceptions.getByRole('link', { name: new RegExp(home.exceptions!.items[0]!.number) })).toBeVisible();
-    await expect(page.getByRole('link', { name: /^View AI Insights/ })).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'AI insights' }).getByRole('heading', { name: /^AI insights · \d+ open$/ })).toBeVisible();
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 
-  test('a tile opens its filtered list and the AI preview opens AI insights', async ({ page }) => {
-    await loginUi(page, USERS.shipperHead);
+  test('a tile opens its filtered list and an AI insight on Home opens its problem and fix', async ({ page }) => {
+    await loginUi(page, USERS.demoHead);
     await page.getByRole('group', { name: 'Today' }).getByRole('link', { name: /^Delayed \/ at risk/ }).click();
     await expect(page).toHaveURL(/\/shipments\?view=late$/);
     await expect(page.getByText('Showing: Delayed or at risk')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 
     await page.goto('/');
-    await page.getByRole('link', { name: /^View AI Insights/ }).click();
-    await expect(page).toHaveURL(/\/ai-insights$/);
+    const rail = page.getByRole('complementary', { name: 'AI insights' });
+    const first = rail.getByRole('button', { name: /\. Problem and fix$/ }).first();
+    const title = (await first.getByRole('heading', { level: 3 }).innerText()).trim();
+    await first.click();
+    await expect(page.getByRole('dialog')).toContainText(title);
   });
 
   test('empty Home fits the phone too', async ({ page }) => {

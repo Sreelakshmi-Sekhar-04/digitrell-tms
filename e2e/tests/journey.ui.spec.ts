@@ -39,8 +39,8 @@ test('end-to-end shipper journey: booking to paid and closed', async ({ page, re
   await tickContract(page, carrierA.name);
   await tickContract(page, carrierB.name);
   await page.getByRole('button', { name: 'Review and confirm' }).click();
-  await expect(page.getByText(carrierA.name)).toBeVisible();
-  await expect(page.getByText(carrierB.name)).toBeVisible();
+  await expect(page.getByText(carrierA.name, { exact: true })).toBeVisible();
+  await expect(page.getByText(carrierB.name, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Confirm and offer the shipment' }).click();
   await expect(page.getByRole('heading', { name: 'Offered to 2 carriers at the contract rate' })).toBeVisible();
   const tripId = page.url().split('/').pop()!;

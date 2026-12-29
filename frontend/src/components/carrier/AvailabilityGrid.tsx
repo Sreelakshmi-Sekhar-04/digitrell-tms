@@ -20,7 +20,7 @@ const CELL: Record<St, string> = {
   FREE: 'bg-surface text-ink-muted border-line',
   BUSY: 'bg-tone-danger-bg text-tone-danger-ink border-tone-danger-line font-semibold',
   BLOCKED: 'bg-tone-action-bg text-tone-action-ink border-tone-action-line font-semibold',
-  LEAVE: 'bg-[repeating-linear-gradient(135deg,#EEF0F0,#EEF0F0_5px,#E2E6E6_5px,#E2E6E6_10px)] text-ink-muted border-line opacity-70',
+  LEAVE: 'bg-[repeating-linear-gradient(135deg,theme(colors.hover),theme(colors.hover)_5px,theme(colors.line.DEFAULT)_5px,theme(colors.line.DEFAULT)_10px)] text-ink-muted border-line opacity-70',
   INACTIVE: 'bg-hover text-ink-muted border-line opacity-70',
 };
 const disabled = (s: St) => s === 'LEAVE' || s === 'INACTIVE';

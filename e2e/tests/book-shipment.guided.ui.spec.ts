@@ -35,6 +35,7 @@ test.describe('Book a shipment: naming', () => {
   test('the app says "Book a shipment" in the shortcuts, page, assistant and its first reply', async ({ page }) => {
     await loginUi(page, USERS.demoHead);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page).not.toHaveURL(/\/login/); // signed in before going on
     await page.goto('/shipments');
     await expect(page.getByRole('link', { name: '+ Book a shipment' })).toBeVisible();
     await page.getByRole('link', { name: '+ Book a shipment' }).click();

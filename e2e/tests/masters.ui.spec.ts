@@ -229,7 +229,7 @@ test.describe('Users and invites', () => {
 test.describe('Booking executive view', () => {
   test('carriers, rate cards, lanes and users are read-only; addresses can be added', async ({ page }) => {
     await openMasters(page, USERS.shipperExec);
-    await expect(page.getByText('Carriers, rate cards, lanes and users are managed by your logistics head.')).toBeVisible();
+    await expect(page.getByText('You can add and edit locations. Carriers, rate cards, capacity, lanes and users are managed by your logistics head.')).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Carriers' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('row', { name: /Kaveri Roadlines/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /^\+ Add/ })).toHaveCount(0);

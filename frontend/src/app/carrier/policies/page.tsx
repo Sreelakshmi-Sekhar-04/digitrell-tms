@@ -112,7 +112,7 @@ export default function CarrierPoliciesPage() {
             <div
               role="radiogroup"
               aria-label={`${a.name} autonomy`}
-              className="inline-flex flex-wrap overflow-hidden rounded-btn border border-line-strong bg-surface"
+              className="inline-flex max-w-full gap-0.5 rounded-btn border border-line bg-hover p-0.5"
             >
               {POLICY_LEVELS.map((label, lvl) => {
                 const on = form.autonomy[a.id] === lvl;
@@ -124,7 +124,7 @@ export default function CarrierPoliciesPage() {
                     aria-checked={on}
                     disabled={!canEdit}
                     onClick={() => setForm({ ...form, autonomy: { ...form.autonomy, [a.id]: lvl } })}
-                    className={`min-h-[34px] border-r border-line-strong px-3 touch:min-h-[44px] text-sm font-semibold last:border-r-0 disabled:cursor-not-allowed ${on ? 'bg-brand text-white' : 'text-ink-soft'}`}
+                    className={`min-h-[30px] rounded-md px-2.5 text-xs font-semibold disabled:cursor-not-allowed touch:min-h-[44px] ${on ? 'bg-surface text-brand-dark shadow-card' : 'text-ink-muted enabled:hover:text-ink'}`}
                   >
                     {label}
                   </button>

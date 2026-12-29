@@ -96,7 +96,7 @@ export function DriversTab({
       ) : (
         <DataTable
           label="Drivers"
-          cards
+          cards="compact"
           sort={table.sort}
           dir={table.dir}
           onSort={table.onSort}
@@ -114,13 +114,13 @@ export function DriversTab({
             const ui = DRIVER_STATUS_UI[x.status];
             return (
               <tr key={x.id} className={x.isActive ? '' : 'text-ink-muted'}>
-                <td className={td}>
+                <td data-slot="title" className={td}>
                   <div className="font-semibold">{x.name}</div>
                   <div className={`${nowrap} text-xs text-ink-muted`}>
                     <PhoneLink phone={x.phone} /> · {LANGUAGE_LABELS[x.language] ?? x.language}
                   </div>
                 </td>
-                <td className={td} data-label="Licence">
+                <td data-slot="fact" className={td} data-label="Licence">
                   <div>
                     <div className={`${nowrap} ${x.licenceState === 'EXPIRED' ? 'font-semibold text-tone-danger' : x.licenceState === 'EXPIRING' ? 'font-semibold text-tone-action' : ''}`}>
                       {x.licenceClass ?? '—'} · {x.licenceState === 'EXPIRED' ? 'Expired' : x.licenceState === 'EXPIRING' ? 'Expiring' : 'Valid to'}{' '}
@@ -129,19 +129,19 @@ export function DriversTab({
                     <div className="text-xs text-ink-muted tabular">{x.licenceNumber ?? 'Number missing'}</div>
                   </div>
                 </td>
-                <td className={td} data-label="UPI">
+                <td data-slot="fact" className={td} data-label="UPI">
                   <UpiCell x={x} />
                 </td>
-                <td className={`${td} ${nowrap}`} data-label="Current shipment">{x.currentTrip ?? '—'}</td>
-                <td className={td}>
+                <td data-slot="fact" className={`${td} ${nowrap}`} data-label="Current shipment">{x.currentTrip ?? '—'}</td>
+                <td data-slot="status" className={td}>
                   <Chip tone={ui.tone}>{ui.label}</Chip>
                   {x.status === 'BLOCKED' && <div className="mt-1 text-xs text-ink-muted">{x.note}</div>}
                   {x.onLeave && <div className="mt-1 text-xs text-ink-muted">On leave {x.onLeave}</div>}
                 </td>
-                <td className={td} data-label="App">
+                <td data-slot="fact" className={td} data-label="App">
                   <Chip tone={DRIVER_LOGIN_UI[x.login].tone}>{DRIVER_LOGIN_UI[x.login].label}</Chip>
                 </td>
-                <td className={`${td} text-right`}>
+                <td data-slot="actions" className={`${td} text-right`}>
                   {(canManage || canApproveUpi || canVerifyUpi) && (
                     <Button size="sm" variant="ghost" onClick={() => setTarget(x)} aria-label={`Open ${x.name}`}>
                       {canManage ? 'Edit' : 'Open'}

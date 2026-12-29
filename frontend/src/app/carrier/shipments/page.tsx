@@ -120,7 +120,7 @@ function LoadsInner() {
           ) : (
             <DataTable
               label="Shipments"
-              cards
+              cards="compact"
               sort={table.sort}
               dir={table.dir}
               onSort={table.onSort}
@@ -140,38 +140,43 @@ function LoadsInner() {
                 const action = loadAction(l, user);
                 return (
                   <tr key={l.id} data-testid="load-row" onClick={(e) => openRow(e, href)} className="cursor-pointer">
-                    <td className={td}>
-                      <span className="min-w-0 max-md:flex max-md:w-full max-md:flex-wrap max-md:items-center max-md:justify-between max-md:gap-x-3">
-                        <Link href={href} onClick={leaving} className={`${nowrap} font-semibold text-brand-dark underline-offset-2 hover:underline`}>
-                          {l.number}
-                        </Link>
-                        <span className="block text-xs text-ink-muted">{l.shipper}</span>
+                    <td data-slot="title" className={td}>
+                      <Link href={href} onClick={leaving} className={`${nowrap} font-semibold text-brand-dark underline-offset-2 hover:underline`}>
+                        {l.number}
+                      </Link>
+                      <span className="block text-xs text-ink-muted md:max-w-[9rem] md:truncate xl:max-w-[13rem]" title={l.shipper}>
+                        {l.shipper}
                       </span>
                     </td>
-                    <td className={`${td} font-semibold`}>
-                      {l.origin} → {l.destination}
+                    <td data-slot="main" className={`${td} font-semibold`}>
+                      <span className="block md:max-w-[10rem] md:truncate xl:max-w-[15rem]" title={`${l.origin} → ${l.destination}`}>
+                        {l.origin} → {l.destination}
+                      </span>
                     </td>
-                    <td className={td}>
+                    <td data-slot="fact" className={td}>
                       <span className="whitespace-nowrap max-md:hidden">{l.truckType}</span>
-                      <div className="text-xs text-ink-muted">
+                      <span
+                        className="block text-xs text-ink-muted md:max-w-[9rem] md:truncate xl:max-w-[14rem]"
+                        title={`${tonnes(l.weightTonnes)} · ${l.material}${l.oversized ? ' · Oversized' : ''}`}
+                      >
                         <span className="md:hidden">{l.truckType} · </span>
+                        {l.oversized && <span className="font-semibold text-tone-action">Oversized · </span>}
                         {tonnes(l.weightTonnes)} · {l.material}
-                        {l.oversized && <span className="font-semibold text-tone-action"> · Oversized</span>}
-                      </div>
+                      </span>
                     </td>
-                    <td className={`${td} ${nowrap}`} data-label="Pickup">
+                    <td data-slot="fact" className={`${td} ${nowrap}`} data-label="Pickup">
                       {dateShort(l.pickupDate)}
                     </td>
-                    <td className={td}>
+                    <td data-slot="status" className={td}>
                       <Chip tone={l.tone}>{l.label}</Chip>
                     </td>
-                    <td className={`${td} font-medium`}>{l.nextStep}</td>
-                    <td className={`${td} ${num} font-semibold`} data-label="Amount">
+                    <td data-slot="note" className={`${td} font-medium`}>{l.nextStep}</td>
+                    <td data-slot="fact" className={`${td} ${num} font-semibold`} data-label="Amount">
                       {l.amount != null ? rupees(l.amount) : '—'}
                     </td>
-                    <td className={`${td} ${nowrap} md:text-right`}>
+                    <td data-slot="actions" className={`${td} ${nowrap} md:text-right`}>
                       {action && (
-                        <LinkButton size="sm" variant="secondary" href={href} onClick={leaving} className="max-md:w-full">
+                        <LinkButton size="sm" variant="secondary" href={href} onClick={leaving}>
                           {action}
                         </LinkButton>
                       )}

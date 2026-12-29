@@ -7,6 +7,7 @@ import { materialLrLine } from '@/utils/booking.utils';
 import { consignmentLine } from '@/utils/lr.utils';
 import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
+import { FactList, Fact } from '@/components/ui/FactList';
 import { PhoneLink } from '@/components/carrier/PhoneLink';
 
 /** Pickup, drop, date, load and freight facts of a load. */
@@ -15,24 +16,17 @@ export function LoadDetailsCard({ load: l }: { load: LoadDetail }) {
   const x = l.execution;
   return (
     <Card className="p-4">
-      <h2 className="mb-3 text-base font-semibold">Details</h2>
-      <dl className="grid grid-cols-[92px_minmax(0,1fr)] gap-x-3 break-words gap-y-2 text-sm">
-        <dt className="text-ink-muted">{l.pickup?.party ? 'Consignor' : 'Pickup'}</dt>
-        <dd>{l.pickup ? <PartyBlock place={l.pickup} party={l.pickup.party} /> : '—'}</dd>
-        <dt className="text-ink-muted">{l.drop?.party ? 'Consignee' : 'Delivery'}</dt>
-        <dd>{l.drop ? <PartyBlock place={l.drop} party={l.drop.party} /> : '—'}</dd>
-        <dt className="text-ink-muted">Pickup date</dt>
-        <dd>{dateShort(l.pickupDate)}</dd>
+      <h2 className="mb-3 text-lg font-semibold">Details</h2>
+      <FactList columns={2}>
+        <Fact label={l.pickup?.party ? 'Consignor' : 'Pickup'} className="col-span-2">{l.pickup ? <PartyBlock place={l.pickup} party={l.pickup.party} /> : '—'}</Fact>
+        <Fact label={l.drop?.party ? 'Consignee' : 'Delivery'} className="col-span-2">{l.drop ? <PartyBlock place={l.drop} party={l.drop.party} /> : '—'}</Fact>
+        <Fact label="Pickup date">{dateShort(l.pickupDate)}</Fact>
         {l.reportingAt && (
-          <>
-            <dt className="text-ink-muted">Reporting time</dt>
-            <dd>
-              {dateShort(l.reportingAt)}, {timeIST(l.reportingAt)}
-            </dd>
-          </>
+          <Fact label="Reporting time">
+            {dateShort(l.reportingAt)}, {timeIST(l.reportingAt)}
+          </Fact>
         )}
-        <dt className="text-ink-muted">Load</dt>
-        <dd>
+        <Fact label="Load" className="col-span-2">
           {tonnes(l.weightTonnes)}
           {l.materials.length === 0 && <> · {l.material}</>}
           {l.materials.map((m, i) => (
@@ -51,50 +45,34 @@ export function LoadDetailsCard({ load: l }: { load: LoadDetail }) {
               <Chip tone="action">Oversized / dimension-sensitive</Chip>
             </div>
           )}
-        </dd>
-        <dt className="text-ink-muted">Truck type</dt>
-        <dd>{truckLabel(l.truckType)}</dd>
+        </Fact>
+        <Fact label="Truck type">{truckLabel(l.truckType)}</Fact>
         {l.bodyType && (
-          <>
-            <dt className="text-ink-muted">Body type</dt>
-            <dd>{l.bodyType}</dd>
-          </>
+          <Fact label="Body type">{l.bodyType}</Fact>
         )}
         {x?.awardedAmount != null && (
-          <>
-            <dt className="text-ink-muted">Freight</dt>
-            <dd className="font-semibold">{rupees(x.awardedAmount)}</dd>
-          </>
+          <Fact label="Freight"><span className="font-semibold">{rupees(x.awardedAmount)}</span></Fact>
         )}
         {l.materials.some((m) => materialLrLine(m)) && (
-          <>
-            <dt className="text-ink-muted">Invoices</dt>
-            <dd>
-              {l.materials.map((m, i) =>
-                materialLrLine(m) ? (
-                  <div key={i}>
-                    {m.name}: {materialLrLine(m)}
-                  </div>
-                ) : null,
-              )}
-            </dd>
-          </>
+          <Fact label="Invoices" className="col-span-2">
+            {l.materials.map((m, i) =>
+              materialLrLine(m) ? (
+                <div key={i}>
+                  {m.name}: {materialLrLine(m)}
+                </div>
+              ) : null,
+            )}
+          </Fact>
         )}
         {x?.consignment && (
-          <>
-            <dt className="text-ink-muted">LR terms</dt>
-            <dd>{consignmentLine(x?.consignment)}</dd>
-          </>
+          <Fact label="LR terms" className="col-span-2">{consignmentLine(x?.consignment)}</Fact>
         )}
         {x?.receiverContact && (
-          <>
-            <dt className="text-ink-muted">Receiver</dt>
-            <dd>
-              <PhoneLink phone={x.receiverContact} />
-            </dd>
-          </>
+          <Fact label="Receiver">
+            <PhoneLink phone={x.receiverContact} />
+          </Fact>
         )}
-      </dl>
+      </FactList>
     </Card>
   );
 }

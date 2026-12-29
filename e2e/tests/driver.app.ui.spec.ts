@@ -3,7 +3,7 @@ import { type APIRequestContext, type Page } from '@playwright/test';
 import { API_URL } from '../test-env';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
 import { awardedTrip, refs, setPolicy, shipperHead } from './trips.helpers';
-import { deliveryCode, freshFleet } from './lr.helpers';
+import { deliveryCode, freshFleet, recordEwayBill } from './lr.helpers';
 
 // The driver's side on a 360 px phone: sign-in through the invite, My trips, the trip screen and the guided chat.
 test.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, allowedConsole: /status of 404/ }); // 404 = a trip that is not yours
@@ -51,8 +51,12 @@ async function assign(request: APIRequestContext, d: { truck: { id: string }; dr
   return trip;
 }
 
-const issueLr = async (request: APIRequestContext, tripId: string) =>
-  expect((await (await asUser(request, USERS.carrier)).post(`/carrier/loads/${tripId}/lr`, { ewayBill: '123456789012' })).status()).toBe(200);
+/** The carrier records the e-way bill and issues the LR; returns the bill's number. */
+const issueLr = async (request: APIRequestContext, tripId: string) => {
+  const ewayBill = await recordEwayBill(request, tripId);
+  expect((await (await asUser(request, USERS.carrier)).post(`/carrier/loads/${tripId}/lr`, {})).status()).toBe(200);
+  return ewayBill;
+};
 
 async function signIn(page: Page, typed: string, password = PASSWORD) {
   await page.goto('/driver/login');
@@ -133,9 +137,9 @@ test.describe('Driver app (phone)', () => {
     expect(told.map((n) => n.kind)).toContain('DRIVER_ACKNOWLEDGED');
 
     // The carrier issues the LR: the LR and e-way bill show, and Reached pickup is the only step.
-    await issueLr(request, trip.id);
+    const ewayBill = await issueLr(request, trip.id);
     await page.reload();
-    await expect(page.getByText('123456789012')).toBeVisible();
+    await expect(page.getByText(ewayBill)).toBeVisible();
     await expect(page.getByText(/^KRL|LR number/).first()).toBeVisible();
     await expect(page.getByTestId('step-reachedPickup').filter({ visible: true })).toBeVisible();
     for (const s of ['loaded', 'reachedDrop', 'delivered', 'pod']) await expect(page.getByTestId(`step-${s}`).filter({ visible: true })).toHaveCount(0);
