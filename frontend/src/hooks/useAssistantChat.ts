@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, apiStream } from '@/lib/api';
 import { parseSse } from '@/utils/sse.utils';
 import { streamChatError, toChatError } from '@/utils/assistant.utils';
+import { chatBody, isShipmentChatMessage, keepShipmentChats, mergeLoaded } from '@/utils/assistant-chats.utils';
+import { GENERAL_KEY, assignGroupKeys } from '@/utils/assistant-groups.utils';
 import type {
   AssistantAction,
   AssistantConversation,
@@ -35,6 +37,12 @@ export function useAssistantChat(carrier = false) {
   const [historyError, setHistoryError] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const convRef = useRef<string | null>(null);
+  // The chat the user is acting in (a group key); null in the Timeline. What is sent or added then belongs to it.
+  const scopeRef = useRef<string | null>(null);
+  const setScope = useCallback((key: string | null) => {
+    scopeRef.current = key;
+  }, []);
+  const scopeBody = useCallback(() => chatBody(scopeRef.current), []);
   // Bumped by New chat and by opening a past chat: anything that started before it belongs to the old conversation.
   const epochRef = useRef(0);
   const [epoch, setEpoch] = useState(0);
@@ -52,6 +60,30 @@ export function useAssistantChat(carrier = false) {
     abortRef.current?.abort();
     abortRef.current = null;
   }, []);
+  // Bumped by New chat and by opening a past chat: an answer that names the old conversation no longer switches to it.
+  const genRef = useRef(0);
+  const [gen, setGen] = useState(0);
+  const renew = useCallback(() => {
+    genRef.current += 1;
+    setGen(genRef.current);
+    return genRef.current;
+  }, []);
+  const messagesRef = useRef<ChatMessage[]>([]);
+  messagesRef.current = messages;
+  /** For a request made now: has New chat or a past chat dropped it since? A shipment chat's request never is. */
+  const ticket = useCallback(() => {
+    const asked = genRef.current;
+    const inShipment = !!scopeRef.current && scopeRef.current !== GENERAL_KEY;
+    return () => !inShipment && genRef.current !== asked;
+  }, []);
+  /** Stops the reply in progress, unless it is being written in a shipment's chat (that one carries on). */
+  const stopForNewChat = useCallback(() => {
+    const writing = [...messagesRef.current].reverse().find((m) => m.status === 'streaming' && m.id.startsWith('a-'));
+    if (abortRef.current && writing && isShipmentChatMessage(messagesRef.current, writing.id)) return;
+    abort();
+    setStreaming(false);
+    setStatusLine(null);
+  }, [abort]);
 
   useEffect(() => abort, [abort]);
 
@@ -62,10 +94,14 @@ export function useAssistantChat(carrier = false) {
       const ac = new AbortController();
       abortRef.current = ac;
       const replyId = localId('a');
+      const sentIn = genRef.current;
+      const where = scopeRef.current;
+      const inChat = where ? { chatKey: where } : {};
+      const body = chatBody(where);
       setMessages((all) => [
         ...all,
-        { id: localId('u'), role: 'user', content: text, status: 'done', trips: [], attachments: files, at: new Date().toISOString(), ...(source ? { source } : {}), ...(opts?.hidden ? { hidden: true } : {}) },
-        { id: replyId, role: 'assistant', content: '', status: 'streaming', trips: [], at: new Date().toISOString() },
+        { id: localId('u'), role: 'user', content: text, status: 'done', trips: [], attachments: files, at: new Date().toISOString(), ...inChat, ...(source ? { source } : {}), ...(opts?.hidden ? { hidden: true } : {}) },
+        { id: replyId, role: 'assistant', content: '', status: 'streaming', trips: [], at: new Date().toISOString(), ...inChat },
       ]);
       setStreaming(true);
       setStatusLine(null);
@@ -78,7 +114,7 @@ export function useAssistantChat(carrier = false) {
       try {
         const res = await apiStream(
           '/assistant/messages/stream',
-          { message: text, ...(source ? { source } : {}), ...(files.length ? { attachmentIds: files.map((f) => f.id) } : {}), ...(convRef.current ? { conversationId: convRef.current } : {}) },
+          { message: text, ...body, ...(source ? { source } : {}), ...(files.length ? { attachmentIds: files.map((f) => f.id) } : {}), ...(convRef.current ? { conversationId: convRef.current } : {}) },
           ac.signal,
         );
         if (!res.body) throw new Error('no body');
@@ -95,6 +131,8 @@ export function useAssistantChat(carrier = false) {
             // New chat or another chat was opened while this reply streamed: it must not touch the new conversation.
             if (ac.signal.aborted) break;
             if (ev.event === 'conversation') {
+              patchLast(replyId, () => ({ conversationId: ev.data.conversationId }));
+              if (genRef.current !== sentIn) continue;
               convRef.current = ev.data.conversationId;
               setConversationId(ev.data.conversationId);
             } else if (ev.event === 'tool') {
@@ -138,6 +176,7 @@ export function useAssistantChat(carrier = false) {
     if (abortRef.current) return;
     const lastUser = [...messages].reverse().find((m) => m.role === 'user');
     if (!lastUser) return;
+    scopeRef.current = lastUser.chatKey ?? null;
     setMessages((all) => all.slice(0, all.length - 2));
     void send(lastUser.content, lastUser.attachments ?? [], lastUser.source, lastUser.hidden ? { hidden: true } : undefined);
   }, [messages, send]);
@@ -149,15 +188,27 @@ export function useAssistantChat(carrier = false) {
     return last?.status === 'error' && prev?.role === 'user' && !prev.hidden ? prev.content : null;
   })();
 
-  const newChat = useCallback(() => {
+  /**
+   * `keepShipments`: the shipment chats stay, with what is being written and waited for in them. Without it (another
+   * user, a signed-out tab) everything goes.
+   */
+  const newChat = useCallback((keepShipments = false) => {
+    renew();
+    const was = convRef.current;
+    convRef.current = null;
+    scopeRef.current = null;
+    setConversationId(null);
+    if (keepShipments) {
+      stopForNewChat();
+      setMessages((all) => keepShipmentChats(all, was));
+      return;
+    }
     bump();
     abort();
-    convRef.current = null;
-    setConversationId(null);
     setMessages([]);
     setStreaming(false);
     setStatusLine(null);
-  }, [abort, bump]);
+  }, [abort, bump, renew, stopForNewChat]);
 
   const loadHistory = useCallback(async () => {
     setHistoryError(false);
@@ -175,13 +226,12 @@ export function useAssistantChat(carrier = false) {
    */
   const openConversation = useCallback(
     async (id: string, decorate?: (loaded: ChatMessage[]) => ChatMessage[]): Promise<boolean | null> => {
-      const mine = bump();
-      abort();
-      setStreaming(false);
-      setStatusLine(null);
+      const mine = renew();
+      stopForNewChat();
+      const was = convRef.current;
       try {
         const r = await api<ConversationDetailResponse>(`/assistant/conversations/${encodeURIComponent(id)}`);
-        if (epochRef.current !== mine) return null;
+        if (genRef.current !== mine) return null;
         convRef.current = r.conversation.id;
         setConversationId(r.conversation.id);
         // The server does not store which shipments a reply named. A booking card knows its own, and the plain
@@ -193,15 +243,16 @@ export function useAssistantChat(carrier = false) {
           if (tripId && tripNumber)
             booked = { id: tripId, number: tripNumber, href: `${carrier ? '/carrier' : ''}/shipments/${encodeURIComponent(tripId)}` };
           const named: TripRef | null = booked && m.content.includes((booked as TripRef).number) ? booked : null;
-          return { id: m.id, role: m.role, content: m.content, status: 'done', trips: named ? [named] : [], action: m.action ?? null, suggestions: m.suggestions, at: m.createdAt, ...(m.tripId !== undefined ? { tripId: m.tripId } : {}), ...(m.trip ? { trip: m.trip } : {}) };
+          return { id: m.id, role: m.role, content: m.content, status: 'done', trips: named ? [named] : [], action: m.action ?? null, suggestions: m.suggestions, at: m.createdAt, ...(m.tripId !== undefined ? { tripId: m.tripId } : {}), ...(m.trip ? { trip: m.trip } : {}), ...(m.general ? { chatKey: GENERAL_KEY } : {}) };
         });
-        setMessages(decorate ? decorate(loaded) : loaded);
+        const past = decorate ? decorate(loaded) : loaded;
+        setMessages((all) => mergeLoaded(keepShipmentChats(all, was), past));
         return true;
       } catch {
-        return epochRef.current === mine ? false : null;
+        return genRef.current === mine ? false : null;
       }
     },
-    [abort, bump, carrier],
+    [renew, stopForNewChat, carrier],
   );
 
   /** Puts back a chat saved before a page refresh: its messages and the conversation it continues. */
@@ -211,8 +262,15 @@ export function useAssistantChat(carrier = false) {
     setMessages(items);
   }, []);
 
-  /** Adds messages made in the browser (guided steps) to the open chat. */
-  const appendLocal = useCallback((items: ChatMessage[]) => setMessages((all) => [...all, ...items]), []);
+  /**
+   * Adds messages made in the browser (guided steps) to the chat being acted in. `background`: a notice or greeting
+   * nobody asked for in that chat, so it is grouped by what it is about.
+   */
+  const appendLocal = useCallback((items: ChatMessage[], opts?: { background?: boolean }) => {
+    const where = opts?.background ? null : scopeRef.current;
+    const added = where ? items.map((m) => (m.chatKey ? m : { ...m, chatKey: where })) : items;
+    setMessages((all) => [...all, ...added]);
+  }, []);
 
   /** Updates one message by its id (a guided step that finished loading). */
   const patchMessage = useCallback(
@@ -220,8 +278,9 @@ export function useAssistantChat(carrier = false) {
     [patchLast],
   );
 
-  /** A guided booking opened a conversation on the server: later messages continue it. */
-  const adoptConversation = useCallback((id: string) => {
+  /** A guided booking opened a conversation on the server: later messages continue it (unless it was asked before New chat). */
+  const adoptConversation = useCallback((id: string, askedIn?: number) => {
+    if (askedIn !== undefined && askedIn !== genRef.current) return;
     convRef.current = id;
     setConversationId(id);
   }, []);
@@ -233,16 +292,26 @@ export function useAssistantChat(carrier = false) {
     );
   }, []);
 
-  // A newer waiting card replaces an older one: the server cancels the older, so it stops offering Confirm here too.
+  // A newer waiting card replaces an older one of the same chat (and an older booking card anywhere): the server
+  // cancels the older, so it stops offering Confirm here too.
   useEffect(() => {
-    let newest = -1;
-    messages.forEach((m, i) => {
-      if (m.action?.status === 'PENDING') newest = i;
-    });
-    if (newest < 0 || !messages.some((m, i) => i < newest && m.action?.status === 'PENDING')) return;
-    setMessages((all) =>
-      all.map((m, i) => (i < newest && m.action?.status === 'PENDING' ? { ...m, action: { ...m.action!, status: 'CANCELLED' } } : m)),
-    );
+    const waiting = messages.filter((m) => m.action?.status === 'PENDING');
+    if (waiting.length < 2) return;
+    const keys = assignGroupKeys(messages);
+    const chats = new Set<string>();
+    let booking = false;
+    const old = new Set<string>();
+    for (const m of [...waiting].reverse()) {
+      // A Timeline reply still streaming does not know its shipment yet.
+      if (!m.chatKey && m.status === 'streaming') continue;
+      const key = keys.get(m.id) ?? GENERAL_KEY;
+      const isBooking = m.action!.kind === 'CREATE_BOOKING';
+      if (chats.has(key) || (isBooking && booking)) old.add(m.id);
+      chats.add(key);
+      booking ||= isBooking;
+    }
+    if (!old.size) return;
+    setMessages((all) => all.map((m) => (old.has(m.id) && m.action ? { ...m, action: { ...m.action, status: 'CANCELLED' } } : m)));
   }, [messages]);
 
   /** Switches sourcing mode: the old card is marked replaced, the reply and new card are appended. Throws on failure. */
@@ -251,17 +320,21 @@ export function useAssistantChat(carrier = false) {
       method: 'POST',
       json: { mode },
     });
-    setMessages((all) => [
-      ...all.map((m) => (m.action?.id === actionId ? { ...m, action: { ...m.action, status: 'CANCELLED', superseded: true } as AssistantAction } : m)),
-      { id: localId('a'), role: 'assistant', content: r.message, status: 'done', trips: [], action: r.action, at: new Date().toISOString() },
-    ]);
+    setMessages((all) => {
+      // The new card is in the old one's chat.
+      const where = all.find((m) => m.action?.id === actionId)?.chatKey;
+      return [
+        ...all.map((m) => (m.action?.id === actionId ? { ...m, action: { ...m.action, status: 'CANCELLED', superseded: true } as AssistantAction } : m)),
+        { id: localId('a'), role: 'assistant', content: r.message, status: 'done', trips: [], action: r.action, at: new Date().toISOString(), ...(where ? { chatKey: where } : {}) },
+      ];
+    });
   }, []);
 
   /** Reloads the stored state of cards after a 409 "already done". */
   /** True when the card `actionId` was reloaded and is no longer waiting (its result is shown). */
   const refreshActions = useCallback(
     async (actionId?: string) => {
-      const id = convRef.current;
+      const id = messagesRef.current.find((m) => m.action?.id === actionId)?.conversationId ?? convRef.current;
       if (!id) return false;
       try {
         const r = await api<ConversationDetailResponse>(`/assistant/conversations/${encodeURIComponent(id)}`);
@@ -280,6 +353,8 @@ export function useAssistantChat(carrier = false) {
   );
 
   return {
+    setScope,
+    scopeBody,
     restoreState,
     appendLocal,
     patchMessage,
@@ -290,6 +365,9 @@ export function useAssistantChat(carrier = false) {
     messages,
     epoch,
     epochRef,
+    gen,
+    genRef,
+    ticket,
     conversationId,
     streaming,
     statusLine,

@@ -13,6 +13,8 @@ export interface ActionSelectOption {
   id: string;
   name: string;
   detail: string;
+  /** Contract booking: room left with this carrier, e.g. "12 of 40 left this month". */
+  left?: string;
   note?: string;
   warn?: boolean;
   selected: boolean;
@@ -22,6 +24,8 @@ export interface ActionSelect {
   key: 'carriers';
   label: string;
   min: 1;
+  /** Exactly one may be chosen (a contract enquiry goes to one carrier). */
+  single?: boolean;
   options: ActionSelectOption[];
 }
 
@@ -43,7 +47,7 @@ export interface AssistantAction {
   /** Booking cards also keep the new trip. */
   tripId?: string;
   tripNumber?: string;
-  result?: { message?: string; href?: string; tripId?: string; tripNumber?: string } | null;
+  result?: { message?: string; href?: string; tripId?: string; tripNumber?: string; swapped?: boolean } | null;
 }
 
 export interface AttachmentRef {
@@ -80,6 +84,10 @@ export interface AssistantFormField {
   isDefault?: boolean;
   /** Pickup and drop: up to 3 recent addresses (a subset of options), shown as one-tap chips. */
   recentOptions?: string[];
+  /** An optional answer of an action form that is asked on its own, not grouped under Add details. */
+  each?: boolean;
+  /** Asked only when the field with this key holds an amount above 0 (who pays an extra cost). */
+  askIf?: string;
   /** Truck type: option -> capacity text, e.g. "15–18 T". */
   optionHints?: Record<string, string>;
   /** How the chat asks for this answer, as one short question. Absent: worded from the label. */
@@ -102,9 +110,15 @@ export interface BookingCarriers {
     rate: number;
     transitDays: number | null;
     onTimePct: number | null;
+    /** This shipper's own record: "80% on time (4 of 5)" or "No history with you yet". */
+    onTimeText?: string;
     recommended: boolean;
     reason: string | null;
     overBudget: boolean;
+    /** Room left with this carrier ("12 of 40 left this month"), when it has a limit. */
+    left?: string | null;
+    /** Most serious warning from this shipper's own history with the carrier. */
+    warning?: string | null;
   }[];
   broadcast: { count: number; notJoined: number };
   defaultWindowHours: number;
@@ -154,7 +168,23 @@ export type CarrierLoadView =
   | 'lr';
 
 /** Small forms the carrier chat asks before preparing an action (each maps to one server action). */
-export type CarrierFormKind = 'decline' | 'loaded' | 'location' | 'delivered' | 'problem' | 'pod' | 'invoice' | 'dispute' | 'lr';
+export type CarrierFormKind = 'decline' | 'location' | 'delivered' | 'problem' | 'resume' | 'pod' | 'invoice' | 'dispute' | 'lr';
+
+/** One document of a shipment, as the chat lists it: View opens it, Download saves it. Only this user's own (the API checks again). */
+export interface ChatDoc {
+  key: string;
+  /** "LR STC-LR-06079", "POD photo", "Invoice INV-12". */
+  label: string;
+  /** A second line: valid until, void and replaced by, amount. */
+  sub?: string;
+  void?: boolean;
+  /** API path of the file; absent = a number only (an e-way bill), nothing to open. */
+  path?: string;
+  /** The file is a page (the LR, the invoice) and not a stored photo. */
+  html?: boolean;
+  /** Download name without a type, e.g. "LR-STC-LR-06079"; the type comes from the file. */
+  filename: string;
+}
 
 /** What a click in the guided (click-first) chat asks for. Each one maps to an existing page or API. */
 export type GuideIntent =
@@ -164,6 +194,8 @@ export type GuideIntent =
   | { kind: 'search'; q: string }
   | { kind: 'shipment'; id: string }
   | { kind: 'shipments' }
+  /** The documents of one shipment (by id, or by number to look up); `only` shows one kind (a typed "show LR for SH-1"). */
+  | { kind: 'docs'; id?: string; q?: string; only?: 'LR' | 'POD' | 'INVOICE' | 'EWAY' | 'PHOTO' }
   | { kind: 'shipmentList'; label: string; tab?: string; view?: string; from?: 'shipments' | 'exceptions' | 'bookings' }
   | { kind: 'exceptions' }
   | { kind: 'bookings' }
@@ -196,6 +228,8 @@ export type GuideIntent =
   | { kind: 'cLoad'; id: string }
   | { kind: 'cAssign'; id: string; truck?: string; direct?: boolean }
   | { kind: 'cForm'; id: string; form: CarrierFormKind; claim?: string }
+  /** A shipment on hold: the steps of proposing a fix (its kind, then for a swap the truck and driver). */
+  | { kind: 'cFix'; id: string; fix?: string; truck?: string; driver?: string }
   /** Prepares a carrier action as a card (nothing changes until Confirm). */
   | { kind: 'cPrepare'; action: GuideAction; label: string }
   | { kind: 'cAdvances'; id: string }
@@ -208,6 +242,8 @@ export type GuideIntent =
   | { kind: 'nAssignStep'; id: string }
   | { kind: 'nAssign'; id: string; truckId: string; driverId: string }
   | { kind: 'nLater' }
+  /** Makes a driver app link for the driver of load `id`. */
+  | { kind: 'nInvite'; id: string; driverId: string; name: string }
   /** "Show all (22)" of a grouped update: the full list replaces the short one in place. */
   | { kind: 'expand'; msg: string; content: string; guide: GuideBlock };
 
@@ -270,8 +306,12 @@ export interface GuideBlock {
   visible?: number;
   /** The choices for the next step. */
   options?: GuideOption[];
+  /** A one-time driver app link with Copy. Kept on screen only: never saved with the chat (assistant-persist.utils). */
+  invite?: { url: string; again: GuideOption };
   records?: GuideRecord[];
   detail?: GuideDetail;
+  /** Documents with View and Download (the message shows them even after the chat has moved on). */
+  docs?: ChatDoc[];
   /** Buttons that open an existing page (the panel closes). */
   links?: { label: string; href: string; primary?: boolean }[];
   /** An open search: typed text in the composer is the search term. */
@@ -291,6 +331,8 @@ export interface GuideBlock {
 }
 
 export interface AssistantMessageRecord {
+  /** Typed in the General chat: it stays there. */
+  general?: boolean;
   action?: AssistantAction | null;
   /** Up to 4 short next messages the user can tap (absent on older backends). */
   suggestions?: string[];
@@ -382,6 +424,12 @@ export interface ChatMessage {
   changeIntent?: GuideIntent;
   /** A failed guided reply: the step to run again on Retry. */
   retryIntent?: GuideIntent;
+  /** The chat of the "By shipment" view it was written in (a group key); unset = grouped by what it is about. */
+  chatKey?: string;
+  /** Kept for its shipment's chat after New chat: not part of the Timeline or General any more. */
+  archived?: boolean;
+  /** The conversation a kept message was said in (a card is refreshed from it). */
+  conversationId?: string;
 }
 
 /** One value of the booking summary that can be changed in the card itself. */

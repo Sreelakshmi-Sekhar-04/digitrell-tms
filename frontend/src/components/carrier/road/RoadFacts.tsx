@@ -2,13 +2,17 @@ import { prettyPhone } from '@/utils/format.utils';
 import { dateTimeIST } from '@/utils/date.utils';
 import type { LoadDetail } from '@/types/carrier.types';
 
-/** ETA, last location, truck and driver of a trip on the road. */
+/** Delivery time, reported arrival, last location, truck and driver of a trip on the road. */
 export function RoadFacts({ load }: { load: LoadDetail }) {
   const x = load.execution!;
   return (
     <div className="grid grid-cols-2 gap-3 text-sm">
-      <div>
-        <div className="text-xs text-ink-muted">ETA at drop</div>
+      <div data-testid="road-deliver-by">
+        <div className="text-xs text-ink-muted">Deliver by</div>
+        <div className="text-lg font-bold">{load.expectedDeliveryAt ? dateTimeIST(load.expectedDeliveryAt) : '—'}</div>
+      </div>
+      <div data-testid="road-arrival">
+        <div className="text-xs text-ink-muted">Reported arrival</div>
         <div className="text-lg font-bold">{x.eta ? dateTimeIST(x.eta) : '—'}</div>
       </div>
       <div>

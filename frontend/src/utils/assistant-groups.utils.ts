@@ -103,6 +103,7 @@ export function assignGroupKeys(raw: ChatMessage[]): Map<string, string> {
   const { idByNumber } = collectTrips(messages);
   const out = new Map<string, string>();
   const own = (m: ChatMessage): string | null => {
+    if (m.chatKey) return m.chatKey; // written in that chat: it stays there
     if (m.keepLive === 'group') return null; // what is left of a split batch
     if (m.tripId) return tripKey(m.tripId);
     const aId = m.action?.result?.tripId ?? m.action?.tripId;
@@ -189,3 +190,46 @@ export function visibleGroups(groups: MessageGroup[], q: string): MessageGroup[]
   return groups.filter((g) => g.messages.length > 0 && matchesSearch(g, q));
 }
 
+
+// ---- Day sections (India time) ----
+const IST = { timeZone: 'Asia/Kolkata' } as const;
+/** "2026-12-22" in India time; '' for a missing or bad time. */
+export function istDayKey(iso: string | null | undefined): string {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(+d) ? d.toLocaleDateString('en-CA', IST) : '';
+}
+/** "Today", "Yesterday", else "20 Dec" (India time); "Earlier" without a time. */
+export function dayHeading(iso: string | null | undefined, now: Date = new Date()): string {
+  const key = istDayKey(iso);
+  if (!key) return 'Earlier';
+  const today = istDayKey(now.toISOString());
+  if (key === today) return 'Today';
+  if (key === istDayKey(new Date(+now - 86_400_000).toISOString())) return 'Yesterday';
+  return new Date(iso!).toLocaleDateString('en-GB', { ...IST, day: 'numeric', month: 'short' });
+}
+/** The heading to show before message `iso` when the one before it (`prevIso`) was on another day (or there is none). */
+export function dayDivider(prevIso: string | null | undefined, iso: string | null | undefined, now: Date = new Date()): string | null {
+  const k = istDayKey(iso);
+  return k && k !== istDayKey(prevIso) ? dayHeading(iso, now) : null;
+}
+
+export interface GroupSection {
+  /** The day (India time), '' for groups without a time. */
+  day: string;
+  heading: string;
+  groups: MessageGroup[];
+}
+/**
+ * The groups under day headings by each group's latest message, newest day first. Inside a day: needs-action first,
+ * then the newest. General sits in the day of its own latest message like any other group.
+ */
+export function sectionGroups(groups: MessageGroup[], now: Date = new Date()): GroupSection[] {
+  const by = new Map<string, MessageGroup[]>();
+  for (const g of groups) by.set(istDayKey(g.lastAt), [...(by.get(istDayKey(g.lastAt)) ?? []), g]);
+  return [...by.keys()]
+    .sort((a, b) => (a === '' ? 1 : b === '' ? -1 : b.localeCompare(a)))
+    .map((day) => {
+      const gs = by.get(day)!;
+      return { day, heading: dayHeading(gs[0]!.lastAt, now), groups: sortGroups(gs) };
+    });
+}

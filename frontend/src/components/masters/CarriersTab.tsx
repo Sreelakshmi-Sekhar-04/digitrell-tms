@@ -82,7 +82,7 @@ export function CarriersTab({
         : Object.fromEntries(Object.entries(form).filter(([k, v]) => v !== initial[k as keyof CarrierForm]));
     try {
       const isNew = editing === 'new';
-      const res = await api<{ carrier: Carrier; alreadyOnDigitRell?: boolean }>(
+      const res = await api<{ carrier: Carrier; alreadyOnDigitRell?: boolean; notice?: string }>(
         isNew ? '/carriers' : `/carriers/${current!.id}`,
         { method: isNew ? 'POST' : 'PATCH', json: body },
       );
@@ -92,7 +92,7 @@ export function CarriersTab({
               tone: 'success',
               title: `${res.carrier.name} added.`,
               text: res.alreadyOnDigitRell
-                ? 'They were already registered, so their details are kept. Add their rate card and approve them on lanes.'
+                ? (res.notice ?? 'They were already registered, so their details are kept. Add their rate card and approve them on lanes.')
                 : 'Next: add their rate card and approve them on lanes.',
             }
           : { tone: 'success', title: 'Carrier saved.' },
@@ -364,6 +364,16 @@ export function CarriersTab({
             maxLength={10}
           />
         </div>
+        <TextField
+          label="Shipments per month"
+          optional
+          inputMode="numeric"
+          value={form.monthlyShipmentLimit}
+          onChange={(e) => set('monthlyShipmentLimit', e.target.value.replace(/\D/g, ''))}
+          error={errors.monthlyShipmentLimit}
+          placeholder="e.g. 40"
+          help="The most shipments you will give this carrier in a calendar month, across all routes. Leave empty for no limit. Shown when you book; never shown to the carrier."
+        />
         <TextField
           label="Internal note"
           optional

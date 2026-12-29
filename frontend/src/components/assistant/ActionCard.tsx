@@ -165,7 +165,12 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, o
             // One pickup line for the day and time, e.g. "Pickup time: Sat, 19 Dec, 9:00 am".
             const when = booking && l.label === 'Pickup date';
             const shownLabel = when ? 'Pickup time' : l.label;
-            const shownValue = when ? pickupWhen(l.value.replace(/\s*\(default time\)\s*$/, '')) : readable(l.value);
+            const delivery = booking && l.label === 'Expected delivery';
+            const shownValue = when
+              ? pickupWhen(l.value.replace(/\s*\(default time\)\s*$/, ''))
+              : delivery
+                ? `${pickupWhen(l.value)}${l.value.endsWith('(suggested)') ? ' (suggested)' : ''}`
+                : readable(l.value);
             if (spec && editing === l.label)
               return (
                 <SummaryEdit
@@ -245,7 +250,7 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, o
               <span aria-hidden="true" className={TEXT.subheading}>
                 {select.label}
               </span>
-              {pending && (
+              {pending && !select.single && (
                 <button
                   type="button"
                   data-testid="assistant-select-all"
@@ -268,11 +273,12 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, o
                         className={`flex min-h-[36px] w-full items-start gap-2.5 py-1.5 ${TEXT.support} [@media(pointer:coarse)]:min-h-[44px] ${pending ? 'cursor-pointer' : ''}`}
                       >
                         <input
-                          type="checkbox"
+                          type={select.single ? 'radio' : 'checkbox'}
+                          name={select.single ? `${action.id}-carrier` : undefined}
                           checked={picked.includes(o.id)}
                           disabled={!pending}
                           aria-describedby={o.note && (!booking || o.warn) ? noteId : undefined}
-                          onChange={(e) => pick(e.target.checked ? [...picked, o.id] : picked.filter((x) => x !== o.id))}
+                          onChange={(e) => pick(select.single ? [o.id] : e.target.checked ? [...picked, o.id] : picked.filter((x) => x !== o.id))}
                           className="mt-0.5 h-5 w-5 shrink-0 accent-[#0F766E]"
                         />
                         <span className="min-w-0 flex-1 break-words">
@@ -282,6 +288,9 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, o
                             rateOf(o.detail) && <span className="text-ink-soft" data-testid="assistant-carrier-rate"> · {rateOf(o.detail)}</span>
                           ) : (
                             o.detail && <span className="text-ink-soft"> · {o.detail}</span>
+                          )}
+                          {booking && o.left && (
+                            <span className="text-ink-soft" data-testid="assistant-carrier-left"> · {o.left}</span>
                           )}
                           {booking && o.warn && o.note && (
                             <span id={noteId} data-testid="assistant-carrier-warning" className="block font-medium text-attention">
@@ -311,7 +320,13 @@ export function ActionCard({ action, onPatch, onRefresh, onNavigate, onSwitch, o
                 })}
             </ul>
             <p data-testid="assistant-select-count" className={`${TEXT.small} text-ink-muted`}>
-              {status === 'CONFIRMED' ? `Sent to ${picked.length} of ${select.options.length}` : `${picked.length} of ${select.options.length} selected`}
+              {select.single
+                ? status === 'CONFIRMED'
+                  ? 'Offered to this carrier only'
+                  : 'Only the carrier you choose gets the enquiry.'
+                : status === 'CONFIRMED'
+                  ? `Sent to ${picked.length} of ${select.options.length}`
+                  : `${picked.length} of ${select.options.length} selected`}
             </p>
           </fieldset>
         )}

@@ -475,22 +475,18 @@ function contractsQuestion(T: TalkState): Asked {
     answerChip(T, 'contracts', c.name, c.id, {
       hint: rupees(c.rate),
       suggested: c.recommended,
-      sub: [c.transitDays !== null ? `${c.transitDays} ${c.transitDays === 1 ? 'day' : 'days'} transit` : '', c.onTimePct !== null ? `${Math.round(c.onTimePct)}% on time` : '', c.overBudget ? 'Over budget' : '']
+      sub: [c.transitDays !== null ? `${c.transitDays} ${c.transitDays === 1 ? 'day' : 'days'} transit` : '', c.onTimeText ?? (c.onTimePct !== null ? `${Math.round(c.onTimePct)}% on time` : ''), c.overBudget ? 'Over budget' : '']
         .filter(Boolean)
         .join(' · '),
     });
   const [a, b, ...others] = carriers;
   const names = a ? (others.length || b ? `${a.name}${others.length + (b ? 1 : 0) > 0 ? ` and ${plural(others.length + (b ? 1 : 0), 'other')}` : ''}` : a.name) : 'No carrier';
   const text = carriers.length
-    ? `${names} ${carriers.length === 1 ? 'has' : 'have'} a contract rate for this. Who should I offer it to?`
-    : 'Who should I offer it to?';
-  const all: GuideChip = answerChip(T, 'contracts', 'All of them', carriers.map((c) => c.id).join(','));
+    ? `${names} ${carriers.length === 1 ? 'has' : 'have'} a contract rate for this. Which carrier should I offer it to? Only that one gets the enquiry.`
+    : 'Which carrier should I offer it to?';
   const broadcast = actChip(T, 'Try broadcast', 'tryBroadcast');
-  return {
-    text,
-    chips: [...carriers.map(chip), all, broadcast],
-    multi: { key: 'contracts', talk: T.id, options: carriers.map(chip), extras: [all, broadcast] },
-  };
+  // One carrier only: each chip answers at once.
+  return { text, chips: [...carriers.map(chip), broadcast] };
 }
 
 /** A form's question (the AI's request_details, or a carrier action). */

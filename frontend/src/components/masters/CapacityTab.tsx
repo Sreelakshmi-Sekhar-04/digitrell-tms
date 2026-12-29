@@ -32,6 +32,16 @@ const toForm = (c: CapacityCommitment): CapacityForm => ({
   allowExtra: c.allowExtra,
 });
 
+interface MonthlyTotal {
+  carrierId: string;
+  committed: number;
+  allocated: number;
+  remaining: number;
+  openOffers?: number;
+  from: string;
+  to: string;
+}
+
 const unitWord = (unit: string, n: number) =>
   unit === 'SHIPMENTS' ? (n === 1 ? 'shipment' : 'shipments') : n === 1 ? 'truck' : 'trucks';
 
@@ -63,7 +73,39 @@ export function CapacityTab({ canManage, addSignal }: { canManage: boolean; addS
   const carriers = useApi<{ carriers: Carrier[] }>('/carriers');
   const addresses = useApi<{ addresses: Address[] }>('/addresses');
   const lanes = useApi<{ lanes: Lane[] }>('/lanes');
+  const totals = useApi<{ totals: MonthlyTotal[] }>('/capacity-commitments/monthly-totals');
   const toast = useToast();
+  const [totalFor, setTotalFor] = useState<Carrier | null>(null);
+  const [totalValue, setTotalValue] = useState('');
+  const [totalError, setTotalError] = useState('');
+  const [totalBusy, setTotalBusy] = useState(false);
+  const openTotal = (c: Carrier) => {
+    setTotalFor(c);
+    setTotalValue(c.monthlyShipmentLimit != null ? String(c.monthlyShipmentLimit) : '');
+    setTotalError('');
+  };
+  const saveTotal = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!totalFor) return;
+    setTotalBusy(true);
+    setTotalError('');
+    try {
+      await api(`/carriers/${totalFor.id}`, { method: 'PATCH', json: { monthlyShipmentLimit: totalValue } });
+      toast({ tone: 'success', title: 'Shipments per month saved.', text: 'Contract bookings now check the remaining total.' });
+      setTotalFor(null);
+      totals.reload();
+      carriers.reload();
+    } catch (err) {
+      const { fields, message } = formErrors(err);
+      setTotalError(fields.monthlyShipmentLimit || message);
+    } finally {
+      setTotalBusy(false);
+    }
+  };
+  const usedBy = new Map((totals.data?.totals ?? []).map((t) => [t.carrierId, t]));
+  const contractCarriers = (carriers.data?.carriers ?? []).filter(
+    (c) => c.isActive && (c.relationship === 'CONTRACT' || c.monthlyShipmentLimit != null),
+  );
   const [editing, setEditing] = useState<CapacityCommitment | 'new' | null>(null);
   const [form, setForm] = useState<CapacityForm>(EMPTY_CAPACITY_FORM);
   const [initial, setInitial] = useState<CapacityForm>(EMPTY_CAPACITY_FORM);
@@ -175,6 +217,46 @@ export function CapacityTab({ canManage, addSignal }: { canManage: boolean; addS
           />
         </div>
       </div>
+      {contractCarriers.length > 0 && (
+        <div className="border-b border-line-faint px-5 py-4" data-testid="monthly-totals">
+          <h3 className="text-sm font-semibold">Shipments per month</h3>
+          <p className="mb-2 text-xs text-ink-muted">
+            The most shipments each contract carrier takes from you in a calendar month, across all lanes. Empty means no limit.
+          </p>
+          <DataTable label="Shipments per month" headers={['Carrier', 'Per month', 'Used this month', 'Left', '']}>
+            {contractCarriers.map((c) => {
+              const t = usedBy.get(c.id);
+              return (
+                <tr key={c.id}>
+                  <td className={`${td} font-semibold`}>{c.name}</td>
+                  <td className={td}>{c.monthlyShipmentLimit ?? <span className="text-ink-muted">No limit</span>}</td>
+                  <td className={td}>{t ? t.allocated : c.monthlyShipmentLimit != null ? 0 : ''}</td>
+                  <td className={td}>
+                    {t && (
+                      <>
+                        <span className="mr-2">{t.remaining}</span>
+                        <Chip tone={t.remaining > 0 ? 'success' : 'danger'}>{t.remaining > 0 ? 'left' : 'Full'}</Chip>
+                        {!!t.openOffers && (
+                          <span className="block text-xs text-ink-muted">
+                            {t.openOffers} {t.openOffers === 1 ? 'offer' : 'offers'} waiting, counted once accepted
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </td>
+                  <td className={`${td} text-right`}>
+                    {canManage && (
+                      <Button size="sm" variant="ghost" onClick={() => openTotal(c)} aria-label={`Edit shipments per month for ${c.name}`}>
+                        Edit
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </DataTable>
+        </div>
+      )}
       {list.loading && !list.data ? (
         <div className="p-5">
           <Skeleton />
@@ -253,6 +335,32 @@ export function CapacityTab({ canManage, addSignal }: { canManage: boolean; addS
           ))}
         </DataTable>
       )}
+
+      <Drawer
+        open={totalFor !== null}
+        title="Shipments per month"
+        subtitle={totalFor ? `The most shipments ${totalFor.name} takes from you in a calendar month. Leave empty for no limit.` : undefined}
+        dirty={totalFor != null && totalValue !== (totalFor.monthlyShipmentLimit != null ? String(totalFor.monthlyShipmentLimit) : '')}
+        onClose={() => setTotalFor(null)}
+        onSubmit={saveTotal}
+        footer={
+          <Button type="submit" loading={totalBusy}>
+            Save
+          </Button>
+        }
+      >
+        <TextField
+          label="Shipments per month"
+          optional
+          inputMode="numeric"
+          value={totalValue}
+          onChange={(e) => {
+            setTotalValue(e.target.value.replace(/\D/g, '').slice(0, 6));
+            setTotalError('');
+          }}
+          error={totalError}
+        />
+      </Drawer>
 
       <Drawer
         open={editing !== null}

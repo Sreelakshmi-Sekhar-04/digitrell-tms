@@ -1,31 +1,21 @@
 'use client';
 
 import Link from 'next/link';
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Sparkle } from '@/components/dashboard/AiInsightParts';
+import { Composer } from '@/components/assistant/Composer';
+import { DocButtons } from '@/components/assistant/DocButtons';
 import { TypingBubble } from '@/components/assistant/TypingBubble';
+import { DriverChatHeader, DriverChatList } from '@/components/driver/DriverChatList';
 import { TripSteps } from '@/components/driver/TripSteps';
-import { api, ApiError } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { useAssistantVoice } from '@/hooks/useAssistantVoice';
+import { useDriverChat } from '@/hooks/useDriverChat';
 import { CARD_CLASS, TEXT, optionClass } from '@/constants/assistant.styles';
-import { DRIVER_NOTICE_KINDS, DRIVER_NOTICE_LINES, STEP_LABELS } from '@/constants/driver.constants';
-import { FEED_EVENT } from '@/utils/assistant-offer.carrier';
-import { acknowledge } from '@/utils/driver.api';
+import { dayDivider } from '@/utils/assistant-groups.utils';
 import { dateTimeIST, timeIST } from '@/utils/date.utils';
 import { tripHref } from '@/utils/driver.utils';
-import { parseDriverText } from '@/utils/driver-chat.utils';
-import type { DriverStep, DriverTrip, DriverTripRow, ProblemKind } from '@/types/driver.types';
-import type { NotificationFeed, NotificationItem } from '@/types/notification.types';
+import { chatRows, GENERAL, unreadIn, type DriverMsg } from '@/utils/driver-chats.utils';
 
-type Msg =
-  | { id: string; role: 'me'; text: string; at: string }
-  | { id: string; role: 'bot'; kind: 'text'; text: string; at: string }
-  | { id: string; role: 'bot'; kind: 'notice'; text: string; notice: NotificationItem; done: boolean; at: string }
-  | { id: string; role: 'bot'; kind: 'steps'; text: string; at: string; request?: { step: DriverStep; kind?: ProblemKind } };
-
-let counter = 0;
-const nid = () => `m${++counter}`;
-const now = () => new Date().toISOString();
 const stamp = (at: string) => {
   try {
     return timeIST(at);
@@ -34,304 +24,225 @@ const stamp = (at: string) => {
   }
 };
 
-/** A short, human line for a notice. The notice title carries the trip number and the details. */
-const noticeText = (n: NotificationItem) => `${DRIVER_NOTICE_LINES[n.kind] ?? 'New notice.'} ${n.title}`.trim();
-
-/** Fetches the driver's trips, and the detail of the one on the road (or the next one). */
-async function currentTrip(): Promise<{ row: DriverTripRow | null; trip: DriverTrip | null }> {
-  const { trips } = await api<{ trips: DriverTripRow[] }>('/driver/trips');
-  const row = trips.find((t) => t.group === 'current') ?? trips.find((t) => t.group === 'upcoming') ?? null;
-  if (!row) return { row: null, trip: null };
-  const r = await api<{ trip: DriverTrip }>(`/driver/trips/${row.id}`);
-  return { row, trip: r.trip };
-}
-
-/**
- * A small guided chat for drivers. There is no AI: /api/assistant refuses drivers. Everything here is read from, and sent to,
- * /api/driver and /api/notifications only. It looks like the assistant (same type scale, cards and choices).
- */
-const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/** Date-separator text, as in the assistant: "Today", "Yesterday", else "dd MMM". */
-const dayLabel = (d: Date) => {
-  const n = new Date();
-  if (sameDay(d, n)) return 'Today';
-  const y = new Date(n);
-  y.setDate(n.getDate() - 1);
-  if (sameDay(d, y)) return 'Yesterday';
-  return `${String(d.getDate()).padStart(2, '0')} ${MONTHS[d.getMonth()]}`;
-};
-
 interface Props {
   /** The window is open (the chat stays mounted while closed). */
   open: boolean;
+  /** Changes each time the window is opened: the text box takes focus. */
+  focusKey: number;
   /** A link inside the chat was followed: on a phone the window closes. */
   onNavigate: () => void;
-  /** New notices the chat said: the launcher counts them while the window is closed. */
-  onNotices: (count: number) => void;
-  /** A line the driver typed or spoke; `id` changes for every line. */
-  inbox?: { id: number; text: string } | null;
+  /** How many notices are unread: the launcher shows it while the window is closed. */
+  onUnread: (count: number) => void;
+  /** A refresh puts the window back as it was. */
+  onRestore: (open: boolean) => void;
 }
 
-export function DriverChat({ open, onNavigate, onNotices, inbox }: Props) {
-
-  const { user } = useAuth();
-  const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [trip, setTrip] = useState<DriverTrip | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const seen = useRef<Set<string>>(new Set());
+/**
+ * A small guided chat for drivers: a list of chats (General and one per trip), and each chat with its own text box.
+ * There is no AI: /api/assistant refuses drivers. It looks like the assistant (same rows, type scale, cards and choices).
+ */
+export function DriverChat({ open, focusKey, onNavigate, onUnread, onRestore }: Props) {
+  const c = useDriverChat({ open, onRestore });
+  const { msgs, trips, details, openKey } = c;
+  const [voiceUsed, setVoiceUsed] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const [thinking, setThinking] = useState(false);
-  const msgsRef = useRef<Msg[]>([]);
-  msgsRef.current = msgs;
-
-  const push = useCallback((...m: Msg[]) => setMsgs((x) => [...x, ...m]), []);
-  const bot = (text: string): Msg => ({ id: nid(), role: 'bot', kind: 'text', text, at: now() });
-  const me = (text: string): Msg => ({ id: nid(), role: 'me', text, at: now() });
-
-  /** The trip's line and its tap choices, as the newest message. */
-  const askNext = useCallback(async (lead?: string): Promise<Msg[]> => {
-    const { row, trip: t } = await currentTrip();
-    setTrip(t);
-    if (!row || !t) return [bot(lead ? `${lead} You have no trip right now. I will tell you when one comes.` : 'You have no trip right now. I will tell you when one comes.')];
-    const line = `${t.number}: ${t.pickup.city ?? '—'} to ${t.drop.city ?? '—'}, ${t.label.toLowerCase()}.`;
-    return [{ id: nid(), role: 'bot', kind: 'steps', text: `${lead ? lead + ' ' : ''}${line} What next?`, at: now() }];
-  }, []);
-
-  /** Notices in the driver's own list that the chat has not said yet. */
-  const takeNotices = useCallback((feed: NotificationFeed): Msg[] => {
-    const fresh = feed.notifications
-      .filter((n) => !n.read && DRIVER_NOTICE_KINDS.includes(n.kind) && !seen.current.has(n.id))
-      .slice(0, 5)
-      .reverse();
-    fresh.forEach((n) => seen.current.add(n.id));
-    return fresh.map((n) => ({ id: nid(), role: 'bot', kind: 'notice', text: noticeText(n), notice: n, done: false, at: now() }));
-  }, []);
-
-  // Opening: greet, say the new notices, then ask what is next on the current trip.
+  const openKeyRef = useRef(openKey);
+  openKeyRef.current = openKey;
+  const voice = useAssistantVoice((t) => {
+    setVoiceUsed(true);
+    if (openKeyRef.current && t.trim()) void c.handle(openKeyRef.current, t.trim());
+  });
+  const { cancel: cancelVoice } = voice;
+  // A recording belongs to the chat it was started in.
   useEffect(() => {
-    let live = true;
-    (async () => {
-      try {
-        const feed = await api<NotificationFeed>('/notifications');
-        const next = await askNext();
-        if (!live) return;
-        const notices = takeNotices(feed); // marked only by the run that is kept (dev runs effects twice)
-        onNotices(notices.length);
-        const first = (user?.name ?? '').split(' ')[0];
-        // Notices the bell brought while this was loading are already in the list: keep them.
-        setMsgs((x) => {
-          const told = [...x.filter((m) => m.role === 'bot' && m.kind === 'notice'), ...notices];
-          return [bot(`Hi ${first}. I can help you update your trips.${told.length ? ' You have new notices.' : ''}`), ...told, ...next];
-        });
-      } catch (err) {
-        if (live) setError(err instanceof ApiError ? err.body.message : 'Something went wrong. Please try again.');
-      } finally {
-        if (live) setLoading(false);
-      }
-    })();
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    cancelVoice();
+  }, [open, openKey, cancelVoice]);
 
-  // New notices that arrive while the chat is open (the bell polls the same feed).
-  useEffect(() => {
-    const onFeed = async (e: Event) => {
-      const notices = takeNotices((e as CustomEvent<NotificationFeed>).detail);
-      if (!notices.length) return;
-      onNotices(notices.length);
-      try {
-        push(...notices, ...(await askNext()));
-      } catch {
-        push(...notices);
-      }
-    };
-    window.addEventListener(FEED_EVENT, onFeed);
-    return () => window.removeEventListener(FEED_EVENT, onFeed);
-  }, [takeNotices, askNext, push, onNotices]);
+  const unread = msgs.filter((m) => m.role === 'bot' && m.kind === 'notice' && m.unread).length;
+  useEffect(() => onUnread(unread), [unread, onUnread]);
 
-  useEffect(() => {
+  const shown = openKey ?? 'list';
+  const mine = openKey ? msgs.filter((m) => m.chat === openKey) : [];
+  const trip = openKey && openKey !== GENERAL ? trips[openKey] : undefined;
+  const lastSteps = [...mine].reverse().find((m) => m.role === 'bot' && m.kind === 'steps')?.id;
+  const { scrolls } = c;
+
+  /** Each chat keeps its place; at the end it follows new messages. */
+  const place = useCallback(() => {
     const b = bodyRef.current;
-    if (b && open) b.scrollTop = b.scrollHeight;
-  }, [msgs.length, open, loading, thinking]);
-
-  const settle = (id: string) => setMsgs((x) => x.map((m) => (m.id === id && m.role === 'bot' && m.kind === 'notice' ? { ...m, done: true } : m)));
-
-  const ackNotice = async (m: Extract<Msg, { kind: 'notice' }>, echo = true) => {
-    settle(m.id);
-    if (echo) push(me('Acknowledge'));
-    try {
-      if (m.notice.kind === 'DRIVER_ASSIGNED' && m.notice.tripId) await acknowledge(m.notice.tripId);
-      await api(`/notifications/${m.notice.id}/read`, { method: 'POST' });
-      push(bot(m.notice.kind === 'DRIVER_ASSIGNED' ? 'Done. Your transporter knows you have seen it.' : 'Noted.'));
-    } catch (err) {
-      push(bot(err instanceof ApiError ? err.body.message : 'Something went wrong. Please try again.'));
-    }
+    if (!b) return;
+    b.scrollTop = scrolls.current.get(shown) ?? (shown === 'list' ? 0 : b.scrollHeight);
+  }, [shown, scrolls]);
+  useLayoutEffect(place, [place, open, mine.length, c.loading, c.thinking, details]);
+  const onScroll = () => {
+    const b = bodyRef.current;
+    if (!b || !open) return;
+    const atEnd = b.scrollHeight - b.scrollTop - b.clientHeight < 40;
+    if (atEnd && shown !== 'list') scrolls.current.delete(shown);
+    else scrolls.current.set(shown, b.scrollTop);
   };
 
-  const viewNotice = (m: Extract<Msg, { kind: 'notice' }>) => {
-    settle(m.id);
-    api(`/notifications/${m.notice.id}/read`, { method: 'POST' }).catch(() => undefined);
+  const draft = openKey ? (c.drafts[openKey] ?? '') : '';
+  const send = () => {
+    const text = draft.trim();
+    if (!openKey || !text) return;
+    c.setDraft(openKey, '');
+    void c.handle(openKey, text);
   };
 
-  /** A typed or spoken line: matched to the same actions the tap choices do. Nothing is done on a guess. */
-  const handle = async (text: string) => {
-    push(me(text));
-    setThinking(true);
-    try {
-      const intent = parseDriverText(text);
-      const first = (user?.name ?? '').split(' ')[0];
-      if (intent.kind === 'ack') {
-        const n = [...msgsRef.current].reverse().find((m) => m.role === 'bot' && m.kind === 'notice' && !m.done);
-        if (n && n.role === 'bot' && n.kind === 'notice') await ackNotice(n, false);
-        else push(bot('You have no new notices to acknowledge.'));
-        return;
-      }
-      if (intent.kind === 'greet') {
-        push(bot(`Hi ${first}. I can help you update your trips.`), ...(await askNext()));
-        return;
-      }
-      if (intent.kind === 'trip') {
-        push(...(await askNext()));
-        return;
-      }
-      const { row, trip: t } = await currentTrip();
-      setTrip(t);
-      if (!row || !t) {
-        push(bot('You have no trip right now. I will tell you when one comes.'));
-        return;
-      }
-      const line = `${t.number}: ${t.pickup.city ?? '—'} to ${t.drop.city ?? '—'}, ${t.label.toLowerCase()}.`;
-      const steps = (lead: string, request?: { step: DriverStep; kind?: ProblemKind }): Msg => ({ id: nid(), role: 'bot', kind: 'steps', text: lead, at: now(), request });
-      if (intent.kind === 'step' && t.allowed[intent.step]) {
-        push(steps(`${STEP_LABELS[intent.step]}. ${line}`, { step: intent.step, kind: intent.problem }));
-      } else if (intent.kind === 'step') {
-        const any = Object.values(t.allowed).some(Boolean);
-        push(steps(`You cannot do "${STEP_LABELS[intent.step]}" right now. ${line} ${any ? 'You can do these now:' : 'There is nothing to update right now.'}`));
-      } else {
-        push(steps(`I can help with trip updates. ${line} What next?`));
-      }
-    } catch (err) {
-      push(bot(err instanceof ApiError ? err.body.message : 'Something went wrong. Please try again.'));
-    } finally {
-      setThinking(false);
-    }
+  const bubble = (m: DriverMsg, i: number) => {
+    const prev = mine[i - 1];
+    const grouped = !!prev && prev.role === m.role;
+    const gap = prev ? (grouped ? 'mt-1' : 'mt-2.5') : '';
+    if (m.role === 'me')
+      return (
+        <li data-testid="driver-chat-message" data-role="me" className={`flex justify-end ${gap}`}>
+          <div className={`flow-root min-w-0 max-w-[85%] rounded-card rounded-br-sm bg-brand px-2.5 py-1.5 text-white ${TEXT.body}`}>
+            <span className="sr-only">You said: </span>
+            <p className="whitespace-pre-wrap break-words">{m.text}</p>
+            <p className={`mt-0.5 text-right ${TEXT.time} text-white/85`}>{stamp(m.at)}</p>
+          </div>
+        </li>
+      );
+    const detail = m.kind === 'steps' ? details[m.tripId] : undefined;
+    const noticeTrip = m.kind === 'notice' && m.notice.tripId ? trips[m.notice.tripId] : undefined;
+    const readable = noticeTrip?.group !== 'gone';
+    return (
+      <li data-testid="driver-chat-message" data-role="bot" data-kind={m.kind} className={`flex items-start gap-2 ${gap}`}>
+        {grouped ? (
+          <span className="w-6 shrink-0" />
+        ) : (
+          <span aria-hidden="true" className="mt-0.5 inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-lg bg-brand-tint">
+            <Sparkle size={14} className="text-brand" />
+          </span>
+        )}
+        <div className="flex min-w-0 max-w-full flex-1 flex-col items-start gap-1.5">
+          <span className="sr-only">Assistant said: </span>
+          <div className={`flow-root ${CARD_CLASS} ${TEXT.body}`}>
+            <p className="break-words">{m.text}</p>
+            {m.kind === 'steps' && m.id === lastSteps && detail && (
+              <div className="mt-2">
+                <TripSteps chat trip={detail} request={m.request} onDone={(said) => void c.stepDone(m.chat, m.tripId, said, !!m.request)} />
+                {(detail.lrNumber || detail.podUploaded) && (
+                  <button type="button" data-testid="driver-chat-docs" onClick={() => c.documents(m.chat === GENERAL ? GENERAL : m.tripId)} className={`mt-2 mr-1.5 ${optionClass(false)}`}>
+                    Documents
+                  </button>
+                )}
+                <Link href={tripHref(detail.id)} onClick={onNavigate} className={`mt-2 ${optionClass(false)}`}>
+                  Open trip details
+                </Link>
+              </div>
+            )}
+          </div>
+          {m.kind === 'text' && m.open && (
+            <button type="button" data-testid="driver-chat-open-other" onClick={() => c.enter(m.open!.id)} className={optionClass(false)}>
+              Open {m.open.number} chat
+            </button>
+          )}
+          {m.kind === 'which' && !m.used && (
+            <div role="group" aria-label="Choices" data-testid="driver-which" className="flex flex-wrap gap-[5px]">
+              {m.choices.map((o) => (
+                <button key={o.id} type="button" onClick={() => c.pick(m, o.id)} className={optionClass(false)}>
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {(m.kind === 'steps' || m.kind === 'docs') && m.docs?.length ? <DocButtons docs={m.docs} testId="driver-docs" /> : null}
+          {m.kind === 'notice' && m.notice.kind === 'LR_ISSUED' && m.notice.tripId && readable ? (
+            <DocButtons testId="driver-docs" docs={[{ key: 'LR', label: 'LR', path: `/driver/trips/${m.notice.tripId}/lr`, html: true, filename: `LR-${/LR issued: (\S+)/.exec(m.notice.title)?.[1] ?? /^[A-Z]{2,5}-\d+/.exec(m.notice.title)?.[0] ?? 'trip'}` }]} />
+          ) : null}
+          {m.kind === 'notice' && !m.done && (
+            <div role="group" aria-label="Choices" className="flex flex-wrap gap-[5px]">
+              <button type="button" onClick={() => void c.ackNotice(m)} data-testid="notice-ack" className={optionClass(false)}>
+                Acknowledge
+              </button>
+              {m.notice.tripId && readable && (
+                <Link
+                  href={tripHref(m.notice.tripId)}
+                  onClick={() => {
+                    c.viewNotice(m);
+                    onNavigate();
+                  }}
+                  data-testid="notice-view"
+                  className={optionClass(false)}
+                >
+                  View
+                </Link>
+              )}
+            </div>
+          )}
+          <span className={`px-1 ${TEXT.time} text-ink-muted`}>{m.kind === 'notice' ? dateTimeIST(m.notice.createdAt) : stamp(m.at)}</span>
+        </div>
+      </li>
+    );
   };
-  const handleRef = useRef(handle);
-  handleRef.current = handle;
-  const lastInbox = useRef(0);
-  useEffect(() => {
-    if (!inbox || inbox.id === lastInbox.current) return;
-    lastInbox.current = inbox.id;
-    void handleRef.current(inbox.text);
-  }, [inbox]);
-
-  const lastSteps = [...msgs].reverse().find((m) => m.role === 'bot' && m.kind === 'steps')?.id;
 
   return (
-    <div ref={bodyRef} className="assistant-chat-bg h-full overflow-y-auto overflow-x-hidden px-3 py-3 [scrollbar-color:#CBD5D1_transparent] [scrollbar-width:thin]">
-      <ul aria-label="Chat with your trips" aria-live="polite" data-testid="driver-chat" className="flex flex-col">
-        {loading && (
-          <li>
-            <TypingBubble label="Loading your trips" />
-          </li>
+    <div className="flex h-full min-h-0 flex-col">
+      {openKey && (
+        <DriverChatHeader trip={trip} onBack={c.back} onDocs={trip && trip.group !== 'gone' ? () => c.documents(trip.id) : undefined} />
+      )}
+      <div ref={bodyRef} onScroll={onScroll} data-testid="driver-chat" className="assistant-chat-bg min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-3 [scrollbar-color:#CBD5D1_transparent] [scrollbar-width:thin]">
+        {c.loading && !msgs.length && <TypingBubble label="Loading your trips" />}
+        {c.error && (
+          <p role="alert" className={`mb-2 ${CARD_CLASS} ${TEXT.body} text-tone-danger`}>
+            {c.error}
+          </p>
         )}
-        {error && (
-          <li role="alert" className={`${CARD_CLASS} ${TEXT.body} text-tone-danger`}>
-            {error}
-          </li>
+        {!openKey && !(c.loading && !msgs.length) && (
+          <DriverChatList rows={chatRows(trips, msgs)} msgs={msgs} details={details} onOpen={c.enter} leftKey={c.leftKey} />
         )}
-        {msgs.map((m, i) => {
-          const prev = msgs[i - 1];
-          const grouped = !!prev && prev.role === m.role;
-          const gap = prev ? (grouped ? 'mt-1' : 'mt-2.5') : '';
-          const day = new Date(m.at);
-          const newDay = !prev || !sameDay(day, new Date(prev.at));
-          return (
-            <Fragment key={m.id}>
-              {newDay && (
-                <li role="separator" aria-label={dayLabel(day)} className="my-2 flex justify-center">
-                  <span className={`${TEXT.small} font-medium text-ink-muted`}>{dayLabel(day)}</span>
-                </li>
-              )}
-              {m.role === 'me' ? (
-                <li data-testid="driver-chat-message" data-role="me" className={`flex justify-end ${gap}`}>
-                  <div className={`flow-root min-w-0 max-w-[85%] rounded-card rounded-br-sm bg-brand px-2.5 py-1.5 text-white ${TEXT.body}`}>
-                    <span className="sr-only">You said: </span>
-                    <p className="whitespace-pre-wrap break-words">{m.text}</p>
-                    <p className={`mt-0.5 text-right ${TEXT.time} text-white/85`}>{stamp(m.at)}</p>
-                  </div>
-                </li>
-              ) : (
-                <li data-testid="driver-chat-message" data-role="bot" data-kind={m.kind} className={`flex items-start gap-2 ${gap}`}>
-                  {grouped ? (
-                    <span className="w-6 shrink-0" />
-                  ) : (
-                    <span aria-hidden="true" className="mt-0.5 inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-lg bg-brand-tint">
-                      <Sparkle size={14} className="text-brand" />
-                    </span>
+        {openKey && (
+          <ul key={openKey} aria-label="Chat with your trips" aria-live="polite" data-testid="driver-chat-messages" className="flex flex-col">
+            {mine.map((m, i) => {
+              const divider = dayDivider(mine[i - 1]?.at, m.at);
+              return (
+                <Fragment key={m.id}>
+                  {divider && (
+                    <li role="separator" aria-label={divider} className="my-2 flex justify-center">
+                      <span className={`${TEXT.small} font-medium text-ink-muted`}>{divider}</span>
+                    </li>
                   )}
-                  <div className="flex min-w-0 max-w-full flex-1 flex-col items-start gap-1.5">
-                    <span className="sr-only">Assistant said: </span>
-                    <div className={`flow-root ${CARD_CLASS} ${TEXT.body}`}>
-                      <p className="break-words">{m.text}</p>
-                      {m.kind === 'steps' && m.id === lastSteps && trip && (
-                        <div className="mt-2">
-                          <TripSteps
-                            chat
-                            trip={trip}
-                            request={m.request}
-                            onDone={async (said) => {
-                              if (!m.request) push(me(said));
-                              try {
-                                push(...(await askNext('Done. Your transporter and the shipper are told.')));
-                              } catch (err) {
-                                push(bot(err instanceof ApiError ? err.body.message : 'Something went wrong. Please try again.'));
-                              }
-                            }}
-                          />
-                          <Link href={tripHref(trip.id)} onClick={onNavigate} className={`mt-2 ${optionClass(false)}`}>
-                            Open trip details
-                          </Link>
-                        </div>
-                      )}
-                    </div>
-                    {m.kind === 'notice' && !m.done && (
-                      <div role="group" aria-label="Choices" className="flex flex-wrap gap-[5px]">
-                        <button type="button" onClick={() => ackNotice(m)} data-testid="notice-ack" className={optionClass(false)}>
-                          Acknowledge
-                        </button>
-                        {m.notice.tripId && (
-                          <Link
-                            href={tripHref(m.notice.tripId)}
-                            onClick={() => {
-                              viewNotice(m);
-                              onNavigate();
-                            }}
-                            data-testid="notice-view"
-                            className={optionClass(false)}
-                          >
-                            View
-                          </Link>
-                        )}
-                      </div>
-                    )}
-                    <span className={`px-1 ${TEXT.time} text-ink-muted`}>{m.kind === 'notice' ? dateTimeIST(m.notice.createdAt) : stamp(m.at)}</span>
-                  </div>
-                </li>
-              )}
-            </Fragment>
-          );
-        })}
-        {thinking && (
-          <li className="mt-2.5">
-            <TypingBubble label="One moment" />
-          </li>
+                  {bubble(m, i)}
+                </Fragment>
+              );
+            })}
+            {c.thinking === openKey && (
+              <li className="mt-2.5">
+                <TypingBubble label="One moment" />
+              </li>
+            )}
+          </ul>
         )}
-      </ul>
+      </div>
+      {openKey && (
+        <div className="shrink-0 border-t border-line bg-white px-2.5 py-2">
+          <Composer
+            key={openKey}
+            placeholder='Type an update, e.g. "reached pickup"'
+            secondary
+            value={draft}
+            onChange={(v) => c.setDraft(openKey, v)}
+            streaming={false}
+            onSend={send}
+            onStop={() => undefined}
+            focusKey={focusKey}
+            attachments={[]}
+            attachProblems={[]}
+            onAttach={() => undefined}
+            onRemoveAttachment={() => undefined}
+            voice={voice}
+            showMic
+            noAttach
+          />
+          {voice.enabled && voice.mode === 'browser' && voiceUsed && (
+            <p className={`mt-1 ${TEXT.meta} text-ink-muted`} data-testid="assistant-voice-privacy">
+              Your browser&apos;s speech service converts your voice to text.
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

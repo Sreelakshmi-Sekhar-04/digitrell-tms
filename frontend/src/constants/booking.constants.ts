@@ -2,12 +2,15 @@ import type { BookingForm, MaterialRow, WeightUnit } from '@/types/booking.types
 import { istDate } from '@/utils/date.utils';
 
 export const DRAFT_KEY = 'dtms.bookingDraft';
+/** One draft per user: it holds receiver names and phones, which the next user of this browser must not see. */
+export const draftKey = (userId: string) => `${DRAFT_KEY}:${userId}`;
 
 export const EMPTY_BOOKING: BookingForm = {
   pickupAddressId: '',
   dropAddressId: '',
   pickupDate: istDate(1),
   reportingAt: '',
+  expectedDeliveryAt: '',
   deliveryOrderNo: '',
   truckType: '',
   bodyType: '',

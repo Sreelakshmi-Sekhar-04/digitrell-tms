@@ -140,6 +140,7 @@ export const EMPTY_CARRIER_FORM: CarrierForm = {
   isActive: true,
   freightPoNumber: '',
   priority: 'NORMAL',
+  monthlyShipmentLimit: '',
   internalNote: '',
 };
 export const EMPTY_LANE_FORM: LaneForm = {

@@ -39,6 +39,8 @@ interface Props {
   noun: string;
   /** 2-3 column keys to show in the preview. */
   columns: string[];
+  /** A note under the instructions, e.g. about an optional column. */
+  note?: string;
   onImported: (result: ImportResult) => void;
   doneAction?: ReactNode;
 }
@@ -89,7 +91,7 @@ function RowsTable({ rows, columns }: { rows: BulkRow[]; columns: string[] }) {
 }
 
 /** One drawer for the whole bulk upload: choose file, check, preview, import, summary. */
-export function BulkUpload({ open, onClose, base, title, noun, columns, onImported, doneAction }: Props) {
+export function BulkUpload({ open, onClose, base, title, noun, columns, note, onImported, doneAction }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [check, setCheck] = useState<CheckResult | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
@@ -257,6 +259,7 @@ export function BulkUpload({ open, onClose, base, title, noun, columns, onImport
               Add many {nouns(noun)} at once from a spreadsheet. Download the template, fill in one {noun} per row, then
               choose the file. We check it first and save nothing until you say so.
             </p>
+            {note && <p className="mt-2">{note}</p>}
             <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="font-semibold">Download template:</span>
               <button type="button" onClick={() => template('xlsx')} className="font-semibold text-brand underline">

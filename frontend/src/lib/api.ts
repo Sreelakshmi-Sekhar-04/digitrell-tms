@@ -1,7 +1,8 @@
+import { changeFromPath, closeDataSync, currentSource, emitDataChange } from '@/lib/dataSync';
 import { clearAssistantSnapshots, clearOfferStorage, clearSharedFeed } from '@/utils/assistant-persist.utils';
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
-const TOKEN_KEY = 'dtms.token';
+export const TOKEN_KEY = 'dtms.token';
 
 export interface ApiErrorBody {
   code: string;
@@ -37,6 +38,7 @@ export const tokenStore = {
     }
   },
   clear: () => {
+    closeDataSync();
     clearAssistantSnapshots();
     clearOfferStorage();
     try {
@@ -65,14 +67,21 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
     headers.set('Content-Type', 'application/json');
     body = JSON.stringify(init.json);
   }
+  const write = !!init.method && init.method.toUpperCase() !== 'GET';
+  const source = path.startsWith('/assistant/') ? 'chat' : currentSource(); // decided when the request starts: a chat step stays a chat step
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, { ...init, headers, body });
   } catch {
     throw new ApiError(0, { code: 'NETWORK', message: "Can't reach the server. Check your connection and try again." });
   }
-  if (res.status === 204) return undefined as T;
   if (!res.ok) throw await errorFrom(res);
+  if (write) {
+    // A successful write: tell the open pages and the chat to read again (reads never emit).
+    const change = changeFromPath(path, source);
+    if (change) emitDataChange(change);
+  }
+  if (res.status === 204) return undefined as T;
   return (await res.json().catch(() => null)) as T;
 }
 

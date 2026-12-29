@@ -18,10 +18,10 @@ export function OfferPanel({ trip, onChanged }: TripPanelProps) {
     return (
       <Card className="p-5">
         <h2 className="text-lg font-semibold">
-          Offered to {open} carrier{open === 1 ? '' : 's'} at the contract rate
+          {open === 1 ? `Offered to ${trip.quotes.find((q) => q.status === 'REQUESTED')?.carrier ?? 'one carrier'} at the contract rate` : `Offered to ${open} carriers at the contract rate`}
         </h2>
         <p className="mt-1 text-sm text-ink-muted">
-          The first carrier to accept gets the shipment and the others are released.
+          {open === 1 ? 'Only this carrier has the enquiry. If they pass or don’t answer in time, you can broadcast it.' : 'The first carrier to accept gets the shipment and the others are released.'}
           {trip.quoteDeadline && (
             <>
               {' '}

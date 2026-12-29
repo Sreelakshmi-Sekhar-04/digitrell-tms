@@ -5,7 +5,8 @@ import { assignStep } from '@/utils/assistant-guide.assign';
 import { OFFER_KINDS, offerMessage } from '@/utils/assistant-offer.carrier';
 import { CARRIER_CAN } from '@/constants/assistant.constants';
 import { rupees } from '@/utils/format.utils';
-import type { GuideBlock, GuideOption } from '@/types/assistant.types';
+import { carrierDocs, carrierReceipts, kindOf, shipperDocs } from '@/utils/assistant-docs.utils';
+import type { ChatDoc, GuideBlock, GuideOption } from '@/types/assistant.types';
 import type { LoadDetail } from '@/types/carrier.types';
 import type { NotificationItem } from '@/types/notification.types';
 import type { SessionUser } from '@/types/auth.types';
@@ -65,6 +66,8 @@ export interface NotifyItem {
   chips: GuideOption[];
   view: GuideOption;
   links?: GuideBlock['links'];
+  /** The document this notice is about (LR issued, POD uploaded, invoice sent, receipt added), with View and Download. */
+  docs?: ChatDoc[];
 }
 
 const NUMBER_RE = /\b[A-Z]{2,5}-[\w-]*\d[\w-]*\b/;
@@ -176,6 +179,24 @@ export const DECISION_KINDS = {
   CARRIER: ['LOAD_OFFER, OFFER_EXTENDED (Accept)', 'OFFER_ACCEPTED (Assign)', 'CLAIM_RAISED (Accept claim)', 'INVOICE_QUERIED (Send invoice)'],
 };
 
+/** The kind of document a notice brings, by workspace. */
+const DOC_NOTICE: Record<'SHIPPER' | 'CARRIER', Record<string, string>> = {
+  SHIPPER: { LR_ISSUED: 'LR', LR_REISSUED: 'LR', POD_UPLOADED: 'POD', INVOICE_RECEIVED: 'INVOICE', DELIVERED: 'PHOTO' },
+  CARRIER: { DRIVER_UPDATE: 'POD', DRIVER_EXPENSE_ADDED: 'RECEIPT' },
+};
+
+/** The documents a notification is about, read with the user's own access (empty when there is nothing to open). */
+async function noticeDocs(n: NotificationItem, carrier: boolean, user: Who): Promise<ChatDoc[]> {
+  const kind = DOC_NOTICE[carrier ? 'CARRIER' : 'SHIPPER'][n.kind];
+  if (!kind || !n.tripId) return [];
+  if (!carrier) return shipperDocs(await getTrip(n.tripId)).filter((d) => kindOf(d) === kind);
+  const l = await getLoad(n.tripId);
+  const bill = !!user && hasRole(user, ...CARRIER_CAN.bill);
+  const docs = carrierDocs(l, kind === 'RECEIPT' ? await carrierReceipts(l.number) : [], bill);
+  const mine = docs.filter((d) => kindOf(d) === kind);
+  return kind === 'RECEIPT' ? mine.slice(-1) : mine;
+}
+
 /** The message for one notification, or null when it is not worth saying (an offer that is no longer open). */
 export async function notifyItem(n: NotificationItem, user: Who): Promise<NotifyItem | null> {
   const carrier = user?.companyType === 'CARRIER';
@@ -193,6 +214,7 @@ export async function notifyItem(n: NotificationItem, user: Who): Promise<Notify
     const accept = (m.guide.options ?? []).filter((o) => o.label === 'Accept');
     return { ref: m.ref, content: m.content, line: m.line, rank: 0, at, chips: accept, view, links: m.guide.links };
   }
+  const docs = await noticeDocs(n, carrier, user).catch(() => []);
   const spec = (carrier ? CARRIER : SHIPPER)[n.kind];
   const no = NUMBER_RE.exec(n.title)?.[0] ?? '';
   let d: Decided | null = null;
@@ -204,7 +226,7 @@ export async function notifyItem(n: NotificationItem, user: Who): Promise<Notify
     }
   }
   const line = d?.line ?? (spec?.line ? spec.line(n, no) : cut(n.title));
-  return { ref: d?.ref ?? (no || n.title.slice(0, 20)), content: d?.content ?? line, line, rank: d?.chips.length ? 1 : 2, at, chips: d?.chips ?? [], view };
+  return { ref: d?.ref ?? (no || n.title.slice(0, 20)), content: d?.content ?? line, line, rank: d?.chips.length ? 1 : 2, at, chips: d?.chips ?? [], view, ...(docs.length ? { docs } : {}) };
 }
 
 const tag = (o: GuideOption, ref: string): GuideOption => ({ ...o, label: `${o.label} ${ref}` });
@@ -215,7 +237,7 @@ const order = (a: NotifyItem, b: NotifyItem) => a.rank - b.rank || b.at - a.at;
 export function singleMessage(it: NotifyItem): { content: string; guide: GuideBlock } {
   return {
     content: it.content,
-    guide: { visible: 3, options: [...it.chips, it.view], ...(it.links && !it.chips.length ? { links: it.links } : {}) },
+    guide: { visible: 3, options: [...it.chips, it.view], ...(it.links && !it.chips.length ? { links: it.links } : {}), ...(it.docs ? { docs: it.docs } : {}) },
   };
 }
 

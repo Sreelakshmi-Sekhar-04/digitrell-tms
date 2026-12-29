@@ -6,7 +6,7 @@ import { STAGES } from '@/constants/trip.constants';
 export function TripStepper({ status }: { status: string }) {
   const current = stageOf(status);
   return (
-    <Card className="overflow-x-auto px-5 py-4">
+    <Card className="relative overflow-x-auto px-5 py-4">
       <ol aria-label="Shipment progress" className="grid min-w-[720px] grid-cols-7 gap-2">
         {STAGES.map((label, i) => {
           const done = i < current;

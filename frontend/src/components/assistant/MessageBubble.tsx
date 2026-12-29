@@ -1,6 +1,7 @@
 import { Sparkle } from '@/components/dashboard/AiInsightParts';
 import { MessageText } from './MessageText';
 import { ActionCard } from './ActionCard';
+import { DocButtons } from './DocButtons';
 import { GuideBlock } from './GuideBlock';
 import { TypingBubble } from './TypingBubble';
 import { actionNext } from '@/utils/assistant-guide.utils';
@@ -192,6 +193,7 @@ export function MessageBubble({
             />
           </div>
         )}
+        {m.status === 'done' && m.guide?.docs?.length ? <DocButtons docs={m.guide.docs} /> : null}
         <div className={`w-full min-w-0 max-w-full ${locked ? 'opacity-70' : ''}`} data-locked={locked ? 'true' : undefined} {...(locked ? ({ inert: '' } as Record<string, string>) : {})}>
           {m.status === 'done' && nextBlock && (
             <GuideBlock block={nextBlock} onPick={onGuidePick} onNavigate={onNavigate} onMore={() => onMore({ ...m, guide: nextBlock })} expanded={m.expanded} disabled={guideDisabled} />

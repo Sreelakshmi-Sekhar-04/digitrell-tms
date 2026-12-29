@@ -7,6 +7,7 @@ import { tonnes } from '@/utils/format.utils';
 import { dateShort } from '@/utils/date.utils';
 import type { TripDetail } from '@/types/trip.types';
 import { TripStatusChip } from '@/components/ui/Chip';
+import { riskText } from '@/utils/trip.utils';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Card';
 import { TripActions } from '@/components/trips/panels/TripActions';
 import { ClaimsCard } from '@/components/trips/panels/ClaimsCard';
@@ -58,6 +59,11 @@ export default function TripPage({ params }: { params: { id: string } }) {
             </h1>
             <TripStatusChip status={trip.status} />
           </div>
+          {trip.riskReason && (
+            <p className="mt-1.5 text-sm font-semibold text-[#6B4300]" data-testid="risk-reason">
+              {riskText(trip.riskReason)}
+            </p>
+          )}
           <p className="mt-1.5 text-sm text-ink-muted">
             {trip.number} · {truckLabel(trip.truckType)}
             {trip.bodyType ? ` · ${trip.bodyType} body` : ''} · {tonnes(trip.weightTonnes)} · Pickup{' '}

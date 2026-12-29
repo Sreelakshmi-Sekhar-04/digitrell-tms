@@ -24,8 +24,12 @@ export interface Carrier extends CarrierRef {
   /** Shipper-only; never shown to the carrier. */
   freightPoNumber?: string | null;
   priority?: 'PREFERRED' | 'NORMAL' | 'BACKUP';
+  /** Most shipments per calendar month across all routes; null = no limit. */
+  monthlyShipmentLimit?: number | null;
   internalNote?: string | null;
   canEditIdentity: boolean;
+  /** Only while the carrier has not joined: waiting for DigitRell approval, or approved and invited. */
+  joinState?: 'AWAITING_APPROVAL' | 'INVITED' | null;
 }
 export interface RateLine {
   id?: string;
@@ -193,6 +197,8 @@ export type CarrierForm = {
   isActive: boolean;
   freightPoNumber: string;
   priority: string;
+  /** Whole shipments per month as typed; empty = no limit. */
+  monthlyShipmentLimit: string;
   internalNote: string;
 };
 export interface LaneForm {

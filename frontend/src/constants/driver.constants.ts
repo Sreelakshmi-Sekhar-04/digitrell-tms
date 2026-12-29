@@ -32,6 +32,23 @@ export const DRIVER_NOTICE_LINES: Record<string, string> = {
   TRIP_CANCELLED: 'A trip was cancelled.',
   LR_ISSUED: 'The LR is ready.',
   DRIVER_PASSWORD_RESET: 'Your password was reset.',
+  REACHED_PICKUP: 'Your transporter marked you at pickup.',
+  IN_TRANSIT: 'Your transporter marked the truck loaded.',
+  REACHED_DROP: 'Your transporter marked you at the drop.',
+  ETA_UPDATED: 'The arrival time changed.',
+  TRIP_DELAYED: 'A delay was reported.',
+  TRIP_ON_HOLD: 'Your trip is on hold.',
+  FIX_PROPOSED: 'A fix is planned.',
+  FIX_APPROVED: 'Go ahead with the fix.',
+  FIX_REJECTED: 'The plan is changing. Wait for your transporter.',
+  TRIP_RESUMED: 'Your trip is back on the road.',
+  DELIVERY_DECISION: 'There is a decision on the refused delivery.',
+  DELIVERED: 'Your trip is marked delivered.',
+  POD_UPLOADED: 'The POD is in.',
+  DRIVER_EXPENSE_DECIDED: 'Update on your expense.',
+  DRIVER_LEAVE_DECIDED: 'Your leave request was answered.',
+  DRIVER_UPI_DECIDED: 'Update on your UPI ID.',
+  DRIVER_SETTLED: 'You have a payment update.',
 };
 export const DRIVER_NOTICE_KINDS = Object.keys(DRIVER_NOTICE_LINES);
 

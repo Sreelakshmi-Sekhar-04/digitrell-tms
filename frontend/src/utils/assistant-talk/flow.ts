@@ -217,8 +217,11 @@ export function nextKey(T: TalkState): string | null {
     return BOOKING_ORDER.find((k) => needsAnswer(T, k)) ?? null;
   }
   // A generic form: required fields in order, then the optional ones (one directly, several as a group).
-  for (const f of T.form.fields) if (f.required && !formValueOk(f, T.values[f.key] ?? '')) return f.key;
+  const wanted = (f: AssistantFormField) => !f.askIf || Number(T.values[f.askIf]) > 0;
+  for (const f of T.form.fields) if (f.required && wanted(f) && !formValueOk(f, T.values[f.key] ?? '')) return f.key;
   const opt = optionalKeys(T).filter((k) => !T.skipped.includes(k) && !(T.values[k] ?? '').trim());
+  const alone = opt.find((k) => fieldOf(T, k)?.each);
+  if (alone) return alone;
   if (T.detailsDone || opt.length === 0) return null;
   return opt.length === 1 ? opt[0]! : 'details';
 }

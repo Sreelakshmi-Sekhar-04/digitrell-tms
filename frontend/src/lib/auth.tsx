@@ -1,7 +1,8 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, ApiError, tokenStore } from '@/lib/api';
+import { api, ApiError, TOKEN_KEY, tokenStore } from '@/lib/api';
+import { clearAssistantSnapshots, clearSharedFeed, stopSnapshots } from '@/utils/assistant-persist.utils';
 import { loginBody } from '@/utils/auth.utils';
 import type { SessionUser } from '@/types/auth.types';
 
@@ -37,6 +38,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(null);
         setStatus('signed-out');
       });
+  }, []);
+
+  // Another tab signed in, out or switched user: this tab would go on showing the old user's pages with the new user's
+  // session. Drop what it remembers and start again. (`key` is null when all storage was cleared.)
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.storageArea !== window.localStorage) return;
+      if (e.key !== null && (e.key !== TOKEN_KEY || e.oldValue === e.newValue)) return;
+      // Staff admin has its own session: a company sign-in must not reload it and lose a form.
+      if (/^\/admin(\/|$)/.test(window.location.pathname)) return;
+      stopSnapshots();
+      clearAssistantSnapshots();
+      clearSharedFeed();
+      window.location.reload();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   const login = useCallback(async (identifier: string, password: string) => {

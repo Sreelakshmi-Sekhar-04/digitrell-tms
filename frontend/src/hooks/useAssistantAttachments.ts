@@ -8,9 +8,13 @@ import type { AttachmentRef, PendingAttachment } from '@/types/assistant.types';
 
 let seq = 0;
 
-/** Files waiting in the composer: checked on the client, uploaded as soon as they are picked. */
-export function useAssistantAttachments() {
-  const [items, setItems] = useState<PendingAttachment[]>([]);
+/**
+ * Files waiting in the composer: checked on the client, uploaded as soon as they are picked. Each chat has its own
+ * (`scope`): only that chat's files are listed, sent and cleared.
+ */
+export function useAssistantAttachments(scope = 'timeline') {
+  const [all, setItems] = useState<(PendingAttachment & { scope: string })[]>([]);
+  const items = all.filter((a) => a.scope === scope);
   const [problems, setProblems] = useState<string[]>([]);
   const aborts = useRef(new Map<string, () => void>());
   const itemsRef = useRef<PendingAttachment[]>([]);
@@ -38,7 +42,7 @@ export function useAssistantAttachments() {
         const key = `att-${Date.now()}-${++seq}`;
         setItems((all) => [
           ...all,
-          { key, name: file.name, size: file.size, mimeType: file.type, status: 'uploading', progress: 0 },
+          { key, scope, name: file.name, size: file.size, mimeType: file.type, status: 'uploading', progress: 0 },
         ]);
         const up = uploadFile<AttachmentRef>('/assistant/attachments', file, (progress) => patch(key, { progress }));
         aborts.current.set(key, up.abort);
@@ -55,7 +59,7 @@ export function useAssistantAttachments() {
       }
       setProblems(msgs);
     },
-    [patch],
+    [patch, scope],
   );
 
   const remove = useCallback((key: string) => {
@@ -65,7 +69,12 @@ export function useAssistantAttachments() {
   }, []);
 
   const clear = useCallback(() => {
-    setItems([]);
+    setItems((list) => list.filter((a) => a.scope !== scope));
+    setProblems([]);
+  }, [scope]);
+  /** Another conversation: these chats lose their files. */
+  const clearScopes = useCallback((scopes: string[]) => {
+    setItems((list) => list.filter((a) => !scopes.includes(a.scope)));
     setProblems([]);
   }, []);
 
@@ -80,6 +89,7 @@ export function useAssistantAttachments() {
     add,
     remove,
     clear,
+    clearScopes,
     uploading: items.some((a) => a.status === 'uploading'),
     hasFailed: items.some((a) => a.status === 'error'),
     readyRefs: items.filter((a) => a.status === 'ready' && a.id) as (PendingAttachment & { id: string })[],
