@@ -2,7 +2,7 @@ import { useVehicleTypes } from '@/hooks/useVehicleTypes';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { rupees } from '@/utils/format.utils';
-import { timeIST } from '@/utils/date.utils';
+import { dateTimeIST, timeIST } from '@/utils/date.utils';
 import { consignmentLine } from '@/utils/lr.utils';
 import { budgetNumber, materialRowLine, prettyDay, receiverLine, weightLabel } from '@/utils/booking.utils';
 import type { BookingForm, BookingPreview } from '@/types/booking.types';
@@ -21,12 +21,12 @@ interface Props {
 type ModeKey = 'CONTRACT' | 'BROADCAST' | 'WATERFALL';
 
 const MODE_LABEL: Record<ModeKey, string> = {
-  CONTRACT: 'Contract: offered at the contract rate to the carriers you ticked',
+  CONTRACT: 'Contract: offered at the contract rate to the carrier you chose',
   BROADCAST: 'Broadcast: every eligible carrier is asked for a price',
   WATERFALL: 'One carrier at a time, lowest contract rate first',
 };
 const INTRO: Record<ModeKey, string> = {
-  CONTRACT: 'Confirming offers the shipment to the ticked carriers at once. The first to accept gets it.',
+  CONTRACT: 'Confirming offers the shipment to this carrier only, at its contract rate.',
   BROADCAST: 'Confirming asks the carriers below to quote. You compare the prices and award one.',
   WATERFALL: 'Confirming offers the shipment to the carrier with the lowest contract rate.',
 };
@@ -120,6 +120,15 @@ export function BookingConfirmCard({ form, preview, pickup, drop, busy, onConfir
             <dt className="text-ink-muted">Reporting time</dt>
             <dd className="font-semibold">
               {prettyDay(form.reportingAt.slice(0, 10))}, {form.reportingAt.slice(11, 16)} at the plant
+            </dd>
+          </>
+        )}
+        {preview.expectedDeliveryAt && (
+          <>
+            <dt className="text-ink-muted">Expected delivery</dt>
+            <dd className="font-semibold" data-testid="preview-delivery">
+              {dateTimeIST(preview.expectedDeliveryAt)}
+              {preview.deliverySuggested ? ' (suggested)' : ''}
             </dd>
           </>
         )}

@@ -5,6 +5,7 @@ import { Chip } from '@/components/ui/Chip';
 import { fleetText, onDay } from '@/utils/availability-text.utils';
 import type {
   BookingForm,
+  CapacityLimit,
   CarrierCapacity,
   ContractSummary,
   LaneInfo,
@@ -28,14 +29,17 @@ const unitWord = (unit: string, n: number) =>
 
 /** A ticked contract carrier whose capacity commitment for the period is used up: it is not offered. */
 export function capacityFullMessage(name: string, c: CarrierCapacity) {
+  if (c.source === 'TOTAL')
+    return `${name} has used its monthly shipment limit (${c.allocated} of ${c.committed} shipments). Untick it, or choose another carrier.`;
   return `${name} has used its capacity commitment for ${PERIOD_WORD[c.period] ?? 'this period'} (${c.allocated} of ${c.committed} ${unitWord(c.unit, c.committed)}). Untick it, or choose another carrier.`;
 }
 
 /** "3 of 5 trucks left this week" for a contract carrier with a commitment. */
-function capacityText(c: CarrierCapacity) {
+function capacityText(c: CapacityLimit) {
   const when = PERIOD_WORD[c.period] ?? 'this period';
   if (c.extra) return `Commitment of ${c.committed} ${unitWord(c.unit, c.committed)} used ${when}; extra allowed`;
-  return `${c.remaining} of ${c.committed} ${unitWord(c.unit, c.committed)} left ${when}`;
+  const waiting = c.openOffers ? ` (${c.openOffers} ${c.openOffers === 1 ? 'offer' : 'offers'} waiting, counted once accepted)` : '';
+  return `${c.remaining} of ${c.committed} ${unitWord(c.unit, c.committed)} left ${when}${waiting}`;
 }
 
 interface Props {
@@ -74,11 +78,8 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
   const carriers = info?.contract.carriers ?? [];
   const broadcast = info?.broadcast ?? { count: 0, contractCount: 0, notJoined: 0 };
   const route = info?.route ? `${info.route.origin} → ${info.route.destination}, ${info.route.truckType}` : '';
-  const toggle = (id: string) =>
-    set(
-      'carrierIds',
-      form.carrierIds.includes(id) ? form.carrierIds.filter((x) => x !== id) : [...form.carrierIds, id],
-    );
+  // A contract enquiry goes to one carrier only: choosing one replaces the last choice.
+  const choose = (id: string) => set('carrierIds', [id]);
   const nameOf = (id: string) => contracts?.find((c) => c.carrierId === id)?.carrierName ?? 'This carrier';
 
   if (!ready)
@@ -96,7 +97,7 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
               : 'Could not load the carriers for this route. Change the pickup date or truck type to try again.'}
         </p>
         {mode === 'CONTRACT' && form.carrierIds.length > 0 && (
-          <p className="text-sm text-ink-muted">Ticked: {form.carrierIds.map(nameOf).join(', ')}.</p>
+          <p className="text-sm text-ink-muted">Chosen: {form.carrierIds.map(nameOf).join(', ')}.</p>
         )}
       </div>
     );
@@ -224,9 +225,10 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
               >
                 <input
                   id={cid}
-                  type="checkbox"
+                  type="radio"
+                  name="contract-carrier"
                   checked={ticked}
-                  onChange={() => toggle(id)}
+                  onChange={() => choose(id)}
                   className="mt-1 h-[18px] w-[18px] shrink-0 accent-brand"
                 />
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -241,8 +243,7 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
                           {c.transitDays} day{c.transitDays > 1 ? 's' : ''} transit
                         </span>
                       ) : null}
-                      <span>{c.onTimePct != null ? `${c.onTimePct}% on time` : 'No on-time record'}</span>
-                      <span>Score {c.score}</span>
+                      <span data-testid="carrier-ontime">{c.onTimeText}</span>
                       {c.recommended && (
                         <span className="rounded-full bg-brand px-2 py-0.5 font-semibold text-white">
                           Suggested{c.reason ? `: ${c.reason}` : ''}
@@ -252,9 +253,14 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
                       {c.capacity && (
                         <span
                           data-testid="carrier-capacity"
-                          className={c.capacity.extra ? 'font-semibold text-ink-soft' : ''}
+                          className={(c.capacity.monthly ?? c.capacity).extra ? 'font-semibold text-ink-soft' : ''}
                         >
-                          {capacityText(c.capacity)}
+                          {capacityText(c.capacity.monthly ?? c.capacity)}
+                        </span>
+                      )}
+                      {c.capacity?.monthly && c.capacity.route && c.capacity.source === 'ROUTE' && (
+                        <span data-testid="carrier-route-capacity" className="font-semibold text-ink-soft">
+                          Route limit: {capacityText(c.capacity.route)}
                         </span>
                       )}
                     </span>
@@ -268,6 +274,22 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
                   {ticked && form.autoCarrierId === id && carriers.length === 1 && (
                     <span data-testid="auto-ticked" className="text-xs text-ink-muted">
                       Ticked for you: the only carrier on contract that can take this load. Untick to leave it out.
+                    </span>
+                  )}
+                  {c?.history && c.history.warnings.length > 0 && (
+                    <span className="flex flex-col gap-0.5 text-xs font-medium text-attention">
+                      {c.history.warnings.map((w) => (
+                        <span key={w.code} data-testid="carrier-warning">
+                          <span aria-hidden="true">⚠ </span>
+                          <span className="sr-only">Warning: </span>
+                          {w.text}
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                  {c?.history && c.history.shipments === 0 && (
+                    <span data-testid="carrier-no-history" className="text-xs text-ink-muted">
+                      No history with you yet
                     </span>
                   )}
                   {free && c && <span className="text-xs font-semibold text-ink-soft">{free}</span>}

@@ -6,7 +6,7 @@ export const HEAD = {
   rateCards: ['Carrier', 'Pickup city', 'Drop city', 'Truck type', 'Freight per shipment (₹)', 'Detention per day (₹)', 'Transit days', 'Valid from', 'Valid till'],
   lanes: ['Pickup city', 'Drop city', 'Truck type', 'Approved carriers'],
   addresses: ['Location name', 'Location type', 'Company / consignee name', 'GSTIN', 'Contact person', 'Mobile number', 'Street address', 'City', 'State', 'PIN code'],
-  bookings: ['Your reference', 'Pickup address', 'Drop address', 'Pickup date', 'Truck type', 'Material', 'Package qty', 'Package unit', 'Length', 'Width', 'Height', 'Dimension unit', 'Oversized', 'Weight (tonnes)', 'Receiver contact', 'Notes for carrier'],
+  bookings: ['Your reference', 'Pickup address', 'Drop address', 'Pickup date', 'Truck type', 'Material', 'Package qty', 'Package unit', 'Length', 'Width', 'Height', 'Dimension unit', 'Oversized', 'Weight (tonnes)', 'Receiver contact', 'Notes for carrier', 'Expected delivery'],
 };
 
 export type Cell = string | number | null | undefined;

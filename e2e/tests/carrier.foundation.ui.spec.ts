@@ -94,10 +94,10 @@ test.describe('Carrier app shell and navigation', () => {
     await expect(page).toHaveURL(/\/carrier$/);
   });
 
-  test('the screen not built yet (Reports) says which phase brings it, with no dead controls', async ({ page }) => {
+  test('Reports opens the real page, with its figures and export', async ({ page }) => {
     await page.goto('/carrier/reports');
-    await expect(page.getByRole('heading', { name: 'Arrives in phase 7' })).toBeVisible();
-    await expect(page.locator('main').getByRole('button')).toHaveCount(0);
+    await expect(page.getByTestId('report-kpi')).toHaveCount(4);
+    await expect(page.getByRole('button', { name: 'Export (CSV)' })).toBeEnabled();
   });
 
   test('the approvals badge matches the carrier inbox', async ({ page, request }) => {

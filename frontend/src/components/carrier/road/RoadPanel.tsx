@@ -25,7 +25,6 @@ export function RoadPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
   const x = load.execution!;
   const ready = load.panel === 'ready';
   const c = useCall(onDone);
-  const [eta, setEta] = useState('');
   const [where, setWhere] = useState('');
   const [locEta, setLocEta] = useState('');
   const [reasonCat, setReasonCat] = useState('');
@@ -82,25 +81,8 @@ export function RoadPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
             </div>
           )}
           {ready && reachedPickup && (
-            <div className="flex flex-col gap-2">
-              <div className="w-full max-w-xs">
-                <TextField
-                  label="Expected arrival at drop"
-                  required
-                  type="datetime-local"
-                  value={eta}
-                  error={c.fields.eta}
-                  onChange={(e) => setEta(e.target.value)}
-                />
-              </div>
-              <EtaQuick label="Quick arrival times" onPick={setEta} />
-              <Button
-                className="self-start"
-                loading={c.busy}
-                onClick={() =>
-                  post('events', { type: 'LOADED', eta: localToIso(eta) }, 'Loaded. The trip is in transit.')
-                }
-              >
+            <div>
+              <Button loading={c.busy} onClick={() => post('events', { type: 'LOADED' }, 'Loaded. The trip is in transit.')}>
                 Loaded: start trip
               </Button>
             </div>

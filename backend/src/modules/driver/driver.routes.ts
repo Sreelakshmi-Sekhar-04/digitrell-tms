@@ -12,12 +12,16 @@ const receiptUpload = uploadSingle('receipt', 5 * 1024 * 1024, 'That photo is ov
 
 driverRouter.get('/trips', controller.list);
 driverRouter.get('/trips/:id', controller.detail);
+driverRouter.get('/calendar', controller.calendar);
 driverRouter.post('/trips/:id/events', controller.event);
 driverRouter.post('/trips/:id/delivery-code', controller.resendCode);
 driverRouter.post('/trips/:id/delivered', controller.delivered);
 driverRouter.post('/trips/:id/problem', controller.problem);
 driverRouter.post('/trips/:id/pod', podUpload, controller.pod);
 driverRouter.post('/trips/:id/ack', controller.ack);
+// Own documents: the LR (no freight) and the POD photo of this driver's own trip
+driverRouter.get('/trips/:id/lr', controller.lr);
+driverRouter.get('/trips/:id/pod/photo', controller.podPhoto);
 
 // Money: allowance, own advances, expenses with receipts (wait for the carrier), settlements
 driverRouter.get('/earnings', money.earningsMonth);

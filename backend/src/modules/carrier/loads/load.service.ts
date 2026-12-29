@@ -100,14 +100,14 @@ export function pickRate(
 }
 
 /** Trucks of this type that can take a load that day: active, documents fine on the date, not busy. */
-export async function freeTrucks(carrierId: string, truckType: string | null, on: Date | null) {
+export async function freeTrucks(carrierId: string, truckType: string | null, on: Date | null, deliverBy?: Date | null) {
   if (!truckType) return [];
   const day = on ?? new Date();
   const trucks = await prisma.truck.findMany({
     where: { carrierId, truckType, isActive: true },
     orderBy: { number: 'asc' },
   });
-  const w = loadWindow({ pickupDate: day });
+  const w = loadWindow({ pickupDate: day, promisedEta: deliverBy });
   const busy = new Set((await busyDuring(carrierId, w)).truck.keys());
   const ok = (d: Date | null) => !!d && d >= day;
   return trucks.filter(
@@ -156,7 +156,7 @@ export async function getLoadDetail(carrierId: string, id: string) {
 
   let offer = null;
   if (base.panel === 'offer' && q) {
-    const free = await freeTrucks(carrierId, t.truckType, t.pickupDate);
+    const free = await freeTrucks(carrierId, t.truckType, t.pickupDate, t.promisedEta);
     const mode = t.sourcingMode;
     const contract = q.rateCardLineId != null;
     // The truck and driver this company would put on it (the Assign form's suggestion), only if a truck is free on the date.
@@ -171,6 +171,7 @@ export async function getLoadDetail(carrierId: string, id: string) {
         sug && sugTruck && sugDriver
           ? { truckNumber: sugTruck.number, driverName: sugDriver.name, reason: sug.reason }
           : null,
+      noSuggestion: sug ? null : opts.noSuggestion,
       freeTrucks: free.map((f) => formatTruckNumber(f.number)),
       mode: mode ?? 'WATERFALL',
       action: mode === 'BROADCAST' && !contract ? 'QUOTE' : 'ACCEPT_OR_PASS',

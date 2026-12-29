@@ -1,6 +1,6 @@
 import { USERS, asUser, expect, loginUi, test } from './helpers';
 import { integration, refs } from './trips.helpers';
-import { deliveredTrip, homeOf, tripOnTheRoad, tripsInView, type HomeResponse } from './home.helpers';
+import { deliveredTrip, homeOf, tripOnTheRoad, tripsInView, type HomeResponse, freshShipper } from './home.helpers';
 
 const PAGE_SIZE = 20;
 
@@ -86,14 +86,13 @@ test.describe('Home: live tiles, exceptions, AI preview', () => {
     await expect(page).toHaveURL(new RegExp(`/shipments/${first.tripId}$`));
   });
 
-  test('the AI insights rail lists the open insights; opening one shows its problem and fix', async ({ page }) => {
-    await loginUi(page, USERS.demoHead); // the demo company has the history that raises insights
+  test('the AI insights rail is on Home and its month figures link to Reports', async ({ page }) => {
+    await loginUi(page, USERS.shipperHead);
     const rail = page.getByRole('complementary', { name: 'AI insights' });
-    await expect(rail.getByRole('heading', { name: /^AI insights · [1-9]\d* open$/ })).toBeVisible();
-    const first = rail.getByRole('button', { name: /\. Problem and fix$/ }).first();
-    const title = (await first.innerText()).trim();
-    await first.click();
-    await expect(page.getByRole('dialog')).toContainText(title);
+    await expect(rail).toBeVisible();
+    await rail.getByRole('link', { name: /^Full trends in Reports/ }).click();
+    await expect(page).toHaveURL(/\/reports$/);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   });
 });
 
@@ -112,11 +111,9 @@ test.describe('Home: empty states', () => {
     const exceptions = page.getByRole('region', { name: 'Shipment exceptions' });
     await expect(exceptions.getByText('All shipments are progressing without reported exceptions.')).toBeVisible();
     await expect(exceptions.getByRole('link', { name: /^View all/ })).toHaveCount(0);
-    const rail = page.getByRole('complementary', { name: 'AI insights' });
-    await expect(rail.getByRole('heading', { name: 'AI insights · 0 open' })).toBeVisible();
-    await expect(rail.getByText('No open insights right now.')).toBeVisible();
-    await expect(rail.getByRole('button', { name: /Problem and fix$/ })).toHaveCount(0);
-    // The empty tiles still work.
+    await expect(page.getByText('No open insights right now.')).toBeVisible();
+    // The rail's link and the empty tiles still work.
+    await expect(page.getByRole('link', { name: /^Full trends in Reports/ })).toHaveAttribute('href', '/reports');
     await today.getByRole('link', { name: /^In transit/ }).click();
     await expect(page).toHaveURL(/\/shipments\?view=in_transit$/);
   });
@@ -132,10 +129,8 @@ test.describe('Home: empty states', () => {
     await expect(page.getByRole('group', { name: 'Today' })).toBeVisible();
   });
 
-  test('a first-time shipper (no shipments) sees the checklist and none of the live sections', async ({ page, request }) => {
-    const meera = await asUser(request, USERS.otherShipper);
-    test.skip(!(await homeOf(meera)).firstTime, 'this company already has shipments in the shared test database');
-    await loginUi(page, USERS.otherShipper);
+  test('a first-time shipper (no shipments) sees the checklist and none of the live sections', async ({ page }) => {
+    await loginUi(page, freshShipper().user); // a company of its own, with no shipment whatever ran before
     await expect(page.getByRole('heading', { name: 'Set up in five steps' })).toBeVisible();
     await expect(page.getByRole('group', { name: 'Today' })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Shipment exceptions' })).toHaveCount(0);

@@ -56,9 +56,13 @@ export const assignTruckAction: ActionDefinition = {
       prisma.driver.findMany({ where: { carrierId: ctx.companyId, isActive: true }, orderBy: { name: 'asc' } }),
     ]);
     // No truck or driver named: start from the same suggestion the Assign form preselects.
-    const sug = !str(args.truck) || !str(args.driver) ? (await assignmentOptions(ctx.companyId, trip)).suggested : null;
+    const options = !str(args.truck) || !str(args.driver) ? await assignmentOptions(ctx.companyId, trip) : null;
+    const sug = options?.suggested ?? null;
     if ((!str(args.truck) || !str(args.driver)) && !sug)
-      return { prepared: false, error: 'No free truck and driver fit this shipment. Name a truck and driver, or free one up.' };
+      return {
+        prepared: false,
+        error: [options?.noSuggestion?.message, options?.noSuggestion?.advice].filter(Boolean).join(' ') || 'No free truck and driver fit this shipment.',
+      };
     const sugTruck = sug && trucks.find((x) => x.id === sug.truckId);
     const sugDriver = sug && drivers.find((x) => x.id === sug.driverId);
     const t = pickOne(

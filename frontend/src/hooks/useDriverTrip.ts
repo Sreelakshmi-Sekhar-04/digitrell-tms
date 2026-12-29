@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
+import { onDataChange } from '@/lib/dataSync';
 import type { DriverTrip } from '@/types/driver.types';
 
 /** One trip of the signed-in driver. `notFound` is the "not assigned to you" state (404). */
@@ -32,6 +33,9 @@ export function useDriverTrip(id: string | null) {
     setLoading(!!id);
     reload();
   }, [id, reload]);
+
+  // A change elsewhere (the carrier's page or chat, another tab) refreshes the trip in place.
+  useEffect(() => onDataChange(() => void reload()), [reload]);
 
   return { trip, error, notFound, loading, reload };
 }

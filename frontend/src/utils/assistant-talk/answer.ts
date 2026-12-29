@@ -149,11 +149,13 @@ function parseBooking(T: TalkState, key: string, t: string, tapped: boolean): Pa
       const lane = T.lane.data?.carriers ?? [];
       const choices: Choice[] = lane.map((c) => ({ label: c.name, value: c.id }));
       if (tapped) {
-        const ids = t.split(',').map((x) => x.trim()).filter((id) => lane.some((c) => c.id === id));
-        return ids.length ? one({ contracts: ids.join(',') }, ids.map((id) => lane.find((c) => c.id === id)!.name).join(', ')) : none;
+        // One carrier only: the first id that is on this lane.
+        const id = t.split(',').map((x) => x.trim()).find((x) => lane.some((c) => c.id === x));
+        return id ? one({ contracts: id }, lane.find((c) => c.id === id)!.name) : none;
       }
       const many = matchMany(t, choices);
-      if (many?.length) return one({ contracts: many.map((c) => c.value).join(',') }, many.map((c) => c.label).join(', '));
+      if (many && many.length > 1) return { ok: false, kind: 'many', message: 'A contract enquiry goes to one carrier only. Which one?', choices: many };
+      if (many?.length) return one({ contracts: many[0]!.value }, many[0]!.label);
       const m = matchChoice(t, choices);
       if (m.kind === 'many') return { ok: false, kind: 'many', message: `I found ${m.choices.length} carriers for “${t}”. Which one?`, choices: m.choices };
       return none;

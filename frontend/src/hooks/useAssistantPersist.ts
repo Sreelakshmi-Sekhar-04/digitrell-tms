@@ -31,6 +31,12 @@ interface Args {
   setDraft: (v: string) => void;
   unread: number;
   setUnread: (n: number) => void;
+  chats: {
+    openKey: string | null;
+    drafts: Record<string, string>;
+    restore: (key: string | null, drafts: Record<string, string>) => void;
+    reset: () => void;
+  };
 }
 
 const INTERRUPTED = { code: 'INTERRUPTED', message: 'This reply was interrupted when the page was refreshed.', retryable: true };
@@ -50,21 +56,21 @@ function settleLoading(messages: ChatMessage[]): { items: ChatMessage[]; waiting
   return { items, waiting };
 }
 
-export function useAssistantPersist({ chat, talk, userId, carrier, open, setOpen, draft, setDraft, unread, setUnread }: Args) {
+export function useAssistantPersist({ chat, talk, userId, carrier, open, setOpen, draft, setDraft, unread, setUnread, chats }: Args) {
   const [ready, setReady] = useState(false);
   const key = userId ? snapshotKey(userId, carrier) : null;
   const restoredFor = useRef<string | null>(null);
-  const latest = useRef({ chat, talk, open, draft, unread });
-  latest.current = { chat, talk, open, draft, unread };
+  const latest = useRef({ chat, talk, open, draft, unread, chats });
+  latest.current = { chat, talk, open, draft, unread, chats };
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const save = useCallback(() => {
     // Signed out (or another session): nothing is saved.
     if (!key || !tokenStore.get()) return;
-    const { chat: c, talk: t, open: o, draft: d, unread: u } = latest.current;
+    const { chat: c, talk: t, open: o, draft: d, unread: u, chats: k } = latest.current;
     const open = t.snapshot();
     if (c.messages.length === 0 && !open && !c.conversationId) return removeSnapshot(key);
-    writeSnapshot(key, { v: 1, conversationId: c.conversationId, open: o, draft: d, unread: u, messages: c.messages, talk: open });
+    writeSnapshot(key, { v: 1, conversationId: c.conversationId, open: o, draft: d, unread: u, messages: c.messages, talk: open, chat: k.openKey, drafts: k.drafts });
   }, [key]);
 
   // Put the saved chat back, before anything is greeted.
@@ -87,19 +93,30 @@ export function useAssistantPersist({ chat, talk, userId, carrier, open, setOpen
         chat.newChat();
         talk.reset();
         setDraft('');
+        chats.reset();
         setUnread(0);
         setOpen(false);
       }
       setReady(true);
       return;
     }
-    const { items, waiting } = settleLoading(snap.messages);
+    const { items, waiting: stuck } = settleLoading(snap.messages);
+    // A reply kept from an earlier conversation cannot be taken from the current one.
+    const waiting = snap.messages.some((m) => m.id === stuck && m.archived) ? null : stuck;
     chat.restoreState(items, snap.conversationId);
     talk.restore(snap.talk);
     setOpen(snap.open);
     setDraft(snap.draft ?? '');
+    chats.restore(snap.chat ?? null, snap.drafts ?? {});
     setUnread(snap.open ? 0 : snap.unread ?? 0);
     setReady(true);
+    // Cards kept from earlier conversations show their real state too.
+    const earlier = new Set(items.filter((m) => m.action?.status === 'PENDING' && m.conversationId).map((m) => m.conversationId!));
+    for (const old of earlier)
+      void api<ConversationDetailResponse>(`/assistant/conversations/${encodeURIComponent(old)}`).then(
+        (r) => r.messages.forEach((m) => m.action && chat.patchAction(m.action.id, m.action)),
+        () => undefined,
+      );
     const id = snap.conversationId;
     if (!id) return;
     // Cards show their real state; a reply that finished meanwhile is taken from the server.
@@ -113,8 +130,7 @@ export function useAssistantPersist({ chat, talk, userId, carrier, open, setOpen
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) {
           // The conversation is gone: start clean.
-          removeSnapshot(key);
-          chat.newChat();
+          chat.newChat(true);
           talk.reset();
           setDraft('');
         }

@@ -83,7 +83,8 @@ export function TripDetail({ trip: t }: { trip: DriverTrip }) {
         <dl>
           <Row label="Pickup date">{t.pickupDate ? dateShort(t.pickupDate) : null}</Row>
           <Row label="Report at">{t.reportingAt ? dateTimeIST(t.reportingAt) : null}</Row>
-          <Row label="Arrive by">{t.eta ? dateTimeIST(t.eta) : null}</Row>
+          <Row label="Deliver by">{t.expectedDeliveryAt ? dateTimeIST(t.expectedDeliveryAt) : null}</Row>
+          <Row label="Reported arrival">{t.eta ? dateTimeIST(t.eta) : null}</Row>
           <Row label="Material">{material}</Row>
           <Row label="Weight">{weightText(t.weightKg)}</Row>
           <Row label="Truck">{t.truckNumber}</Row>

@@ -5,6 +5,7 @@ import { loadTrip, type TripFull } from '../tender/tender.service';
 import { partyOf } from '../masters/address.mapper';
 import { activeForLr } from '../eway/eway.query';
 import { toNumber } from '../../utils/number.utils';
+import { DOC_CSP } from './html.response';
 import {
   DEFAULT_LR_TERMS,
   DELIVERY_TYPE_LABELS,
@@ -84,7 +85,7 @@ function invoiceTotals(
 }
 
 /** Goods table: one row per material with packages, weight and invoice; old trips show their material text. */
-function goods(trip: TripFull) {
+function goods(trip: TripFull, hideMoney = false) {
   const charged = toNumber(trip.chargedWeightKg);
   const declared = toNumber(trip.weightKg);
   const lines = trip.materials.length
@@ -108,7 +109,7 @@ function goods(trip: TripFull) {
     .map(
       (l, i) => `<tr>
 <td>${l.qty ?? '—'}</td><td>${esc(l.packing)}</td><td>${esc(l.desc)}</td><td class="r">${kg(l.weight)}</td>
-${i === 0 ? `<td class="r" rowspan="${lines.length}">${kg(charged)}</td>` : ''}<td>${l.invoice}</td><td class="r">${l.value != null ? rupees(l.value) : '—'}</td></tr>`,
+${i === 0 ? `<td class="r" rowspan="${lines.length}">${kg(charged)}</td>` : ''}${hideMoney ? '' : `<td>${l.invoice}</td><td class="r">${l.value != null ? rupees(l.value) : '—'}</td>`}</tr>`,
     )
     .join('');
   const packages = trip.materials.reduce((s, m) => s + m.packageQty, 0);
@@ -120,10 +121,10 @@ ${i === 0 ? `<td class="r" rowspan="${lines.length}">${kg(charged)}</td>` : ''}<
         ? `${kg(actualSum)}${declaredNote('Declared')}`
         : kg(actualSum);
   const inv = invoiceTotals(lines.map((l) => ({ invoiceNo: l.invoiceNo, invoiceDate: l.invoiceDate, value: l.value })));
-  return `<table class="goods"><thead><tr><th>No. of packages</th><th>Packing</th><th>Description (said to contain)</th><th class="r">Actual weight</th><th class="r">Charged weight</th><th>Invoice no. / date</th><th class="r">Invoice value</th></tr></thead>
+  return `<table class="goods"><thead><tr><th>No. of packages</th><th>Packing</th><th>Description (said to contain)</th><th class="r">Actual weight</th><th class="r">Charged weight</th>${hideMoney ? '' : '<th>Invoice no. / date</th><th class="r">Invoice value</th>'}</tr></thead>
 <tbody>${rows}</tbody>
-<tfoot><tr><td>${packages || '—'}</td><td colspan="2">Total${trip.oversized ? ' · oversized cargo' : ''}</td><td class="r">${actualCell}</td><td class="r">${charged != null ? `${kg(charged)} (FTL)` : '—'}</td><td></td><td class="r">${inv.total != null ? rupees(inv.total) : '—'}</td></tr></tfoot></table>
-${inv.clashes.length ? `<div class="flag">Note: invoice ${inv.clashes.map(esc).join(', ')} is shown on more than one line with a different date or value. It is counted once in the invoice value total.</div>` : ''}`;
+<tfoot><tr><td>${packages || '—'}</td><td colspan="2">Total${trip.oversized ? ' · oversized cargo' : ''}</td><td class="r">${actualCell}</td><td class="r">${charged != null ? `${kg(charged)} (FTL)` : '—'}</td>${hideMoney ? '' : `<td></td><td class="r">${inv.total != null ? rupees(inv.total) : '—'}</td>`}</tr></tfoot></table>
+${inv.clashes.length && !hideMoney ? `<div class="flag">Note: invoice ${inv.clashes.map(esc).join(', ')} is shown on more than one line with a different date or value. It is counted once in the invoice value total.</div>` : ''}`;
 }
 
 const STYLE = `body{font-family:Arial,Helvetica,sans-serif;color:#17202a;margin:0;background:#eef0f4;font-size:13px}
@@ -139,7 +140,7 @@ table{width:100%;border-collapse:collapse;margin-bottom:10px}td,th{border:1px so
 @media print{body{background:#fff}.page{margin:0 auto;border-width:1.5px}}`;
 
 /** Printable lorry receipt (HTML): a single copy, with a VOID mark when the number was voided. Callers check access first. */
-export async function lrHtml(tripId: string) {
+export async function lrHtml(tripId: string, opts: { hideFreight?: boolean } = {}) {
   const trip = await loadTrip(tripId);
   const lr =
     trip.documents.find((d) => d.kind === 'LR' && !d.isVoid) ??
@@ -179,8 +180,8 @@ export async function lrHtml(tripId: string) {
 <tr>${cell('From', esc(trip.pickupAddress?.city ?? trip.lane?.origin ?? '—'))}${cell('To', esc(trip.dropAddress?.city ?? trip.lane?.destination ?? '—'))}${cell('Distance (approx.)', distance ? `${distance.toLocaleString('en-IN')} km` : '—')}${cell('Delivery', esc(DELIVERY_TYPE_LABELS[trip.deliveryType ?? 'DOOR']))}</tr></table>
 <table><tr>${cell('Vehicle No.', esc(trip.truckNumber ?? '—'))}${cell('Truck type', esc([trip.truckType, trip.bodyType].filter(Boolean).join(' · ') || '—'))}${cell('Driver', `${esc(trip.driverName ?? '—')}${trip.driverPhone ? `<div class="n">Ph: ${esc(trip.driverPhone)}</div>` : ''}`)}${cell('E-way bill No.', ewbs.length ? ewbs.map((e) => `${esc(e.number)}${e.mock ? '<div class="n" style="color:#b42318">TEST - mock e-way bill, not valid</div>' : ''}${e.validUntil ? `<div class="n">${e.invoiceNumber ? `Inv ${esc(e.invoiceNumber)}, ` : ''}valid till ${esc(day(e.validUntil))}</div>` : ''}`).join('') : 'To follow')}</tr></table>
 <div class="v" style="margin:4px 0">Goods</div>
-${goods(trip)}
-<table><tr>${cell('Freight', `${rupees(freight)} <span class="n">(${basis})</span>${winner?.includes ? `<div class="n" style="font-size:11px">${esc(winner.includes)}</div>` : ''}`, ' style="width:34%"')}
+${goods(trip, !!opts.hideFreight)}
+<table><tr>${opts.hideFreight ? "" : cell('Freight', `${rupees(freight)} <span class="n">(${basis})</span>${winner?.includes ? `<div class="n" style="font-size:11px">${esc(winner.includes)}</div>` : ''}`, ' style="width:34%"')}
 ${cell('Freight terms', FREIGHT_TERMS.map((t) => box(trip.freightTerms === t, FREIGHT_TERM_LABELS[t])).join(''))}
 ${cell('GST payable by', `${box(carrier?.gstOption === 'RCM', 'Consignor / consignee (reverse charge)')}<br>${box(carrier?.gstOption === 'FCM', 'Transporter (forward charge)')}`)}</tr></table>
 <table><tr>${cell('Risk', `${RISK_TYPES.map((r) => box(trip.riskType === r, RISK_LABELS[r])).join('')}<div class="l" style="margin-top:6px">Insurance</div><div class="n">${esc(trip.insuranceNote ?? '—')}</div>`, ' style="width:50%"')}
@@ -190,7 +191,7 @@ ${cell('Remarks', `<span class="n">${esc(trip.lrRemarks ?? '—')}</span>${lr.is
 <table class="sign"><tr><td>Consignor's signature</td><td style="vertical-align:bottom">For ${esc(name)} (authorised signatory)</td><td>Receiver fills at delivery (write the actual counts; sign only for what you received)<br>Received: good ____ damaged ____ missing ____<br>Remarks ______________________<br><br>Name, signature, stamp, date and time</td></tr></table>
 </section>`;
 
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LR ${esc(lr.number)}</title><style>${STYLE}</style></head><body>
+  return `<!doctype html><html lang="en"><head>${DOC_CSP}<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LR ${esc(lr.number)}</title><style>${STYLE}</style></head><body>
 ${page}
 </body></html>`;
 }

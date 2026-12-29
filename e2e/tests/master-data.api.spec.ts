@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import { USERS, asUser, uniq } from './helpers';
 import { book, bookMode, ownLane, refs, sourcingLane, tomorrow, reportAt } from './trips.helpers';
 
+/** No rate, invoice or total in any spec comes to this, so finding it in a carrier's view means the budget leaked. */
+const BUDGET = 7391846;
 const mobile = () => `9${Math.floor(100000000 + Math.random() * 899999999)}`;
 
 test.describe('Carrier master API', () => {
@@ -169,11 +171,13 @@ test.describe('Contract rates drive the booking', () => {
     const anita = await asUser(request, USERS.shipperHead);
     const vijay = await asUser(request, USERS.carrier);
     const r = await refs(anita);
-    const trip = await bookMode(anita, r, 'CONTRACT', { carrierIds: [r.kaveri], budget: 45000 });
+    const trip = await bookMode(anita, r, 'CONTRACT', { carrierIds: [r.kaveri], budget: BUDGET });
     const t = (await (await anita.get(`/trips/${trip.id}`)).json()).trip;
-    expect(t.budget).toBe(45000);
+    expect(t.budget).toBe(BUDGET);
     const carrierView = JSON.stringify(await (await vijay.get(`/carrier/loads/${trip.id}`)).json()) + JSON.stringify(await (await vijay.get('/carrier/loads')).json());
-    expect(carrierView).not.toMatch(/budget|overBudget|45,?000/i);
+    expect(carrierView).not.toMatch(/budget|overBudget/i);
+    // Plain, Indian-grouped and thousands-grouped forms of the value.
+    expect(carrierView).not.toMatch(/7391846|73,91,846|7,391,846/);
     const body = { pickupAddressId: r.ambattur, dropAddressId: r.hosur, pickupDate: tomorrow(), reportingAt: reportAt(), truckType: '32ft MXL', materials: [{ name: 'x', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 5, sourcingMode: 'BROADCAST' };
     const bad = await anita.post('/bookings/preview', { ...body, budget: -10 });
     expect(bad.status()).toBe(400);

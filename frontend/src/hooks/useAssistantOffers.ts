@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useAuth } from '@/lib/auth';
+import { api } from '@/lib/api';
 import { localId, type useAssistantChat } from '@/hooks/useAssistantChat';
 import { offerKey } from '@/utils/assistant-persist.utils';
 import { FEED_EVENT } from '@/utils/assistant-offer.carrier';
@@ -46,7 +47,17 @@ export function useAssistantOffers(chat: Chat, quiet: () => boolean, enabled: bo
         // Each item keeps the shipment of the notification it came from, for the By shipment view.
         const tripOf = new Map<NotifyItem, string | null>();
         made.forEach((x, i) => x && tripOf.set(x, batch[i]?.tripId ?? null));
-        const items = made.filter((x): x is NotifyItem => !!x);
+        // An offer answered while it was being fetched (accepted from a card, say) is no longer an offer: drop its Accept.
+        const items = (
+          await Promise.all(
+            made.map(async (x) => {
+              const acc = x?.chips.find((c) => c.label === 'Accept' && c.intent.kind === 'nAccept');
+              if (!x || !acc || acc.intent.kind !== 'nAccept') return x;
+              const open = await api<{ load: { panel?: string } }>(`/carrier/loads/${encodeURIComponent(acc.intent.id)}`).then((r) => r.load.panel === 'offer', () => true);
+              return open ? x : null;
+            }),
+          )
+        ).filter((x): x is NotifyItem => !!x);
         if (items.length && !latest.current.quiet()) break; // the user started something meanwhile: try again later
         queue.current.shift();
         if (!items.length) continue;
@@ -62,7 +73,7 @@ export function useAssistantOffers(chat: Chat, quiet: () => boolean, enabled: bo
         }));
         // A fresh chat keeps its greeting and menu as the last message (so Book a shipment and the rest stay at hand);
         // updates that arrive into a chat already in use come after what is there.
-        c.appendLocal(c.messages.length === 0 ? [...msgs, g()] : msgs);
+        c.appendLocal(c.messages.length === 0 ? [...msgs, g()] : msgs, { background: true });
       }
     } finally {
       working.current = false;
@@ -86,7 +97,7 @@ export function useAssistantOffers(chat: Chat, quiet: () => boolean, enabled: bo
     window.addEventListener(FEED_EVENT, onFeed);
     const cached = (window as unknown as { __dtmsFeed?: NotificationFeed }).__dtmsFeed;
     if (cached) take(cached);
-    const t = setInterval(() => queue.current.length && void drain.current(), 1500);
+    const t = setInterval(() => queue.current.length && void drain.current(), 500);
     return () => {
       window.removeEventListener(FEED_EVENT, onFeed);
       clearInterval(t);

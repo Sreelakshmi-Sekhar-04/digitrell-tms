@@ -132,6 +132,11 @@ relative to today (India time). Run it again when the dates feel stale.
 - **Fleets** for Kaveri (10 trucks, 10 drivers), NorthStar (6/6), Deccan (4/4) and Sai Ganesh (2/2, deliberately small).
   Truck numbers look like `TN09BX4471`, phones are fictional `+91 90000…`. Licence classes fit the trucks (19ft: LGV or higher;
   32ft: HGV or EHV). Each truck has a usual driver.
+- **DEMO-only spare trucks and drivers** per carrier, so the demo trips have free trucks to use: plates `TN09DM…` (Kaveri),
+  `KA01DM…` (NorthStar), `TS09DM…` (Deccan), `MH14DM…` (Sai Ganesh); driver phones `+9190000900xx`. `seed:demo` never touches
+  trips that are not its own `DEMO-` trips.
+- **Contract capacity** (Sunrise): monthly shipment totals Kaveri 40, NorthStar 12, Deccan 10, Sai Ganesh 8, plus a Kaveri
+  Chennai → Bengaluru 32ft MXL lane commitment of 28 a month.
 - **Compliance mix:** `TN09ZZ0007` has expired insurance (Blocked); a few papers and licences expire within 30 days
   (TN09BX4471, MH12QW8841, KA01NS1003, Bala T, Naveen P, Yogesh W); Selvam P and Imran Q have expired licences.
 - **Driver leave:** Karthik R (now, a few days), NorthStar's Vikram H and Kaveri's Bala T next week.
@@ -160,3 +165,9 @@ relative to today (India time). Run it again when the dates feel stale.
 | NorthStar owner | arjun@northstar.test | `Carrier@123` |
 | Deccan owner (created by seed:demo) | ramesh@deccan.test | `Carrier@123` |
 | Sai Ganesh owner (created by seed:demo) | ganesh@saiganesh.test | `Carrier@123` |
+| Driver Murugan V (Kaveri) | phone `+919800000108` | `Demo@123` |
+| Driver Bala T (Kaveri) | phone `+919000010101` | `Demo@123` |
+| Platform admin (staff, dev only) | admin@digitrell.test | `Platform@1234` |
+| Platform support, read-only (staff, dev only) | support@digitrell.test | `Platform@1234` |
+
+Staff accounts come from `npm run seed`, not `seed:demo`, and are for development only.

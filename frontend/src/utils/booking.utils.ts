@@ -59,6 +59,7 @@ export const bookingBody = (form: BookingForm) => {
     budget: budgetNumber(form.budget) ?? undefined,
     // Chosen under the suggested trucks; also decides which capacity commitments apply to a contract booking.
     bodyType: form.bodyType || undefined,
+    expectedDeliveryAt: form.expectedDeliveryAt || undefined,
     sourcingMode: form.sourcingMode || undefined,
     carrierIds: form.sourcingMode === 'CONTRACT' ? form.carrierIds : undefined,
     quoteWindowHours: form.sourcingMode && form.quoteWindowHours ? Number(form.quoteWindowHours) : undefined,

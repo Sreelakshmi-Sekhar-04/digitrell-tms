@@ -3,9 +3,9 @@ import * as integrationController from './integration.controller';
 import { requireKey } from './integration.middleware';
 
 /**
- * INTEGRATION POINTS for modules that are not built yet (carrier quote agent, test tools).
- * Not used by the shipper web app. Protected by a shared key in the `X-Integration-Key` header.
- * Replace these with the real carrier module when it exists.
+ * TEST AND DEMO TOOLS that play the carrier side for the e2e suite and the demo loader.
+ * Not mounted in production (routes/index.ts): real carriers and drivers use /api/carrier and /api/driver.
+ * Protected by a shared key in the `X-Integration-Key` header.
  */
 export const integrationRouter = Router();
 

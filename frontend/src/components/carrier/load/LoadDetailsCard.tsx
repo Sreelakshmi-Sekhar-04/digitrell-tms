@@ -1,7 +1,7 @@
 import { PartyBlock } from '@/components/trips/PartyBlock';
 import { useVehicleTypes } from '@/hooks/useVehicleTypes';
 import { rupees, tonnes } from '@/utils/format.utils';
-import { dateShort, timeIST } from '@/utils/date.utils';
+import { dateShort, dateTimeIST, timeIST } from '@/utils/date.utils';
 import type { LoadDetail } from '@/types/carrier.types';
 import { materialLrLine } from '@/utils/booking.utils';
 import { consignmentLine } from '@/utils/lr.utils';
@@ -26,6 +26,7 @@ export function LoadDetailsCard({ load: l }: { load: LoadDetail }) {
             {dateShort(l.reportingAt)}, {timeIST(l.reportingAt)}
           </Fact>
         )}
+        {l.expectedDeliveryAt && <Fact label="Deliver by">{dateTimeIST(l.expectedDeliveryAt)}</Fact>}
         <Fact label="Load" className="col-span-2">
           {tonnes(l.weightTonnes)}
           {l.materials.length === 0 && <> · {l.material}</>}

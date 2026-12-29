@@ -8,6 +8,7 @@ import { tonnes } from '@/utils/format.utils';
 import { dateShort } from '@/utils/date.utils';
 import type { TripDetail } from '@/types/trip.types';
 import { TripStatusChip } from '@/components/ui/Chip';
+import { riskText } from '@/utils/trip.utils';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
 import { LinkButton } from '@/components/ui/Button';
 import { Menu } from '@/components/ui/Menu';
@@ -75,6 +76,11 @@ export default function TripPage({ params }: { params: { id: string } }) {
             </>
           }
         />
+        {trip.riskReason && (
+          <p className="mt-1 text-sm font-semibold text-tone-action-ink" data-testid="risk-reason">
+            {riskText(trip.riskReason)}
+          </p>
+        )}
         <ul className="mt-1 text-sm text-ink-muted" aria-label="Materials">
           {materialLines(trip).map((l) => (
             <li key={l}>{l}</li>

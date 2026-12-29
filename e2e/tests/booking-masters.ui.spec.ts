@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
-import { ownShipper } from './own-company.helpers';
 import { chooseMethod, chooseRoute, fillDetails, openBooking, pickTruck, suggestedTrucks, tickContract, truckSuggestion } from './booking.form.helpers';
 import { ownRoute } from './assistant.booking-steps.helpers';
+import { setUpShipper } from './home.helpers';
 
 const field = (page: Page, label: string) =>
   page.getByLabel(new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\*| \\(optional\\))?$`));
@@ -32,8 +32,7 @@ test.describe('Booking buttons', () => {
   });
 
   test('a shipper with no shipments: the setup step and the empty list use the same words', async ({ page, request }) => {
-    const own = await ownShipper(request);
-    await loginUi(page, own.signIn);
+    await loginUi(page, await setUpShipper(request)); // a company of its own, with no shipment whatever ran before
     await expect(page.getByText(/^Welcome, .+\. Finish setup, then book a shipment\.$/)).toBeVisible();
     const setup = page.getByRole('heading', { name: 'Set up in five steps' }).locator('..');
     await expect(setup.getByRole('link', { name: 'Book a shipment' })).toBeVisible();
@@ -105,7 +104,7 @@ test.describe('Booking method and carriers', () => {
     await expect(truckSuggestion(page, '32ft MXL').getByRole('radio')).toBeChecked(); // still suggested, so kept
     await tickContract(page, 'Kaveri Roadlines');
     const group = page.getByRole('group', { name: 'Carriers on contract for this route' });
-    await expect(group.getByRole('checkbox').first()).toBeVisible();
+    await expect(group.getByRole('radio').first()).toBeVisible();
   });
 
   test('a route without trucks keeps both methods, says so with Change route, and cannot be reviewed', async ({ page, request }) => {

@@ -8,9 +8,10 @@ export function FactList({ children, columns = 1, className = '' }: { children: 
 }
 
 /** In one column the label sits left of the value; in two columns above it. */
-export function Fact({ label, children, className = '' }: { label: ReactNode; children: ReactNode; className?: string }) {
+export function Fact({ label, children, className = '', testId }: { label: ReactNode; children: ReactNode; className?: string; testId?: string }) {
   return (
     <div
+      data-testid={testId}
       className={`[dl.grid_&]:block flex min-w-0 items-baseline justify-between gap-4 py-1.5 [dl.grid_&]:py-0 ${className}`}
     >
       <dt className="shrink-0 text-xs text-ink-muted">{label}</dt>

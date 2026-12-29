@@ -9,7 +9,11 @@ import { env } from './config/env';
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
-  app.use(cors(env.corsOrigins.length ? { origin: env.corsOrigins } : undefined));
+  // /api/platform uses a cookie session, so it needs credentialed CORS for the named web origin(s) only (any origin in
+  // development, where SameSite=Strict still holds). Every other route keeps the open, credential-less setting.
+  const platformCors = cors({ origin: env.corsOrigins.length ? env.corsOrigins : !env.isProduction, credentials: true });
+  const generalCors = cors(env.corsOrigins.length ? { origin: env.corsOrigins } : undefined);
+  app.use((req, res, next) => (req.path.startsWith('/api/platform') ? platformCors(req, res, next) : generalCors(req, res, next)));
   app.use(securityHeaders);
   app.use(express.json({ limit: '1mb' }));
 

@@ -1,13 +1,18 @@
 import { api } from '@/lib/api';
 import { dateShort, dateTimeIST } from '@/utils/date.utils';
 import { rupees, tonnes } from '@/utils/format.utils';
-import { hasRole } from '@/utils/carrier.utils';
-import { acceptNow, assignNow, assignStepFor, laterReply } from '@/utils/assistant-guide.assign';
+import { hasRole, licenceCovers } from '@/utils/carrier.utils';
+import { acceptNow, assignNow, assignStepFor, inviteNow, laterReply, loginGapReply, type DirectReply } from '@/utils/assistant-guide.assign';
 import { CARRIER_CAN, CARRIER_GUIDE_MENU, GUIDE_LIST_LIMIT } from '@/constants/assistant.constants';
+import { CARRIER_REASON_OPTIONS } from '@/constants/carrier.reasons';
+import { carrierDocsStep } from '@/utils/assistant-docs.reply';
+import { carrierDocs } from '@/utils/assistant-docs.utils';
 import {
   CLAIM_STATUS_LABELS,
   DRIVER_STATUS_UI,
+  FIX_OPTIONS,
   LOADS_TABS,
+  PAYER_OPTIONS,
   PROBLEM_KIND_OPTIONS,
   TRUCK_STATUS_UI,
 } from '@/constants/carrier.constants';
@@ -40,6 +45,8 @@ import type { SessionUser } from '@/types/auth.types';
  * (POST /assistant/guide/action) and only happens when the user presses Confirm on its card.
  */
 export interface CarrierGuideReply {
+  tripId?: string;
+  trip?: { number: string };
   content: string;
   guide?: import('@/types/assistant.types').GuideBlock;
   form?: AssistantForm;
@@ -240,6 +247,160 @@ const form = (label: string, l: LoadDetail, f: CarrierFormKind, claim?: string):
 });
 
 /**
+ * A shipment on hold, as the load page's HoldPanel allows: propose (or replace) the fix, and resume once it is done. A
+ * refusal is the shipper's to decide, and an approved fix can no longer be replaced (the server refuses it).
+ */
+function holdOptions(l: LoadDetail, user: Who): GuideOption[] {
+  const ex = l.execution?.exception;
+  if (!ex || ex.kind === 'REFUSED' || !can(user, CARRIER_CAN.run)) return [];
+  const fix = (label: string): GuideOption => ({ label, intent: { kind: 'cFix', id: l.id } });
+  if (ex.status === 'REJECTED') return [fix('Propose another fix')];
+  if (!ex.proposal?.label) return [fix('Propose a fix')];
+  if (ex.status === 'AWAITING_SHIPPER') return [fix('Change the fix')];
+  const resume = form('Fix done: resume trip', l, 'resume');
+  return ex.status === 'OPEN' ? [resume, fix('Change the fix')] : ex.status === 'APPROVED' ? [resume] : [];
+}
+
+/** What to say about a held shipment that the buttons alone do not. */
+function holdLine(l: LoadDetail): string | null {
+  const ex = l.panel === 'hold' ? l.execution?.exception : null;
+  if (ex?.kind === 'REFUSED')
+    return `Delivery of ${l.number} was refused. The shipper decides what happens next; keep the goods on the truck.`;
+  if (ex?.status === 'AWAITING_SHIPPER') return `The shipper has yet to approve the extra cost on ${l.number}.`;
+  return null;
+}
+
+/** Proposing a fix by taps: the kind, then for a swap a free truck and driver (only those HoldPanel lists), then the form. */
+async function fixStep(intent: Extract<GuideIntent, { kind: 'cFix' }>, user: Who): Promise<CarrierGuideReply> {
+  const l = await getLoad(intent.id);
+  const n = l.number;
+  const nav = [back(n, { kind: 'cLoad', id: l.id }), CARRIER_MENU_NAV];
+  const links = [{ label: 'Open shipment details', href: `/carrier/shipments/${encodeURIComponent(l.id)}` }];
+  if (!holdOptions(l, user).some((o) => o.intent.kind === 'cFix'))
+    return { content: holdLine(l) ?? `${n} has no fix to propose right now (${l.label}).`, guide: { links, nav } };
+  const kinds = (without?: string): GuideOption[] =>
+    FIX_OPTIONS.filter((o) => o.value !== without).map((o) => ({ label: o.label, intent: { kind: 'cFix', id: l.id, fix: o.value } }));
+  if (!intent.fix) return { content: `How will you fix ${n}?`, guide: { visible: FIX_OPTIONS.length, options: kinds(), nav } };
+
+  const x = l.execution!;
+  if (intent.fix === 'SWAP') {
+    const trucks = (x.swapOptions?.trucks ?? []).filter(
+      (t) => t.id !== x.truckId && t.matchesType && (t.status === 'READY' || t.status === 'EXPIRING'),
+    );
+    const truck = trucks.find((t) => t.number === intent.truck);
+    const none = (content: string): CarrierGuideReply => ({
+      content: `${content} Pick another way to fix it. A document override is done on the shipment page.`,
+      guide: { visible: 3, options: kinds('SWAP'), links, nav },
+    });
+    if (!truck)
+      return trucks.length
+        ? {
+            content: `Which truck takes over ${n}?`,
+            guide: {
+              records: trucks.slice(0, 12).map((t) => ({
+                id: t.id,
+                title: t.number,
+                subtitle: t.truckType,
+                meta: t.note || undefined,
+                intent: { kind: 'cFix', id: l.id, fix: 'SWAP', truck: t.number } as GuideIntent,
+              })),
+              links,
+              nav,
+            },
+          }
+        : none(`No truck is free to swap to for ${n}.`);
+    const drivers = (x.swapOptions?.drivers ?? []).filter((d) => d.status === 'FREE' && licenceCovers(d.licenceClass, truck));
+    if (!drivers.some((d) => d.name === intent.driver))
+      return drivers.length
+        ? {
+            content: `Who drives ${truck.number}?`,
+            guide: {
+              records: drivers.slice(0, 12).map((d) => ({
+                id: d.id,
+                title: d.name,
+                subtitle: d.licenceClass ?? undefined,
+                intent: { kind: 'cFix', id: l.id, fix: 'SWAP', truck: truck.number, driver: d.name } as GuideIntent,
+              })),
+              nav,
+            },
+          }
+        : none(`No free driver can drive ${truck.number}.`);
+  }
+
+  const action: GuideAction = {
+    kind: 'PROPOSE_FIX',
+    args: { number: n, fix: intent.fix, ...(intent.fix === 'SWAP' ? { swapTruck: intent.truck!, swapDriver: intent.driver! } : {}) },
+    codes: { payer: Object.fromEntries(PAYER_OPTIONS.map((o) => [o.label, o.value])) },
+  };
+  const fields: AssistantFormField[] = [
+    field({
+      key: 'fixLabel',
+      label: 'What will be done',
+      kind: 'text',
+      required: true,
+      question: 'What will you do? The shipper and the driver see this, so leave out amounts (up to 120 characters).',
+      help: 'A short line, for example: mechanic on the way, two hours.',
+    }),
+    field({
+      key: 'newEta',
+      label: 'New ETA at drop',
+      kind: 'datetime',
+      required: false,
+      each: true,
+      question: 'Is there a new arrival time at the drop?',
+      help: 'Only add one if it changes. Otherwise skip.',
+    }),
+    field({
+      key: 'extraCost',
+      label: 'Extra cost',
+      kind: 'number',
+      unit: '₹',
+      required: false,
+      each: true,
+      question: 'Will there be an extra cost? Type the amount, or skip.',
+      help: 'Skip if there is none. A cost charged to the shipper needs their approval.',
+    }),
+    field({
+      key: 'payer',
+      label: 'Who pays',
+      kind: 'choice',
+      options: PAYER_OPTIONS.map((o) => o.label),
+      required: true,
+      askIf: 'extraCost',
+      question: 'Who pays the extra cost?',
+      help: 'If the shipper pays, the fix waits for their approval.',
+    }),
+  ];
+  return {
+    content: `Let’s propose the fix for ${n}.`,
+    form: { id: `fix-${l.id}-${Date.now()}`, title: `Fix for ${n}`, fields, guided: 'action', guideAction: action },
+    guide: { nav },
+  };
+}
+
+/**
+ * The message that follows a confirmed card: after a fix, the next step on the held shipment; after an assignment or a
+ * swap, the warning when the driver is not on the app. Null when there is nothing to add.
+ */
+export async function afterCardStep(
+  kind: string,
+  result: { tripId?: string; tripNumber?: string; swapped?: boolean },
+  user: Who,
+): Promise<DirectReply | null> {
+  const { tripId: id, tripNumber } = result;
+  if (!id) return null;
+  if (kind === 'ASSIGN_TRUCK' || (kind === 'RESOLVE_PROBLEM' && result.swapped)) return loginGapReply(id, tripNumber ?? '', user);
+  if (kind !== 'PROPOSE_FIX') return null;
+  const l = await getLoad(id);
+  const options = holdOptions(l, user);
+  if (!options.length) return null;
+  return {
+    content: holdLine(l) ?? `When the fix for **${l.number}** is done, resume the trip.`,
+    guide: { options: [...options, { label: 'View', intent: { kind: 'cLoad', id } }] },
+  };
+}
+
+/**
  * What the user can do next on this shipment: only the steps its current stage allows (the same rules as the
  * load page's panels), and only those the user's roles allow. The server checks both again before the card.
  */
@@ -267,7 +428,7 @@ export function loadOptions(l: LoadDetail, user: Who): GuideOption[] {
       if (!can(user, CARRIER_CAN.run) || !x) break;
       if (!x.tracking.reachedPickup)
         out.push(prep('Reached pickup', 'ADD_TRIP_EVENT', { number: n, step: 'REACHED_PICKUP' }));
-      else out.push(form('Loaded: start trip', l, 'loaded'));
+      else out.push(prep('Loaded: start trip', 'ADD_TRIP_EVENT', { number: n, step: 'LOADED' }));
       break;
     case 'transit':
       if (!can(user, CARRIER_CAN.run) || !x) break;
@@ -276,6 +437,9 @@ export function loadOptions(l: LoadDetail, user: Who): GuideOption[] {
         out.push(prep('Reached drop', 'ADD_TRIP_EVENT', { number: n, step: 'REACHED_DROP' }));
       } else out.push(form('Mark delivered', l, 'delivered'));
       out.push(form('Report a problem', l, 'problem'));
+      break;
+    case 'hold':
+      out.push(...holdOptions(l, user));
       break;
     case 'delivered':
       if (can(user, CARRIER_CAN.run) && x?.pod && !x.pod.uploaded) out.push(form('Submit POD', l, 'pod'));
@@ -317,6 +481,7 @@ async function loadDetail(id: string, user: Who): Promise<CarrierGuideReply> {
   );
   add('Pickup date', l.pickupDate ? dateShort(l.pickupDate) : null);
   add('Reporting time', l.reportingAt ? dateTimeIST(l.reportingAt) : null);
+  add('Deliver by', l.expectedDeliveryAt ? dateTimeIST(l.expectedDeliveryAt) : null);
   add('Truck type', [l.truckType, l.bodyType].filter(Boolean).join(' · '));
   add('Material', [l.material, l.weightTonnes != null ? tonnes(l.weightTonnes) : ''].filter(Boolean).join(' · '));
   add(l.panel === 'offer' ? 'Contract rate' : l.panel === 'quoted' ? 'Your quote' : 'Freight', l.amount != null ? rupees(l.amount) : null);
@@ -324,7 +489,7 @@ async function loadDetail(id: string, user: Who): Promise<CarrierGuideReply> {
   if (x) {
     add('Truck', [x.truckNumber, x.driverName].filter(Boolean).join(' · '));
     add('LR', x.lr?.number);
-    add('ETA at drop', x.eta ? dateTimeIST(x.eta) : null);
+    add('Reported arrival', x.eta ? dateTimeIST(x.eta) : null);
     add(
       'Last location',
       x.lastLocation ? `${x.lastLocation}${x.lastUpdateAt ? ` (${dateTimeIST(x.lastUpdateAt)})` : ''}` : null,
@@ -362,10 +527,15 @@ async function loadDetail(id: string, user: Who): Promise<CarrierGuideReply> {
   }
   add('Next step', l.nextStep);
   const options = loadOptions(l, user);
+  const nDocs = carrierDocs(l, [], can(user, CARRIER_CAN.bill)).length;
+  const docsOption: GuideOption[] = nDocs ? [{ label: 'Documents', hint: String(nDocs), intent: { kind: 'docs', id: l.id } }] : [];
   // A broadcast without a contract rate: the carrier types its own rate on the shipment page (its quote form).
   const price = l.offer?.action === 'QUOTE' && can(user, CARRIER_CAN.answer);
+  const held = holdLine(l);
   return {
-    content: price
+    content: held
+      ? held
+      : price
       ? l.panel === 'quoted'
         ? `Your quote for ${l.number} is with the shipper. You can still change it on the shipment page.`
         : `${l.number} needs a rate from you. Open it to enter your rate, or tell the shipper you’ll pass.`
@@ -374,7 +544,7 @@ async function loadDetail(id: string, user: Who): Promise<CarrierGuideReply> {
       : `Here’s ${l.number}. There’s nothing for you to do on it right now.`,
     guide: {
       detail: { title: l.number, badge: l.label, tone: l.tone, lines },
-      options: options.length ? options : nextSteps(user),
+      options: [...(options.length ? options : nextSteps(user)), ...docsOption],
       links: [
         {
           label: price ? (l.panel === 'quoted' ? 'Change your rate' : 'Send your rate') : 'Open shipment details',
@@ -484,8 +654,25 @@ async function assign(intent: Extract<GuideIntent, { kind: 'cAssign' }>, user: W
 
 const field = (f: AssistantFormField): AssistantFormField => f;
 
+/** The LR series is not set: say who can set it, open the card, and carry on from the same chat afterwards. */
+function noLrSeries(l: LoadDetail, user: Who): CarrierGuideReply {
+  const owner = can(user, ['OWNER']);
+  return {
+    content: `I can’t issue the LR for ${l.number} yet: your LR series (the numbering for your lorry receipts) isn’t set. ${
+      owner
+        ? 'Set it in Company profile, then come back here.'
+        : 'Only an Owner can set it, so please ask your owner to do it in Company profile, then come back here.'
+    }`,
+    guide: {
+      options: [{ label: `Issue LR for ${l.number}`, intent: { kind: 'cForm', id: l.id, form: 'lr' } }],
+      links: [{ label: 'Open LR series', href: '/carrier/fleet?tab=profile#lr-series', primary: true }],
+      nav: [back(l.number, { kind: 'cLoad', id: l.id }), CARRIER_MENU_NAV],
+    },
+  };
+}
+
 /** The small form an action needs (only what the user must give; the shipment is already chosen). */
-async function actionForm(intent: Extract<GuideIntent, { kind: 'cForm' }>): Promise<CarrierGuideReply> {
+async function actionForm(intent: Extract<GuideIntent, { kind: 'cForm' }>, user: Who): Promise<CarrierGuideReply> {
   const l = await getLoad(intent.id);
   const n = l.number;
   const nav = [back(n, { kind: 'cLoad', id: l.id }), CARRIER_MENU_NAV];
@@ -506,6 +693,23 @@ async function actionForm(intent: Extract<GuideIntent, { kind: 'cForm' }>): Prom
     ? l.materials.reduce((s, m) => s + m.packageQty, 0)
     : null;
   switch (intent.form) {
+    case 'resume':
+      return make(
+        `Resume ${n}`,
+        `Good, let’s get ${n} moving again.`,
+        undefined,
+        { kind: 'RESOLVE_PROBLEM', args: { number: n } },
+        [
+          field({
+            key: 'newEta',
+            label: 'New ETA at drop',
+            kind: 'datetime',
+            required: false,
+            question: 'Is there a new arrival time at the drop?',
+            help: 'Only add one if it changed. Otherwise skip.',
+          }),
+        ],
+      );
     case 'decline':
       return make(
         `Pass on ${n}`,
@@ -524,24 +728,10 @@ async function actionForm(intent: Extract<GuideIntent, { kind: 'cForm' }>): Prom
           }),
         ],
       );
-    case 'loaded':
-      return make(
-        `Loaded: start ${n}`,
-        `Great, ${n} is loaded.`,
-        undefined,
-        { kind: 'ADD_TRIP_EVENT', args: { number: n, step: 'LOADED' } },
-        [
-          field({
-            key: 'eta',
-            label: 'Expected arrival at drop',
-            kind: 'datetime',
-            required: true,
-            question: `When do you expect the truck at ${l.drop ? l.drop.city : 'the drop'}?`,
-            help: 'A rough time is fine. The shipper sees it, and you can update it later with a location update.',
-          }),
-        ],
-      );
-    case 'lr':
+    case 'lr': {
+      // No LR can be issued without the carrier's series, so say that before asking for the e-way bill.
+      const { lrSeries } = await api<{ lrSeries: unknown }>('/carrier/lr-series');
+      if (!lrSeries) return noLrSeries(l, user);
       return make(
         `LR for ${n}`,
         `Let’s issue the LR for ${n}.`,
@@ -558,13 +748,18 @@ async function actionForm(intent: Extract<GuideIntent, { kind: 'cForm' }>): Prom
           }),
         ],
       );
+    }
     case 'location': {
       const cities = [...new Set([l.pickup?.city, l.drop?.city].filter((c): c is string => !!c))];
       return make(
         `Location of ${n}`,
         `Let’s update where ${n} is.`,
         undefined,
-        { kind: 'ADD_TRIP_EVENT', args: { number: n, step: 'LOCATION' } },
+        {
+          kind: 'ADD_TRIP_EVENT',
+          args: { number: n, step: 'LOCATION' },
+          codes: { reasonCategory: Object.fromEntries(CARRIER_REASON_OPTIONS.map((o) => [o.label, o.value])) },
+        },
         [
           field({
             key: 'location',
@@ -582,6 +777,26 @@ async function actionForm(intent: Extract<GuideIntent, { kind: 'cForm' }>): Prom
             required: false,
             question: 'Has the arrival time at the drop changed?',
             help: 'Only add a time if it changed. Otherwise skip and the earlier time stays.',
+          }),
+          // Asked only when the server refuses a late time without them (askIf names an answer that never exists).
+          field({
+            key: 'reasonCategory',
+            label: 'Reason for delay',
+            kind: 'choice',
+            options: CARRIER_REASON_OPTIONS.map((o) => o.label),
+            required: true,
+            askIf: 'serverAsks',
+            question: 'What is the reason for the delay? (shown to the shipper)',
+            help: 'Pick the closest reason.',
+          }),
+          field({
+            key: 'reasonNote',
+            label: 'Note on the delay',
+            kind: 'text',
+            required: true,
+            askIf: 'serverAsks',
+            question: 'Add a short note on the delay (shown to the shipper).',
+            help: 'A few words are enough.',
           }),
         ],
       );
@@ -661,7 +876,7 @@ async function actionForm(intent: Extract<GuideIntent, { kind: 'cForm' }>): Prom
             label: 'What happened',
             kind: 'text',
             required: true,
-            question: 'What happened? (shown to the shipper, up to 200 characters)',
+            question: 'What happened? The shipper and the driver see this, so leave out amounts (up to 200 characters).',
             help: 'Say what happened, where, and how long you think it will take to sort out.',
           }),
         ],
@@ -941,7 +1156,10 @@ export function carrierPendingLabel(intent: GuideIntent): string | null {
       return 'Looking up your shipments…';
     case 'cLoad':
     case 'cForm':
+    case 'cFix':
       return 'Getting the shipment…';
+    case 'docs':
+      return 'Getting the documents…';
     case 'cAssign':
       return 'Checking your trucks and drivers…';
     case 'nAccept':
@@ -949,6 +1167,8 @@ export function carrierPendingLabel(intent: GuideIntent): string | null {
     case 'nAssign':
     case 'nAssignStep':
       return 'Assigning…';
+    case 'nInvite':
+      return 'Making the link…';
     case 'cPrepare':
       return 'Checking it with the app’s rules…';
     case 'cAdvances':
@@ -978,16 +1198,22 @@ export async function runCarrierIntent(intent: GuideIntent, user: Who): Promise<
       return search(intent.q, user);
     case 'cLoad':
       return loadDetail(intent.id, user);
+    case 'docs':
+      return carrierDocsStep(intent, can(user, CARRIER_CAN.bill));
     case 'cAssign':
       return assign(intent, user);
     case 'cForm':
-      return actionForm(intent);
+      return actionForm(intent, user);
+    case 'cFix':
+      return fixStep(intent, user);
     case 'nAccept':
       return acceptNow(intent.id, user);
     case 'nAssignStep':
       return assignStepFor(intent.id, user);
     case 'nAssign':
-      return assignNow(intent);
+      return assignNow(intent, user);
+    case 'nInvite':
+      return inviteNow(intent);
     case 'nLater':
       return laterReply();
     case 'cAdvances':

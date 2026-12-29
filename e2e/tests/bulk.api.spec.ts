@@ -431,3 +431,37 @@ test.describe('Bulk upload: permissions', () => {
     expect(anon.status()).toBe(401);
   });
 });
+
+test.describe('Bulk upload: the template examples are accepted', () => {
+  /** Example by column heading, read from the Instructions sheet. */
+  const examples = async (c: Client, kind: string) => {
+    const { sheets } = await readXlsx(await (await c.get(`/${kind}/bulk/template?format=xlsx`)).body());
+    return Object.fromEntries(sheets.Instructions.map((r) => [r[0], r[2] ?? '']));
+  };
+
+  test('lanes, rate cards and shipments: example truck type and date pass', async ({ request }) => {
+    const c = await asUser(request, USERS.shipperHead);
+    const own = await ownLane(c);
+    const carrier = own.carriers[0].name as string;
+
+    const lane = await examples(c, 'lanes');
+    const lanes = await check(c, 'lanes', csvFile(HEAD.lanes, [[lane['Pickup city'], lane['Drop city'], lane['Truck type'], carrier]]));
+    expect(cols(lanes.rows[0])).toEqual([]);
+
+    const rate = await examples(c, 'rate-cards');
+    const rates = await check(c, 'rate-cards', csvFile(HEAD.rateCards, [[carrier, ...HEAD.rateCards.slice(1).map((h) => rate[h])]]));
+    expect(cols(rates.rows[0])).toEqual([]);
+
+    const booking = await examples(c, 'bookings');
+    const names = (await (await c.get('/addresses')).json()).addresses as { id: string; name: string }[];
+    const nameOf = (id: string) => names.find((a) => a.id === id)!.name;
+    const row = HEAD.bookings.map((h) =>
+      h === 'Pickup address' ? nameOf(own.booking.pickupAddressId)
+        : h === 'Drop address' ? nameOf(own.booking.dropAddressId)
+          : h === 'Your reference' ? `EX-${uniq()}` : booking[h],
+    );
+    const out = await check(c, 'bookings', csvFile(HEAD.bookings, [row]));
+    expect(cols(out.rows[0])).not.toContain('Truck type');
+    expect(cols(out.rows[0])).not.toContain('Pickup date');
+  });
+});

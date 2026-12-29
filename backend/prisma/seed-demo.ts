@@ -32,6 +32,7 @@ import { sendInvoice } from '../src/modules/carrier/execution/invoice.service';
 import { giveAdvance } from '../src/modules/carrier/execution/advance.service';
 import { recalc } from '../src/modules/carrier/execution/settlement.service';
 import { storage } from '../src/lib/storage';
+import { HttpError } from '../src/errors/http-error';
 
 if (process.env.NODE_ENV === 'production') {
   console.error('seed-demo refuses to run in production.');
@@ -144,6 +145,30 @@ const FLEETS: Record<CKey, { trucks: TruckDef[]; drivers: DriverDef[] }> = {
   },
 };
 
+/**
+ * DEMO-only spare trucks and drivers per demo carrier (plates TN09DM.., phones +9190000900xx, make "DEMO spare truck"). When a
+ * scene's usual truck or driver is held on those dates by a real (non-demo) booking, the strict assignment rule refuses it and the
+ * seed uses a spare instead. Real trips, trucks and drivers are never touched.
+ */
+const SPARE_PLATE: Record<CKey, { pre: string; base: number }> = {
+  kaveri: { pre: 'TN09DM', base: 1 },
+  northstar: { pre: 'KA01DM', base: 101 },
+  deccan: { pre: 'TS09DM', base: 201 },
+  sai: { pre: 'MH14DM', base: 301 },
+};
+const SPARE_TYPES: [string, number, number][] = [[MXL, 18000, 4], [SXL, 9000, 3], [L19, 7000, 3]];
+(['kaveri', 'northstar', 'deccan', 'sai'] as CKey[]).forEach((k, ci) => {
+  const { pre, base } = SPARE_PLATE[k];
+  let n = 0;
+  for (const [type, cap, count] of SPARE_TYPES)
+    for (let i = 0; i < count; i++) {
+      FLEETS[k].trucks.push({ no: pre + String(base + n).padStart(4, '0'), type, make: 'DEMO spare truck', cap, usual: '' });
+      n += 1;
+    }
+  for (let i = 0; i < 10; i++)
+    FLEETS[k].drivers.push({ name: 'Demo Driver ' + k.slice(0, 2).toUpperCase() + (i + 1), phone: '+9190000900' + ci + i, cls: 'EHV', expiry: 900, lang: 'en' });
+});
+
 const PROFILE: Record<Exclude<CKey, 'kaveri'>, { gstin: string; pan: string; gst: 'FCM' | 'RCM'; address: string; bank: string }> = {
   northstar: { gstin: '29AACCN5678K1Z2', pan: 'AACCN5678K', gst: 'FCM', address: '7, Peenya Industrial Area, Bengaluru 560058', bank: '60100012345678' },
   deccan: { gstin: '36AABCD4321F1Z5', pan: 'AABCD4321F', gst: 'RCM', address: '21, Balanagar, Hyderabad 500037', bank: '70200012345678' },
@@ -226,6 +251,9 @@ async function main() {
     console.log(`Removed ${old.length} old demo trips.`);
   }
   await prisma.driverLeave.deleteMany({ where: { reason: { startsWith: LEAVE_NOTE } } });
+  // Capacity limits are set again at the end: while the demo trips are awarded they would only get in the way.
+  await prisma.shipperCarrier.updateMany({ where: { shipperId: (await company('Sunrise Foods Pvt Ltd')).id }, data: { monthlyShipmentLimit: null } });
+  await prisma.capacityCommitment.deleteMany({ where: { shipperId: (await company('Sunrise Foods Pvt Ltd')).id, period: 'MONTHLY', unit: 'SHIPMENTS', origin: 'Chennai', destination: 'Bengaluru' } });
 
   // ---------- companies, people ----------
   const sunrise = await company('Sunrise Foods Pvt Ltd');
@@ -397,8 +425,32 @@ async function main() {
   };
   const truckOf = (no: string) => prisma.truck.findUniqueOrThrow({ where: { number: no } });
   const driverOf = (k: CKey, name: string) => prisma.driver.findFirstOrThrow({ where: { carrierId: co[k].id, name } });
+  /**
+   * Assigns the scene's truck and driver; if the strict rule says one is held on those dates by a real (non-demo) trip or a leave,
+   * it falls back to a free DEMO spare of the same truck type. The service itself decides who is free.
+   */
+  const spareTrucks = async (k: CKey, type: string) =>
+    (await prisma.truck.findMany({ where: { carrierId: co[k].id, make: 'DEMO spare truck', truckType: type }, orderBy: { number: 'asc' } })).map((t) => t.id);
+  const spareDrivers = async (k: CKey) =>
+    (await prisma.driver.findMany({ where: { carrierId: co[k].id, name: { startsWith: 'Demo Driver' } }, orderBy: { name: 'asc' } })).map((d) => d.id);
+  const assignWith = async (k: CKey, truck: string, driver: string, go: (truckId: string, driverId: string) => Promise<unknown>) => {
+    const t0 = await truckOf(truck);
+    const trucks = [t0.id, ...(await spareTrucks(k, t0.truckType))];
+    const drivers = [(await driverOf(k, driver)).id, ...(await spareDrivers(k))];
+    let last: unknown;
+    for (const tid of trucks)
+      for (const did of drivers)
+        try {
+          return await go(tid, did);
+        } catch (e) {
+          last = e;
+          if (!(e instanceof HttpError) || !['TRUCK_BUSY', 'DRIVER_BUSY', 'DRIVER_ON_LEAVE'].includes(e.code)) throw e;
+          if (e.code === 'TRUCK_BUSY') break;
+        }
+    throw last;
+  };
   const assign = async (tripId: string, k: CKey, truck: string, driver: string) =>
-    assignTruck(tripId, C[k].id, C[k].by, { truckId: (await truckOf(truck)).id, driverId: (await driverOf(k, driver)).id, pickupEta: hours(6), override: null });
+    assignWith(k, truck, driver, (truckId, driverId) => assignTruck(tripId, C[k].id, C[k].by, { truckId, driverId, pickupEta: hours(6), override: null }));
   // One goods invoice per trip (its lines carry HSN, taxable value and GST). With `ewb`, an e-way bill is recorded as if
   // generated through the mock provider; without it the invoice has no value, so the LR is not held for a bill.
   let eway = 0;
@@ -473,10 +525,17 @@ async function main() {
     await step(tripId, k, 'LOADED', null, hours(20));
     await step(tripId, k, 'REACHED_DROP');
   };
+  /** The consignee's delivery code, as the dev SMS stub recorded it at Reached drop (the real code check still runs). */
+  const codeOf = async (tripId: string) => {
+    const sms = (await prisma.trip.findUniqueOrThrow({ where: { id: tripId }, select: { deliveryDevSms: true } })).deliveryDevSms;
+    const m = sms?.match(/delivery code (\d+)/);
+    if (!m) throw new Error(`No delivery code was sent for trip ${tripId}`);
+    return m[1];
+  };
   const release = (tripId: string) => prisma.trip.update({ where: { id: tripId }, data: { truckId: null, driverId: null } });
   const finish = async (tripId: string, k: CKey, qty: number) => {
     await toDrop(tripId, k);
-    await markDelivered(tripId, C[k].id, C[k].by, { goodQty: qty, damagedQty: 0, remarks: null });
+    await markDelivered(tripId, C[k].id, C[k].by, { goodQty: qty, damagedQty: 0, remarks: null, otp: await codeOf(tripId) });
     await uploadPod(tripId, C[k].id, C[k].by, { lrNumber: await lrOf(tripId), photoUrl: null, remarks: null });
     await release(tripId);
   };
@@ -484,7 +543,7 @@ async function main() {
     sendInvoice(tripId, C[k].id, who, { detention });
 
   /** Moves dates of a finished trip back to its own time, so history, insights and "past bookings on this route" look real. */
-  async function backdate(tripId: string, d: number, quiet: boolean) {
+  async function backdate(tripId: string, d: number, quiet: boolean, late: { pickup?: boolean; delivery?: boolean } = {}) {
     const t = await prisma.trip.findUniqueOrThrow({ where: { id: tripId }, include: { invoices: true } });
     const pick = (v: Date | null, at: number) => (v ? day(at) : undefined);
     await prisma.trip.update({
@@ -495,7 +554,16 @@ async function main() {
         deliveredAt: pick(t.deliveredAt, d + 1),
         podAcceptedAt: pick(t.podAcceptedAt, d + 1),
         closedAt: pick(t.closedAt, d + 8),
+        // Real timestamps for the carrier record the booking page shows: the truck was due at 09:00 IST, the driver's
+        // 'reached pickup' step is moved to 20 minutes before that (or 3 hours after it when late), and the promised ETA
+        // sits 6 hours after delivery (or 5 hours before it when late).
+        reportingAt: new Date(day(d).getTime() + 3.5 * 3600_000),
+        ...(t.deliveredAt ? { promisedEta: new Date(day(d + 1).getTime() + (late.delivery ? -5 : 6) * 3600_000) } : {}),
       },
+    });
+    await prisma.auditLog.updateMany({
+      where: { tripId, action: 'TRACK_REACHED_PICKUP' },
+      data: { createdAt: new Date(day(d).getTime() + 3.5 * 3600_000 + (late.pickup ? 3 * 3600_000 : -20 * 60_000)) },
     });
     for (const i of t.invoices) {
       await prisma.invoice.update({
@@ -545,28 +613,30 @@ async function main() {
       case 'HOLD': {
         await step(t.id, s.k, 'REACHED_PICKUP');
         await step(t.id, s.k, 'LOADED', null, hours(6));
-        await reportProblem(t.id, C[s.k].id, C[s.k].by, {
-          kind: 'BREAKDOWN',
-          description: 'Clutch failure near Krishnagiri, 2 photos. Repair 18 h.',
-          proposal: {
-            fix: 'SWAP',
-            label: 'Swap to a free truck from Hosur',
-            newEta: hours(11),
-            extraCost: 3500,
-            payer: 'SHIPPER',
-            swap: { truckId: (await truckOf('TN09YY0042')).id, driverId: (await driverOf('kaveri', 'Anbu S')).id, override: null },
-          },
-        });
+        await assignWith(s.k, 'TN09YY0042', 'Anbu S', (truckId, driverId) =>
+          reportProblem(t.id, C[s.k].id, C[s.k].by, {
+            kind: 'BREAKDOWN',
+            description: 'Clutch failure near Krishnagiri, 2 photos. Repair 18 h.',
+            proposal: {
+              fix: 'SWAP',
+              label: 'Swap to a free truck from Hosur',
+              newEta: hours(11),
+              extraCost: 3500,
+              payer: 'SHIPPER',
+              swap: { truckId, driverId, override: null },
+            },
+          }),
+        );
         break;
       }
       case 'DELIVERED':
         await toDrop(t.id, s.k);
-        await markDelivered(t.id, C[s.k].id, C[s.k].by, { goodQty: qty, damagedQty: 0, remarks: null });
+        await markDelivered(t.id, C[s.k].id, C[s.k].by, { goodQty: qty, damagedQty: 0, remarks: null, otp: await codeOf(t.id) });
         await release(t.id);
         break;
       case 'CLAIM':
         await toDrop(t.id, s.k);
-        await markDelivered(t.id, C[s.k].id, C[s.k].by, { goodQty: qty - 6, damagedQty: 6, remarks: 'Six cartons crushed at the drop' });
+        await markDelivered(t.id, C[s.k].id, C[s.k].by, { goodQty: qty - 6, damagedQty: 6, remarks: 'Six cartons crushed at the drop', otp: await codeOf(t.id) });
         await uploadPod(t.id, C[s.k].id, C[s.k].by, { lrNumber: await lrOf(t.id), photoUrl: null, remarks: 'Six cartons marked damaged on receipt' });
         await release(t.id);
         await acceptPod(t.id, sunrise.id, actor);
@@ -587,7 +657,7 @@ async function main() {
       }
     }
     if (NEEDS_DECISION.includes(s.stage)) decisions.add(t.id);
-    if (s.d <= 0 && !['TRANSIT', 'HOLD', 'READY'].includes(s.stage)) await backdate(t.id, s.d, !NEEDS_DECISION.includes(s.stage));
+    if (s.d <= 0 && !['TRANSIT', 'HOLD', 'READY'].includes(s.stage)) await backdate(t.id, s.d, !NEEDS_DECISION.includes(s.stage), s.k === 'northstar' ? { pickup: [-2, -8].includes(s.d), delivery: [-2, -6].includes(s.d) } : {});
     return t;
   }
 
@@ -677,6 +747,15 @@ async function main() {
     note: 'Truck is back from Pune the day before',
   });
   decisions.add(bc.id);
+
+  // ---------- capacity the shipper has set (shown on the booking page and the chat card) ----------
+  // A monthly total per carrier across all routes, and one lane commitment tighter than Kaveri's total.
+  // Kaveri carries most demo trips this month, so its limits leave room above what the seed itself books.
+  for (const [k, limit] of [['kaveri', 40], ['northstar', 12], ['deccan', 10], ['sai', 8]] as const)
+    await prisma.shipperCarrier.update({ where: { shipperId_carrierId: { shipperId: sunrise.id, carrierId: co[k].id } }, data: { monthlyShipmentLimit: limit } });
+  await prisma.capacityCommitment.create({
+    data: { shipperId: sunrise.id, carrierId: co.kaveri.id, origin: 'Chennai', destination: 'Bengaluru', truckType: MXL, unit: 'SHIPMENTS', period: 'MONTHLY', minQty: 6, maxQty: 28, validFrom: day(-60), validTo: day(60), allowExtra: false },
+  });
 
   // ---------- notifications: only the ones asking for a decision stay unread ----------
   const ASKS = ['LOAD_OFFER', 'QUOTES_RECEIVED', 'QUOTE_RECEIVED', 'CLAIM_RAISED', 'INVOICE_QUERIED', 'EXCEPTION', 'ADVANCE', 'DRIVER_ADVANCE', 'INVOICE', 'TRUCK_NEEDED', 'POD'];

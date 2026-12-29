@@ -59,7 +59,7 @@ export function weightLine(n: number, unit: WeightUnit): string {
 
 export type Mode = 'CONTRACT' | 'BROADCAST';
 export const MODE_LABEL: Record<Mode, string> = {
-  CONTRACT: 'Contract - first to accept wins',
+  CONTRACT: 'Contract - one carrier at its contract rate',
   BROADCAST: 'Broadcast - carriers quote, you award',
 };
 export const MODE_FORM_LABEL = 'How to find a carrier';
@@ -134,7 +134,7 @@ export const broadcastText = (hours: number) => `Broadcast — quotes for ${hour
 /** True when the user typed or said the mode themselves (not only picked it in the form): then carriers default to all. */
 export function modeSaid(userText: string | undefined): boolean {
   if (userText === undefined) return true;
-  // The form's own answer ("How to find a carrier: Contract - first to accept wins") is not the user saying it; line breaks may be flattened.
+  // The form's own answer ("How to find a carrier: Contract - one carrier at its contract rate") is not the user saying it; line breaks may be flattened.
   let own = userText.replace(new RegExp(MODE_FORM_LABEL + ':', 'gi'), '');
   for (const label of Object.values(MODE_LABEL)) own = own.split(label).join('');
   return MODE_WORDS.CONTRACT.test(own) || /broadcast/i.test(own);
@@ -393,8 +393,18 @@ export function bookingLead(card: { lines: SummaryLine[]; select?: ActionSelect 
   const broadcast = /^Broadcast/.test(get('Carrier search'));
   const free = card.select?.free;
   const that = free ? ` with a free ${free.truck ?? 'truck'} that day` : '';
+  const shown = card.select?.options.length ?? 0;
+  const names = (xs: string[]) => xs.join(' and ');
+  // The sentence follows the list under the card: how many are asked, how many can be chosen from, and who is left out and why.
+  const choose = !broadcast && shown > asked.length ? ` ${shown} carriers are free that day: choose one below.` : '';
+  const out = free?.leftOut
+    ? free.leftOutNames?.length
+      ? ` Left out, no free truck or driver that day: ${names(free.leftOutNames)}.`
+      : ` ${free.leftOut} usual ${free.leftOut === 1 ? 'carrier has' : 'carriers have'} no free truck or driver that day.`
+    : '';
+  const full = free?.fullNames?.length ? ` Left out, monthly or lane limit used up: ${names(free.fullNames)}.` : '';
   const who = asked.length
-    ? `I'll ask **${asked.length} ${asked.length === 1 ? 'carrier' : 'carriers'}**${that}${broadcast ? ' for quotes' : ' at contract rates'}.${free?.leftOut ? ` ${free.leftOut} usual ${free.leftOut === 1 ? 'carrier has' : 'carriers have'} no free truck or driver that day.` : ''}`
+    ? `I'll ask **${asked.length} ${asked.length === 1 ? 'carrier' : 'carriers'}**${that}${broadcast ? ' for quotes' : ' at contract rates'}.${choose}${out}${full}`
     : '';
   const warned = asked.filter((o) => o.warn);
   const heads = warned.length

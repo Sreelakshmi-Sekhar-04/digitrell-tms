@@ -1,0 +1,278 @@
+
+[e2e] Rebuilding test database "tara_ui_test" ...
+[e2e] Test database ready.
+
+
+Running 54 tests using 1 worker
+
+  ✓   1 [ui] › tests\assistant.fast-booking.ui.spec.ts:119:3 › Fast booking in the assistant › five questions, one at a time; everything else is suggested, then Confirm books it (5.1s)
+  ✓   2 [ui] › tests\assistant.fast-booking.ui.spec.ts:161:3 › Fast booking in the assistant › tapping a past booking of the route goes straight to the card with its material and weight; the original is unchanged (2.9s)
+  ✓   3 [ui] › tests\assistant.fast-booking.ui.spec.ts:197:3 › Fast booking in the assistant › the past trips and the material options are one message; tapping a material continues to the weight (2.5s)
+  ✘   4 [ui] › tests\assistant.fast-booking.ui.spec.ts:216:3 › Fast booking in the assistant › a refused weight is said in the chat and only the weight is asked again (18.2s)
+  ✘   5 [ui] › tests\assistant.fast-booking.ui.spec.ts:241:3 › Fast booking in the assistant › once an answer is given, the earlier messages are not actionable: chosen chip ticked, the rest disabled, also after a refresh (22.6s)
+  ✓   6 [ui] › tests\assistant.fast-booking.ui.spec.ts:273:3 › Fast booking in the assistant › typed answers work at every step, and Back changes an earlier answer (9.4s)
+  ✓   7 [ui] › tests\assistant.fast-booking.ui.spec.ts:293:3 › Fast booking in the assistant › another date and time can be typed (4.6s)
+  ✓   8 [ui] › tests\assistant.fast-booking.ui.spec.ts:305:3 › Fast booking in the assistant › changes in the card: one card stays, suggestions follow, a refusal is said in the editor, Confirm books the changes (4.6s)
+  ✓   9 [ui] › tests\assistant.fast-booking.ui.spec.ts:342:3 › Fast booking in the assistant › Edit details lets the user pick which answer to change; the new card replaces the old one (3.1s)
+  ✓  10 [ui] › tests\assistant.fast-booking.ui.spec.ts:360:3 › Fast booking in the assistant › changing the drop asks for the new route's past bookings; a late answer for the old route is ignored (3.2s)
+  ✓  11 [ui] › tests\assistant.fast-booking.ui.spec.ts:390:3 › Fast booking by typing or speaking a sentence › a sentence with the route, material and time but no weight: the past trips come with the weight question, and keep the user's time (2.2s)
+  ✓  12 [ui] › tests\assistant.fast-booking.ui.spec.ts:434:3 › Fast booking by typing or speaking a sentence › a spoken "hundred terms of steel" shows as "100 tonnes of steel" in the bubble (1.9s)
+  ✓  13 [ui] › tests\assistant.fast-booking.ui.spec.ts:479:3 › Fast booking without history › a new shipper is asked the same questions with no route suggestions, in the chat and on the page (4.0s)
+  ✓  14 [ui] › tests\assistant.fast-booking.ui.spec.ts:513:3 › Book a shipment page: same templates and rules › repeat cards with search; a repeat suggests the next valid date and keeps the quantities (1.9s)
+  ✓  15 [ui] › tests\assistant.fast-booking.ui.spec.ts:555:3 › Fast booking: typed answers go in the composer, which says what to type › each question has no box of its own, and the composer placeholder follows the question (2.6s)
+  ✓  16 [ui] › tests\assistant.fast-booking.ui.spec.ts:577:3 › Fast booking: typed answers go in the composer, which says what to type › typed material, then the weight in kg: the answers book as typed (4.4s)
+  ✓  17 [ui] › tests\assistant.fast-booking.ui.spec.ts:594:3 › Fast booking: typed answers go in the composer, which says what to type › a typed weight over the limit is refused in the chat, in its own unit (1.9s)
+  ✓  18 [ui] › tests\assistant.fast-booking.ui.spec.ts:607:3 › Fast booking: typed answers go in the composer, which says what to type › typed "tomorrow 4 pm" is the pickup time; a past time is refused in the chat (2.2s)
+  ✓  19 [ui] › tests\assistant.fast-booking.ui.spec.ts:621:3 › Fast booking: typed answers go in the composer, which says what to type › a typed place: one saved match answers, several are offered as taps (1.7s)
+  ✓  20 [ui] › tests\assistant.fast-booking.ui.spec.ts:643:3 › Fast booking: typed answers go in the composer, which says what to type › a typed place with no match: Add as a new address (prefilled), the server's words beside the fields, then the booking finishes with it (2.7s)
+  ✓  21 [ui] › tests\assistant.fast-booking.ui.spec.ts:686:3 › Fast booking: typed answers go in the composer, which says what to type › one pickup line with the day and time; tapping it changes both; no Suggested tags; Add a detail is a small link (2.7s)
+  ✓  22 [ui] › tests\assistant.fast-booking.ui.spec.ts:721:3 › Fast booking: typed answers go in the composer, which says what to type › each carrier is one short line, and only a warning adds a second line in the warning colour (2.2s)
+  ✓  23 [ui] › tests\assistant.free-days.ui.spec.ts:45:3 › Fast booking: no carrier free that day › says so with the nearest free days as taps, and booking works after tapping one (3.5s)
+  ✓  24 [ui] › tests\assistant.notify.ui.spec.ts:17:3 › Every update reaches the chat › shipper: a carrier accepting the contract offer is told in the chat, once, with View details (32.4s)
+  ✘  25 [ui] › tests\assistant.notify.ui.spec.ts:35:3 › Every update reaches the chat › shipper: a quote on a broadcast offers Award, the card opens first, nothing is awarded until Confirm (1.5m)
+  ✓  26 [ui] › tests\assistant.notify.ui.spec.ts:76:3 › Every update reaches the chat › carrier: three updates at once become one grouped message with per-item buttons, and a refresh does not repeat it (2.6s)
+  ✓  27 [ui] › tests\assistant.notify.ui.spec.ts:100:3 › Every update reaches the chat › accounts (cannot answer offers) sees the update but no decision buttons (16.8s)
+  ✓  28 [ui] › tests\assistant.notify.ui.spec.ts:114:3 › Every update reaches the chat › many at once: one grouped message, five lines, Show all opens the rest in place (1.7s)
+  ✓  29 [ui] › tests\assistant.refresh.ui.spec.ts:59:3 › Assistant chat survives a page refresh › refresh in the middle of a booking keeps the messages, answers and trip cards; carrying on reaches the card (3.0s)
+  ✓  30 [ui] › tests\assistant.refresh.ui.spec.ts:81:3 › Assistant chat survives a page refresh › refresh with a waiting card keeps one card, and Confirm books it once (4.2s)
+  ✓  31 [ui] › tests\assistant.refresh.ui.spec.ts:100:3 › Assistant chat survives a page refresh › New chat, then refresh: it stays new (2.9s)
+  ✓  32 [ui] › tests\assistant.refresh.ui.spec.ts:113:3 › Assistant chat survives a page refresh › a corrupt snapshot does not crash: the chat starts clean (3.6s)
+  ✓  33 [ui] › tests\assistant.refresh.ui.spec.ts:132:3 › Assistant chat survives a page refresh › signing out and in as another user shows none of it (3.2s)
+  ✘  34 [ui] › tests\assistant.typed-chat.ui.spec.ts:50:3 › Assistant: typed messages › Send button and Enter both send; Shift+Enter is a new line; the message shows at once with a typing indicator (16.5s)
+  ✘  35 [ui] › tests\assistant.typed-chat.ui.spec.ts:88:3 › Assistant: typed messages › empty and space-only messages are not sent; a double Enter and click send once (17.5s)
+  ✘  36 [ui] › tests\assistant.typed-chat.ui.spec.ts:109:3 › Assistant: typed messages › greetings are answered in the chat; a typo in "new shipemt" still starts a booking (0ms)
+  -  37 [ui] › tests\assistant.typed-chat.ui.spec.ts:128:3 › Assistant: typed messages › natural booking phrases: "book a contract shipment" asks the first question; "repeat my last shipment" goes straight to the card with its answers
+  -  38 [ui] › tests\assistant.typed-chat.ui.spec.ts:154:3 › Assistant: typed messages › "show my previous shipments" lists real shipments; "change the pickup" with nothing open says so
+  -  39 [ui] › tests\assistant.typed-chat.ui.spec.ts:171:3 › Assistant: typed messages › general questions go to the AI and keep the conversation; the AI sees no other company
+  -  40 [ui] › tests\assistant.typed-chat.ui.spec.ts:193:5 › Assistant: typed messages › when the AI fails › AI switched off: the reply says so and offers next steps that work (no dead end)
+  -  41 [ui] › tests\assistant.typed-chat.ui.spec.ts:228:5 › Assistant: typed messages › when the AI fails › AI slow or unreachable: Try again works and the menu is offered meanwhile
+  -  42 [ui] › tests\assistant.typed-chat.ui.spec.ts:243:3 › Assistant: typed messages › while a booking question is open the box says what to type, and no box appears under the question
+  -  43 [ui] › tests\assistant.typed-chat.ui.spec.ts:253:3 › Assistant: typed messages › the menu chips still work next to typing
+  -  44 [ui] › tests\assistant.typed-chat.ui.spec.ts:265:3 › Carrier assistant: typed messages › greetings, previous shipments and questions work for a carrier; booking is not offered
+  -  45 [ui] › tests\assistant.typed-chat.ui.spec.ts:287:3 › Carrier assistant: typed messages › carrier with the AI switched off gets carrier next steps only
+  -  46 [ui] › tests\assistant.typed-chat.ui.spec.ts:304:3 › Carrier assistant: typed messages › the API keeps roles and companies apart for the booking steps the chat uses
+  ✘  47 [ui] › tests\carrier.offer-chat.ui.spec.ts:35:3 › Carrier: a new order reaches the chat › badge, one short message with the free pair, Accept in one tap (no card) → assign step with the suggestion → Assign (no card) → shipper is told (0ms)
+  -  48 [ui] › tests\carrier.offer-chat.ui.spec.ts:97:3 › Carrier: a new order reaches the chat › Later leaves the load won; Change shows the free trucks and drivers and picking both assigns, no card
+  -  49 [ui] › tests\carrier.offer-chat.ui.spec.ts:125:3 › Carrier: a new order reaches the chat › Assign → Issue LR → e-way bill typed (12 digits only) → Issue LR card → LR number shown
+  -  50 [ui] › tests\carrier.offer-chat.ui.spec.ts:154:3 › Carrier: a new order reaches the chat › Pass still asks to confirm; View shows the shipment
+  -  51 [ui] › tests\carrier.offer-chat.ui.spec.ts:171:3 › Carrier: a new order reaches the chat › a request with no fixed rate says Quote request and offers Send rate instead of Accept
+  -  52 [ui] › tests\carrier.offer-chat.ui.spec.ts:191:3 › Carrier: a new order reaches the chat › accounts sees the order but no Accept, Pass or Assign
+  -  53 [ui] › tests\carrier.offer-chat.ui.spec.ts:207:3 › Carrier: a new order reaches the chat › the pop-up sits at the top right on a desktop and full width under the header on a phone, clear of the bell and the chat button
+  ✘  54 [ui] › tests\carrier.session-switch.ui.spec.ts:5:3 › Carrier session switch in one tab › carrier A signs out and carrier B signs in without a reload: none of A's chat, offer pop-ups or badge show for B (0ms)
+
+
+  1) [ui] › tests\assistant.fast-booking.ui.spec.ts:216:3 › Fast booking in the assistant › a refused weight is said in the chat and only the weight is asked again 
+
+    TimeoutError: locator.click: Timeout 15000ms exceeded.
+    Call log:
+      - waiting for locator('[data-testid="assistant-message"][data-role="assistant"]').last().getByTestId('assistant-picker-ok')
+
+
+      233 |     for (const q of ['Pickup from?', 'Drop to?', MATERIAL_Q, 'Pickup time?'])
+      234 |       await expect(replies(page).filter({ hasText: q })).toHaveCount(1);
+    > 235 |     await lastReply(page).getByTestId('assistant-picker-ok').click(); // the one date and time input: tomorrow 9:00 is filled in
+          |                                                              ^
+      236 |     await expect(summary(page)).toBeVisible();
+      237 |     await expect(line(page, 'Material')).toContainText('Steel parts');
+      238 |     await expect(line(page, 'Weight')).toContainText('5 t');
+        at D:\projects\projects\digitrell-tms\e2e\tests\assistant.fast-booking.ui.spec.ts:235:62
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results-tara\assistant.fast-booking.ui--e95b3-y-the-weight-is-asked-again-ui\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-tara\assistant.fast-booking.ui--e95b3-y-the-weight-is-asked-again-ui\error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-tara\assistant.fast-booking.ui--e95b3-y-the-weight-is-asked-again-ui\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results-tara\assistant.fast-booking.ui--e95b3-y-the-weight-is-asked-again-ui\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [ui] › tests\assistant.fast-booking.ui.spec.ts:241:3 › Fast booking in the assistant › once an answer is given, the earlier messages are not actionable: chosen chip ticked, the rest disabled, also after a refresh 
+
+    Error: expect(locator).toBeDisabled() failed
+
+    Locator: getByTestId('assistant-empty').getByTestId('assistant-chip').first()
+    Expected: disabled
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeDisabled" getByTestId('assistant-empty').getByTestId('assistant-chip').first() with timeout 15000ms
+      - waiting for getByTestId('assistant-empty').getByTestId('assistant-chip').first()
+
+
+      243 |     // The greeting's chips are history once the booking has started from them.
+      244 |     const greeting = page.getByTestId('assistant-empty');
+    > 245 |     await expect(greeting.getByTestId('assistant-chip').first()).toBeDisabled();
+          |                                                                  ^
+      246 |     await expect(greeting.getByTestId('assistant-chip').filter({ hasText: /^Book a shipment/ })).toHaveAttribute('aria-pressed', 'true');
+      247 |     await choose(page, PICKUP);
+      248 |     await asked(page, 'Drop to?');
+        at D:\projects\projects\digitrell-tms\e2e\tests\assistant.fast-booking.ui.spec.ts:245:66
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results-tara\assistant.fast-booking.ui--2b88f-sabled-also-after-a-refresh-ui\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-tara\assistant.fast-booking.ui--2b88f-sabled-also-after-a-refresh-ui\error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-tara\assistant.fast-booking.ui--2b88f-sabled-also-after-a-refresh-ui\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results-tara\assistant.fast-booking.ui--2b88f-sabled-also-after-a-refresh-ui\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [ui] › tests\assistant.notify.ui.spec.ts:35:3 › Every update reaches the chat › shipper: a quote on a broadcast offers Award, the card opens first, nothing is awarded until Confirm 
+
+    Test timeout of 90000ms exceeded.
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('[data-testid="assistant-message"][data-role="assistant"]').filter({ hasText: 'Assign truck for SH-24151' })
+    Expected: 1
+    Received: 0
+
+    Call log:
+      - Expect "toHaveCount" locator('[data-testid="assistant-message"][data-role="assistant"]').filter({ hasText: 'Assign truck for SH-24151' }) with timeout 60000ms
+      - waiting for locator('[data-testid="assistant-message"][data-role="assistant"]').filter({ hasText: 'Assign truck for SH-24151' })
+        114 × locator resolved to 0 elements
+            - unexpected value "0"
+      - Test ended.
+
+
+      64 |       await cp.getByTestId('assistant-open').click();
+      65 |       const won = about(cp, `Assign truck for ${trip.number}`);
+    > 66 |       await expect(won).toHaveCount(1, { timeout: 60_000 });
+         |                         ^
+      67 |       await expect(won).toContainText('(suggested)');
+      68 |       await option(won, /^Assign$/).click();
+      69 |       await expect(lastReply(cp)).toContainText('Assigned', { timeout: 20_000 });
+        at D:\projects\projects\digitrell-tms\e2e\tests\assistant.notify.ui.spec.ts:66:25
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results-tara\assistant.notify.ui-Every--09b2d-ng-is-awarded-until-Confirm-ui\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results-tara\assistant.notify.ui-Every--09b2d-ng-is-awarded-until-Confirm-ui\test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-tara\assistant.notify.ui-Every--09b2d-ng-is-awarded-until-Confirm-ui\error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-tara\assistant.notify.ui-Every--09b2d-ng-is-awarded-until-Confirm-ui\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results-tara\assistant.notify.ui-Every--09b2d-ng-is-awarded-until-Confirm-ui\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [ui] › tests\assistant.typed-chat.ui.spec.ts:50:3 › Assistant: typed messages › Send button and Enter both send; Shift+Enter is a new line; the message shows at once with a typing indicator 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: locator('[data-testid="assistant-message"][data-role="assistant"]').first()
+    Expected substring: "What can I help you with today?"
+    Received string:    "Assistant said: 6 updates6 shipments updatedViewShow all (6)16:32"
+    Timeout: 15000ms
+
+    Call log:
+      - Expect "toContainText" locator('[data-testid="assistant-message"][data-role="assistant"]').first() with timeout 15000ms
+      - waiting for locator('[data-testid="assistant-message"][data-role="assistant"]').first()
+        33 × locator resolved to <li data-status="done" data-role="assistant" data-testid="assistant-message" class="flex items-start gap-2 mt-2 first:mt-0">…</li>
+           - unexpected value "Assistant said: 6 updates6 shipments updatedViewShow all (6)16:32"
+
+
+      25 |   await page.getByTestId('assistant-open').click();
+      26 |   await expect(panel(page)).toBeVisible();
+    > 27 |   await expect(replies(page).first()).toContainText('What can I help you with today?');
+         |                                       ^
+      28 | }
+      29 | /** Every message the page sends to the AI, in order. */
+      30 | function aiCalls(page: Page): { message: string; conversationId?: string }[] {
+        at openChat (D:\projects\projects\digitrell-tms\e2e\tests\assistant.typed-chat.ui.spec.ts:27:39)
+        at D:\projects\projects\digitrell-tms\e2e\tests\assistant.typed-chat.ui.spec.ts:53:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results-tara\assistant.typed-chat.ui-As-4c6c1-nce-with-a-typing-indicator-ui\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-tara\assistant.typed-chat.ui-As-4c6c1-nce-with-a-typing-indicator-ui\error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-tara\assistant.typed-chat.ui-As-4c6c1-nce-with-a-typing-indicator-ui\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results-tara\assistant.typed-chat.ui-As-4c6c1-nce-with-a-typing-indicator-ui\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) [ui] › tests\assistant.typed-chat.ui.spec.ts:88:3 › Assistant: typed messages › empty and space-only messages are not sent; a double Enter and click send once 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: locator('[data-testid="assistant-message"][data-role="assistant"]').first()
+    Expected substring: "What can I help you with today?"
+    Received string:    "Assistant said: 6 updates6 shipments updatedViewShow all (6)16:32"
+    Timeout: 15000ms
+
+    Call log:
+      - Expect "toContainText" locator('[data-testid="assistant-message"][data-role="assistant"]').first() with timeout 15000ms
+      - waiting for locator('[data-testid="assistant-message"][data-role="assistant"]').first()
+        33 × locator resolved to <li data-status="done" data-role="assistant" data-testid="assistant-message" class="flex items-start gap-2 mt-2 first:mt-0">…</li>
+           - unexpected value "Assistant said: 6 updates6 shipments updatedViewShow all (6)16:32"
+
+
+      25 |   await page.getByTestId('assistant-open').click();
+      26 |   await expect(panel(page)).toBeVisible();
+    > 27 |   await expect(replies(page).first()).toContainText('What can I help you with today?');
+         |                                       ^
+      28 | }
+      29 | /** Every message the page sends to the AI, in order. */
+      30 | function aiCalls(page: Page): { message: string; conversationId?: string }[] {
+        at openChat (D:\projects\projects\digitrell-tms\e2e\tests\assistant.typed-chat.ui.spec.ts:27:39)
+        at D:\projects\projects\digitrell-tms\e2e\tests\assistant.typed-chat.ui.spec.ts:89:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results-tara\assistant.typed-chat.ui-As-12a75-e-Enter-and-click-send-once-ui\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results-tara\assistant.typed-chat.ui-As-12a75-e-Enter-and-click-send-once-ui\error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results-tara\assistant.typed-chat.ui-As-12a75-e-Enter-and-click-send-once-ui\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results-tara\assistant.typed-chat.ui-As-12a75-e-Enter-and-click-send-once-ui\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  6) [ui] › tests\assistant.typed-chat.ui.spec.ts:109:3 › Assistant: typed messages › greetings are answered in the chat; a typo in "new shipemt" still starts a booking 
+
+    Error: worker process exited unexpectedly (code=3221225794, signal=null)
+
+  7) [ui] › tests\carrier.offer-chat.ui.spec.ts:35:3 › Carrier: a new order reaches the chat › badge, one short message with the free pair, Accept in one tap (no card) → assign step with the suggestion → Assign (no card) → shipper is told 
+
+    Error: worker process exited unexpectedly (code=3221225794, signal=null)
+
+  8) [ui] › tests\carrier.session-switch.ui.spec.ts:5:3 › Carrier session switch in one tab › carrier A signs out and carrier B signs in without a reload: none of A's chat, offer pop-ups or badge show for B 
+
+    Error: worker process exited unexpectedly (code=3221225794, signal=null)
+
+  8 failed
+    [ui] › tests\assistant.fast-booking.ui.spec.ts:216:3 › Fast booking in the assistant › a refused weight is said in the chat and only the weight is asked again 
+    [ui] › tests\assistant.fast-booking.ui.spec.ts:241:3 › Fast booking in the assistant › once an answer is given, the earlier messages are not actionable: chosen chip ticked, the rest disabled, also after a refresh 
+    [ui] › tests\assistant.notify.ui.spec.ts:35:3 › Every update reaches the chat › shipper: a quote on a broadcast offers Award, the card opens first, nothing is awarded until Confirm 
+    [ui] › tests\assistant.typed-chat.ui.spec.ts:50:3 › Assistant: typed messages › Send button and Enter both send; Shift+Enter is a new line; the message shows at once with a typing indicator 
+    [ui] › tests\assistant.typed-chat.ui.spec.ts:88:3 › Assistant: typed messages › empty and space-only messages are not sent; a double Enter and click send once 
+    [ui] › tests\assistant.typed-chat.ui.spec.ts:109:3 › Assistant: typed messages › greetings are answered in the chat; a typo in "new shipemt" still starts a booking 
+    [ui] › tests\carrier.offer-chat.ui.spec.ts:35:3 › Carrier: a new order reaches the chat › badge, one short message with the free pair, Accept in one tap (no card) → assign step with the suggestion → Assign (no card) → shipper is told 
+    [ui] › tests\carrier.session-switch.ui.spec.ts:5:3 › Carrier session switch in one tab › carrier A signs out and carrier B signs in without a reload: none of A's chat, offer pop-ups or badge show for B 
+  16 did not run
+  30 passed (5.9m)

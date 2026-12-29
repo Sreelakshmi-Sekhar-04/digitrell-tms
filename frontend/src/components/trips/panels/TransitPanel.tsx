@@ -9,7 +9,7 @@ export function TransitPanel({ trip }: TripPanelProps) {
       <h2 className="mb-3 text-lg font-semibold">On the road</h2>
       <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <div>
-          <dt className="text-xs text-ink-muted">ETA at drop</dt>
+          <dt className="text-xs text-ink-muted">Latest arrival reported</dt>
           <dd className="text-lg font-semibold">{trip.eta ? dateTimeIST(trip.eta) : 'Not shared yet'}</dd>
         </div>
         <div>

@@ -16,19 +16,22 @@ export const list = asyncHandler(async (req, res) => {
 
 /** Invite the driver to the app: { invitePath, phone }. */
 export const invite = asyncHandler(async (req, res) => {
-  res.status(201).json(await loginService.inviteDriver(companyOf(req), actorOf(req).id, req.params.id));
+  const onlyIfNotJoined = req.body?.onlyIfNotJoined === true;
+  res.status(201).json(await loginService.inviteDriver(companyOf(req), actorOf(req).id, req.params.id, onlyIfNotJoined));
 });
 
 export const create = asyncHandler(async (req, res) => {
   const data = readDriver(bodyOf(req), false);
-  res.status(201).json({ driver: await driverService.createDriver(companyOf(req), actorOf(req).id, data) });
+  // { driver, appLogin }: the one-time app link, or why no login was made.
+  res.status(201).json(await driverService.createDriver(companyOf(req), actorOf(req).id, data));
 });
 
 export const update = asyncHandler(async (req, res) => {
   const carrierId = companyOf(req);
   const existing = await driverService.loadDriver(req.params.id, carrierId);
   const data = readDriver(bodyOf(req), true);
-  res.json({ driver: await driverService.updateDriver(carrierId, actorOf(req).id, existing, data) });
+  // { driver, appNotice? }: whether the old app link stopped, and the number an active login still signs in with.
+  res.json(await driverService.updateDriver(carrierId, actorOf(req).id, existing, data));
 });
 
 export const approveUpi = asyncHandler(async (req, res) => {

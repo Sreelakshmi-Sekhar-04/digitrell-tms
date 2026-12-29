@@ -16,23 +16,23 @@ test.describe('Sourcing modes in the browser', () => {
     await fillChennaiBooking(page, 'Contract');
     const group = page.getByRole('group', { name: 'Carriers on contract for this route' });
     // Only carriers with a rate for this route, truck and date are listed, and none is ticked for the shipper.
-    await expect(group.getByRole('checkbox')).toHaveCount(list.length);
-    for (const c of list) await expect(group.getByRole('checkbox', { name: new RegExp(c.name) })).not.toBeChecked();
+    await expect(group.getByRole('radio')).toHaveCount(list.length);
+    for (const c of list) await expect(group.getByRole('radio', { name: new RegExp(c.name) })).not.toBeChecked();
     await expect(group.getByText(/^Suggested/)).toHaveCount(1);
     await expect(group.getByText('Suggested', { exact: false }).locator('xpath=ancestor::label')).toContainText(suggested);
 
     // Review with none ticked is blocked with a reason.
     await page.getByRole('button', { name: 'Review and confirm' }).click();
-    await expect(page.getByText('Tick at least one carrier to offer the load to.').first()).toBeVisible();
+    await expect(page.getByText('Choose the carrier to offer the load to.').first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toHaveCount(0);
-    await group.getByRole('checkbox', { name: new RegExp(suggested) }).check();
+    await group.getByRole('radio', { name: new RegExp(suggested) }).check();
     await page.getByRole('button', { name: 'Review and confirm' }).click();
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
     await expect(page.getByRole('listitem').filter({ hasText: suggested })).toBeVisible();
     await page.getByRole('button', { name: 'Confirm and offer the shipment' }).click();
 
     await expect(page).toHaveURL(new RegExp('/shipments/(?!new)[a-z0-9]+$'), { timeout: 60_000 });
-    await expect(page.getByRole('heading', { name: 'Offered to 1 carrier at the contract rate' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Offered to .+ at the contract rate$/ })).toBeVisible();
     const tripId = page.url().split('/').pop()!;
     const t = (await (await anita.get(`/trips/${tripId}`)).json()).trip;
     expect(t.sourcingMode).toBe('CONTRACT');

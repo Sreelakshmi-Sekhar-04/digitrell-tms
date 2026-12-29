@@ -16,7 +16,9 @@ import {
   withdrawClaim,
 } from '../billing/billing.service';
 import { lrHtml } from '../documents/lr.service';
+import { sendHtml } from '../documents/html.response';
 import { sendPodPhoto } from '../documents/pod-photo.service';
+import { invoiceHtml } from '../documents/invoice.html';
 import { cancelTrip, decideFix, editBooking, extendDeadline } from './exception.service';
 import * as tripService from './trip.service';
 import { roleActorOf } from './trip.utils';
@@ -48,7 +50,13 @@ export const detail = asyncHandler(async (req, res) => {
 /** Printable LR as an HTML page. */
 export const lr = asyncHandler(async (req, res) => {
   await loadTrip(req.params.id, companyOf(req));
-  res.type('html').send(await lrHtml(req.params.id));
+  sendHtml(res, await lrHtml(req.params.id));
+});
+
+/** The carrier's invoice as a printable page (this shipper's trips only). */
+export const invoicePrint = asyncHandler(async (req, res) => {
+  await loadTrip(req.params.id, companyOf(req));
+  sendHtml(res, await invoiceHtml(req.params.id));
 });
 
 /** The POD photo the carrier uploaded (this shipper's trips only). */

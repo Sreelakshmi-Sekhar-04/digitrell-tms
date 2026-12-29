@@ -16,6 +16,9 @@ export const laneInfo = asyncHandler(async (req, res) => {
       pickupDate: String(q.pickupDate ?? ''),
       budget: q.budget == null ? undefined : String(q.budget),
       bodyType: one(q.bodyType),
+      weightTonnes: one(q.weightTonnes),
+      reportingAt: one(q.reportingAt),
+      expectedDeliveryAt: one(q.expectedDeliveryAt),
     }),
   );
 });
@@ -58,6 +61,7 @@ export const routeAvailability = asyncHandler(async (req, res) => {
       truckType: one(q.truckType),
       bodyType: one(q.bodyType),
       weightTonnes: one(q.weightTonnes),
+      expectedDeliveryAt: one(q.expectedDeliveryAt),
     }),
   );
 });

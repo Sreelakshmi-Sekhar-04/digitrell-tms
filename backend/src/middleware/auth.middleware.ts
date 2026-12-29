@@ -19,7 +19,9 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
     // A driver login works only while its Driver record is active and still in the same carrier: checked on every request.
     const du = session?.user;
     const driverGone = !!du && du.role === DRIVER_ROLE && (!du.driver || !du.driver.isActive || du.driver.carrierId !== du.companyId);
-    if (!session || session.expiresAt < new Date() || !session.user.isActive || driverGone) {
+    // A company suspended by DigitRell staff (docs/admin) loses every session.
+    const suspended = du?.company.status === 'SUSPENDED';
+    if (!session || session.expiresAt < new Date() || !session.user.isActive || driverGone || suspended) {
       if (session) await prisma.session.delete({ where: { id: session.id } }).catch(() => undefined);
       return next(unauthorized('Your session has ended. Please sign in again.'));
     }

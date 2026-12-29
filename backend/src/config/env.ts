@@ -41,7 +41,8 @@ export const env = {
   /** SMS gateway (POST {to, message}); empty = no SMS (development shows the text instead). */
   smsWebhookUrl: process.env.SMS_WEBHOOK_URL || '',
   smsWebhookToken: process.env.SMS_WEBHOOK_TOKEN || '',
-  integrationKey: process.env.INTEGRATION_KEY || (isProduction ? '' : 'dev-integration-key'),
+  /** Test and demo stand-ins only; always empty in production, where they are not mounted. */
+  integrationKey: isProduction ? '' : process.env.INTEGRATION_KEY || 'dev-integration-key',
   /** E-way bill provider: 'mock' (simulated) or 'gsp'. Production must set it explicitly. */
   ewayProvider: ewayProvider(),
   /** Demo/staging only: allows EWAY_PROVIDER=mock when NODE_ENV=production. Mock bills are labelled "not valid". */
@@ -68,5 +69,9 @@ export const env = {
   assistantRatePerMin: Number(process.env.ASSISTANT_RATE_PER_MIN) || 20,
   assistantDailyQuota: Number(process.env.ASSISTANT_DAILY_QUOTA) || 200,
   /** Tests only: ASSISTANT_FAKE_MODEL=1 swaps Azure for a deterministic model (ignored in production). */
+  /** Staff may see invite and reset links only when this is set AND it is not production (default: never shown). */
+  platformShowInviteLinks: !isProduction && process.env.PLATFORM_SHOW_INVITE_LINKS === '1',
+  /** Staff cookie is Secure unless this dev flag is set (never honoured in production). */
+  platformInsecureCookie: !isProduction && process.env.PLATFORM_INSECURE_COOKIE === '1',
   assistantFakeModel: !isProduction && process.env.ASSISTANT_FAKE_MODEL === '1',
 } as const;

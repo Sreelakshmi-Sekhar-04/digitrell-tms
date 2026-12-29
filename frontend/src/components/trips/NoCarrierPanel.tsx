@@ -22,7 +22,7 @@ export function NoCarrierPanel({ trip, onChanged }: TripPanelProps) {
         <h2 className="text-lg font-semibold">{contract ? 'No carrier accepted' : 'No quotes received'}</h2>
         <p className="mt-1.5 text-sm text-ink-muted">
           {contract
-            ? 'Every carrier you chose passed or didn’t answer in time. Broadcast to ask every eligible carrier for a price, or cancel the shipment.'
+            ? 'The carrier you chose passed or didn’t answer in time. Broadcast to ask every eligible carrier for a price, or cancel the shipment.'
             : 'No carrier sent a price in the quote window. Broadcast again to ask them once more, or cancel the shipment.'}{' '}
           You can also check your{' '}
           <Link href="/masters?tab=rate-cards" className="underline">

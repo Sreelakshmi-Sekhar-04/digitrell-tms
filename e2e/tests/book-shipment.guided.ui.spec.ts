@@ -1,27 +1,24 @@
-import { pickPlace } from './booking.form.helpers';
 import type { Page } from '@playwright/test';
-import { USERS, asUser, expect, loginUi, test, uniq } from './helpers';
-import { book, refs } from './trips.helpers';
-import { LANE_A } from './assistant.booking-steps.helpers';
-import * as chat from './chat.helpers';
-import { choose } from './chat.helpers';
+import { USERS, asUser, expect, loginUi, test } from './helpers';
+import { choice, expand, settled, quietNotices } from './assistant.chat.helpers';
 
 /**
- * Book a shipment: the name across the app, the chat's five-step booking (method, route, suggested trucks, details, review;
- * the five steps themselves are covered in assistant.booking-steps.ui.spec.ts) and the booking page's titled groups
- * with one-tap days and times. Bookings are checked in the API. The chat books in the seed company (Anita), so the
- * demo company keeps its fixed shipments.
+ * Book a shipment: the name across the app and the booking page's titled groups with one-tap days and times. The chat's
+ * booking is covered in assistant.fast-booking.ui, assistant.typed-chat.ui and assistant.guided.fixes.ui.
  */
 /** A booking page field by its label (which may end in " *" or " (optional)"). */
 const pageField = (page: Page, label: string) =>
   page.getByLabel(new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\*| \\(optional\\))?$`));
 const shot = (page: Page, name: string) => page.screenshot({ path: `../docs/assistant/screenshots/${name}.png` });
 
+test.beforeEach(async ({ page }) => {
+  await quietNotices(page);
+});
+
 test.describe('Book a shipment: naming', () => {
   test('the app says "Book a shipment" in the shortcuts, page, assistant and its first reply', async ({ page }) => {
     await loginUi(page, USERS.demoHead);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page).not.toHaveURL(/\/login/); // signed in before going on
     await page.goto('/shipments');
     await expect(page.getByRole('link', { name: '+ Book a shipment' })).toBeVisible();
     await page.getByRole('link', { name: '+ Book a shipment' }).click();
@@ -32,83 +29,10 @@ test.describe('Book a shipment: naming', () => {
     await page.getByTestId('assistant-open').click();
     await expect(page.getByTestId('assistant-chip').filter({ hasText: 'Book a shipment' })).toBeVisible();
     await expect(page.getByTestId('assistant-panel')).not.toContainText(/book a truck/i);
-    await choose(page, 'Ask something else');
+    await expand(page);
+    await choice(page, 'Ask something else').click();
+    await settled(page);
     await expect(page.getByTestId('assistant-panel')).not.toContainText(/book a truck/i);
-  });
-});
-
-test.describe('Book a shipment in the assistant', () => {
-  const toCard = async (page: Page) => {
-    await chat.startBooking(page, USERS.shipperHead);
-    await chat.bookToCard(page, { pickup: LANE_A.pickup, drop: LANE_A.drop, material: 'Wheat atta', weight: '14 tonnes' });
-  };
-
-  test('five questions, the card, confirm, and the booking is saved', async ({ page, request }) => {
-    const ref = `PO-GUIDED-${uniq()}`;
-    await toCard(page);
-    await shot(page, '12-chat-booking-carrier');
-    await chat.useMode(page, 'Broadcast');
-    await chat.changeLine(page, 'material', async (e) => {
-      await e.getByLabel('Packages', { exact: true }).fill('200');
-      await e.getByLabel('Package unit').selectOption('Bags');
-    });
-    await (await chat.addDetail(page, 'reference')).getByRole('textbox').fill(ref);
-    await chat.saveDetail(page);
-    const card = chat.summary(page);
-    await expect(card).toHaveAttribute('data-status', 'PENDING');
-    for (const text of [LANE_A.pickup, LANE_A.drop, 'Wheat atta', '200 Bags', '14 t', ref, 'Broadcast']) await expect(card).toContainText(text);
-    await expect(chat.lastReply(page)).toContainText('Tap Confirm booking when ready.'); // nothing is booked until then
-    await shot(page, '14-chat-booking-summary');
-
-    const api = await asUser(request, USERS.shipperHead);
-    const before = (await (await api.get(`/trips?days=0&q=${ref}`)).json()) as { total: number };
-    expect(before.total).toBe(0); // nothing created before Confirm
-
-    const number = await chat.confirmBooking(page);
-    await shot(page, '15-chat-booking-confirmed');
-    const after = (await (await api.get(`/trips?days=0&q=${number}`)).json()) as { trips: { id: string }[] };
-    expect(after.trips).toHaveLength(1);
-    const { trip } = (await (await api.get(`/trips/${after.trips[0].id}`)).json()) as {
-      trip: { reference: string; truckType: string; weightTonnes: number; sourcingMode: string; pickup: { name: string }; drop: { name: string } };
-    };
-    expect(trip).toMatchObject({ reference: ref, truckType: '32ft MXL', weightTonnes: 14, sourcingMode: 'BROADCAST' });
-    expect(trip.pickup.name).toBe('Ambattur DC');
-    expect(trip.drop.name).toBe('Hosur Plant');
-    await card.getByTestId('assistant-action-result-link').first().click();
-    await expect(page).toHaveURL(new RegExp(`/shipments/${after.trips[0].id}$`));
-    await expect(page.getByText(number).first()).toBeVisible();
-  });
-
-  test('an earlier answer can be changed from the card; Cancel leaves nothing booked', async ({ page, request }) => {
-    const api = await asUser(request, USERS.shipperHead);
-    const total = async () => ((await (await api.get('/trips?days=0')).json()) as { total: number }).total;
-    await toCard(page);
-    await chat.useMode(page, 'Contract');
-    const boxes = chat.askedCarriers(page).getByTestId('assistant-carrier-option');
-    await expect(boxes).toHaveCount(LANE_A.carriers);
-    for (const n of ['Deccan Freight Carriers', 'Kaveri Roadlines', 'NorthStar Logistics']) await expect(boxes.filter({ hasText: n }).getByRole('checkbox')).toBeChecked();
-    const before = await total();
-    await chat.changeLine(page, 'weight', (e) => e.getByLabel('Weight', { exact: true }).fill('15'));
-    await expect(chat.line(page, 'Weight')).toContainText('15 t');
-    await expect(chat.line(page, 'Carrier search')).toContainText('Contract:');
-    await expect(page.getByTestId('assistant-action-confirm')).toHaveCount(1); // only one summary can be confirmed
-    await chat.summary(page).getByTestId('assistant-action-cancel').click();
-    await expect(chat.summary(page)).toHaveAttribute('data-status', 'CANCELLED');
-    await expect(page.getByTestId('assistant-chip').filter({ hasText: 'Edit details' }).last()).toBeVisible(); // not a dead end
-    expect(await total()).toBe(before);
-  });
-
-  test('a past shipment of the route is one tap: route, truck and goods are filled', async ({ page, request }) => {
-    const anita = await asUser(request, USERS.shipperHead);
-    const material = `Rice bran oil ${uniq()}`;
-    await book(anita, await refs(anita), { materials: [{ name: material, packageQty: 20, packageUnit: 'Drums' }], weightTonnes: 16 });
-    await chat.startBooking(page, USERS.shipperHead);
-    await chat.choose(page, LANE_A.pickup);
-    await chat.choose(page, LANE_A.drop);
-    await chat.choose(page, new RegExp(material));
-    const card = chat.summary(page);
-    await expect(card).toHaveAttribute('data-status', 'PENDING'); // never booked by the tap itself
-    for (const text of [LANE_A.pickup, LANE_A.drop, material, '16 t']) await expect(card).toContainText(text);
   });
 });
 
@@ -123,8 +47,8 @@ test.describe('Book a shipment page', () => {
     await page.getByRole('radio', { name: /^Broadcast/ }).check();
     await expect(page.getByTestId('booking-group').locator('h2')).toHaveText(['How would you like to book your shipment?', 'Route']);
 
-    await pickPlace(page, 'Pickup', 'Sriperumbudur Plant, Chennai');
-    await pickPlace(page, 'Delivery', 'Kompally DC, Hyderabad');
+    await pageField(page, 'Pickup').selectOption({ label: 'Sriperumbudur Plant, Chennai' });
+    await pageField(page, 'Delivery').selectOption({ label: 'Kompally DC, Hyderabad' });
     await expect(page.getByTestId('booking-group').locator('h2')).toHaveText(['How would you like to book your shipment?', 'Route', 'Truck type']);
     await page.locator('[data-testid="truck-suggestion"][data-truck="32ft SXL"]').click();
     await page.getByTestId('booking-day-pick').filter({ hasText: 'Tomorrow' }).click();

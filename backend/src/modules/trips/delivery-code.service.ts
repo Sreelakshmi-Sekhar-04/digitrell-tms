@@ -204,29 +204,57 @@ export const RESET_DELIVERY_CHECK = {
   deliveryCheckNote: null,
 };
 
-/**
- * Checked when the carrier marks the shipment delivered (screen and chat alike; there is no other carrier path).
- * Passes when the delivery is already confirmed, or the code matches and has not expired. A wrong code counts
- * against the tries even though the delivery is refused (written outside the delivery's transaction).
- */
-export async function checkDeliveryCode(db: Db, tripId: string, code: string | null) {
-  const t = await db.trip.findUniqueOrThrow({ where: { id: tripId }, select: codeTripSelect });
-  if (t.deliveryCheckedAt) return;
+/** The reasons a code cannot be tried at all (no try is counted); returns the typed digits and the code's hash. */
+function readTry(t: CodeTrip, code: string | null) {
   if (!t.deliveryOtpHash || !t.deliveryOtpExpiresAt)
     throw conflict('NO_DELIVERY_CODE', 'No delivery code is active. Use “Send the code again”.');
-  if (t.deliveryOtpTries >= DELIVERY_CODE_TRIES)
-    throw conflict('DELIVERY_CODE_LOCKED', 'Too many wrong codes. Send a new code to the consignee.');
+  if (t.deliveryOtpTries >= DELIVERY_CODE_TRIES) throw locked();
   if (t.deliveryOtpExpiresAt.getTime() < Date.now())
     throw conflict('DELIVERY_CODE_EXPIRED', 'The delivery code has expired. Send a new code to the consignee.');
   const typed = (code ?? '').replace(/\D/g, '');
   if (!typed) throw badRequest('Enter the delivery code.', { otp: 'Enter the delivery code the consignee received.' });
-  if (!sameHex(codeHash(t.id, typed), t.deliveryOtpHash)) {
-    await prisma.trip.update({ where: { id: t.id }, data: { deliveryOtpTries: { increment: 1 } } });
-    const left = DELIVERY_CODE_TRIES - t.deliveryOtpTries - 1;
-    throw badRequest('The delivery code is wrong.', {
-      otp: left > 0 ? `Wrong code. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'Wrong code. Send a new code.',
-    });
-  }
+  return { hash: t.deliveryOtpHash, right: sameHex(codeHash(t.id, typed), t.deliveryOtpHash) };
+}
+
+const locked = () => conflict('DELIVERY_CODE_LOCKED', 'Too many wrong codes. Send a new code to the consignee.');
+
+const wrongCode = (left: number) =>
+  badRequest('The delivery code is wrong.', {
+    otp: left > 0 ? `Wrong code. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'Wrong code. Send a new code.',
+  });
+
+/**
+ * Counts a try at the delivery code. Call it BEFORE the delivery's transaction locks the trip row: it writes on its
+ * own connection, so the count stays when the request is refused, and it would wait on that lock until the
+ * transaction timed out. One update claims the try only while one is left, so parallel guesses never pass the limit;
+ * the right code gives its try back.
+ */
+export async function claimDeliveryTry(tripId: string, code: string | null): Promise<void> {
+  const t = await prisma.trip.findUniqueOrThrow({ where: { id: tripId }, select: codeTripSelect });
+  if (t.deliveryCheckedAt) return;
+  const { hash, right } = readTry(t, code);
+  const [claim] = await prisma.$queryRaw<{ tries: number }[]>`
+    UPDATE "Trip" SET "deliveryOtpTries" = "deliveryOtpTries" + 1
+    WHERE id = ${tripId} AND "deliveryOtpHash" = ${hash} AND "deliveryOtpTries" < ${DELIVERY_CODE_TRIES}
+    RETURNING "deliveryOtpTries" AS tries`;
+  // Nothing claimed: other requests used the last tries, or the code was replaced or used in the meantime.
+  if (!claim) return claimDeliveryTry(tripId, code);
+  if (!right) throw wrongCode(DELIVERY_CODE_TRIES - claim.tries);
+  await prisma.trip.updateMany({
+    where: { id: tripId, deliveryOtpHash: hash, deliveryOtpTries: { gt: 0 } },
+    data: { deliveryOtpTries: { decrement: 1 } },
+  });
+}
+
+/**
+ * Checked again inside the delivery's transaction (screen, driver app and chat alike; there is no other path): passes
+ * when the delivery is already confirmed, or the code matches and has not expired. The try was already counted by
+ * claimDeliveryTry, so nothing is counted here.
+ */
+export async function checkDeliveryCode(db: Db, tripId: string, code: string | null) {
+  const t = await db.trip.findUniqueOrThrow({ where: { id: tripId }, select: codeTripSelect });
+  if (t.deliveryCheckedAt) return;
+  if (!readTry(t, code).right) throw wrongCode(DELIVERY_CODE_TRIES - t.deliveryOtpTries);
   await db.trip.update({
     where: { id: t.id },
     data: { ...CLEARED, deliveryCheckedAt: new Date(), deliveryCheckedBy: 'OTP' },

@@ -53,6 +53,27 @@ test.describe('Carrier loads API: offers', () => {
     expect(await (await vijay.get('/carrier/loads')).text()).not.toContain('39000');
   });
 
+  test('carrier responses never carry the shipper-only keys history, capacity or monthlyShipmentLimit', async ({ request }) => {
+    const { trip } = await newOffer(request);
+    const vijay = await asUser(request, USERS.carrier);
+    const divya = await asUser(request, USERS.carrierTraffic);
+    const keys = (v: unknown): string[] =>
+      Array.isArray(v) ? v.flatMap(keys) : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => [k, ...keys(x)]) : [];
+    const FORBIDDEN = ['history', 'capacity', 'monthlyShipmentLimit'];
+    const clean = async (label: string, res: { status(): number; text(): Promise<string>; json(): Promise<unknown> }) => {
+      expect(res.status(), `${label}: ${await res.text()}`).toBeLessThan(400);
+      const found = keys(await res.json()).filter((k) => FORBIDDEN.includes(k));
+      expect(found, `${label} leaks ${found.join(', ')}`).toEqual([]);
+    };
+    await clean('loads list', await vijay.get('/carrier/loads'));
+    await clean('loads list (action)', await vijay.get('/carrier/loads?group=action'));
+    await clean('load detail (offer)', await vijay.get(`/carrier/loads/${trip.id}`));
+    // The carrier's own assistant: a prepared card for the offer, then the answer.
+    await clean('assistant card', await divya.post('/assistant/guide/action', { kind: 'ACCEPT_OFFER', args: { number: trip.number }, said: 'Accept' }));
+    await clean('accept response', await divya.post(`/carrier/loads/${trip.id}/accept`));
+    await clean('load detail (won)', await divya.get(`/carrier/loads/${trip.id}`));
+  });
+
   test('accept awards the load at the fixed rate; the amount in a body is ignored; a second answer is 409', async ({ request }) => {
     const { anita, trip } = await newOffer(request);
     const divya = await asUser(request, USERS.carrierTraffic);

@@ -74,11 +74,12 @@ export async function offerMessage(
     `${lead} **${l.number}**`,
     route,
     date ? day(date) : '',
+    l.expectedDeliveryAt ? `deliver by ${day(l.expectedDeliveryAt)}, ${timeIST(l.expectedDeliveryAt)}` : '',
     !quote && l.amount != null ? `**${rupees(l.amount)}**` : '',
     l.respondBy ? `reply by ${timeIST(l.respondBy)}` : '',
   ].filter(Boolean);
   const s = l.offer.suggested;
-  const free = s ? `Free: **${s.truckNumber}** + **${shortName(s.driverName)}**` : 'No free truck or driver that day';
+  const free = s ? `Free: **${s.truckNumber}** + **${shortName(s.driverName)}**` : l.offer.noSuggestion?.message ?? 'No free truck or driver that day';
   const options = loadOptions(l, user).filter((o) => /^Accept/.test(o.label)).map((o): GuideOption => ({ ...o, label: 'Accept' }));
   options.push({ label: 'View', intent: { kind: 'cLoad', id: l.id } });
   return {

@@ -4,18 +4,24 @@ import { audit } from '../../../lib/audit';
 import { badRequest, conflict, forbidden, notFound } from '../../../errors/http-error';
 import { driverView } from './fleet.mapper';
 import { busyTrips, userNames } from './fleet.service';
-import { loginStates } from './driver-login.service';
+import { cancelAppLink, createDriverLogin, loginStates } from './driver-login.service';
 import { notifyDriver, shortTitle } from '../../notifications/notification.service';
 import { NOTICE } from '../../notifications/notification.kinds';
+
+const phoneTaken = () =>
+  conflict('A driver with this mobile is already registered.', { phone: 'This mobile is already used by a driver.' });
 
 async function assertUniqueDriverPhone(phone: unknown, exceptId?: string) {
   if (typeof phone !== 'string') return;
   const dup = await prisma.driver.findFirst({ where: { phone, NOT: exceptId ? { id: exceptId } : undefined } });
-  if (dup)
-    throw conflict('A driver with this mobile is already registered.', {
-      phone: 'This mobile is already used by a driver.',
-    });
+  if (dup) throw phoneTaken();
 }
+
+/** Two saves of the same mobile at once: both pass the check above, the unique index stops the second. */
+const asPhoneClash = (e: unknown): never => {
+  const dup = e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002' && String(e.meta?.target).includes('phone');
+  throw dup ? phoneTaken() : e;
+};
 
 /** One licence belongs to one person, so no two drivers on DigitRell may share a number (stored normalised). */
 async function assertUniqueLicence(licenceNumber: unknown, exceptId?: string) {
@@ -61,9 +67,17 @@ export async function listDrivers(carrierId: string, me: string, includeInactive
 export async function createDriver(carrierId: string, me: string, data: Prisma.DriverUncheckedUpdateInput) {
   await assertUniqueDriverPhone(data.phone);
   await assertUniqueLicence(data.licenceNumber);
-  const d = await prisma.driver.create({ data: { ...(data as Prisma.DriverUncheckedCreateInput), carrierId } });
-  await audit(me, 'DRIVER_ADDED', { id: d.id, name: d.name });
-  return viewOf(d, carrierId, me);
+  // The driver and their app login (with its one-time link) are saved together.
+  const { d, appLogin } = await prisma
+    .$transaction(async (tx) => {
+      const d = await tx.driver.create({ data: { ...(data as Prisma.DriverUncheckedCreateInput), carrierId } });
+      const appLogin = await createDriverLogin(tx, carrierId, me, d);
+      await audit(me, 'DRIVER_ADDED', { id: d.id, name: d.name, appLogin: appLogin.invitePath !== null }, {}, tx);
+      return { d, appLogin };
+    })
+    .catch(asPhoneClash);
+  const login = appLogin.invitePath ? ('INVITED' as const) : ('NONE' as const);
+  return { driver: { ...(await viewOf(d, carrierId, me)), login }, appLogin };
 }
 
 export async function updateDriver(
@@ -96,17 +110,28 @@ export async function updateDriver(
       }
     }
   }
-  const d = await prisma.driver.update({ where: { id: existing.id }, data });
-  await audit(
-    me,
-    upiNote ? 'DRIVER_UPI_CHANGE_REQUESTED' : data.isActive === false ? 'DRIVER_DEACTIVATED' : 'DRIVER_UPDATED',
-    {
-      id: d.id,
-      changes: Object.keys(data),
-      ...(upiNote ? { from: existing.upiId, to: d.pendingUpiId } : {}),
-    },
-  );
-  return viewOf(d, carrierId, me);
+  const phoneChanged = typeof data.phone === 'string' && data.phone !== existing.phone;
+  const switchedOff = data.isActive === false && existing.isActive;
+  const { d, appNotice } = await prisma
+    .$transaction(async (tx) => {
+      const d = await tx.driver.update({ where: { id: existing.id }, data });
+      const appNotice = phoneChanged || switchedOff ? await cancelAppLink(tx, d.id, phoneChanged ? d.phone : null) : undefined;
+      await audit(
+        me,
+        upiNote ? 'DRIVER_UPI_CHANGE_REQUESTED' : data.isActive === false ? 'DRIVER_DEACTIVATED' : 'DRIVER_UPDATED',
+        {
+          id: d.id,
+          changes: Object.keys(data),
+          linkStopped: appNotice?.linkStopped ?? false,
+          ...(upiNote ? { from: existing.upiId, to: d.pendingUpiId } : {}),
+        },
+        {},
+        tx,
+      );
+      return { d, appNotice };
+    })
+    .catch(asPhoneClash);
+  return { driver: await viewOf(d, carrierId, me), ...(appNotice ? { appNotice } : {}) };
 }
 
 /** A second person approves a UPI change. The new ID starts unverified. */

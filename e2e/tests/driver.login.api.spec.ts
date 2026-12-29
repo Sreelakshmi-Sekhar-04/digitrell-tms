@@ -1,10 +1,10 @@
-import { execFileSync } from 'child_process';
+import { execSync, spawn } from 'child_process';
 import path from 'path';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { API_URL, testDatabaseUrl } from '../test-env';
 import { USERS, asUser } from './helpers';
 import { awardedTrip, refs, setPolicy, shipperHead } from './trips.helpers';
-import { deliveryCode, freshFleet, recordEwayBill } from './lr.helpers';
+import { deliveryCode, freshFleet } from './lr.helpers';
 
 type N = { kind: string; tripId: string | null; title: string; body?: string | null };
 const rnd = (n: number) => String(Math.floor(Math.random() * 10 ** n)).padStart(n, '0');
@@ -14,7 +14,7 @@ const notices = async (c: { get(p: string): Promise<{ json(): Promise<any> }> },
   ((await (await c.get('/notifications')).json()).notifications as N[]).filter((n) => n.tripId === tripId);
 /** Runs a few lines against the test database with the Prisma client (the audit log has no API a carrier can read). */
 const db = (code: string) =>
-  execFileSync(process.execPath, ['-e', `const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{${code}})().finally(()=>p.$disconnect())`], {
+  execSync(`node -e "const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{${code}})().finally(()=>p.$disconnect())"`, {
     cwd: path.join(__dirname, '..', '..', 'backend'),
     env: { ...process.env, DATABASE_URL: testDatabaseUrl() },
     stdio: 'pipe',
@@ -32,6 +32,14 @@ async function driverApp(request: APIRequestContext) {
   expect(acc.status(), await acc.text()).toBe(200);
   return { ...f, phone: phone as string, ...(await phoneClient(request, phone, 'Driver@1234')) };
 }
+
+const newDriver = (phone: string) => ({
+  name: `Login Driver ${rnd(6)}`,
+  phone,
+  licenceNumber: `TN09${2010 + Math.floor(Math.random() * 10)}${rnd(7)}`,
+  licenceClass: 'HGV',
+  licenceExpiry: new Date(Date.now() + 700 * 86400_000).toISOString().slice(0, 10),
+});
 
 async function phoneClient(request: APIRequestContext, phone: string, password: string) {
   const res = await request.post(`${API_URL}/auth/login`, { data: { phone, password } });
@@ -73,6 +81,177 @@ test.describe('Driver logins (API)', () => {
     expect(users.map((u) => u.name)).not.toContain(d.driver.name);
   });
 
+  test('adding a driver makes their login and one-time link; the link sets a password; a new link ends the first', async ({ request }) => {
+    const vijay = await asUser(request, USERS.carrier);
+    const phone = `+9194${rnd(8)}`;
+    const res = await vijay.post('/carrier/drivers', newDriver(phone));
+    expect(res.status(), await res.text()).toBe(201);
+    const { driver, appLogin } = await res.json();
+    expect(driver.login).toBe('INVITED');
+    expect(appLogin).toEqual({ invitePath: expect.stringMatching(/^\/invite\/.+/), phone });
+    const token = appLogin.invitePath.split('/').pop() as string;
+    // The login has no password yet, and neither audit entry holds the token.
+    expect(db(`process.stdout.write(String((await p.user.findUnique({where:{driverId:'${driver.id}'}})).passwordHash === null))`)).toBe('true');
+    const audits = db(`console.log(JSON.stringify(await p.auditLog.findMany({where:{action:{in:['DRIVER_ADDED','DRIVER_INVITED']},createdAt:{gt:new Date(Date.now()-60000)}}})))`);
+    expect(audits).toContain('DRIVER_ADDED');
+    expect(audits).toContain('DRIVER_INVITED');
+    expect(audits).not.toContain(token);
+    // Another carrier cannot get a link for this driver.
+    expect((await (await asUser(request, USERS.otherCarrier)).post(`/carrier/drivers/${driver.id}/invite`)).status()).toBe(404);
+    // A resend from the saved driver ends the first link.
+    const again = await vijay.post(`/carrier/drivers/${driver.id}/invite`);
+    expect(again.status()).toBe(201);
+    expect((await request.post(`${API_URL}/invites/${token}`, { data: { password: 'Driver@1234' } })).status()).toBe(404);
+    const next = (await again.json()).invitePath.split('/').pop();
+    expect((await request.post(`${API_URL}/invites/${next}`, { data: { password: 'Driver@1234' } })).status()).toBe(200);
+    expect((await phoneClient(request, phone, 'Driver@1234')).me).toMatchObject({ role: 'DRIVER', driverId: driver.id });
+
+    // The first link of a new driver works as it is.
+    const second = `+9194${rnd(8)}`;
+    const b = await (await vijay.post('/carrier/drivers', newDriver(second))).json();
+    expect((await request.post(`${API_URL}/invites/${b.appLogin.invitePath.split('/').pop()}`, { data: { password: 'Driver@1234' } })).status()).toBe(200);
+    await phoneClient(request, second, 'Driver@1234');
+  });
+
+  test("a mobile another login uses still saves the driver, without a login, and does not say whose it is", async ({ request }) => {
+    const vijay = await asUser(request, USERS.carrier);
+    const phone = `+9193${rnd(8)}`;
+    // Another company's user holds the number.
+    db(`const u = await p.user.findUnique({where:{email:'${USERS.otherCarrier.email}'}}); await p.user.create({data:{companyId:u.companyId,name:'Owner Who Drives',phone:'${phone}',role:'OWNER'}})`);
+    const res = await vijay.post('/carrier/drivers', newDriver(phone));
+    expect(res.status(), await res.text()).toBe(201);
+    const { driver, appLogin } = await res.json();
+    expect(driver.login).toBe('NONE');
+    expect(appLogin).toEqual({ invitePath: null, reason: expect.stringContaining('already in use') });
+    expect(appLogin.reason).not.toMatch(/NorthStar|Owner Who Drives/);
+    const list = (await (await vijay.get('/carrier/drivers')).json()).drivers as { id: string; login: string }[];
+    expect(list.find((x) => x.id === driver.id)!.login).toBe('NONE');
+    expect(db(`process.stdout.write(String(await p.user.count({where:{driverId:'${driver.id}'}})))`)).toBe('0');
+    expect((await vijay.post(`/carrier/drivers/${driver.id}/invite`)).status()).toBe(409);
+  });
+
+  const tokenOf = (path: string) => path.split('/').pop() as string;
+  const accept = (request: APIRequestContext, token: string) => request.post(`${API_URL}/invites/${token}`, { data: { password: 'Driver@1234' } });
+  const signIn = (request: APIRequestContext, phone: string) => request.post(`${API_URL}/auth/login`, { data: { phone, password: 'Driver@1234' } });
+
+  test('a corrected number ends the old link; a new one shows and signs in with the new number', async ({ request }) => {
+    const vijay = await asUser(request, USERS.carrier);
+    const wrong = `+9194${rnd(8)}`;
+    const right = `+9194${rnd(8)}`;
+    const { driver, appLogin } = await (await vijay.post('/carrier/drivers', newDriver(wrong))).json();
+    const first = tokenOf(appLogin.invitePath);
+    expect(db(`process.stdout.write(String((await p.user.findUnique({where:{driverId:'${driver.id}'}})).phone))`)).toBe('null');
+    const saved = await vijay.patch(`/carrier/drivers/${driver.id}`, { phone: right });
+    expect(saved.status()).toBe(200);
+    expect((await saved.json()).appNotice).toEqual({ linkStopped: true, stillSignsInWith: null });
+    expect((await request.get(`${API_URL}/invites/${first}`)).status()).toBe(404);
+    expect((await accept(request, first)).status()).toBe(404);
+    const next = tokenOf((await (await vijay.post(`/carrier/drivers/${driver.id}/invite`)).json()).invitePath);
+    expect((await (await request.get(`${API_URL}/invites/${next}`)).json()).invite.phone).toBe(right);
+    expect((await accept(request, next)).status()).toBe(200);
+    expect((await signIn(request, right)).status()).toBe(200);
+    expect((await signIn(request, wrong)).status()).toBe(401);
+
+    // With a password set, a new number is warned about and the old one keeps signing in until a reset.
+    const third = `+9194${rnd(8)}`;
+    const again = await (await vijay.patch(`/carrier/drivers/${driver.id}`, { phone: third })).json();
+    expect(again.appNotice).toEqual({ linkStopped: false, stillSignsInWith: right });
+    expect((await signIn(request, right)).status()).toBe(200);
+  });
+
+  test('deactivate then reactivate leaves the old link dead', async ({ request }) => {
+    const vijay = await asUser(request, USERS.carrier);
+    const { driver, appLogin } = await (await vijay.post('/carrier/drivers', newDriver(`+9194${rnd(8)}`))).json();
+    const token = tokenOf(appLogin.invitePath);
+    const off = await (await vijay.patch(`/carrier/drivers/${driver.id}`, { isActive: false })).json();
+    expect(off.appNotice).toEqual({ linkStopped: true, stillSignsInWith: null });
+    expect((await request.get(`${API_URL}/invites/${token}`)).status()).toBe(404);
+    expect((await vijay.patch(`/carrier/drivers/${driver.id}`, { isActive: true })).status()).toBe(200);
+    expect((await request.get(`${API_URL}/invites/${token}`)).status()).toBe(404);
+    expect((await accept(request, token)).status()).toBe(404);
+  });
+
+  test('an unused driver login does not hold the number; once a user takes it the accept is a 409 and the link is kept', async ({ request }) => {
+    const vijay = await asUser(request, USERS.carrier);
+    const phone = `+9193${rnd(8)}`;
+    const { driver, appLogin } = await (await vijay.post('/carrier/drivers', newDriver(phone))).json();
+    const token = tokenOf(appLogin.invitePath);
+    const owner = await vijay.post('/carrier/users', { name: `Driving Owner ${rnd(4)}`, phone, email: `owner${rnd(8)}@kaveri.test`, roles: ['ACCOUNTS'] });
+    expect(owner.status(), await owner.text()).toBe(201);
+    const taken = await accept(request, token);
+    expect(taken.status(), await taken.text()).toBe(409);
+    expect((await request.get(`${API_URL}/invites/${token}`)).status()).toBe(200);
+    const audits = (action: string, path: string) =>
+      db(`process.stdout.write(JSON.stringify((await p.auditLog.findFirst({where:{action:'${action}',data:{path:['${path}'],equals:'${path === 'id' ? driver.id : driver.name}'}}})).data))`);
+    expect(JSON.parse(audits('DRIVER_ADDED', 'id')).appLogin).toBe(true);
+    const loginId = db(`process.stdout.write((await p.user.findUnique({where:{driverId:'${driver.id}'}})).id)`);
+    expect(JSON.parse(audits('DRIVER_INVITED', 'driver')).userId).toBe(loginId);
+  });
+
+  test('parallel adds of one mobile: one is saved, the other gets a 409', async ({ request }) => {
+    const vijay = await asUser(request, USERS.carrier);
+    for (let i = 0; i < 3; i++) {
+      const phone = `+9194${rnd(8)}`;
+      const res = await Promise.all([vijay.post('/carrier/drivers', newDriver(phone)), vijay.post('/carrier/drivers', newDriver(phone))]);
+      expect(res.map((r) => r.status()).sort()).toEqual([201, 409]);
+    }
+  });
+
+  const loginOf = (driverId: string) =>
+    JSON.parse(db(`process.stdout.write(JSON.stringify(await p.user.findUnique({where:{driverId:'${driverId}'},select:{phone:true,passwordHash:true}})))`)) as { phone: string | null; passwordHash: string | null };
+
+  test('an accept running beside a number change: the old link never lands on the new number, and the notice is right', async ({ request }) => {
+    const vijay = await asUser(request, USERS.carrier);
+    // The delays let each side win some rounds (accept spends a while hashing the password before it writes).
+    for (const delay of [0, 20, 60, 120, 250, 500]) {
+      const old = `+9194${rnd(8)}`;
+      const next = `+9194${rnd(8)}`;
+      const { driver, appLogin } = await (await vijay.post('/carrier/drivers', newDriver(old))).json();
+      const [acc, patch] = await Promise.all([
+        accept(request, tokenOf(appLogin.invitePath)),
+        new Promise((r) => setTimeout(r, delay)).then(() => vijay.patch(`/carrier/drivers/${driver.id}`, { phone: next })),
+      ]);
+      expect(patch.status(), await patch.text()).toBe(200);
+      expect([200, 404], await acc.text()).toContain(acc.status());
+      const { appNotice } = await patch.json();
+      const login = loginOf(driver.id);
+      if (acc.status() === 200) {
+        expect(login.phone).toBe(old);
+        expect(appNotice?.stillSignsInWith).toBe(old);
+      } else {
+        expect(login).toEqual({ phone: null, passwordHash: null });
+        expect(appNotice).toEqual({ linkStopped: true, stillSignsInWith: null });
+      }
+    }
+  });
+
+  test('an unused login from before still holding a number releases it on correction, and the audit says the link stopped', async ({ request }) => {
+    const vijay = await asUser(request, USERS.carrier);
+    const old = `+9194${rnd(8)}`;
+    const { driver } = await (await vijay.post('/carrier/drivers', newDriver(old))).json();
+    db(`await p.user.update({where:{driverId:'${driver.id}'},data:{phone:'${old}'}})`);
+    expect((await vijay.patch(`/carrier/drivers/${driver.id}`, { phone: `+9194${rnd(8)}` })).status()).toBe(200);
+    expect(loginOf(driver.id).phone).toBeNull();
+    const row = db(`process.stdout.write(JSON.stringify((await p.auditLog.findFirst({where:{action:'DRIVER_UPDATED',data:{path:['id'],equals:'${driver.id}'}}})).data))`);
+    expect(JSON.parse(row).linkStopped).toBe(true);
+  });
+
+  test('a number taken while the accept is writing: 409 and the link is not used up', async ({ request }) => {
+    const vijay = await asUser(request, USERS.carrier);
+    const phone = `+9194${rnd(8)}`;
+    const { appLogin } = await (await vijay.post('/carrier/drivers', newDriver(phone))).json();
+    const token = tokenOf(appLogin.invitePath);
+    // Another transaction takes the number and commits late: accept's own check cannot see it, the unique index does.
+    const code = `const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{const u=await p.user.findUnique({where:{email:'${USERS.otherCarrier.email}'}});await p.$transaction(async(tx)=>{await tx.user.create({data:{companyId:u.companyId,name:'Late Holder',phone:'${phone}',role:'ACCOUNTS'}});process.stdout.write('held');await new Promise(r=>setTimeout(r,4000));},{timeout:20000});})().finally(()=>p.$disconnect())`;
+    const holder = spawn('node', ['-e', code], { cwd: path.join(__dirname, '..', '..', 'backend'), env: { ...process.env, DATABASE_URL: testDatabaseUrl() } });
+    const done = new Promise((r) => holder.on('close', r));
+    await new Promise((r) => holder.stdout.once('data', r));
+    const res = await accept(request, token);
+    expect(await done).toBe(0);
+    expect(res.status(), await res.text()).toBe(409);
+    expect((await request.get(`${API_URL}/invites/${token}`)).status()).toBe(200);
+  });
+
   test('a driver sees only their own trips; detail has no money; other drivers, carriers and shippers get 404 or 403', async ({ request }) => {
     const anita = await shipperHead(request);
     await setPolicy(anita);
@@ -98,7 +277,7 @@ test.describe('Driver logins (API)', () => {
     const text = JSON.stringify(detail);
     expect(text).not.toMatch(/rate|amount|invoice|budget|freight|advance|margin|notes|quote|carrierId|shipper/i);
     expect(Object.keys(detail).sort()).toEqual(
-      ['acknowledgedAt', 'allowed', 'deliveryCode', 'drop', 'eta', 'ewayBillNumber', 'id', 'label', 'lrNumber', 'material', 'materials', 'number', 'oversized', 'pickup', 'pickupDate', 'pickupEta', 'receiverContact', 'reportingAt', 'status', 'steps', 'truckNumber', 'weightKg'].sort(),
+      ['acknowledgedAt', 'allowed', 'deliveryCode', 'drop', 'eta', 'ewayBillNumber', 'expectedDeliveryAt', 'id', 'label', 'lrNumber', 'material', 'materials', 'number', 'oversized', 'pickup', 'pickupDate', 'pickupEta', 'podUploaded', 'receiverContact', 'reportingAt', 'status', 'steps', 'truckNumber', 'weightKg'].sort(),
     );
   });
 
@@ -150,16 +329,15 @@ test.describe('Driver logins (API)', () => {
 
     // Not ready yet: no LR, so no step is allowed. Then the carrier issues it and the driver is told.
     expect((await d.post(`${base}/events`, { type: 'REACHED_PICKUP' })).status()).toBe(409);
-    const ewayBill = await recordEwayBill(request, trip.id);
-    expect((await vijay.post(`/carrier/loads/${trip.id}/lr`, {})).status()).toBe(200);
+    expect((await vijay.post(`/carrier/loads/${trip.id}/lr`, { ewayBill: '123456789012' })).status()).toBe(200);
     expect(kinds(await notices(d, trip.id))).toContain('LR_ISSUED');
     const ready = (await (await d.get(base)).json()).trip;
-    expect(ready).toMatchObject({ ewayBillNumber: ewayBill, allowed: { reachedPickup: true, loaded: false } });
+    expect(ready).toMatchObject({ ewayBillNumber: '123456789012', allowed: { reachedPickup: true, loaded: false } });
     expect(ready.lrNumber).toBeTruthy();
 
     expect((await d.post(`${base}/events`, { type: 'LOADED', eta: eta() })).status()).toBe(409); // pickup first
     expect((await d.post(`${base}/events`, { type: 'REACHED_PICKUP', location: 'Chakan' })).status()).toBe(200);
-    expect((await d.post(`${base}/events`, { type: 'LOADED' })).status()).toBe(400); // needs an ETA
+    // No ETA is needed: the shipper set the delivery time at booking.
     expect((await d.post(`${base}/events`, { type: 'LOADED', eta: eta() })).status()).toBe(200);
     expect((await d.post(`${base}/events`, { type: 'LOCATION', location: 'Solapur' })).status()).toBe(200);
     expect((await d.post(`${base}/delivered`, { goodQty: 10, damagedQty: 0 })).status()).toBe(409); // drop first
@@ -189,7 +367,7 @@ test.describe('Driver logins (API)', () => {
     expect(c.find((n) => n.kind === 'DRIVER_UPDATE' && n.title.includes('reached pickup'))!.title).toContain(d.driver.name.split(' ')[0]);
     expect(JSON.stringify(s)).not.toMatch(/driver advance|margin|budget/i);
     // The driver's bell holds only the driver's notices.
-    expect(kinds(await notices(d, trip.id)).every((k) => ['DRIVER_ASSIGNED', 'LR_ISSUED', 'DRIVER_UNASSIGNED', 'TRIP_RESCHEDULED', 'TRIP_CANCELLED', 'POD_ACCEPTED'].includes(k) || k === 'INVOICE_APPROVED')).toBe(true);
+    expect(kinds(await notices(d, trip.id)).every((k) => ['DRIVER_ASSIGNED', 'LR_ISSUED', 'DRIVER_UNASSIGNED', 'TRIP_RESCHEDULED', 'TRIP_CANCELLED'].includes(k))).toBe(true);
   });
 
   test('change driver, reschedule and cancel reach the driver; the old driver is told they are off', async ({ request }) => {

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { USERS, asUser } from './helpers';
 import { assignedTrip, readyTrip } from './lr.helpers';
+import { removeLrSeries } from './lr-series.helpers';
 import { refs, shipperHead } from './trips.helpers';
 
 type Client = Awaited<ReturnType<typeof asUser>>;
@@ -81,4 +82,24 @@ test('two LRs issued at once (chat and page): one wins, one is refused, one LR d
   const docs = (await (await anita.get(`/trips/${trip.id}`)).json()).trip;
   expect(JSON.stringify(docs)).toBeTruthy();
   expect((await loadOf(vijay, trip.id)).panel).toBe('ready');
+});
+
+test('no LR series: refused before the e-way bill is looked at, says who can set it, and works once set', async ({ request }) => {
+  const anita = await shipperHead(request);
+  const trip = await assignedTrip(request, anita, await refs(anita));
+  const vijay = await asUser(request, USERS.carrier);
+  const divya = await asUser(request, USERS.carrierTraffic);
+  const restore = removeLrSeries(USERS.carrier.email);
+  try {
+    const owner = await (await guide(vijay, { number: trip.number, ewayBill: '12345' })).json();
+    expect(owner.action).toBeUndefined();
+    expect(owner.error).toBe('Set your LR series first in Company profile › LR series.');
+    const staff = await (await guide(divya, { number: trip.number, ewayBill: '123456789012' })).json();
+    expect(staff.action).toBeUndefined();
+    expect(staff.error).toContain('Only an Owner can set it');
+  } finally {
+    restore();
+  }
+  const card = await (await guide(vijay, { number: trip.number, ewayBill: '123456789012' })).json();
+  expect((await vijay.post(`/assistant/actions/${card.action.id}/confirm`)).status()).toBe(200);
 });

@@ -61,9 +61,9 @@ export function SuggestionChips({ chips, onPick, onMore, expanded, disabled, isS
 
   return (
     <div role="group" aria-label={label} className="mt-1.5 flex flex-col items-start gap-[5px]" data-testid="assistant-chips">
-      {rows.map((c) => (
+      {rows.map((c, i) => (
         <button
-          key={c.label}
+          key={`${c.label}-${i}`}
           type="button"
           disabled={disabled || !c.intent || (isLive && !isLive(c))}
           onClick={() => onPick(c)}
@@ -87,7 +87,8 @@ export function SuggestionChips({ chips, onPick, onMore, expanded, disabled, isS
       ))}
       {(pills.length > 0 || hasMore) && (
         <div className="flex flex-wrap gap-[5px]">
-          {pills.map((c) => {
+          {pills.map((c, i) => {
+            const id = `${c.label}-${i}`; // two choices can read the same (two quotes to award on one shipment)
             const on = !!isSelected?.(c);
             const off = disabled || (isLive ? !isLive(c) : false);
             const href = c.kind === 'link' ? safeHref(c.href) : null;
@@ -101,14 +102,14 @@ export function SuggestionChips({ chips, onPick, onMore, expanded, disabled, isS
             );
             if (c.kind === 'link')
               return href ? (
-                <Link key={c.label} href={href} onClick={onNavigate} data-testid="assistant-chip" data-value={c.label} className={optionClass(false)}>
+                <Link key={id} href={href} onClick={onNavigate} data-testid="assistant-chip" data-value={c.label} className={optionClass(false)}>
                   {inner}
                   <span aria-hidden="true">→</span>
                 </Link>
               ) : null;
             return (
               <button
-                key={c.label}
+                key={id}
                 type="button"
                 aria-pressed={on}
                 disabled={off || !c.intent}

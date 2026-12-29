@@ -1,17 +1,18 @@
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
-import { SHIPPER_MENU, choose, greetingFor, lastReply, offeredLabels } from './chat.helpers';
+import { choice, choices, expand, quietNotices } from './assistant.chat.helpers';
 import { bookPune, otherCompanyTripNumber, refs } from './trips.helpers';
 
 /** Shipper chat assistant panel, run against the deterministic fake model (ASSISTANT_FAKE_MODEL=1). */
 const panel = (page: Page) => page.getByTestId('assistant-panel');
-/** The messages of the conversation, without the greeting a fresh chat opens with. */
-const conversation = (page: Page) => page.getByTestId('assistant-message').filter({ hasNotText: 'What can I help you with today?' });
+const lastReply = (page: Page) => page.locator('[data-testid="assistant-message"][data-role="assistant"]').last();
+
+/** What the person said; the greeting stays in the chat as its first message. */
+const said = (page: Page) => page.locator('[data-testid="assistant-message"][data-role="user"]');
 
 async function openPanel(page: Page) {
   await page.getByTestId('assistant-open').click();
   await expect(panel(page)).toBeVisible();
-  await expect(page.getByTestId('assistant-message').first()).toBeVisible();
 }
 
 async function ask(page: Page, text: string) {
@@ -20,24 +21,33 @@ async function ask(page: Page, text: string) {
   await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
 }
 
+test.beforeEach(async ({ page }) => {
+  await quietNotices(page);
+});
+
 test.describe('Chat assistant panel (desktop)', () => {
-  test('opens with a greeting and the main options; Ask something else offers questions the AI answers', async ({ page }) => {
+  test('opens with an empty state and the main options; Other offers questions the AI answers', async ({ page }) => {
     await loginUi(page, USERS.demoHead);
     await expect(page.getByTestId('assistant-panel')).toBeHidden();
     await openPanel(page);
-    await expect(lastReply(page)).toContainText(greetingFor('Lakshmi'));
-    expect(await offeredLabels(page)).toEqual(SHIPPER_MENU);
+    await expect(page.getByTestId('assistant-empty')).toBeVisible();
+    await expand(page);
+    await expect(choices(page)).toHaveCount(7);
 
-    await choose(page, 'Ask something else');
-    await choose(page, /waiting for my approval/);
-    await expect(conversation(page).filter({ hasText: 'waiting for my approval' }).and(page.locator('[data-role="user"]'))).toHaveCount(1);
+    await choice(page, 'Ask something else').click();
+    await expect(said(page)).toHaveCount(1);
+    await expand(page);
+    await choice(page, 'waiting for my approval').click();
+    await expect(said(page)).toHaveCount(2);
+    await expect(said(page).last()).toContainText('waiting for my approval');
+    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
     await expect(lastReply(page)).toContainText(/approvals? waiting for you|Nothing is waiting for your approval/);
     await expect(lastReply(page)).not.toContainText('{');
     await expect(page.getByTestId('assistant-status')).toHaveCount(0); // the status line is gone once the text is final
     await expect(page.getByTestId('assistant-send')).toBeVisible();
   });
 
-  test('a trip number in the reply is a link to that trip; following it opens the trip and keeps the panel', async ({ page, request }) => {
+  test('a trip number in the reply is a link to that trip; following it opens the trip (the window stays on a desktop)', async ({ page, request }) => {
     const lakshmi = await asUser(request, USERS.demoHead);
     const { trips } = await (await lakshmi.get('/trips')).json();
     const asked = trips[0] as { id: string; number: string };
@@ -51,7 +61,7 @@ test.describe('Chat assistant panel (desktop)', () => {
     await link.click();
     await expect(page).toHaveURL(new RegExp(`/shipments/${asked.id}$`));
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(panel(page)).toBeVisible(); // on a desktop the chat stays open while the page changes
+    await expect(panel(page)).toBeVisible();
   });
 
   test("another company's trip number is not turned into a link", async ({ page, request }) => {
@@ -68,13 +78,14 @@ test.describe('Chat assistant panel (desktop)', () => {
     await openPanel(page);
     await ask(page, 'Any approvals waiting for me?');
     await ask(page, 'And hello again');
-    const messages = conversation(page);
-    await expect(messages).toHaveCount(4);
-    await expect(messages.nth(2)).toContainText('And hello again');
+    const messages = page.getByTestId('assistant-message');
+    await expect(messages).toHaveCount(5); // the greeting, two questions and two answers
+    await expect(said(page)).toHaveText([/Any approvals waiting for me\?/, /And hello again/]);
 
     await page.getByTestId('assistant-new-chat').click();
-    await expect(page.getByTestId('assistant-message').first()).toContainText(greetingFor('Lakshmi'));
-    await expect(messages).toHaveCount(0);
+    await expect(page.getByTestId('assistant-empty')).toBeVisible();
+    await expect(messages).toHaveCount(1); // only the new greeting
+    await expect(said(page)).toHaveCount(0);
 
     await page.getByTestId('assistant-history-toggle').click();
     await expect(page.getByTestId('assistant-history')).toBeVisible();
@@ -82,9 +93,7 @@ test.describe('Chat assistant panel (desktop)', () => {
     await expect(old).toBeVisible();
     await old.click();
     await expect(page.getByTestId('assistant-history')).toHaveCount(0);
-    await expect(messages).toHaveCount(4);
-    await expect(messages.first()).toContainText('Any approvals waiting for me?');
-    await expect(messages.nth(2)).toContainText('And hello again');
+    await expect(said(page)).toHaveText([/Any approvals waiting for me\?/, /And hello again/]);
   });
 
   test('keyboard only: Enter sends, Shift+Enter adds a line, Esc closes and focus returns to the open button', async ({ page }) => {
@@ -100,10 +109,11 @@ test.describe('Chat assistant panel (desktop)', () => {
     await page.keyboard.press('Shift+Enter');
     await page.keyboard.type('second line');
     await expect(input).toHaveValue('first line\nsecond line');
-    await expect(conversation(page)).toHaveCount(0); // Shift+Enter did not send
+    await expect(page.getByTestId('assistant-message')).toHaveCount(1); // Shift+Enter did not send: only the greeting
+    await expect(said(page)).toHaveCount(0);
 
     await page.keyboard.press('Enter');
-    await expect(conversation(page).first()).toContainText('first line');
+    await expect(said(page).first()).toContainText('first line');
     await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
     await expect(input).toHaveValue('');
 

@@ -36,20 +36,18 @@ test('end-to-end shipper journey: booking to paid and closed', async ({ page, re
   await field(page, 'Material name').fill('Rice bags');
   await field(page, 'Qty').fill('10');
   await page.getByLabel(/^Unit/).first().selectOption('Cartons');
+  // One carrier only: choosing B replaces A.
   await tickContract(page, carrierA.name);
   await tickContract(page, carrierB.name);
   await page.getByRole('button', { name: 'Review and confirm' }).click();
-  await expect(page.getByText(carrierA.name, { exact: true })).toBeVisible();
-  await expect(page.getByText(carrierB.name, { exact: true })).toBeVisible();
+  await expect(page.getByText(carrierB.name)).toBeVisible();
   await page.getByRole('button', { name: 'Confirm and offer the shipment' }).click();
-  await expect(page.getByRole('heading', { name: 'Offered to 2 carriers at the contract rate' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: `Offered to ${carrierB.name} at the contract rate` })).toBeVisible();
   const tripId = page.url().split('/').pop()!;
   const number = (await page.getByRole('navigation', { name: 'Breadcrumb' }).textContent())!.match(/SH-\d{5}/)![0];
 
-  // 3–5. The cheapest carrier passes, the next accepts and the load is awarded at once.
-  expect((await carrierPasses(request, number, carrierA.id, 'No truck free')).status()).toBe(200);
-  await page.reload();
-  await expect(page.getByRole('heading', { name: 'Offered to 1 carrier at the contract rate' })).toBeVisible();
+  // 3–5. A was not chosen, so it has no offer; B accepts and the load is awarded at once.
+  expect((await carrierPasses(request, number, carrierA.id, 'No truck free')).status()).toBeGreaterThanOrEqual(400);
   expect((await carrierAccepts(request, number, carrierB.id)).status()).toBe(200);
   await page.reload();
   const awardedTo = carrierB.name;
@@ -104,7 +102,7 @@ test('end-to-end shipper journey: booking to paid and closed', async ({ page, re
   await page.goto(`/reports/activity`);
   await page.getByRole('textbox', { name: 'Shipment number' }).fill(number);
   const log = page.getByRole('table', { name: 'Activity' });
-  for (const s of ['Booked on the web', `${carrierA.name} passed — “No truck free”`, `Awarded to ${awardedTo} at ₹19,500 (contract rate)`, 'Truck TN 59 AB 1234 confirmed', 'Problem reported: breakdown', 'Back on the road', 'Delivered: 149 good, 1 damaged', `Claim ${claimNo} raised`, 'POD accepted', `Invoice INV-${number} approved`, 'Paid ₹', 'Shipment closed']) {
+  for (const s of ['Booked on the web', `Awarded to ${awardedTo} at ₹19,500 (contract rate)`, 'Truck TN 59 AB 1234 confirmed', 'Problem reported: breakdown', 'Back on the road', 'Delivered: 149 good, 1 damaged', `Claim ${claimNo} raised`, 'POD accepted', `Invoice INV-${number} approved`, 'Paid ₹', 'Shipment closed']) {
     await expect(log.getByText(s).first()).toBeVisible();
   }
   // A closed shipment is in none of the live Home views (in transit, exceptions, PODs to review).

@@ -66,6 +66,36 @@ function Picker({ picker, onPick, disabled }: { picker: NonNullable<Block['picke
   );
 }
 
+/** A one-time driver app link with Copy. */
+function InviteLink({ url }: { url: string }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  return (
+    <div className="mt-1.5 flex items-center gap-2">
+      <input
+        readOnly
+        value={url}
+        aria-label="Invite link"
+        data-testid="assistant-invite-link"
+        onFocus={(e) => e.currentTarget.select()}
+        className={`${INPUT_CLASS} min-w-0 flex-1 [@media(pointer:coarse)]:!h-11`}
+      />
+      <button
+        type="button"
+        data-testid="assistant-invite-copy"
+        className={BTN_PRIMARY_CLASS}
+        onClick={() =>
+          void navigator.clipboard.writeText(url).then(
+            () => setCopied('Copied'),
+            () => setCopied('Select and copy'),
+          )
+        }
+      >
+        {copied ?? 'Copy link'}
+      </button>
+    </div>
+  );
+}
+
 /** The click-first part of an assistant reply: a summary card, then the choices (two and More options), a list or a picker. */
 export function GuideBlock({ block, onPick, onNavigate, onMore, expanded, disabled, isSelected, isLive, chosen }: Props) {
   const live = (c: GuideChip) => !chosen?.includes(c.label) && (isLive ? isLive(c.intent) : true);
@@ -91,6 +121,8 @@ export function GuideBlock({ block, onPick, onNavigate, onMore, expanded, disabl
           </dl>
         </section>
       )}
+
+      {block.invite && <InviteLink url={block.invite.url} />}
 
       {block.picker && <Picker picker={block.picker} onPick={onPick} disabled={disabled || (isLive ? !isLive({ kind: 'resume', talk: block.picker.talk }) : false)} />}
 

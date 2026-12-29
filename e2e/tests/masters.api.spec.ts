@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { redactPath } from '../../backend/src/utils/redact-path';
 import { API_URL } from '../test-env';
 import { USERS, asUser, uniq, LOC } from './helpers';
 
@@ -290,4 +291,18 @@ test.describe('Policies API', () => {
     // put it back for the UI tests
     await anita.put('/policies', { paymentApprovalAbove: 50000, quoteWindowHours: 2, podRule: 'DIGITAL', autonomy: { tender: 2, bidEvaluation: 1, billing: 1 } });
   });
+});
+
+test('error logs never hold an invite or delivery-link token', () => {
+  const token = 'a'.repeat(64);
+  expect(redactPath(`/api/invites/${token}`)).toBe('/api/invites/[redacted]');
+  expect(redactPath(`/api/delivery-links/${token}/confirm`)).toBe('/api/delivery-links/[redacted]/confirm');
+  expect(redactPath(`/API/Invites/${token}/`)).not.toContain(token);
+  expect(redactPath('/api/carriers/abc')).toBe('/api/carriers/abc');
+});
+
+test('a malformed invite link is a plain 400', async ({ request }) => {
+  const res = await request.get(`${API_URL}/invites/${'a'.repeat(20)}%`);
+  expect(res.status(), await res.text()).toBe(400);
+  expect((await res.json()).error.code).toBe('BAD_URL');
 });

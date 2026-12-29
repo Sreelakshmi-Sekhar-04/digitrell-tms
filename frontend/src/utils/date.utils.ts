@@ -45,6 +45,9 @@ export const istDate = (offsetDays = 0) =>
 /** Right now in India as YYYY-MM-DDTHH:mm, the format of a datetime-local input. */
 export const nowIstLocal = () => new Date(Date.now() + IST_OFFSET_MS).toISOString().slice(0, 16);
 
+/** A moment as the YYYY-MM-DDTHH:mm India time of a datetime-local input. */
+export const istLocal = (iso: string) => new Date(Date.parse(iso) + IST_OFFSET_MS).toISOString().slice(0, 16);
+
 /** Calendar day in India (YYYY-MM-DD) of a given moment. */
 export const istDayOf = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 

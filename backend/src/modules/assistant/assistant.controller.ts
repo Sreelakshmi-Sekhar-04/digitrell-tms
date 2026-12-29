@@ -11,13 +11,16 @@ import { attachmentsOf, withAttachmentNote } from './attachments';
 
 const contextOf = (req: Request) => ({ companyId: companyOf(req), user: userOf(req) });
 
+/** Typed or tapped in the General chat of the "By shipment" view (the Timeline sends neither this nor a tripId). */
+const fromGeneral = (req: Request) => (bodyOf(req) as { general?: unknown }).general === true;
+
 /** The message, the files attached to it (checked to be the user's own) and the context the turn runs with. */
 function turnOf(req: Request) {
-  const { message, conversationId, source } = parseSendMessage(bodyOf(req));
+  const { message, conversationId, source, tripId } = parseSendMessage(bodyOf(req));
   const attachments = attachmentsOf(req, bodyOf(req));
   return {
-    ctx: { ...contextOf(req), attachments },
-    input: { message: withAttachmentNote(message, attachments), conversationId, source },
+    ctx: { ...contextOf(req), attachments, general: fromGeneral(req) },
+    input: { message: withAttachmentNote(message, attachments), conversationId, source, tripId },
   };
 }
 
@@ -125,7 +128,7 @@ export const guidedBooking = asyncHandler(async (req, res) => {
   const body = bodyOf(req) as { conversationId?: unknown };
   const conversationId = typeof body?.conversationId === 'string' && body.conversationId ? body.conversationId : null;
   res.json(
-    await assistantGuide.prepareGuidedBooking(contextOf(req), {
+    await assistantGuide.prepareGuidedBooking({ ...contextOf(req), general: fromGeneral(req) }, {
       conversationId,
       values: assistantGuide.parseGuidedValues(body),
       quick: (body as { quick?: unknown })?.quick === true,
@@ -137,8 +140,8 @@ export const guidedBooking = asyncHandler(async (req, res) => {
 /** Guided action (click-first chat): a tapped option prepared as a card by the action itself; nothing changes yet. */
 export const guidedAction = asyncHandler(async (req, res) => {
   const body = bodyOf(req);
-  const ctx = contextOf(req);
-  const { def, args, said, conversationId } = guidedActions.parseGuidedAction(body, ctx.user.companyType);
+  const ctx = { ...contextOf(req), general: fromGeneral(req) };
+  const { def, args, said, conversationId, tripId } = guidedActions.parseGuidedAction(body, ctx.user.companyType);
   const attachments = attachmentsOf(req, body);
-  res.json(await guidedActions.prepareGuidedAction(ctx, def, { conversationId, kind: def.kind, args, said, attachments }));
+  res.json(await guidedActions.prepareGuidedAction(ctx, def, { conversationId, tripId, kind: def.kind, args, said, attachments }));
 });

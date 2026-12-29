@@ -144,6 +144,16 @@ export function parseTrackingEvent(body: Record<string, unknown>) {
   return { type: type!, location, eta, reason };
 }
 
+/** A driver's "running late": an optional new arrival time (ISO), its reason and where the truck is. */
+export function parseArrival(body: Record<string, unknown>) {
+  const v = new Validator(body);
+  const eta = isoDateTime(v, 'eta', 'the new arrival time');
+  const location = v.text('location', 'the location', { max: 80 });
+  const reason = readReason(v, body.reason);
+  v.done();
+  return eta ? { eta, location, reason } : null;
+}
+
 export function parseDelivered(body: Record<string, unknown>) {
   const v = new Validator(body);
   const q = readQuantities(v, body);

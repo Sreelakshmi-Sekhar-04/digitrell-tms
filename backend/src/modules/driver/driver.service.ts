@@ -5,12 +5,12 @@ import { toNumber } from '../../utils/number.utils';
 import { isoDate } from '../../utils/format.utils';
 import { formatTruckNumber } from '../../utils/carrier.utils';
 import type { Actor } from '../../types/auth.types';
-import { notifyCarrier, shortTitle } from '../notifications/notification.service';
+import { notifyCarrier, notifyShipper, shortTitle } from '../notifications/notification.service';
 import { NOTICE } from '../notifications/notification.kinds';
+import { etaNotice, tellDriverAssigned } from '../notifications/driver-notice';
 import { trackFlags, recordEvent, markDelivered, reportProblem, uploadPod } from '../carrier/execution/on-road.service';
 import { deliveryCodeForCarrier, resendDeliveryCode } from '../trips/delivery-code.service';
-import type { DeliveredInput, EventInput, PodInput } from '../carrier/execution/on-road.service';
-import type { EXCEPTION_KINDS } from '../trips/exception.service';
+import type { DeliveredInput, EventInput, PodInput, ProblemInput } from '../carrier/execution/on-road.service';
 
 /**
  * The driver's own view and updates. A driver reaches only trips assigned to their Driver record in their own
@@ -55,9 +55,35 @@ const place = (a: { name: string; city: string; line1: string; contactName: stri
 
 const first = (n: string) => n.trim().split(/\s+/)[0] ?? n;
 
+/**
+ * A driver may hold trips assigned while they had no login (or before notices were sent): an "assigned" notice for each
+ * open trip that has none for its current assignment. Run on the first join and when the driver lists their trips.
+ * Idempotent and safe in parallel (tellDriverAssigned). Never throws.
+ */
+export async function tellOpenTrips(userId: string) {
+  try {
+    const u = await prisma.user.findUnique({ where: { id: userId }, select: { driverId: true, companyId: true } });
+    if (!u?.driverId) return;
+    const trips = await prisma.trip.findMany({
+      where: { carrierId: u.companyId, driverId: u.driverId, status: { in: [...ACTIVE] }, deliveredAt: null },
+      include: { pickupAddress: true, dropAddress: true },
+      orderBy: { pickupDate: 'asc' },
+    });
+    for (const t of trips) await tellDriverAssigned(u.driverId, t, t.truckNumber ?? '', true);
+  } catch (e) {
+    console.error('Could not tell the driver about their trips', e);
+  }
+}
+
 export async function ownTrip(d: DriverCtx, id: string) {
   const t = await prisma.trip.findFirst({
-    where: { id, carrierId: d.carrierId, driverId: d.driverId, status: { in: [...ACTIVE, ...DONE] } },
+    where: {
+      id,
+      carrierId: d.carrierId,
+      driverId: d.driverId,
+      // Same cut-off as the list: finished trips stay openable only for RECENT_DAYS after delivery.
+      OR: [{ status: { in: [...ACTIVE] } }, { status: { in: [...DONE] }, deliveredAt: { gte: new Date(Date.now() - RECENT_DAYS * 86400_000) } }],
+    },
     include,
   });
   if (!t) throw notFound('That shipment is not assigned to you.');
@@ -78,6 +104,7 @@ async function ackState(tripId: string, userId: string) {
 }
 
 export async function listTrips(d: DriverCtx) {
+  await tellOpenTrips(d.userId);
   const since = new Date(Date.now() - RECENT_DAYS * 86400_000);
   const trips = await prisma.trip.findMany({
     where: {
@@ -127,6 +154,7 @@ export async function tripDetail(d: DriverCtx, id: string) {
     pickupDate: isoDate(t.pickupDate),
     reportingAt: t.reportingAt,
     pickupEta: t.pickupEta,
+    expectedDeliveryAt: t.promisedEta,
     eta: t.eta,
     material: t.material,
     materials: t.materials.map((m) => ({ name: m.name, quantity: m.packageQty, unit: m.packageUnit })),
@@ -135,6 +163,7 @@ export async function tripDetail(d: DriverCtx, id: string) {
     receiverContact: t.receiverContact,
     truckNumber: t.truckNumber,
     lrNumber: lr?.number ?? null,
+    podUploaded: hasPod,
     ewayBillNumber: ewbNumbers.length ? ewbNumbers.join(', ') : null,
     steps: { reachedPickup: flags.pickup, reachedDrop: flags.drop },
     /** The consignee's delivery code: status only, never the code. */
@@ -166,7 +195,11 @@ const STEP_TEXT: Record<string, string> = {
 export async function recordStep(d: DriverCtx, id: string, input: EventInput) {
   const t = await ownTrip(d, id);
   await recordEvent(t.id, d.carrierId, actorOf(d), input, d.driverId);
-  if (input.type !== 'LOCATION') await tellCarrier(d, t, STEP_TEXT[input.type]);
+  if (input.type !== 'LOCATION') return tellCarrier(d, t, STEP_TEXT[input.type]);
+  // A location on its own is not news; a moved arrival time is, to both sides.
+  if (!input.eta || input.eta.getTime() === t.eta?.getTime()) return;
+  await tellCarrier(d, t, etaNotice(input.eta));
+  await notifyShipper(t.shipperId, { kind: NOTICE.ETA_UPDATED, tripId: t.id, title: shortTitle(`${t.number} ${etaNotice(input.eta)}`) });
 }
 
 export async function deliver(d: DriverCtx, id: string, input: DeliveredInput) {
@@ -184,10 +217,11 @@ export async function resendCode(d: DriverCtx, id: string) {
 }
 
 /** A delay or problem with a reason the shipper will read; the carrier decides the fix. */
-export async function problem(d: DriverCtx, id: string, input: { kind: (typeof EXCEPTION_KINDS)[number]; description: string }) {
+export async function problem(d: DriverCtx, id: string, input: Omit<ProblemInput, 'proposal'>) {
   const t = await ownTrip(d, id);
   await reportProblem(t.id, d.carrierId, actorOf(d), { ...input, proposal: null }, d.driverId);
-  await tellCarrier(d, t, `${input.kind.toLowerCase().replace(/_/g, ' ')} reported`, input.description);
+  const moved = input.arrival ? `, ${etaNotice(input.arrival.eta)}` : '';
+  await tellCarrier(d, t, `${input.kind.toLowerCase().replace(/_/g, ' ')} reported${moved}`, input.description);
 }
 
 /** The signed LR photo. Nothing reads the photo, so a QR match is never claimed (qrMatched false) and a person reviews it. */

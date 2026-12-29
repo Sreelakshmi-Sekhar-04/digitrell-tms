@@ -242,8 +242,8 @@ export async function deleteCommitment(shipperId: string, actorId: string, id: s
 
 // ---------- booking ----------
 
-/** A carrier's room on this booking's lane and vehicle for the pickup day. */
-export interface CarrierCapacity {
+/** One limit on a carrier: a lane-and-vehicle commitment, or the shipper's monthly total for the carrier. */
+export interface CapacityLimit {
   unit: string;
   period: string;
   from: string;
@@ -255,6 +255,19 @@ export interface CarrierCapacity {
   extra: boolean;
   /** Used up and no extra allowed: not offered for a CONTRACT booking. */
   full: boolean;
+  /** Monthly total only: offers sent to the carrier this month and not yet accepted; they count once accepted. */
+  openOffers?: number;
+}
+
+/**
+ * A carrier's room for this booking's pickup day. The top-level figures are the limit that runs out
+ * first (`source`); `monthly` is the shipper's total for the carrier in the month, `route` the lane and
+ * vehicle commitment. The carrier is `full` when either is used up (the monthly total allows no extra).
+ */
+export interface CarrierCapacity extends CapacityLimit {
+  source: 'ROUTE' | 'TOTAL';
+  monthly: CapacityLimit | null;
+  route: CapacityLimit | null;
 }
 
 export interface BookingRoute {
@@ -264,10 +277,76 @@ export interface BookingRoute {
   bodyType: string | null;
 }
 
+/** Shipments given to each carrier by this shipper with a pickup date in the month of `day` (cancelled not counted). */
+export async function monthlyAllocated(db: Db, shipperId: string, carrierIds: string[], day: string) {
+  const { from, to } = periodWindow('MONTHLY', day);
+  const rows = carrierIds.length
+    ? await db.trip.groupBy({
+        by: ['carrierId'],
+        where: {
+          shipperId,
+          carrierId: { in: carrierIds },
+          status: { not: 'CANCELLED' },
+          cancelledAt: null,
+          pickupDate: { gte: utcDay(from), lte: utcDay(to) },
+        },
+        _count: { _all: true },
+      })
+    : [];
+  return { from, to, counts: new Map(rows.map((r) => [r.carrierId!, r._count._all])) };
+}
+
+/** The shipper's monthly total for each carrier that has one, with what is used and left in the month of `day`. */
+export async function monthlyTotals(db: Db, shipperId: string, carrierIds: string[], day: string) {
+  const out = new Map<string, CapacityLimit>();
+  if (!carrierIds.length) return out;
+  const links = await db.shipperCarrier.findMany({
+    where: { shipperId, carrierId: { in: carrierIds }, monthlyShipmentLimit: { not: null } },
+    select: { carrierId: true, monthlyShipmentLimit: true },
+  });
+  if (!links.length) return out;
+  const { from, to, counts } = await monthlyAllocated(db, shipperId, links.map((l) => l.carrierId), day);
+  const open = await db.quote.groupBy({
+    by: ['carrierId'],
+    where: {
+      carrierId: { in: links.map((l) => l.carrierId) },
+      status: 'REQUESTED',
+      trip: {
+        shipperId,
+        sourcingMode: 'CONTRACT',
+        status: 'QUOTES_REQUESTED',
+        cancelledAt: null,
+        pickupDate: { gte: utcDay(from), lte: utcDay(to) },
+      },
+    },
+    _count: { _all: true },
+  });
+  const openBy = new Map(open.map((o) => [o.carrierId, o._count._all]));
+  for (const l of links) {
+    const committed = l.monthlyShipmentLimit!;
+    const allocated = counts.get(l.carrierId) ?? 0;
+    const remaining = Math.max(0, committed - allocated);
+    out.set(l.carrierId, {
+      unit: 'SHIPMENTS',
+      period: 'MONTHLY',
+      from,
+      to,
+      committed,
+      allocated,
+      remaining,
+      extra: false,
+      full: remaining <= 0,
+      openOffers: openBy.get(l.carrierId) ?? 0,
+    });
+  }
+  return out;
+}
+
 /**
- * Capacity per carrier for a booking. A carrier missing from the map has no commitment valid on that
- * day for this lane and vehicle (offered as before). With several matching commitments the one with
- * the most room counts; any room left, or one that allows extra, keeps the carrier on offer.
+ * Capacity per carrier for a booking. A carrier missing from the map has no limit that applies on that
+ * day (offered as before). Two kinds of limit: the lane-and-vehicle commitments (with several matching,
+ * the one with the most room counts; any room left, or one that allows extra, keeps the carrier on
+ * offer) and the shipper's monthly total per carrier. Whichever runs out first is the headline.
  */
 export async function capacityFor(
   db: Db,
@@ -278,6 +357,7 @@ export async function capacityFor(
 ): Promise<Map<string, CarrierCapacity>> {
   const out = new Map<string, CarrierCapacity>();
   if (!carrierIds.length) return out;
+  const routes = new Map<string, CapacityLimit>();
   const rows = await db.capacityCommitment.findMany({
     where: {
       shipperId,
@@ -291,7 +371,7 @@ export async function capacityFor(
   for (const c of rows) {
     if (!onCommitment(c, r)) continue;
     const t = await tracking(db, c, day);
-    const cap: CarrierCapacity = {
+    const cap: CapacityLimit = {
       unit: c.unit,
       period: c.period,
       from: t.from,
@@ -302,20 +382,52 @@ export async function capacityFor(
       extra: t.remaining <= 0 && c.allowExtra,
       full: t.remaining <= 0 && !c.allowExtra,
     };
-    const cur = out.get(c.carrierId);
-    const rank = (x: CarrierCapacity) => (x.remaining > 0 ? 2 + x.remaining : x.extra ? 1 : 0);
-    if (!cur || rank(cap) > rank(cur)) out.set(c.carrierId, cap);
+    const cur = routes.get(c.carrierId);
+    const rank = (x: CapacityLimit) => (x.remaining > 0 ? 2 + x.remaining : x.extra ? 1 : 0);
+    if (!cur || rank(cap) > rank(cur)) routes.set(c.carrierId, cap);
+  }
+  const totals = await monthlyTotals(db, shipperId, carrierIds, day);
+  for (const id of new Set([...routes.keys(), ...totals.keys()])) {
+    const route = routes.get(id) ?? null;
+    const monthly = totals.get(id) ?? null;
+    // Used up beats room left; otherwise the smaller room (a tie goes to the route commitment).
+    const pickMonthly = !!monthly && (!route || monthly.full || (!route.full && monthly.remaining < route.remaining));
+    const head = pickMonthly ? monthly! : route!;
+    const full = !!(monthly?.full || route?.full);
+    out.set(id, { ...head, extra: !full && head.extra, full, source: pickMonthly ? 'TOTAL' : 'ROUTE', monthly, route });
   }
   return out;
 }
 
+/** Short line for the booking card and form: "12 of 40 left this month", or the route limit when that is tighter. */
+export function capacityLeftText(c: Pick<CarrierCapacity, 'source' | 'remaining' | 'committed' | 'extra' | 'period'> & { monthly?: CapacityLimit | null }) {
+  if (c.extra) return 'Over its commitment';
+  const where =
+    c.source === 'TOTAL'
+      ? 'this month'
+      : c.period === 'DAILY'
+        ? 'that day on this route'
+        : c.period === 'WEEKLY'
+          ? 'this week on this route'
+          : 'this month on this route';
+  const note = c.source === 'TOTAL' ? openOffersNote(c.monthly) : '';
+  return `${c.remaining} of ${c.committed} left ${where}${note ? ` (${note})` : ''}`;
+}
+
+/** "2 offers waiting, counted once accepted" for the monthly total, or '' when none are open. */
+export const openOffersNote = (m: { openOffers?: number } | null | undefined) =>
+  m?.openOffers ? `${m.openOffers} ${m.openOffers === 1 ? 'offer' : 'offers'} waiting, counted once accepted` : '';
+
 /** Said to the carrier accepting: the load would go past what it committed to this shipper. */
-export const CAPACITY_FULL = () =>
-  new HttpError(
-    409,
-    'CAPACITY_FULL',
-    'Your committed capacity with this shipper for this lane and vehicle is used up for this period, so this load cannot be accepted.',
-  );
+export const CAPACITY_FULL = (c?: Pick<CarrierCapacity, 'source' | 'allocated' | 'committed' | 'period'>) => {
+  const per = (p: string) => (p === 'DAILY' ? 'that day' : p === 'WEEKLY' ? 'this week' : 'this month');
+  const message = !c
+    ? 'Your committed capacity with this shipper is used up for this period, so this load cannot be accepted.'
+    : c.source === 'TOTAL'
+      ? `You have used your monthly total with this shipper (${c.allocated} of ${c.committed} this month), so this load cannot be accepted.`
+      : `You have used your ${c.period.toLowerCase()} commitment for this lane and vehicle (${c.allocated} of ${c.committed} ${per(c.period)}), so this load cannot be accepted.`;
+  return new HttpError(409, 'CAPACITY_FULL', message);
+};
 
 /**
  * Award check for a CONTRACT acceptance: refuses when the carrier's commitment for this trip's lane,
@@ -333,6 +445,11 @@ export async function assertCapacityTx(
   },
   carrierId: string,
 ) {
+  // Serialise awards for the same shipper and carrier: without this two parallel accepts both count
+  // the same used total and both pass. An advisory lock (not a ShipperCarrier row lock) because that
+  // row may not exist (no monthly total) while route commitments still need serialising. It is
+  // released with the transaction and always taken after the trip lock, so there is no ordering cycle.
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${trip.shipperId + ':' + carrierId}))`;
   if (!trip.pickupDate || !trip.truckType || !trip.pickupAddress || !trip.dropAddress) return;
   const caps = await capacityFor(
     db,
@@ -346,5 +463,17 @@ export async function assertCapacityTx(
     },
     isoDate(trip.pickupDate)!,
   );
-  if (caps.get(carrierId)?.full) throw CAPACITY_FULL();
+  const cap = caps.get(carrierId);
+  if (cap?.full) throw CAPACITY_FULL(cap.monthly?.full ? { ...cap.monthly, source: 'TOTAL' } : cap.route?.full ? { ...cap.route, source: 'ROUTE' } : cap);
+}
+
+/** Master data > Capacity: each carrier's monthly total with this shipper, with what is used and left in the month of `date` (today by default). */
+export async function listMonthlyTotals(shipperId: string, date?: string) {
+  const day = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : istToday();
+  const links = await prisma.shipperCarrier.findMany({
+    where: { shipperId, monthlyShipmentLimit: { not: null } },
+    select: { carrierId: true },
+  });
+  const totals = await monthlyTotals(prisma, shipperId, links.map((l) => l.carrierId), day);
+  return { totals: [...totals.entries()].map(([carrierId, t]) => ({ carrierId, ...t })) };
 }

@@ -14,7 +14,7 @@ import { SHIPPER_ACTIONS } from './actions/shipper.index';
 import { savePendingAction } from './assistant.actions';
 import { TITLE_LENGTH } from './assistant.constants';
 import { checkUsage } from './assistant.limits';
-import { visibleTripId } from './assistant.trips';
+import { chatTrip, GENERAL_CHAT_MARK, visibleTripId } from './assistant.trips';
 import type { ActionDefinition, ActionView, AttachmentRef, ToolContext } from './assistant.types';
 
 const MAX_VALUE = 200;
@@ -34,6 +34,8 @@ const GUIDED_ACTIONS: Record<'SHIPPER' | 'CARRIER', ActionDefinition[]> = {
 
 export interface GuidedActionInput {
   conversationId: string | null;
+  /** The shipment whose chat the option was tapped in. */
+  tripId?: string | null;
   kind: string;
   args: Record<string, string | number | boolean>;
   /** What the user's bubble says (the option tapped, or the form's answers). */
@@ -81,7 +83,8 @@ export function parseGuidedAction(body: unknown, companyType: 'SHIPPER' | 'CARRI
   }
   const said = typeof b.said === 'string' ? clean(b.said).slice(0, MAX_SAID) : '';
   const conversationId = typeof b.conversationId === 'string' && b.conversationId ? b.conversationId : null;
-  return { def, kind, args, said: said || def.title, conversationId };
+  const tripId = typeof b.tripId === 'string' && b.tripId ? b.tripId.slice(0, 60) : null;
+  return { def, kind, args, said: said || def.title, conversationId, tripId };
 }
 
 /**
@@ -97,7 +100,9 @@ export async function prepareGuidedAction(
 ): Promise<GuidedActionResult> {
   // Same per-user limits as a chat message.
   checkUsage(ctx.user.id);
-  const run: ToolContext = { ...ctx, trips: new Map(), attachments: input.attachments, userText: input.said, lastUserText: input.said };
+  const about = await chatTrip(ctx.companyId, ctx.user.companyType, input.tripId ?? null);
+  const general = !!ctx.general && !about;
+  const run: ToolContext = { ...ctx, general, chatTrip: about ?? undefined, trips: new Map(), attachments: input.attachments, userText: input.said, lastUserText: input.said };
   let prepared: Awaited<ReturnType<ActionDefinition['prepare']>> | null = null;
   let refusal: HttpError | null = null;
   try {
@@ -118,7 +123,7 @@ export async function prepareGuidedAction(
   if (!conversation) throw notFound('That conversation no longer exists.');
   const conversationId = conversation.id;
   const save = (role: 'user' | 'assistant', content: string) =>
-    prisma.assistantMessage.create({ data: { conversationId, role, content } });
+    prisma.assistantMessage.create({ data: { conversationId, role, content, tripId: about?.id ?? null, ...(general ? { toolName: GENERAL_CHAT_MARK } : {}) } });
   const touch = () => prisma.assistantConversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
   const userMsg = await save('user', input.said);
 
@@ -127,7 +132,8 @@ export async function prepareGuidedAction(
     const reply = `Here's what I'll do. Have a look, and press ${def.confirmLabel} when you're happy. Nothing changes until then.`;
     const msg = await save('assistant', reply);
     // An action on a known shipment tags the exchange with it (a new booking has no trip until it is confirmed).
-    const tripId = await visibleTripId(ctx.companyId, (prepared.payload as Record<string, unknown>).tripId);
+    // Tapped in a shipment's chat, it stays in that chat (the card names the shipment it is for).
+    const tripId = about || general ? null : await visibleTripId(ctx.companyId, (prepared.payload as Record<string, unknown>).tripId);
     if (tripId) await prisma.assistantMessage.updateMany({ where: { id: { in: [userMsg.id, msg.id] } }, data: { tripId } });
     await prisma.assistantAction.update({ where: { id: action.id }, data: { messageId: msg.id } });
     await touch();

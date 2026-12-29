@@ -5,7 +5,7 @@ import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formErrors } from '@/hooks/useApi';
 import { rupees } from '@/utils/format.utils';
-import { dateShort, timeIST } from '@/utils/date.utils';
+import { dateShort, timeIST, dateTimeIST } from '@/utils/date.utils';
 import { closesText, hasRole } from '@/utils/carrier.utils';
 import type { LoadDetail } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
@@ -73,7 +73,7 @@ export function OfferPanel({ load, onDone }: { load: LoadDetail; onDone: () => v
       ? `Your contract rate applies. Reply by ${closesText(o.respondBy, left)}. Accepting sends this rate to the shipper, who then awards one carrier.`
       : `${o.amount != null ? `Reply by ${closesText(o.respondBy, left)}.` : 'Rate not set – ask the shipper to send again.'} ${
           o.mode === 'CONTRACT'
-            ? 'The first carrier to accept wins the shipment.'
+            ? 'Only you have this enquiry. Accept to take the shipment at this rate.'
             : 'If you pass or do not answer in time, it goes to the next carrier.'
         }`;
   const passDone = () =>
@@ -94,6 +94,11 @@ export function OfferPanel({ load, onDone }: { load: LoadDetail; onDone: () => v
           {sent ? (countered ? 'Counter offer sent' : 'Quote sent') : quoting ? 'Quote needed' : 'Reply needed'}
         </Chip>
       </div>
+      {load.expectedDeliveryAt && (
+        <p className="mb-3.5 text-sm" data-testid="offer-deliver-by">
+          Deliver by <b>{dateTimeIST(load.expectedDeliveryAt)}</b>, set by the shipper.
+        </p>
+      )}
       {!quoting && (
         <div className="mb-4 grid grid-cols-1 divide-y divide-line rounded-btn border border-line bg-subtle sm:grid-cols-3 sm:divide-x sm:divide-y-0">
           <Kpi

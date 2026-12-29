@@ -1,5 +1,5 @@
 import { prisma } from '../../../lib/prisma';
-import { checkDeliveryCode } from '../../trips/delivery-code.service';
+import { checkDeliveryCode, claimDeliveryTry } from '../../trips/delivery-code.service';
 import { checkQuantities, savePhotos, type Photo } from '../../trips/delivery.service';
 import { HttpError, badRequest, forbidden, notFound } from '../../../errors/http-error';
 import { formatTruckNumber } from '../../../utils/carrier.utils';
@@ -19,9 +19,10 @@ import { reasonRequired, recordReasonTx } from '../../trips/trip-reason.service'
 import type { Actor } from '../../../types/auth.types';
 import { fixAllowance } from './settlement.service';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../../trips/trip.tx';
-import { busyIds, complianceIssues } from './assignment.service';
+import { busyIds, busyMessage, complianceIssues } from './assignment.service';
+import { etaNotice, tellDriverAssigned, tellDriverOff, tellDriverTrip } from '../../notifications/driver-notice';
+import { NOTICE } from '../../notifications/notification.kinds';
 import { ewbVehicleUpdateNeeded } from '../../eway/eway.query';
-import { tellDriverAssigned, tellDriverOff } from '../../notifications/driver-notice';
 import { remainingWindow } from '../fleet/occupancy';
 
 /**
@@ -33,6 +34,18 @@ import { remainingWindow } from '../fleet/occupancy';
 
 type EventType = (typeof TRACKING_EVENTS)[number];
 const wrongState = (code: string, m: string) => new HttpError(409, code, m);
+
+/**
+ * Adds the driver's notice to what runs after commit. These functions are shared with the driver app, which passes
+ * `driverId` (checked to be the trip's driver): a driver is never told about their own update.
+ */
+const tellingDriver = (after: After, driverId: string | undefined, tell: () => Promise<unknown>): After =>
+  driverId
+    ? after
+    : async (meta) => {
+        await after(meta);
+        await tell();
+      };
 
 /**
  * The carrier's own trip. For a driver's call (`driverId`) the trip must also be assigned to that driver; the row is
@@ -108,6 +121,14 @@ export async function eventTimeline(tripId: string) {
 export type EventReason = { category: string; note: string | null };
 export type EventInput = { type: EventType; location: string | null; eta: Date | null; reason?: EventReason | null };
 
+/** A new ETA later than the shipper's delivery time (or slipping past the last ETA) needs a reason; the server decides, the form only hints. */
+function requireReason(trip: { promisedEta: Date | null; eta: Date | null }, eta: Date | null, reason?: EventReason | null) {
+  if (eta && !reason && reasonRequired(trip, eta))
+    throw new HttpError(422, 'REASON_REQUIRED', 'Say why the arrival time has moved.', {
+      category: 'Pick a reason for the delay.',
+    });
+}
+
 /** The checks of a driver step (order, needed location or ETA), with nothing written. */
 export async function planEvent(tripId: string, carrierId: string, d: EventInput, db: Db = prisma, driverId?: string) {
   const trip = await ownTrip(tripId, carrierId, db, driverId);
@@ -119,9 +140,6 @@ export async function planEvent(tripId: string, carrierId: string, d: EventInput
   } else if (d.type === 'LOADED') {
     if (trip.status === 'READY_FOR_PICKUP' && !flags.pickup)
       throw wrongState('OUT_OF_ORDER', 'Record “Reached pickup” first.');
-    // The first ETA at drop is the promise "on time" is measured against.
-    if (!d.eta && !trip.eta && !trip.promisedEta)
-      throw badRequest('Give the expected arrival at the drop.', { eta: 'Enter the expected arrival at the drop.' });
     location = location ?? trip.pickupAddress?.name ?? null;
   } else if (d.type === 'LOCATION') {
     if (!location) throw badRequest('Enter where the truck is.', { location: 'Enter where the truck is.' });
@@ -130,11 +148,7 @@ export async function planEvent(tripId: string, carrierId: string, d: EventInput
     location = location ?? trip.dropAddress?.name ?? null;
   }
   const eta = d.eta ?? (d.type === 'LOADED' ? trip.eta : null);
-  // A new ETA that slips past the promise (or the last ETA) needs a reason; the server decides, the form only hints.
-  if (d.eta && !d.reason && reasonRequired(trip, d.eta))
-    throw new HttpError(422, 'REASON_REQUIRED', 'Say why the arrival time has moved.', {
-      category: 'Pick a reason for the delay.',
-    });
+  requireReason(trip, d.eta, d.reason);
   return { trip, location, eta };
 }
 
@@ -158,11 +172,18 @@ export async function recordEventTx(
         { ...d.reason, eta: d.eta },
       )
     : null;
-  if (d.type === 'LOADED' && !trip.promisedEta && !d.eta && trip.eta)
-    await db.trip.update({ where: { id: trip.id }, data: { promisedEta: trip.eta } });
-  if (!reason) return after;
+  const moved = !!d.eta && d.eta.getTime() !== trip.eta?.getTime();
+  const notice = {
+    REACHED_PICKUP: [NOTICE.REACHED_PICKUP, 'reached pickup'],
+    LOADED: [NOTICE.IN_TRANSIT, 'loaded, on the road'],
+    REACHED_DROP: [NOTICE.REACHED_DROP, 'reached drop'],
+    // A location on its own tells the driver nothing: they are in the truck. A moved arrival time does.
+    LOCATION: moved ? [NOTICE.ETA_UPDATED, etaNotice(d.eta!)] : null,
+  }[d.type];
+  const told = notice ? tellingDriver(after, driverId, () => tellDriverTrip(trip.driverId, trip, notice[0]!, notice[1]!)) : after;
+  if (!reason) return told;
   return async (meta) => {
-    await after(meta);
+    await told(meta);
     await reason.after(meta);
   };
 }
@@ -194,6 +215,12 @@ export async function checkDelivered(tripId: string, carrierId: string, d: Deliv
   return trip;
 }
 
+/** The delivery's checks and the counted code try, before the delivery's transaction (see claimDeliveryTry). */
+async function tryDeliveryCode(tripId: string, carrierId: string, d: DeliveredInput, driverId?: string) {
+  const trip = await checkDelivered(tripId, carrierId, d, prisma, driverId);
+  await claimDeliveryTry(trip.id, d.otp ?? null);
+}
+
 export async function markDeliveredTx(
   db: Db,
   tripId: string,
@@ -201,7 +228,10 @@ export async function markDeliveredTx(
   by: Actor,
   d: DeliveredInput,
   driverId?: string,
+  /** markDelivered counts the try before opening the transaction; a caller with its own transaction leaves this out. */
+  tried = false,
 ): Promise<After> {
+  if (!tried) await tryDeliveryCode(tripId, carrierId, d, driverId);
   const trip = await checkDelivered(tripId, carrierId, d, db, driverId);
   await checkDeliveryCode(db, trip.id, d.otp ?? null);
   const after = await deliveredTx(
@@ -213,11 +243,13 @@ export async function markDeliveredTx(
   // The driver's pay for this trip is fixed here, in the same transaction as the delivery.
   await fixAllowance(db, trip.id);
   if (d.photos?.length) await savePhotos(db, trip.id, carrierId, 'DELIVERY', d.photos, by.id);
-  return after;
+  return tellingDriver(after, driverId, () => tellDriverTrip(trip.driverId, trip, NOTICE.DELIVERED, 'marked delivered'));
 }
 
-export const markDelivered = (tripId: string, carrierId: string, by: Actor, d: DeliveredInput, driverId?: string) =>
-  inTx((db) => markDeliveredTx(db, tripId, carrierId, by, d, driverId));
+export async function markDelivered(tripId: string, carrierId: string, by: Actor, d: DeliveredInput, driverId?: string) {
+  await tryDeliveryCode(tripId, carrierId, d, driverId);
+  await inTx((db) => markDeliveredTx(db, tripId, carrierId, by, d, driverId, true));
+}
 
 // ---------- problems on the road ----------
 
@@ -254,12 +286,12 @@ async function swapTarget(
     throw new HttpError(
       409,
       'TRUCK_BUSY',
-      `${formatTruckNumber(truck.number)} is already on ${busy.truck.get(truck.id)}.`,
+      busyMessage(formatTruckNumber(truck.number), busy.truck.get(truck.id)!),
     );
   if (busy.leave.has(driver.id))
     throw new HttpError(409, 'DRIVER_ON_LEAVE', `${driver.name} is on leave ${busy.leave.get(driver.id)!.text}.`);
   if (busy.driver.has(driver.id))
-    throw new HttpError(409, 'DRIVER_BUSY', `${driver.name} is already on ${busy.driver.get(driver.id)}.`);
+    throw new HttpError(409, 'DRIVER_BUSY', busyMessage(driver.name, busy.driver.get(driver.id)!));
   const issues = complianceIssues(truck, driver, trip.truckType);
   let override: { reason: string; by: string } | null = null;
   if (issues.length) {
@@ -332,27 +364,55 @@ const runAll =
     for (const f of list) await f(meta);
   };
 
+/** `arrival`: the driver app's new arrival time with its reason and location (the driver proposes no fix of their own). */
+export type ProblemInput = {
+  kind: (typeof EXCEPTION_KINDS)[number];
+  description: string;
+  proposal: ProposalInput | null;
+  arrival?: { eta: Date; location: string | null; reason: EventReason | null } | null;
+};
+
 /** Report a problem on the road. A plain delay with no cost to the shipper is a notice; anything else puts the trip on hold. */
 export async function reportProblemTx(
   db: Db,
   tripId: string,
   carrierId: string,
   by: Actor,
-  d: { kind: (typeof EXCEPTION_KINDS)[number]; description: string; proposal: ProposalInput | null },
+  d: ProblemInput,
   driverId?: string,
 ): Promise<{ exceptionId: string; after: After }> {
   const trip = await ownTrip(tripId, carrierId, db, driverId);
   const queued: After[] = [];
-  const proposal = d.proposal ? await toProposal(trip, carrierId, by, d.proposal, db, queued) : null;
+  // The driver's new arrival time travels as the same notice-only fix the carrier's delay form sends: it writes eta only.
+  const late = d.arrival ?? null;
+  if (late) requireReason(trip, late.eta, late.reason);
+  const fix: ProposalInput | null = late
+    ? { fix: 'WAIT', label: 'Delayed; new ETA given', newEta: late.eta, extraCost: 0, payer: 'CARRIER', swap: null }
+    : d.proposal;
+  const proposal = fix ? await toProposal(trip, carrierId, by, fix, db, queued) : null;
   const r = await reportExceptionTx(db, trip.id, d.kind, d.description, proposal, by.id);
-  return { exceptionId: r.exceptionId, after: runAll([...queued, r.after]) };
+  if (late?.location) queued.push(await trackingEventTx(db, trip.id, 'LOCATION', late.location, null, by.id));
+  if (late?.reason)
+    queued.push((await recordReasonTx(db, trip, 'CARRIER', { id: by.id, name: by.name, companyId: carrierId }, { ...late.reason, eta: late.eta })).after);
+  // One notice: a plain delay (the trip keeps moving) or a hold, whether or not a fix came with it.
+  const delay = d.kind === 'DELAY' && (await db.tripException.findUnique({ where: { id: r.exceptionId } }))?.status === 'NOTICE';
+  const told = tellingDriver(runAll([...queued, r.after]), driverId, () =>
+    tellDriverTrip(
+      trip.driverId,
+      trip,
+      delay ? NOTICE.TRIP_DELAYED : NOTICE.TRIP_ON_HOLD,
+      delay ? 'delay reported' : `on hold: ${d.kind.toLowerCase().replace(/_/g, ' ')}`,
+      d.description,
+    ),
+  );
+  return { exceptionId: r.exceptionId, after: told };
 }
 
 export async function reportProblem(
   tripId: string,
   carrierId: string,
   by: Actor,
-  d: { kind: (typeof EXCEPTION_KINDS)[number]; description: string; proposal: ProposalInput | null },
+  d: ProblemInput,
   driverId?: string,
 ) {
   return (await inTxValue((db) => reportProblemTx(db, tripId, carrierId, by, d, driverId))).exceptionId;
@@ -379,6 +439,7 @@ export async function proposeCarrierFixTx(
   const queued: After[] = [];
   const proposal = await toProposal(trip, carrierId, by, p, db, queued);
   queued.push(await proposeFixTx(db, ex.id, proposal, by.id));
+  queued.push(() => tellDriverTrip(trip.driverId, trip, NOTICE.FIX_PROPOSED, `fix proposed: ${proposal.label}`));
   return runAll(queued);
 }
 
@@ -441,7 +502,10 @@ export async function resumeTripTx(
         await tellDriverAssigned(p.swap!.driverId, trip, p.swap!.truckNumber);
       };
   }
-  return after;
+  return async (meta) => {
+    await after(meta);
+    await tellDriverTrip(trip.driverId, trip, NOTICE.TRIP_RESUMED, `resumed: back on the road${d.newEta ? `, ${etaNotice(d.newEta)}` : ''}`);
+  };
 }
 
 /** Back on the road. After a swap, returns the e-way bills that now name another vehicle (no provider call is made). */
@@ -493,8 +557,10 @@ export async function uploadPodTx(
   driverId?: string,
 ): Promise<After> {
   const { trip, matched } = await checkPod(tripId, carrierId, d.lrNumber, db, driverId, d.unverified);
+  const told = (after: After) =>
+    tellingDriver(after, driverId, () => tellDriverTrip(trip.driverId, trip, NOTICE.POD_UPLOADED, 'POD uploaded'));
   if (!d.photo)
-    return podReceivedTx(db, trip.id, { qrMatched: matched, remarks: d.remarks, photoUrl: d.photoUrl }, by.id);
+    return told(await podReceivedTx(db, trip.id, { qrMatched: matched, remarks: d.remarks, photoUrl: d.photoUrl }, by.id));
   // The photo is stored first; if the POD itself is refused the stored file is removed again.
   const key = await storage.save(d.photo.data, d.photo.ext);
   try {
@@ -517,7 +583,7 @@ export async function uploadPodTx(
         uploadedById: by.id,
       },
     });
-    return after;
+    return told(after);
   } catch (err) {
     await storage.delete(key);
     throw err;

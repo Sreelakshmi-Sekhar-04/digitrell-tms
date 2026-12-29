@@ -18,6 +18,7 @@ import { CONTROL_HEIGHT, inputClass } from '@/components/ui/Field';
 import { shipperAction } from '@/components/trips/listAction';
 import { rememberShipmentsList } from '@/utils/list-return.utils';
 import { TripStatusChip } from '@/components/ui/Chip';
+import { riskText } from '@/utils/trip.utils';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
 import { Tabs } from '@/components/ui/Tabs';
 import { DataTable, nowrap, num, td } from '@/components/masters/Table';
@@ -299,6 +300,11 @@ function TripsInner() {
                       </td>
                       <td data-slot="status" data-label="Status" className={td}>
                         <TripStatusChip status={t.status} />
+                        {t.riskReason && (
+                          <div className="mt-1 max-w-[180px] text-xs text-ink-muted" data-testid="risk-reason">
+                            {riskText(t.riskReason)}
+                          </div>
+                        )}
                       </td>
                       <td data-slot="note" data-label="Next step" className={`${td} md:min-w-[170px] ${action ? 'font-medium text-ink' : 'text-ink-muted'}`}>
                         {t.nextStep}

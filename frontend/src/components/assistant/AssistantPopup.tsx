@@ -14,13 +14,18 @@ import { useAssistantGuide } from '@/hooks/useAssistantGuide';
 import { useAssistantTalk } from '@/hooks/useAssistantTalk';
 import { useAssistantPersist } from '@/hooks/useAssistantPersist';
 import { useAssistantOffers } from '@/hooks/useAssistantOffers';
+import { useAssistantSync } from '@/hooks/useAssistantSync';
 import { useAuth } from '@/lib/auth';
 import { greeting } from '@/utils/carrier.utils';
+import { afterCardStep } from '@/utils/assistant-guide.carrier';
 import type { ChatMessage, GuideIntent } from '@/types/assistant.types';
 import { useAssistantVoice } from '@/hooks/useAssistantVoice';
 import { Composer } from './Composer';
 import { ConversationList } from './ConversationList';
-import { ShipmentGroups } from './ShipmentGroups';
+import { ShipmentChatList } from './ShipmentChatList';
+import { ShipmentChatHeader, ShipmentChatMessages } from './ShipmentChatView';
+import { useShipmentChats } from '@/hooks/useShipmentChats';
+import { chatPlaceholder, chatTripId } from '@/utils/assistant-chats.utils';
 import { GENERAL_KEY, assignGroupKeys, baseId, buildGroups } from '@/utils/assistant-groups.utils';
 import { MessageBubble } from './MessageBubble';
 
@@ -67,7 +72,12 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   const env = useMemo(() => ({ carrier, user }), [carrier, user]);
   const guide = useAssistantGuide(chat, env);
   const menu = useMemo(() => (carrier ? carrierMenu(user) : GUIDE_MENU), [carrier, user]);
-  const attach = useAssistantAttachments();
+  // Timeline (every message in order) or By shipment (a chat list, one chat per shipment). The choice is remembered.
+  const [mode, setModeState] = useState<'timeline' | 'shipment'>('timeline');
+  const chats = useShipmentChats();
+  /** The chat on screen in "By shipment"; null on the list and in the Timeline. */
+  const chatKey = mode === 'shipment' ? chats.openKey : null;
+  const attach = useAssistantAttachments(chatKey ?? 'timeline');
   const toast = useToast();
   const attachRef = useRef(attach);
   attachRef.current = attach;
@@ -85,7 +95,10 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   const [focusKey, setFocusKey] = useState(0);
   // A refresh keeps the chat: it is put back before any greeting.
   const [unread, setUnread] = useState(0);
-  const persist = useAssistantPersist({ chat, talk, userId: user?.id ?? null, carrier, open, setOpen, draft, setDraft, unread, setUnread });
+  const persist = useAssistantPersist({ chat, talk, userId: user?.id ?? null, carrier, open, setOpen, draft, setDraft, unread, setUnread, chats });
+  // Each chat has its own unsent text; the Timeline has one of its own.
+  const composerDraft = chatKey ? (chats.drafts[chatKey] ?? '') : draft;
+  const setComposerDraft = (v: string) => (chatKey ? chats.setDraft(chatKey, v) : setDraft(v));
   // Assistant messages that arrive while the panel is closed are counted on the chat button; opening it clears them.
   const known = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -105,15 +118,12 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   useEffect(() => {
     if (open) setUnread(0);
   }, [open]);
-  // Timeline (every message in order) or By shipment (one card per shipment). The choice is remembered.
-  const [mode, setModeState] = useState<'timeline' | 'shipment'>('timeline');
   const [groupQ, setGroupQ] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const closeSearch = () => {
     setSearchOpen(false);
     setGroupQ('');
   };
-  const [groupFocus, setGroupFocus] = useState<{ key: string; n: number } | null>(null);
   const [seen, setSeen] = useState<Record<string, number>>({});
   const seenKey = `assistant.groupSeen.${user?.id ?? 'anon'}`;
   const seenBase = useRef(0);
@@ -152,11 +162,44 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   );
   const groupKeys = useMemo(() => assignGroupKeys(chat.messages), [chat.messages]);
   const groups = useMemo(() => buildGroups(chat.messages, seen, groupKeys, seenBase.current), [chat.messages, seen, groupKeys]);
+  const openChat = chats.openChat;
   const showInGroup = useCallback((key: string) => {
     setMode('shipment');
     setView('chat');
-    setGroupFocus((f) => ({ key, n: (f?.n ?? 0) + 1 }));
-  }, [setMode]);
+    setSearchOpen(false);
+    setGroupQ('');
+    openChat(key);
+  }, [setMode, openChat]);
+  const openGroup = chatKey ? (groups.find((g) => g.key === chatKey) ?? null) : null;
+  // A chat whose messages are gone (or that is now known by another key) goes back to the list.
+  const back = chats.back;
+  useEffect(() => {
+    if (chatKey && !openGroup && chat.messages.length > 0) back();
+  }, [chatKey, openGroup, chat.messages.length, back]);
+
+  // The open question belongs to the chat it was asked in: text typed in another chat is not its answer.
+  const question = talk.snapshot() as { id: string; phase: string } | null;
+  const questionMsg = question
+    ? [...chat.messages].reverse().find((m) => m.talk?.id === question.id || (!!m.changeIntent && 'talk' in m.changeIntent && m.changeIntent.talk === question.id))
+    : undefined;
+  const owner = questionMsg ? groupKeys.get(questionMsg.id) : undefined;
+  const elsewhere = !!chatKey && !!question && (question.phase === 'asking' || question.phase === 'review') && !!owner && owner !== chatKey;
+  const openLast = openGroup?.messages[openGroup.messages.length - 1];
+  /** Where typed text goes now: the open chat, or in the Timeline the chat the open question was asked in. */
+  const here = useRef<{ chatKey: string | null; scope: string | null; elsewhere: boolean; last: ChatMessage | undefined }>({ chatKey: null, scope: null, elsewhere: false, last: undefined });
+  const openTripId = chatKey ? chatTripId(chatKey, openGroup ?? undefined) : undefined;
+  here.current = {
+    chatKey,
+    scope: chatKey ?? questionMsg?.chatKey ?? null,
+    elsewhere,
+    last: chatKey ? openLast && { ...openLast, tripId: openTripId ?? openLast.tripId } : chat.messages[chat.messages.length - 1],
+  };
+  /** The chat a tap on this message acts in. */
+  const keyOf = (m: ChatMessage) => (mode === 'shipment' ? chats.openKey : (m.chatKey ?? null));
+  // An open chat is read.
+  useEffect(() => {
+    if (open && view === 'chat' && openGroup && openGroup.unread > 0) markSeen(openGroup.key);
+  }, [open, view, openGroup, markSeen]);
   const [newBelow, setNewBelow] = useState(false);
   const [voiceUsed, setVoiceUsed] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -174,6 +217,8 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   };
   const wasOpen = useRef(false);
   const greeted = useRef<number>(-1);
+  /** The Timeline: everything but what only the shipment chats keep. */
+  const timeline = useMemo(() => chat.messages.filter((m) => !m.archived), [chat.messages]);
   const seenForms = useRef<Set<string>>(new Set());
   const last = chat.messages[chat.messages.length - 1];
 
@@ -187,6 +232,8 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     if (open) {
       setView('chat');
       setFocusKey((k) => k + 1);
+      // The chat list has no composer: its first chat takes the focus.
+      requestAnimationFrame(() => panelRef.current?.querySelector<HTMLElement>('[data-testid="assistant-groups"] button')?.focus());
     } else if (wasOpen.current) fabRef.current?.focus();
     wasOpen.current = open;
   }, [open]);
@@ -195,8 +242,9 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
 
   // A fresh chat starts with a greeting and the two things most people do.
   useEffect(() => {
-    if (!persist.ready || !open || chat.messages.length > 0 || greeted.current === chat.epoch) return;
-    greeted.current = chat.epoch;
+    // Fresh: nothing here but what the shipment chats kept.
+    if (!persist.ready || !open || chat.messages.some((m) => !m.archived) || greeted.current === chat.gen) return;
+    greeted.current = chat.gen;
     chat.appendLocal([
       {
         id: localId('g'),
@@ -208,14 +256,15 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
         greeting: true,
         guide: { options: menu },
       },
-    ]);
-  }, [persist.ready, open, chat, chat.messages.length, chat.epoch, firstName, menu]);
+    ], { background: true });
+  }, [persist.ready, open, chat, chat.messages, chat.gen, firstName, menu]);
 
   // A form a reply brought (a carrier action, or the AI asking for details) is asked one question at a time.
   useEffect(() => {
     if (last?.role !== 'assistant' || last.status !== 'done' || !last.form) return;
     if (seenForms.current.has(last.form.id)) return;
     seenForms.current.add(last.form.id);
+    chat.setScope(last.chatKey ?? null);
     talk.startForm(last.form, last.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [last?.id, last?.status, last?.form?.id]);
@@ -233,16 +282,35 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     if (body) body.scrollTop = body.scrollHeight;
     setNewBelow(false);
   }, []);
+  /** What is on screen: the open chat's messages, or all of them in the Timeline; the list has its own position. */
+  const shownKey = mode === 'shipment' ? (chats.openKey ?? 'list') : 'timeline';
+  const shownRef = useRef('timeline');
+  const shown = openGroup ? openGroup.messages : timeline;
+  const shownLast = shown[shown.length - 1];
   useEffect(() => {
-    if (!open || mode === 'shipment') return;
+    if (!open || view !== 'chat') return;
     const body = bodyRef.current;
+    const switched = shownRef.current !== shownKey;
+    shownRef.current = shownKey;
+    const last = shownLast;
     const el = listRef.current?.lastElementChild as HTMLElement | null | undefined;
+    if (switched) {
+      // Another chat: it opens where it was left, else at its newest message. Nothing in it counts as just arrived.
+      arrived.current = { id: last?.id, status: last?.status, count: shown.length };
+      setNewBelow(false);
+      if (!body) return;
+      const saved = chats.scrolls.current.get(shownKey);
+      body.scrollTop = saved ?? (shownKey === 'list' ? 0 : body.scrollHeight);
+      nearBottom.current = saved === undefined;
+      lastTop.current = body.scrollTop;
+      return;
+    }
+    if (shownKey === 'list') return;
     if (last?.status === 'streaming' && last.content) streamed.current.add(last.id);
-    const grew = chat.messages.length > arrived.current.count;
-    // The person's own message can arrive in the same update as its reply, so look at everything new, not only the last.
-    const answered = last?.role === 'user' || (grew && chat.messages.slice(arrived.current.count).some((m) => m.role === 'user'));
+    const grew = shown.length > arrived.current.count;
     const justArrived = last?.role === 'assistant' && last.status === 'done' && (arrived.current.id !== last.id || arrived.current.status !== 'done');
-    arrived.current = { id: last?.id, status: last?.status, count: chat.messages.length };
+    const answered = shown.slice(arrived.current.count).some((m) => m.role === 'user');
+    arrived.current = { id: last?.id, status: last?.status, count: shown.length };
     if (!body) return;
     if (answered) nearBottom.current = true;
     if (!nearBottom.current) {
@@ -256,55 +324,80 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
       return;
     }
     toBottom();
-  }, [open, chat.messages.length, last?.content, last?.status, last?.guide, last?.action?.status, chat.statusLine, toBottom, mode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, view, shownKey, shown.length, shownLast?.content, shownLast?.status, shownLast?.guide, shownLast?.action?.status, chat.statusLine, toBottom]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onScroll = () => {
     const b = bodyRef.current;
     if (!b) return;
     // Only the reader scrolling up stops the follow, not content growing or shrinking under them.
-    const near = b.scrollHeight - b.scrollTop - b.clientHeight < NEAR_BOTTOM;
-    if (near) nearBottom.current = true;
+    const atEnd = b.scrollHeight - b.scrollTop - b.clientHeight < NEAR_BOTTOM;
+    if (atEnd) nearBottom.current = true;
     else if (b.scrollTop < lastTop.current && Date.now() - readerMoved.current < 1000) nearBottom.current = false;
     lastTop.current = b.scrollTop;
     if (nearBottom.current) setNewBelow(false);
+    // Each chat (and the list) keeps its own place.
+    if (view === 'chat' && mode === 'shipment' && shownRef.current === shownKey) {
+      if (atEnd && shownKey !== 'list') chats.scrolls.current.delete(shownKey);
+      else chats.scrolls.current.set(shownKey, b.scrollTop);
+    }
   };
 
   // Keep the typed text when a send fails, so it can be edited and resent.
   useEffect(() => {
-    if (chat.failedText) setDraft((d) => (d.trim() === '' ? chat.failedText! : d));
-  }, [chat.failedText]);
+    if (!chat.failedText) return;
+    const key = chat.messages[chat.messages.length - 2]?.chatKey;
+    if (key && mode === 'shipment') {
+      if (!(chats.drafts[key] ?? '').trim()) chats.setDraft(key, chat.failedText);
+    } else setDraft((d) => (d.trim() === '' ? chat.failedText! : d));
+  }, [chat.failedText]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Document level: the composer is disabled while a reply streams, so focus can drop to the body.
   useEffect(() => {
     if (!open) return;
     const onDocKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') close();
+      if (e.key !== 'Escape') return;
+      // In one chat, Escape goes back to the list; from there it closes.
+      if (here.current.chatKey && view === 'chat') back();
+      else close();
     };
     document.addEventListener('keydown', onDocKey);
     return () => document.removeEventListener('keydown', onDocKey);
-  }, [open, close]);
+  }, [open, close, view, back]);
 
   const busy = chat.streaming || guide.busy;
 
   // Carrier: a new load offer shows up as a message once the chat is quiet: nothing typing, loading or waiting for
-  // Confirm, and (with the panel open) no activity for 4 seconds.
+  // Confirm, and (with the panel open) no new message for 1.5 seconds.
   const quietNow = () => {
     const lastAt = chat.messages.length ? +new Date(chat.messages[chat.messages.length - 1].at ?? 0) : 0;
-    return persist.ready && !busy && draft.trim() === '' && !talk.snapshot() && !chat.messages.some((m) => m.action?.status === 'PENDING') && (!open || Date.now() - lastAt > 4000);
+    return persist.ready && !busy && composerDraft.trim() === '' && !talk.snapshot() && !chat.messages.some((m) => m.action?.status === 'PENDING') && (!open || Date.now() - lastAt > 1500);
   };
   const greetMsg = (): ChatMessage => ({ id: localId('g'), role: 'assistant', content: `${greeting()}${firstName ? `, ${firstName}` : ''}! 👋 Welcome back. What can I help you with today?`, status: 'done', trips: [], at: new Date().toISOString(), greeting: true, guide: { options: menu } });
   useAssistantOffers(chat, quietNow, !!user, greetMsg);
+  // Changes made on a page, in another tab or by the other side keep the chat's cards and next steps current.
+  useAssistantSync(chat, user, open, persist.ready, quietNow);
 
   /** Typed or spoken text: first as an answer to the open question, then as a menu action or search, else the AI. */
   const route = useCallback(
-    async (text: string, source?: 'voice'): Promise<'sent' | 'done'> => {
+    async (text: string, source?: 'voice', where?: string | null): Promise<'sent' | 'done'> => {
       const t = text.trim();
+      const h = here.current;
+      const scope = where !== undefined ? where : h.scope;
+      chat.setScope(scope);
       // When the AI cannot answer (switched off, down, timed out), the reply says why and offers the next steps:
       // back to the open booking, the actions the text was about, and the menu. The chat never dead-ends.
       const toAi = async (message: string) => {
         const r = await chat.send(message, [], source);
-        if (r.error && r.replyId) chat.patchMessage(r.replyId, { guide: talk.recoverBlock(t) });
+        if (!r.error || !r.replyId) return;
+        const block = talk.recoverBlock(t);
+        // "Continue booking" is offered only in the chat the booking is open in.
+        chat.patchMessage(r.replyId, { guide: h.elsewhere ? { ...block, chips: block.chips?.filter((c) => c.intent?.kind !== 'resume') } : block });
       };
+      // A question is waiting in another chat: it keeps waiting, and these words go to the assistant here.
+      if (h.elsewhere) {
+        await toAi(t);
+        return 'sent';
+      }
       const said = await talk.say(t, source);
       if (said === 'handled') return 'done';
       if (said === 'ai') {
@@ -312,7 +405,12 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
         await toAi(taps ? `${taps}\nSpoken: ${t}` : t);
         return 'sent';
       }
-      const f = talk.free(t, chat.messages[chat.messages.length - 1], source);
+      // In a shipment's chat "it" and "this" mean that shipment, which the assistant is told.
+      if (h.chatKey && h.chatKey !== GENERAL_KEY && /\b(it|this)\b/i.test(t) && !/\b(lr|pod|invoice|documents?|book)\b/i.test(t)) {
+        await toAi(t);
+        return 'sent';
+      }
+      const f = talk.free(t, h.last, source);
       if (f === 'handled') return 'done';
       if (f === 'ai') {
         await toAi(t);
@@ -326,15 +424,20 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   );
 
   const pick = useCallback(
-    (intent: GuideIntent, said: string) => {
+    (intent: GuideIntent, said: string, key?: string | null) => {
       setView('chat');
+      // From the chat list (Main menu) the answer goes to General, which opens.
+      const listed = mode === 'shipment' && !here.current.chatKey;
+      if (listed) openChat(GENERAL_KEY);
+      const where = listed ? GENERAL_KEY : (key !== undefined ? key : here.current.scope);
+      chat.setScope(where);
       switch (intent.kind) {
         case 'expand':
           return void chat.patchMessage(intent.msg, { content: intent.content, guide: intent.guide });
         case 'book':
           return void talk.startBooking(intent, said);
         case 'say':
-          return void route(intent.text);
+          return void route(intent.text, undefined, where);
         case 'other':
           setFocusKey((k) => k + 1);
           return void guide.run(intent, said);
@@ -350,7 +453,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
           return void guide.run(intent, said);
       }
     },
-    [guide, talk, route, chat],
+    [guide, talk, route, chat, mode, openChat],
   );
 
   const sending = useRef(false);
@@ -358,9 +461,10 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     async (t: string) => {
       const refs = attach.readyRefs.map(({ id, name, size, mimeType }) => ({ id, name, size, mimeType }));
       setView('chat');
-      setDraft('');
+      setComposerDraft('');
+      chat.setScope(here.current.scope);
       // A POD question keeps the files waiting in the composer and takes the text as its answer.
-      if (refs.length > 0 && talk.keepsFiles()) {
+      if (refs.length > 0 && talk.keepsFiles() && !here.current.elsewhere) {
         await talk.say(t);
         return;
       }
@@ -371,7 +475,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
       }
       await route(t);
     },
-    [chat, attach, talk, route],
+    [chat, attach, talk, route], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const submit = useCallback(
@@ -390,30 +494,33 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   );
 
   // Spoken text goes through the same path as typed text, marked as voice.
-  const [voiceQueue, setVoiceQueue] = useState<string[]>([]);
+  const [voiceQueue, setVoiceQueue] = useState<{ text: string; scope: string | null }[]>([]);
   const sendVoiceNow = useCallback(
-    async (text: string) => {
+    async (text: string, scope: string | null) => {
       setView('chat');
-      await route(text, 'voice');
+      await route(text, 'voice', scope);
     },
     [route],
   );
-  // Never drop spoken text: while a reply is streaming it waits, then goes out.
+  // Never drop spoken text: while a reply is streaming it waits, then goes out in the chat it was spoken in.
   const voice = useAssistantVoice((t) => {
     setVoiceUsed(true);
-    if (chat.streaming || guide.busy) setVoiceQueue((q) => [...q, t]);
-    else void sendVoiceNow(t);
+    const scope = here.current.scope;
+    if (chat.streaming || guide.busy) setVoiceQueue((q) => [...q, { text: t, scope }]);
+    else void sendVoiceNow(t, scope);
   });
   useEffect(() => {
     if (chat.streaming || guide.busy || voiceQueue.length === 0) return;
-    const t = voiceQueue.join(' ');
-    setVoiceQueue([]);
-    void sendVoiceNow(t);
+    const { scope } = voiceQueue[0]!;
+    const t = voiceQueue.filter((v) => v.scope === scope).map((v) => v.text).join(' ');
+    setVoiceQueue((q) => q.filter((v) => v.scope !== scope));
+    void sendVoiceNow(t, scope);
   }, [chat.streaming, guide.busy, voiceQueue, sendVoiceNow]);
   const { cancel: cancelVoice } = voice;
+  // Recording stops when the panel closes or another chat is opened.
   useEffect(() => {
-    if (!open) cancelVoice();
-  }, [open, cancelVoice]);
+    cancelVoice();
+  }, [open, chats.openKey, cancelVoice]);
   useEffect(() => {
     if (voice.phase !== 'idle') setVoiceUsed(true);
   }, [voice.phase]);
@@ -423,14 +530,22 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     chat.retry();
   };
 
-  const startNew = () => {
-    chat.newChat();
-    talk.reset();
-    attach.clear();
+  /** General and the Timeline start over; every shipment chat stays as it is, with its draft, question and card. */
+  const freshGeneral = () => {
+    // A question asked in a shipment's chat keeps waiting there.
+    if (!owner || owner === GENERAL_KEY) talk.reset();
+    attach.clearScopes(['timeline', GENERAL_KEY]);
     setDraft('');
+    setVoiceQueue((q) => q.filter((v) => !!v.scope && v.scope !== GENERAL_KEY));
+    if (mode === 'shipment') chats.freshGeneral();
+    else chats.setDraft(GENERAL_KEY, '');
     setView('chat');
-    setFocusKey((k) => k + 1);
     nearBottom.current = true;
+  };
+  const startNew = () => {
+    chat.newChat(true);
+    freshGeneral();
+    setFocusKey((k) => k + 1);
   };
 
   const openConversation = async (id: string) => {
@@ -441,8 +556,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     );
     if (done === null) return;
     if (done) {
-      setView('chat');
-      setDraft('');
+      freshGeneral();
       setFocusKey((k) => k + 1);
     } else toast({ tone: 'error', title: 'I could not open that chat. Please try again.' });
   };
@@ -455,6 +569,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
       const rest = mergeChips(g).slice(g.visible ?? VISIBLE_CHOICES);
       if (!rest.length && !g.multi) return;
       chat.patchMessage(m.id, { expanded: true });
+      chat.setScope(keyOf(m));
       chat.appendLocal([
         {
           id: localId('l'),
@@ -463,11 +578,24 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
           status: 'done',
           trips: [],
           at: new Date().toISOString(),
-          guide: g.multi ? { multi: g.multi } : { list: rest },
+          guide: g.multi ? { multi: g.multi } : { list: rest, ...(g.search ? { search: g.search } : {}) }, // an open search stays open
         },
       ]);
     },
-    [chat],
+    [chat, mode, chats.openKey], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  /** What follows a confirmed card (next step on a held shipment, or the driver not being on the app). */
+  const followCard = useCallback(
+    async (kind: string, result?: { tripId?: string; tripNumber?: string; swapped?: boolean } | null, where?: string) => {
+      if (!carrier || !result?.tripId) return;
+      const mine = chat.genRef.current;
+      const r = await afterCardStep(kind, result, user).catch(() => null);
+      // After New chat only a shipment chat still wants it.
+      if (r && (chat.genRef.current === mine || (!!where && where !== GENERAL_KEY)))
+        chat.appendLocal([{ id: localId('g'), role: 'assistant', content: r.content, status: 'done', trips: [], at: new Date().toISOString(), tripId: result.tripId, guide: r.guide, ...(where ? { chatKey: where } : {}) }], { background: true });
+    },
+    [carrier, chat, user],
   );
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -489,23 +617,29 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   const lastIdx = chat.messages.length - 1;
   const live = talk.live;
   const selected = talk.selected;
+  /** The index of the user's last message in this chat. */
+  const lastUserIn = (key: string) => chat.messages.reduce((n, x, k) => (x.role === 'user' && (groupKeys.get(x.id) ?? GENERAL_KEY) === key ? k : n), -1);
   // Once the user has answered and the chat moved on, the earlier messages' choices are history: ticked if chosen,
   // greyed and not tappable otherwise. Update messages (keepLive) stay live per choice until it is used.
   const lastUser = chat.messages.reduce((n, x, k) => (x.role === 'user' ? k : n), -1);
 
   const indexOf = useMemo(() => new Map(chat.messages.map((m, i) => [m.id, i])), [chat.messages]);
   /** One message as the chat shows it. In the timeline it also carries day separators and a link to its shipment's group. */
-  const renderBubble = (m: ChatMessage, i: number, timeline: boolean, groupPrev?: ChatMessage) => {
-    const prev = timeline ? chat.messages.slice(0, i).reverse().find((x) => !x.hidden) : groupPrev;
+  const renderBubble = (m: ChatMessage, i: number, inTimeline: boolean, groupPrev?: ChatMessage) => {
+    const prev = inTimeline ? chat.messages.slice(0, i).reverse().find((x) => !x.hidden && !x.archived) : groupPrev;
     const isLast = i === lastIdx;
+    const chatLast = openGroup ? m.id === openLast?.id : isLast;
+    // A message of one chat is only moved past by what the user says in that chat.
+    const own = mode === 'shipment' ? (groupKeys.get(m.id) ?? GENERAL_KEY) : m.chatKey;
+    const movedOn = i < (own ? lastUserIn(own) : lastUser);
     // Everything in a message the chat has moved past is off. Update messages stay live until used: a single one locks once
     // acted on; a group locks item by item (its chosen chips).
-    const locked = (i < lastUser && !m.keepLive) || (m.keepLive === true && !!m.chosen?.length);
+    const locked = (movedOn && !m.keepLive) || (m.keepLive === true && !!m.chosen?.length);
     const day = m.at ? new Date(m.at) : null;
     const prevDay = prev?.at ? new Date(prev.at) : null;
-    const newDay = timeline && !!day && !m.hidden && (!prevDay || !sameDay(day, prevDay));
+    const newDay = inTimeline && !!day && !m.hidden && (!prevDay || !sameDay(day, prevDay));
     const gKey = groupKeys.get(m.id);
-    const gMeta = timeline && gKey && gKey !== GENERAL_KEY ? groups.find((g) => g.key === gKey)?.meta : undefined;
+    const gMeta = inTimeline && gKey && gKey !== GENERAL_KEY ? groups.find((g) => g.key === gKey)?.meta : undefined;
     return (
       <Fragment key={m.id}>
         {newDay && (
@@ -521,21 +655,27 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
           canRetry={!chat.streaming && isLast}
           onRetry={retry}
           onNavigate={navigated}
-          onActionPatch={chat.patchAction}
+          onActionPatch={(id, patch) => {
+            chat.patchAction(id, patch);
+            if (patch.status === 'CONFIRMED' && m.action?.id === id) void followCard(m.action.kind, patch.result, keyOf(m) ?? undefined);
+          }}
           onActionRefresh={(id) => chat.refreshActions(id)}
           onActionSwitch={talk.switchMode}
-          suggestions={isLast && !busy ? m.suggestions : undefined}
-          continueChip={isLast && !busy && m.role === 'assistant' && !m.talk && !m.guide && !m.action ? talk.continueChip() : null}
+          suggestions={chatLast && !busy ? m.suggestions : undefined}
+          continueChip={chatLast && !busy && !elsewhere && m.role === 'assistant' && !m.talk && !m.guide && !m.action ? talk.continueChip() : null}
           onGuidePick={(intent, said) => {
             if (intent.kind !== 'expand' && m.guide) chat.patchMessage(m.id, { chosen: [...(m.chosen ?? []), said] });
-            pick(intent, said);
+            pick(intent, said, keyOf(m));
           }}
           onMore={more}
           guideDisabled={busy}
           locked={locked}
           isSelected={(msg, chip) => !!msg.chosen?.includes(chip.label) || selected(msg, chip)}
           isLive={(intent) => !locked && live(intent)}
-          onGuideRetry={guide.retry}
+          onGuideRetry={(id, intent) => {
+            chat.setScope(keyOf(m));
+            guide.retry(id, intent);
+          }}
           editorFor={talk.editorFor}
         />
         {gMeta && m.role === 'assistant' && m.status === 'done' && (
@@ -643,7 +783,10 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
           </div>
         </div>
 
-        {view === 'chat' && chat.messages.length > 0 && (
+        {view === 'chat' && openGroup && (
+          <ShipmentChatHeader group={openGroup} onBack={back} onDocs={(r) => pick({ kind: 'docs', ...(r.id ? { id: r.id } : { q: r.number }) }, `Documents${r.number ? ` for ${r.number}` : ''}`)} />
+        )}
+        {view === 'chat' && !openGroup && chat.messages.length > 0 && (
           <div className="flex h-10 shrink-0 items-center justify-center gap-2 border-b border-line bg-white px-2.5">
             {mode === 'shipment' && searchOpen ? (
               <div className="flex h-7 min-w-0 flex-1 items-center gap-1 rounded-full border border-brand bg-white pl-2.5 pr-1 focus-within:outline focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-brand">
@@ -704,11 +847,15 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
                 <ConversationList conversations={chat.history} failed={chat.historyError} activeId={chat.conversationId} onLoad={chat.loadHistory} onOpen={openConversation} />
               </div>
             ) : mode === 'shipment' ? (
-              <ShipmentGroups groups={groups} q={groupQ} onQuery={(v) => (v ? setGroupQ(v) : closeSearch())} focus={groupFocus} onSeen={markSeen} renderMessage={(m, prev) => renderBubble(m, indexOf.get(baseId(m.id)) ?? 0, false, prev)} />
+              openGroup ? (
+                <ShipmentChatMessages group={openGroup} listRef={listRef} renderMessage={(m, prev) => renderBubble(m, indexOf.get(baseId(m.id)) ?? 0, false, prev)} />
+              ) : (
+                <ShipmentChatList groups={groups} q={groupQ} onOpen={openChat} leftKey={chats.leftKey} />
+              )
             ) : (
               <>
                 <ul ref={listRef} aria-live="polite" aria-label="Conversation" data-testid="assistant-messages" className="flex flex-col">
-                  {chat.messages.map((m, i) => renderBubble(m, i, true))}
+                  {timeline.map((m) => renderBubble(m, indexOf.get(m.id) ?? 0, true))}
                 </ul>
                 <div ref={endRef} />
               </>
@@ -727,21 +874,22 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
         </div>
 
         {/* Composer */}
-        {view === 'chat' && (
+        {view === 'chat' && (mode !== 'shipment' || openGroup) && (
           <div className="shrink-0 border-t border-line bg-white px-2.5 py-2">
             {voiceQueue.length > 0 && (
               <p role="status" data-testid="assistant-voice-queued" className={`mb-1.5 truncate rounded-lg bg-brand-tint px-3 py-1 ${TEXT.small} text-brand-dark`}>
-                Heard “{voiceQueue.join(' ')}”. Sending when the reply is ready.
+                Heard “{voiceQueue.map((v) => v.text).join(' ')}”. Sending when the reply is ready.
               </p>
             )}
             <Composer
-              placeholder={talk.placeholder()}
+              key={chatKey ?? 'timeline'}
+              placeholder={openGroup ? ((!elsewhere && talk.placeholder()) || chatPlaceholder(openGroup)) : talk.placeholder()}
               secondary
-              value={draft}
-              onChange={setDraft}
+              value={composerDraft}
+              onChange={setComposerDraft}
               streaming={chat.streaming}
               busy={guide.busy}
-              onSend={() => void submit(draft)}
+              onSend={() => void submit(composerDraft)}
               onStop={chat.stop}
               focusKey={focusKey}
               attachments={attach.items}

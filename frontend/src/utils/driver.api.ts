@@ -6,8 +6,8 @@ const base = (id: string) => `/driver/trips/${id}`;
 
 export const acknowledge = (id: string) => api(`${base(id)}/ack`, { method: 'POST' });
 
-export const sendEvent = (id: string, type: DriverEventType, eta?: string) =>
-  api(`${base(id)}/events`, { method: 'POST', json: { type, ...(eta ? { eta } : {}) } });
+export const sendEvent = (id: string, type: DriverEventType) =>
+  api(`${base(id)}/events`, { method: 'POST', json: { type } });
 
 export const markDelivered = (id: string, body: { goodQty: number; damagedQty: number; shortQty: number; remarks?: string; otp?: string }) =>
   api(`${base(id)}/delivered`, { method: 'POST', json: body });
@@ -21,7 +21,11 @@ export async function resendDeliveryCode(id: string) {
   return deliveryCodeStatus(id);
 }
 
-export const reportProblem = (id: string, body: { kind: ProblemKind; description: string }) =>
+/** `eta`: a new arrival time, with a delay only; its reason and the place are sent with it. */
+export const reportProblem = (
+  id: string,
+  body: { kind: ProblemKind; description: string; eta?: string; location?: string; reason?: { category: string; note: string } },
+) =>
   api(`${base(id)}/problem`, { method: 'POST', json: body });
 
 export function uploadPod(id: string, photo: File, remarks?: string) {

@@ -6,6 +6,9 @@ import { carrierState } from './load-state.mapper';
 import type { ExtrasMap } from './load.types';
 import type { CarrierTrip } from './load.service';
 
+/** This carrier can still take the load: its offer or quote is open and nobody has won or cancelled it. */
+const openFor = (t: CarrierTrip, quoteStatus?: string) => !t.carrierId && !t.cancelledAt && (quoteStatus === 'REQUESTED' || quoteStatus === 'QUOTED');
+
 export function summary(t: CarrierTrip, carrierId: string, extras?: ExtrasMap) {
   const q = t.quotes.find((x) => x.carrierId === carrierId);
   const state = carrierState(t, carrierId, extras?.get(t.id));
@@ -18,6 +21,8 @@ export function summary(t: CarrierTrip, carrierId: string, extras?: ExtrasMap) {
     destination: t.dropAddress?.city ?? t.lane?.destination ?? null,
     pickupDate: isoDate(t.pickupDate),
     reportingAt: t.reportingAt ? t.reportingAt.toISOString() : null,
+    // The shipper's delivery time: not money, but only for the carrier that has the load or an open offer or quote on it.
+    expectedDeliveryAt: t.promisedEta && (mine || openFor(t, q?.status)) ? t.promisedEta.toISOString() : null,
     material: t.material,
     // Invoice numbers, values and line weights are the shipper's: only the carrier that won the load sees them (LR, e-way bill).
     materials: toMaterialDtos(t.materials).map((m) => (mine ? m : { ...m, weightKg: null, invoice: null, tax: undefined })),

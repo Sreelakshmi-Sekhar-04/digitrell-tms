@@ -51,8 +51,7 @@ test.describe('WhatsApp bot removed (screens)', () => {
     const nav = page.getByRole('navigation', { name: 'Main', exact: true });
     await expect(nav.getByRole('link')).toHaveText(NAV.map((n) => (n === 'Approvals' ? /^Approvals/ : n))); // the badge count is part of the link text
     await expect(nav).not.toContainText(/whatsapp/i);
-    // My messages lives in the account menu.
-    await page.getByRole('button', { name: /^Account menu/ }).click();
+    await page.getByRole('button', { name: /^Account menu/ }).click(); // My messages lives in the account menu
     await expect(page.getByRole('link', { name: 'My messages' })).toBeVisible();
   });
 

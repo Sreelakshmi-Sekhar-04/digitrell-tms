@@ -1,3 +1,4 @@
+import { deliveryText, parseDeliveryAt } from './delivery-time';
 import { Validator } from '../../validation/validator';
 import { DAY_MS } from '../../constants/time.constants';
 import { istToday } from '../../utils/date.utils';
@@ -83,6 +84,11 @@ export function parseBookingEdit(body: Record<string, unknown>): BookingEdit {
     else if (d && Date.parse(d) - Date.parse(today) > MAX_DAYS_AHEAD * DAY_MS)
       v.fail('pickupDate', `Book at most ${MAX_DAYS_AHEAD} days ahead.`);
     else if (d) edit.pickupDate = d;
+  }
+  if (v.has('expectedDeliveryAt')) {
+    const raw = v.text('expectedDeliveryAt', 'the expected delivery time', { required: true });
+    const at = parseDeliveryAt(v, raw);
+    if (at) edit.expectedDeliveryAt = deliveryText(at);
   }
   if (v.has('weightTonnes')) {
     const w = Number(String(body.weightTonnes).replace(',', '.'));

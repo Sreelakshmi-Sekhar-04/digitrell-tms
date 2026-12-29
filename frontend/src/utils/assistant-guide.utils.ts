@@ -14,6 +14,8 @@ import type { TripDetail, TripListRes, TripSummary } from '@/types/trip.types';
 import type { Carrier, Lane } from '@/types/master.types';
 import type { SessionUser } from '@/types/auth.types';
 import { carrierPendingLabel, runCarrierIntent } from '@/utils/assistant-guide.carrier';
+import { shipperDocsStep } from '@/utils/assistant-docs.reply';
+import { shipperDocs } from '@/utils/assistant-docs.utils';
 
 /** Who the guided chat is for: the workspace picks the menu and steps, the user's roles pick the options. */
 export interface GuideEnv {
@@ -26,6 +28,9 @@ export interface GuideEnv {
  * scoping and role checks); nothing here is invented or hard-coded data. A step returns the reply to show.
  */
 export interface GuideReply {
+  /** The shipment this reply is about (the By shipment view groups it there). */
+  tripId?: string;
+  trip?: { number: string };
   content: string;
   guide?: GuideBlock;
   form?: AssistantForm;
@@ -149,10 +154,12 @@ async function shipmentDetail(id: string): Promise<GuideReply> {
   );
   add('Amount', trip.amount != null ? rupees(trip.amount) : null);
   add('Next step', trip.nextStep);
+  const nDocs = shipperDocs(trip).length;
   return {
     content: `Here's the latest on ${trip.number}.`,
     guide: {
       detail: { title: trip.number, status: trip.status, lines },
+      ...(nDocs ? { options: [{ label: 'Documents', hint: String(nDocs), intent: { kind: 'docs', id: trip.id } as GuideIntent }] } : {}),
       links: [{ label: 'Open shipment details', href: `/shipments/${encodeURIComponent(trip.id)}`, primary: true }],
       nav: [trackBack, MENU_NAV],
     },
@@ -282,6 +289,8 @@ const STATUS_WORD: Record<string, string> = {
   BLOCKED: 'Blocked',
   SUSPENDED: 'Suspended',
 };
+const statusWord = (c: Pick<Carrier, 'status' | 'joinState'>) =>
+  c.joinState === 'AWAITING_APPROVAL' ? 'Waiting for approval' : (STATUS_WORD[c.status] ?? c.status);
 
 async function carrierList(q?: string): Promise<GuideReply> {
   const { carriers } = await api<{ carriers: Carrier[] }>('/carriers');
@@ -309,7 +318,7 @@ async function carrierList(q?: string): Promise<GuideReply> {
         meta: [`${c.approvedLanes} lanes`, c.rateCard ? `Rate card ${c.rateCard.rates} rates` : 'No rate card'].join(
           ' · ',
         ),
-        badge: STATUS_WORD[c.status] ?? c.status,
+        badge: statusWord(c),
         intent: { kind: 'carrier', id: c.id },
       })),
       search: { placeholder: 'Carrier name or city', target: 'carrier' },
@@ -335,7 +344,7 @@ async function carrierDetail(id: string): Promise<GuideReply> {
   return {
     content: `Here are the details for ${c.name}.`,
     guide: {
-      detail: { title: c.name, badge: STATUS_WORD[c.status] ?? c.status, lines },
+      detail: { title: c.name, badge: statusWord(c), lines },
       options: [{ label: 'Book a shipment', intent: { kind: 'book' } }],
       links: [{ label: 'Open in Master data', href: '/masters?tab=carriers' }],
       nav: [back('Browse carriers', { kind: 'carrierList' }), MENU_NAV],
@@ -374,7 +383,11 @@ async function lanes(): Promise<GuideReply> {
 }
 
 async function lane(id: string): Promise<GuideReply> {
-  const { lanes: all } = await api<{ lanes: Lane[] }>('/lanes');
+  // The carrier list says whether one that hasn't joined is still waiting for approval (lanes only have a status).
+  const [{ lanes: all }, { carriers: mine }] = await Promise.all([
+    api<{ lanes: Lane[] }>('/lanes'),
+    api<{ carriers: Carrier[] }>('/carriers'),
+  ]);
   const l = all.find((x) => x.id === id);
   if (!l)
     return { content: 'That route is not there any more. Would you like to see the others?', guide: { options: [{ label: 'See routes', intent: { kind: 'lanes' } }], nav: [MENU_NAV] } };
@@ -386,7 +399,7 @@ async function lane(id: string): Promise<GuideReply> {
       records: l.carriers.map((c) => ({
         id: c.id,
         title: c.name,
-        badge: STATUS_WORD[c.status] ?? c.status,
+        badge: statusWord(mine.find((x) => x.id === c.id) ?? c),
         intent: { kind: 'carrier', id: c.id },
       })),
       options: [{ label: 'Book a shipment', intent: { kind: 'book' } }],
@@ -425,6 +438,8 @@ export async function runGuideIntent(intent: GuideIntent, env?: GuideEnv): Promi
       return search(intent.q);
     case 'shipment':
       return shipmentDetail(intent.id);
+    case 'docs':
+      return shipperDocsStep(intent);
     case 'shipments':
       return shipmentsMenu();
     case 'shipmentList': {

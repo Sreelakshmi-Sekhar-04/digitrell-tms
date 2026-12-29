@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { istDate } from '@/utils/date.utils';
+import { istDate, istLocal } from '@/utils/date.utils';
 import { tripRequest } from '@/utils/trip.utils';
 import { Button } from '@/components/ui/Button';
 import { Drawer } from '@/components/ui/Drawer';
@@ -25,12 +25,20 @@ export function EditBookingDrawer({
     receiverContact: trip.receiverContact ?? '',
     reference: trip.reference ?? '',
     notes: trip.notes ?? '',
+    /** '' = not changed here: it then moves with the pickup date. */
+    expectedDeliveryAt: '',
   };
   const [form, setForm] = useState(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const dateChanged = form.pickupDate !== initial.pickupDate;
+  const saved = trip.expectedDeliveryAt ? istLocal(trip.expectedDeliveryAt) : '';
+  // What will be saved when the field is left alone: the current time, moved by as many days as the pickup.
+  const moved =
+    saved && dateChanged && form.pickupDate && initial.pickupDate
+      ? new Date(Date.parse(`${saved}Z`) + Date.parse(form.pickupDate) - Date.parse(initial.pickupDate)).toISOString().slice(0, 16)
+      : saved;
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => {
     setForm((f) => ({ ...f, [k]: v }));
     setErrors((e) => ({ ...e, [k]: '' }));
@@ -46,6 +54,7 @@ export function EditBookingDrawer({
       reference: form.reference || null,
       notes: form.notes || null,
     };
+    if (form.expectedDeliveryAt) body.expectedDeliveryAt = form.expectedDeliveryAt;
     if (trip.edit.load)
       Object.assign(body, {
         pickupDate: form.pickupDate,
@@ -119,6 +128,21 @@ export function EditBookingDrawer({
           error={errors.weightTonnes}
         />
       </div>
+      <TextField
+        label="Expected delivery"
+        type="datetime-local"
+        disabled={!!trip.delivery}
+        value={form.expectedDeliveryAt || moved}
+        onChange={(e) => set('expectedDeliveryAt', e.target.value)}
+        error={errors.expectedDeliveryAt}
+        help={
+          trip.delivery
+            ? 'Delivered: this time is fixed.'
+            : dateChanged && !form.expectedDeliveryAt
+              ? 'Moves with the pickup date. The carrier is told.'
+              : 'The carrier is told when you change it.'
+        }
+      />
       <MaterialsField
         materials={form.materials}
         oversized={form.oversized}

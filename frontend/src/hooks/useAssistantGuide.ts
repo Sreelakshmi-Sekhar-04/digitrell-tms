@@ -13,6 +13,7 @@ import {
 } from '@/utils/assistant-guide.utils';
 import { actionArgs } from '@/utils/assistant-guide.carrier';
 import { toChatError } from '@/utils/assistant.utils';
+import { runAsChat } from '@/lib/dataSync';
 import type {
   AssistantAction,
   AssistantForm,
@@ -93,19 +94,23 @@ const pending = (label: string): ChatMessage => ({
 export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
   // Busy belongs to one conversation: New chat or opening another chat ends it at once, whatever is still loading.
   // The ref closes the gap between two clicks in the same tick (state is stale until the next render).
-  const [busyEpoch, setBusyEpoch] = useState<number | null>(null);
-  const busyRef = useRef<number | null>(null);
+  type Running = { epoch: number; dropped: () => boolean };
+  const [running, setRunning] = useState<Running | null>(null);
+  const busyRef = useRef<Running | null>(null);
   const { epochRef } = chat;
-  const busy = busyEpoch === chat.epoch;
+  const busy = !!running && running.epoch === chat.epoch && !running.dropped();
   const begin = useCallback(() => {
-    if (busyRef.current === epochRef.current) return null;
-    busyRef.current = epochRef.current;
-    setBusyEpoch(epochRef.current);
+    const now = busyRef.current;
+    if (now && now.epoch === epochRef.current && !now.dropped()) return null;
+    busyRef.current = { epoch: epochRef.current, dropped: chat.ticket() };
+    setRunning(busyRef.current);
     return epochRef.current;
-  }, [epochRef]);
-  const end = useCallback((mine: number) => {
-    if (busyRef.current === mine) busyRef.current = null;
-    setBusyEpoch((b) => (b === mine ? null : b));
+  }, [epochRef, chat.ticket]);
+  /** A dropped step ends nothing: the step running now is not its own. */
+  const end = useCallback((mine: number, dropped?: () => boolean) => {
+    if (dropped?.()) return;
+    if (busyRef.current?.epoch === mine) busyRef.current = null;
+    setRunning((r) => (r?.epoch === mine ? null : r));
   }, []);
 
   /**
@@ -120,6 +125,8 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
       const nav: GuideOption[] = number
         ? [{ label: `← ${number}`, intent: { kind: 'cSearch', q: number } }, again]
         : [again];
+      const askedIn = chat.genRef.current;
+      const dropped = chat.ticket();
       try {
         const r = await api<GuidedActionRes>('/assistant/guide/action', {
           method: 'POST',
@@ -129,10 +136,22 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
             said,
             ...(attachmentIds.length ? { attachmentIds } : {}),
             ...(chat.conversationId ? { conversationId: chat.conversationId } : {}),
+            ...chat.scopeBody(),
           },
         });
-        if (epochRef.current !== mine) return { kind: 'stale' }; // New chat or another chat was opened meanwhile
-        chat.adoptConversation(r.conversationId);
+        if (epochRef.current !== mine || dropped()) return { kind: 'stale' }; // New chat or another chat was opened meanwhile
+        chat.adoptConversation(r.conversationId, askedIn);
+        // A late arrival time: the server's text is written for the model, and its fields are named as the API's.
+        if (action.kind === 'ADD_TRIP_EVENT' && !r.action && r.fields) {
+          const { category, note, reasonCategory, ...rest } = r.fields;
+          const late = (category ?? reasonCategory) && 'That is later than planned.';
+          if (late || note) {
+            const fields: Record<string, string> = { ...(late ? { reasonCategory: late } : {}), ...(note ? { reasonNote: note } : {}), ...rest };
+            const error = late ? 'Nothing is sent yet.' : note!;
+            chat.patchMessage(replyId, { status: 'done', pendingLabel: undefined, content: error, guide: { nav } });
+            return { kind: 'refused', fields, error };
+          }
+        }
         const detail = r.fields ? Object.values(r.fields).filter((m) => !r.error?.includes(m)) : [];
         chat.patchMessage(replyId, {
           status: 'done',
@@ -143,7 +162,7 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
         });
         return r.action ? { kind: 'card' } : { kind: 'refused', fields: r.fields ?? {}, error: r.error ?? r.reply };
       } catch (e) {
-        if (epochRef.current !== mine) return { kind: 'stale' };
+        if (epochRef.current !== mine || dropped()) return { kind: 'stale' };
         const message =
           e instanceof ApiError && e.status < 500 && e.body.message ? e.body.message : toChatError(e).message;
         chat.patchMessage(replyId, {
@@ -160,22 +179,26 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
 
   const fill = useCallback(
     async (replyId: string, intent: GuideIntent, mine: number) => {
+      const dropped = chat.ticket();
       try {
         if (intent.kind === 'cPrepare') {
           await prepareAction(replyId, intent.action, intent.label, mine);
           return;
         }
-        const r = await runGuideIntent(intent, env);
-        if (epochRef.current !== mine) return; // another chat is open now
+        const r = await runAsChat(() => runGuideIntent(intent, env));
+        if (epochRef.current !== mine || dropped()) return; // another chat is open now
         chat.patchMessage(replyId, {
           status: 'done',
           content: r.content,
           guide: r.guide,
           form: r.form,
+          ...(r.tripId ? { tripId: r.tripId, trip: r.trip } : {}),
           pendingLabel: undefined,
+          // The assign step waits for its own answer: a tap on another message must not switch it off.
+          ...(r.guide?.options?.some((o) => o.intent.kind === 'nAssign') ? { keepLive: true } : {}),
         });
       } catch (e) {
-        if (epochRef.current !== mine) return;
+        if (epochRef.current !== mine || dropped()) return;
         const err = toChatError(e);
         chat.patchMessage(replyId, {
           status: 'error',
@@ -188,7 +211,7 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
           },
         });
       } finally {
-        end(mine);
+        end(mine, dropped);
       }
     },
     [chat, env, prepareAction, epochRef, end],
@@ -238,13 +261,15 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
       if (opts.replaceId)
         chat.patchMessage(opts.replaceId, { status: 'streaming', pendingLabel: 'Updating your booking…', content: '', action: undefined, hidden: false });
       else chat.appendLocal([reply as ChatMessage]);
+      const askedIn = chat.genRef.current;
+      const dropped = chat.ticket();
       try {
         const r = await api<GuidedBookingRes>('/assistant/guide/booking', {
           method: 'POST',
-          json: { values: sent, ...(chat.conversationId ? { conversationId: chat.conversationId } : {}) },
+          json: { values: sent, ...(chat.conversationId ? { conversationId: chat.conversationId } : {}), ...chat.scopeBody() },
         });
-        if (epochRef.current !== mine) return { kind: 'stale' }; // New chat or another chat was opened meanwhile
-        chat.adoptConversation(r.conversationId);
+        if (epochRef.current !== mine || dropped()) return { kind: 'stale' }; // New chat or another chat was opened meanwhile
+        chat.adoptConversation(r.conversationId, askedIn);
         if (r.action) {
           chat.patchMessage(reply.id, { status: 'done', pendingLabel: undefined, content: [opts.lead, r.reply].filter(Boolean).join(' '), action: r.action, changeIntent: change });
           return { kind: 'card' };
@@ -256,7 +281,7 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
         chat.patchMessage(reply.id, { status: 'done', pendingLabel: undefined, content: r.reply });
         return { kind: 'refused', fields: r.fields ?? {}, error: r.error ?? r.reply };
       } catch (e) {
-        if (epochRef.current !== mine) return { kind: 'stale' };
+        if (epochRef.current !== mine || dropped()) return { kind: 'stale' };
         if (missingRoute(e)) {
           // The API has no guided booking route (older server): the assistant or the page can still book.
           chat.patchMessage(reply.id, { status: 'done', pendingLabel: undefined, content: BOOK_FALLBACK.content, guide: BOOK_FALLBACK.guide });
@@ -279,17 +304,19 @@ export function useAssistantGuide(chat: Chat, env?: GuideEnv) {
   /** The one-step booking's answers prepared by the server, which suggests the rest. Shows nothing itself; nothing is booked yet. */
   const quickBooking = useCallback(
     async (values: Record<string, string>, mine: number, autoFilled: string[] = []): Promise<QuickResult> => {
+      const askedIn = chat.genRef.current;
+      const dropped = chat.ticket();
       try {
         const r = await api<GuidedBookingRes>('/assistant/guide/booking', {
           method: 'POST',
-          json: { quick: true, values, ...(autoFilled.length ? { autoFilled } : {}), ...(chat.conversationId ? { conversationId: chat.conversationId } : {}) },
+          json: { quick: true, values, ...(autoFilled.length ? { autoFilled } : {}), ...(chat.conversationId ? { conversationId: chat.conversationId } : {}), ...chat.scopeBody() },
         });
-        if (epochRef.current !== mine) return { kind: 'stale' };
-        chat.adoptConversation(r.conversationId);
+        if (epochRef.current !== mine || dropped()) return { kind: 'stale' };
+        chat.adoptConversation(r.conversationId, askedIn);
         if (r.action) return { kind: 'card', action: r.action, reply: r.reply, values: r.values ?? values, suggested: r.suggested ?? [] };
         return { kind: 'refused', fields: r.fields ?? {}, error: r.error ?? r.reply, ...(r.freeDays ? { freeDays: r.freeDays } : {}) };
       } catch (e) {
-        if (epochRef.current !== mine) return { kind: 'stale' };
+        if (epochRef.current !== mine || dropped()) return { kind: 'stale' };
         const known = e instanceof ApiError && e.status < 500;
         return { kind: 'refused', fields: (known && e.body.fields) || {}, error: known && e.body.message ? e.body.message : toChatError(e).message };
       }

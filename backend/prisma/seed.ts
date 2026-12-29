@@ -13,6 +13,10 @@
  *   inactive@kaveri.test      / Carrier@123   Deactivated carrier user — login must fail
  *   arjun@northstar.test      / Carrier@123   Owner, NorthStar Logistics (a second carrier, for data-isolation tests)
  *
+ * DigitRell staff (platform admin at /admin, separate logins; docs/admin):
+ *   admin@digitrell.test      / Platform@1234 Platform admin (can change customer accounts)
+ *   support@digitrell.test    / Platform@1234 Support (read-only)
+ *
  * Carrier sample data (Kaveri): 5 trucks (one expiring, one blocked), 3 drivers (one blocked), 4 rate cards
  * (one expired), company profile and LR series KR from 482.
  */
@@ -22,6 +26,7 @@ import { hashPassword } from '../src/lib/password';
 import { DEFAULT_AUTONOMY } from '../src/modules/policies/policy.constants';
 import { DEFAULT_CARRIER_AUTONOMY } from '../src/constants/carrier.constants';
 import { seedVehicleMasters } from './master-data';
+import { seedStaff } from './seed-staff';
 
 const prisma = new PrismaClient();
 
@@ -567,6 +572,8 @@ async function main() {
     });
   }
 
+  // DigitRell staff: dev only, create-only (see seed-staff.ts).
+  await seedStaff(prisma);
   // Intrastate e-way bill limits above the Rs 50,000 default.
   for (const [stateCode, stateName] of [['27', 'Maharashtra'], ['07', 'Delhi']]) {
     await prisma.ewbStateLimit.upsert({

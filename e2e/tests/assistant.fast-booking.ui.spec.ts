@@ -756,4 +756,153 @@ test.describe('Fast booking: typed answers go in the composer, which says what t
     expect(await warn.evaluate((e) => getComputedStyle(e).color)).toBe('rgb(180, 83, 9)');
     await shot(page, '27-card-carrier-warning');
   });
+  test('the sentence above the card matches the carrier list below it', async ({ page, request }) => {
+    await pastContractShipment(request);
+    await startBooking(page);
+    await chooseRoute(page);
+    await asked(page, MATERIAL_Q);
+    await typeIn(page, 'Steel parts');
+    await typeIn(page, '9 tonnes');
+    await lastReply(page).getByTestId('assistant-picker-ok').click();
+    await expect(summary(page)).toBeVisible();
+    const n = await summary(page).getByTestId('assistant-carrier-option').count();
+    const lead = lastReply(page);
+    await expect(lead).toContainText("I'll ask 1 carrier");
+    // More than one carrier to choose from: the sentence says how many are free, the same number as the list.
+    if (n > 1) await expect(lead).toContainText(`${n} carriers are free that day: choose one below`);
+    else await expect(lead).not.toContainText('are free that day');
+  });
+});
+
+test.describe('Fast booking: Confirm books once, failures and the carriers asked', () => {
+  const CONFIRM = '**/api/assistant/actions/*/confirm';
+
+  /** Anita's trips, all days. The suite runs one test at a time, so a difference is what this chat booked. */
+  async function tripCount(request: import('@playwright/test').APIRequestContext) {
+    const anita = await asUser(request, USERS.shipperHead);
+    return ((await (await anita.get('/trips?days=0')).json()) as { total: number }).total;
+  }
+  /** The five answers up to the card, on the seed lane with three contract carriers. */
+  async function toCard(page: Page) {
+    await startBooking(page);
+    await chooseRoute(page);
+    await answerRest(page, { material: `Steel parts ${uniq()}`, weight: '9 tonnes' });
+    await expect(summary(page)).toHaveAttribute('data-status', 'PENDING');
+  }
+  const confirmButton = (page: Page) => summary(page).getByTestId('assistant-action-confirm');
+
+  test.describe('on purpose failures', () => {
+    // The browser logs the failures this block makes as console errors.
+    test.use({ allowedConsole: /status of 500|net::ERR|Failed to load resource/ });
+
+    test('Confirm fails with a 500: it is said, nothing is booked, and Try again books exactly once', async ({ page, request }) => {
+      let calls = 0;
+      await page.route(CONFIRM, async (route) => {
+        calls += 1;
+        if (calls === 1) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'Something broke' }) });
+        return route.continue();
+      });
+      const before = await tripCount(request);
+      await toCard(page);
+      expect(await tripCount(request)).toBe(before); // nothing exists before Confirm
+      await confirmButton(page).click();
+      const alert = summary(page).getByTestId('assistant-action-error');
+      await expect(alert).toContainText("That didn't go through. Please try once more.");
+      await expect(summary(page)).toHaveAttribute('data-status', 'PENDING');
+      expect(await tripCount(request)).toBe(before);
+      await alert.getByRole('button', { name: 'Try again' }).click();
+      await expect(summary(page)).toHaveAttribute('data-status', 'CONFIRMED');
+      expect(calls).toBe(2);
+      expect(await tripCount(request)).toBe(before + 1);
+    });
+
+    test('the answer is lost after the server booked: Try again shows that booking, and there is one', async ({ page, request }) => {
+      let calls = 0;
+      await page.route(CONFIRM, async (route) => {
+        calls += 1;
+        if (calls === 1) {
+          await route.fetch(); // the server books it ...
+          return route.abort('failed'); // ... but the answer never reaches the browser
+        }
+        return route.continue();
+      });
+      const before = await tripCount(request);
+      await toCard(page);
+      await confirmButton(page).click();
+      const alert = summary(page).getByTestId('assistant-action-error');
+      await expect(alert).toBeVisible();
+      expect(await tripCount(request)).toBe(before + 1);
+      await alert.getByRole('button', { name: 'Try again' }).click();
+      await expect(summary(page)).toHaveAttribute('data-status', 'CONFIRMED');
+      await expect(summary(page).getByTestId('assistant-action-result')).toContainText(/SH-\d+/);
+      const number = /SH-\d+/.exec((await summary(page).getByTestId('assistant-action-result').textContent()) ?? '')![0];
+      expect((await tripOf(request, number)).number).toBe(number);
+      expect(await tripCount(request)).toBe(before + 1);
+      expect(calls).toBe(2);
+    });
+
+    test('preparing the card fails: the answers are kept and Try again prepares it without asking them again', async ({ page, request }) => {
+      let calls = 0;
+      await page.route('**/api/assistant/guide/booking', async (route) => {
+        calls += 1;
+        if (calls === 1) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'Down for a moment' }) });
+        return route.continue();
+      });
+      const before = await tripCount(request);
+      await startBooking(page);
+      await chooseRoute(page);
+      await answerRest(page, { material: 'Cotton bales', weight: '9 tonnes' });
+      await asked(page, 'Shall I try again?');
+      await expect(page.getByTestId('assistant-action-card')).toHaveCount(0);
+      expect(await tripCount(request)).toBe(before);
+      await choose(page, 'Try again');
+      await expect(line(page, 'Material')).toContainText('Cotton bales');
+      await expect(line(page, 'Weight')).toContainText('9 t');
+      expect(calls).toBe(2);
+      for (const q of ['Pickup from?', 'Drop to?', 'Pickup time?']) await expect(replies(page).filter({ hasText: q })).toHaveCount(1);
+    });
+  });
+
+  test('a double click on Confirm books once', async ({ page, request }) => {
+    let calls = 0;
+    await page.route(CONFIRM, async (route) => {
+      calls += 1;
+      await route.continue();
+    });
+    const before = await tripCount(request);
+    await toCard(page);
+    await confirmButton(page).dblclick();
+    await expect(summary(page)).toHaveAttribute('data-status', 'CONFIRMED');
+    expect(calls).toBe(1);
+    expect(await tripCount(request)).toBe(before + 1);
+  });
+
+  /** Confirms, then says which of the two carrier companies with a login can open the shipment. */
+  async function askedCarriers(page: Page, request: import('@playwright/test').APIRequestContext) {
+    const number = await confirm(page);
+    const anita = await asUser(request, USERS.shipperHead);
+    const list = (await (await anita.get(`/trips?q=${number}`)).json()) as { trips: { id: string; number: string }[] };
+    const id = list.trips.find((t) => t.number === number)!.id;
+    const status = async (user: typeof USERS.carrier) => (await (await asUser(request, user)).get(`/carrier/loads/${id}`)).status();
+    return { kaveri: await status(USERS.carrier), northstar: await status(USERS.otherCarrier) };
+  }
+  const box = (page: Page, name: string) => carriers(page).getByTestId('assistant-carrier-option').filter({ hasText: name }).locator('input');
+
+  test('Contract: the offer goes to the one carrier picked on the card, and to no other', async ({ page, request }) => {
+    await toCard(page);
+    await expect(box(page, 'Kaveri Roadlines')).not.toBeChecked(); // not the one offered by default
+    await box(page, 'Kaveri Roadlines').check();
+    await expect(carriers(page).locator('input:checked')).toHaveCount(1);
+    expect(await askedCarriers(page, request)).toEqual({ kaveri: 200, northstar: 404 });
+  });
+
+  test('Broadcast: a carrier unticked on the card is not asked; the ticked ones are', async ({ page, request }) => {
+    await toCard(page);
+    await summary(page).getByTestId('assistant-switch').click();
+    await expect(line(page, 'Carrier search')).toContainText(/Broadcast/);
+    await expect(box(page, 'NorthStar')).toBeChecked();
+    await box(page, 'NorthStar').uncheck();
+    await expect(box(page, 'Kaveri Roadlines')).toBeChecked();
+    expect(await askedCarriers(page, request)).toEqual({ kaveri: 200, northstar: 404 });
+  });
 });

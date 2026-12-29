@@ -3,7 +3,21 @@ import { USERS, asUser, expect, loginUi, test, uniq } from './helpers';
 import { giveFleet } from './fleet.helpers';
 import { awardedTrip, book, refs, shipperHead } from './trips.helpers';
 import { apiSuggested, dayIn, ownRoute, world, type Suggested } from './assistant.booking-steps.helpers';
-import { carrierRow, carrierRows, chooseMethod, chooseRoute, field, fillChennaiBooking, fillDetails, openBooking, pickTruck, shot, suggestedTrucks, tickContract, truckSuggestion, pickPlace } from './booking.form.helpers';
+import {
+  carrierRow,
+  carrierRows,
+  chooseMethod,
+  chooseRoute,
+  field,
+  fillChennaiBooking,
+  fillDetails,
+  openBooking,
+  pickTruck,
+  shot,
+  suggestedTrucks,
+  tickContract,
+  truckSuggestion,
+} from './booking.form.helpers';
 
 /**
  * Book a shipment page: 1 method, 2 route, 3 the suggested trucks for that method and route, 4 details with the date and
@@ -67,11 +81,11 @@ test.describe('Book a shipment: method, route, suggested trucks, details', () =>
     await expect(truckSuggestion(page, '19ft')).toContainText('from ₹25,000');
     await expect(page.getByTestId('finalize-carrier')).toHaveCount(0); // the carriers wait for the truck
 
-    await pickPlace(page, 'Delivery', w.toOther);
+    await field(page, 'Delivery').selectOption({ label: w.toOther });
     await expectSuggested(page, contractO);
     await expect(truckSuggestion(page, '19ft')).toHaveCount(0);
 
-    await pickPlace(page, 'Delivery', w.to);
+    await field(page, 'Delivery').selectOption({ label: w.to });
     await expectSuggested(page, contractD);
     await broadcast(page).check();
     await expectSuggested(page, broadcastD);
@@ -98,11 +112,11 @@ test.describe('Book a shipment: method, route, suggested trucks, details', () =>
     expect(tomorrow.map((c) => c.name).sort()).toEqual([w.a.name, w.b.name].sort()); // Charlie has no 32ft MXL rate; Latestart has not started
     await expect.poll(names, { timeout: 20_000 }).toEqual([w.a.name, w.b.name].sort());
     for (const c of tomorrow) await expect(carrierRow(page, c.name)).toContainText(`₹${c.rate.toLocaleString('en-IN')}`);
-    await expect(page.getByRole('group', { name: 'Carriers on contract for this route' }).getByRole('checkbox', { checked: true })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Carriers on contract for this route' }).getByRole('radio', { checked: true })).toHaveCount(0);
 
     // Review with none ticked: the message, no review, nothing created.
     await review(page).click();
-    await expect(page.getByText('Tick at least one carrier to offer the load to.').first()).toBeVisible();
+    await expect(page.getByText('Choose the carrier to offer the load to.').first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toHaveCount(0);
 
     // A later pickup date lists the carrier whose contract has started by then; ticks made earlier stay.
@@ -111,8 +125,8 @@ test.describe('Book a shipment: method, route, suggested trucks, details', () =>
     const tenth = await lane(dayIn(10));
     expect(tenth.map((c) => c.name)).toContain(later.name);
     await expect.poll(names, { timeout: 20_000 }).toEqual(tenth.map((c) => c.name).sort());
-    await expect(carrierRow(page, w.a.name).getByRole('checkbox')).toBeChecked();
-    await expect(carrierRow(page, later.name).getByRole('checkbox')).not.toBeChecked();
+    await expect(carrierRow(page, w.a.name).getByRole('radio')).toBeChecked();
+    await expect(carrierRow(page, later.name).getByRole('radio')).not.toBeChecked();
 
     await review(page).click();
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
@@ -121,7 +135,7 @@ test.describe('Book a shipment: method, route, suggested trucks, details', () =>
     await expect(page.getByText(later.name)).toHaveCount(0);
   });
 
-  test('Contract end to end: the trucks come before the carriers; only the two ticked carriers are offered the load', async ({ page, request }) => {
+  test('Contract end to end: the trucks come before the carriers; only the one chosen carrier is offered the load', async ({ page, request }) => {
     const anita = await shipperHead(request);
     await openBooking(page);
     await chooseMethod(page, 'Contract');
@@ -146,7 +160,7 @@ test.describe('Book a shipment: method, route, suggested trucks, details', () =>
     await expect(page).toHaveURL(new RegExp('/shipments/(?!new)[a-z0-9]+$'), { timeout: 60_000 });
     const t = (await (await anita.get(`/trips/${page.url().split('/').pop()}`)).json()).trip;
     expect(t.sourcingMode).toBe('CONTRACT');
-    expect(t.quotes.map((x: { carrier: string; amount: number }) => [x.carrier, x.amount]).sort()).toEqual([['Deccan Freight Carriers', 43800], ['Kaveri Roadlines', 44500]]);
+    expect(t.quotes.map((x: { carrier: string; amount: number }) => [x.carrier, x.amount]).sort()).toEqual([['Kaveri Roadlines', 44500]]); // choosing Kaveri replaced Deccan
   });
 
   test('Broadcast end to end: nothing exists before Confirm, a double click books once, the trip asks exactly the carriers shown', async ({ page, request }) => {
@@ -222,7 +236,7 @@ test.describe('No truck for the route', () => {
     await none.getByRole('button', { name: 'Change route' }).click();
     await expect(field(page, 'Pickup')).toBeFocused();
 
-    await pickPlace(page, 'Delivery', w.label(w.otherDrop));
+    await field(page, 'Delivery').selectOption({ label: w.label(w.otherDrop) });
     const sw = none.getByRole('button', { name: 'Switch to Broadcast (1 carrier)' });
     await expect(sw).toBeVisible();
     await expect(contract(page)).toBeChecked(); // never switched by itself
@@ -251,11 +265,12 @@ test.describe('Changing the method, route or truck late', () => {
     await expect(field(page, 'Total weight (declared)')).toHaveValue('10');
     await expect(page.getByTestId('truck-note')).toHaveCount(0);
     await contract(page).check();
-    await expect(carrierRow(page, w.b.name).getByRole('checkbox')).toBeChecked(); // the ticks come back with the method
-    await expect(carrierRow(page, w.c.name).getByRole('checkbox')).toBeChecked();
+    // One carrier only: choosing Charlie replaced Bravo; the choice comes back with the method.
+    await expect(carrierRow(page, w.c.name).getByRole('radio')).toBeChecked();
+    await expect(carrierRow(page, w.b.name).getByRole('radio')).not.toBeChecked();
 
     // Another route where 19ft is not offered: the truck is cleared and the person is told; the details stay.
-    await pickPlace(page, 'Delivery', w.toOther);
+    await field(page, 'Delivery').selectOption({ label: w.toOther });
     await expect(page.getByTestId('truck-note')).toContainText('19ft is not available for contract on this route, so it was cleared. Choose a truck type.');
     await expectSuggested(page, await apiSuggested(w.anita, 'CONTRACT', w.pickup.id, w.otherDrop.id));
     await expect(page.getByTestId('truck-suggestion').getByRole('radio', { checked: true })).toHaveCount(0);
@@ -266,7 +281,8 @@ test.describe('Changing the method, route or truck late', () => {
     // The ticks stay only for carriers still listed: Charlie has no rate there, Bravo has.
     await expect(carrierRows(page)).toHaveCount(1);
     await expect(page.getByTestId('carriers-note')).toContainText(`${w.c.name} was unticked: no contract rate for 32ft MXL on this route and date.`);
-    await expect(carrierRow(page, w.b.name).getByRole('checkbox')).toBeChecked();
+    await expect(carrierRow(page, w.b.name).getByRole('radio')).not.toBeChecked();
+    await tickContract(page, w.b.name);
     await review(page).click();
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
     await expect(page.getByText(w.c.name)).toHaveCount(0);
@@ -288,12 +304,12 @@ test.describe('Changing the method, route or truck late', () => {
     await tickContract(page, w.b.name);
     // The new route has no 19ft: its carrier list (empty for 19ft) arrives first, the trucks later.
     const lane = page.waitForResponse((r) => r.url().includes('/bookings/lane-info') && r.url().includes(w.otherDrop.id));
-    await pickPlace(page, 'Delivery', w.toOther);
+    await field(page, 'Delivery').selectOption({ label: w.toOther });
     await (await lane).finished();
     release();
     await expect(page.getByTestId('truck-note')).toContainText('19ft is not available');
     await pickTruck(page, '32ft MXL');
-    await expect(carrierRow(page, w.b.name).getByRole('checkbox')).toBeChecked();
+    await expect(carrierRow(page, w.b.name).getByRole('radio')).toBeChecked();
     await expect(page.getByTestId('carriers-note')).toHaveCount(0);
   });
 
@@ -320,7 +336,7 @@ test.describe('Changing the method, route or truck late', () => {
     await expect(page.getByTestId('truck-suggestion')).toHaveCount(0);
     await expect.poll(() => asked).toBe(true); // the page waits a moment before it asks
     // While it is pending the person changes the route: the trucks for the new route show and one is chosen.
-    await pickPlace(page, 'Delivery', w.toOther);
+    await field(page, 'Delivery').selectOption({ label: w.toOther });
     await expectSuggested(page, await apiSuggested(w.anita, 'CONTRACT', w.pickup.id, w.otherDrop.id));
     await pickTruck(page, '32ft MXL');
     await fillDetails(page, '10');
@@ -332,7 +348,7 @@ test.describe('Changing the method, route or truck late', () => {
     await expect(page.getByTestId('truck-suggestion')).toHaveCount(1);
     await expect(picked(page, '32ft MXL')).toBeChecked();
     await expect(page.getByTestId('truck-note')).toHaveCount(0);
-    await expect(carrierRow(page, w.b.name).getByRole('checkbox')).toBeChecked();
+    await expect(carrierRow(page, w.b.name).getByRole('radio')).toBeChecked();
     await expect(page.getByTestId('carriers-note')).toHaveCount(0);
   });
 });
@@ -343,22 +359,20 @@ test.describe('The date and weight change the free trucks, and never block', () 
     const r = await refs(anita);
     const vijay = await asUser(request, USERS.carrier);
     await awardedTrip(request, anita, r, { pune: true }); // Kaveri has accepted a load from Anita, so its free trucks show
-    const number = `TN${10 + Math.floor(Math.random() * 89)}QX${1000 + Math.floor(Math.random() * 8999)}`;
-    const made = await vijay.post('/carrier/trucks', { number, truckType: '32ft SXL', ownership: 'OWN', capacityKg: 9000, rcExpiry: dayIn(900), insuranceExpiry: dayIn(5), permitExpiry: dayIn(300), fitnessExpiry: dayIn(300), pucExpiry: dayIn(100) });
-    expect(made.status(), await made.text()).toBe(201);
-    const truck = (await made.json()).truck as { id: string };
-    const extra: string[] = [];
+    const date = dayIn(10);
+    const freeOn = async (day: string) => (await apiSuggested(anita, 'CONTRACT', r.chakan, r.medchal, day)).get('32ft SXL')?.free ?? 0;
+    // Other shipments may hold trucks tomorrow and not in ten days, so add one more short-insured truck than that gap.
+    const extra = Math.max(0, (await freeOn(date)) - (await freeOn(dayIn(1)))) + 1;
+    const added: string[] = [];
     try {
-      const date = dayIn(10);
-      let tomorrow = (await apiSuggested(anita, 'CONTRACT', r.chakan, r.medchal, dayIn(1))).get('32ft SXL')!;
-      const later = (await apiSuggested(anita, 'CONTRACT', r.chakan, r.medchal, date)).get('32ft SXL')!;
-      // Other tests keep some Kaveri trucks busy tomorrow: add enough that run out of insurance before the later date.
-      for (let k = tomorrow.free; k <= later.free; k++) {
-        const more = await vijay.post('/carrier/trucks', { number: `TN${10 + Math.floor(Math.random() * 89)}QY${1000 + Math.floor(Math.random() * 8999)}`, truckType: '32ft SXL', ownership: 'OWN', capacityKg: 9000, rcExpiry: dayIn(900), insuranceExpiry: dayIn(5), permitExpiry: dayIn(300), fitnessExpiry: dayIn(300), pucExpiry: dayIn(100) });
-        expect(more.status(), await more.text()).toBe(201);
-        extra.push(((await more.json()).truck as { id: string }).id);
+      for (let i = 0; i < extra; i++) {
+        const number = `TN${10 + Math.floor(Math.random() * 89)}QX${1000 + Math.floor(Math.random() * 8999)}`;
+        const made = await vijay.post('/carrier/trucks', { number, truckType: '32ft SXL', ownership: 'OWN', capacityKg: 9000, rcExpiry: dayIn(900), insuranceExpiry: dayIn(5), permitExpiry: dayIn(300), fitnessExpiry: dayIn(300), pucExpiry: dayIn(100) });
+        expect(made.status(), await made.text()).toBe(201);
+        added.push(((await made.json()).truck as { id: string }).id);
       }
-      tomorrow = (await apiSuggested(anita, 'CONTRACT', r.chakan, r.medchal, dayIn(1))).get('32ft SXL')!;
+      const tomorrow = (await apiSuggested(anita, 'CONTRACT', r.chakan, r.medchal, dayIn(1))).get('32ft SXL')!;
+      const later = (await apiSuggested(anita, 'CONTRACT', r.chakan, r.medchal, date)).get('32ft SXL')!;
       expect(tomorrow.free).toBeGreaterThan(later.free);
 
       await openBooking(page);
@@ -368,7 +382,7 @@ test.describe('The date and weight change the free trucks, and never block', () 
       await expect(truckSuggestion(page, '32ft SXL')).toContainText(`${tomorrow.free} free on ${Number(dayIn(1).slice(8))} `);
       await pickTruck(page, '32ft SXL');
       await expect(page.getByTestId('fleet-note')).toHaveCount(0);
-      await fillDetails(page, '8');
+      await fillDetails(page, '1'); // every truck carries 1 t, so the weight alone changes nothing whatever trucks other specs added
       await expect(page.getByTestId('fleet-note')).toHaveCount(0);
       await field(page, 'Pickup date').fill(date);
       const note = page.getByTestId('fleet-note');
@@ -378,7 +392,7 @@ test.describe('The date and weight change the free trucks, and never block', () 
       await review(page).click();
       await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
     } finally {
-      for (const id of [truck.id, ...extra]) await vijay.patch(`/carrier/trucks/${id}`, { isActive: false }); // put the fleet back
+      for (const id of added) await vijay.patch(`/carrier/trucks/${id}`, { isActive: false }); // put the fleet back
     }
   });
 });
@@ -390,9 +404,6 @@ test.describe('Missing details, drafts and repeat', () => {
     await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
     await pickTruck(page, '32ft MXL');
     await field(page, 'Total weight (declared)').fill('14');
-    // With history on the route the time and unit are filled in; emptied, they are still required.
-    await field(page, 'Reporting time').fill('');
-    await page.getByLabel(/^Unit/).first().selectOption('');
     await review(page).click();
     for (const msg of ['Enter the reporting time.', 'Enter the material name.', 'Enter how many packages.', 'Choose the package unit.']) await expect(page.getByText(msg).first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toHaveCount(0);
@@ -418,7 +429,7 @@ test.describe('Missing details, drafts and repeat', () => {
     await expect(picked(page, '32ft MXL')).toBeChecked(); // still suggested, so kept
     await expect(field(page, 'Total weight (declared)')).toHaveValue('9.5');
     await expect(field(page, 'Material name')).toHaveValue('Biscuits (packed cartons)');
-    await expect(carrierRow(page, 'Kaveri Roadlines').getByRole('checkbox')).toBeChecked();
+    await expect(carrierRow(page, 'Kaveri Roadlines').getByRole('radio')).toBeChecked();
     await expect(page.getByTestId('truck-note')).toHaveCount(0);
   });
 

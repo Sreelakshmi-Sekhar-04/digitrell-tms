@@ -84,9 +84,10 @@ export function SummaryEdit({ spec, onSave, onCancel }: Props) {
             {spec.options?.map((o) => (
               <label key={o.value} className="flex min-h-[32px] items-center gap-2 text-[13px] [@media(pointer:coarse)]:min-h-[40px]">
                 <input
-                  type="checkbox"
+                  type="radio"
+                  name={`${id}-carrier`}
                   checked={ticked.includes(o.value)}
-                  onChange={(e) => setValue((e.target.checked ? [...ticked, o.value] : ticked.filter((x) => x !== o.value)).join(','))}
+                  onChange={() => setValue(o.value)}
                 />
                 <span className="min-w-0 flex-1 truncate">{o.label}</span>
                 {o.hint && <span className="shrink-0 font-semibold text-brand-dark">{o.hint}</span>}

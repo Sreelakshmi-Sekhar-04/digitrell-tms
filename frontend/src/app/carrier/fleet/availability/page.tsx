@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ApiError, api } from '@/lib/api';
+import { onDataChange } from '@/lib/dataSync';
 import { istDate, nowIstLocal } from '@/utils/date.utils';
 import type { FleetAvailability } from '@/types/carrier.types';
 import { Card, PageHeader, Skeleton } from '@/components/ui/Card';
@@ -113,11 +114,30 @@ function AvailabilityView() {
   const [d, setD] = useState<FleetAvailability | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  // A change elsewhere (a page, the chat, another tab) reads the grid again without the loading state.
+  const [tick, setTick] = useState(0);
+  const quietNext = useRef(false);
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const off = onDataChange(() => {
+      if (t) return;
+      t = setTimeout(() => {
+        t = null;
+        quietNext.current = true;
+        setTick((n) => n + 1);
+      }, 250);
+    });
+    return () => {
+      off();
+      if (t) clearTimeout(t);
+    };
+  }, []);
   // Latest choice wins: a slow answer for an earlier date never replaces a newer one.
   useEffect(() => {
     if (!path) return;
     let stale = false;
-    setLoading(true);
+    if (!quietNext.current) setLoading(true);
+    quietNext.current = false;
     api<FleetAvailability>(path)
       .then((r) => {
         if (stale) return;
@@ -129,7 +149,7 @@ function AvailabilityView() {
     return () => {
       stale = true;
     };
-  }, [path]);
+  }, [path, tick]);
 
   const statuses = (tab === 'trucks' ? get('ts') : get('ds')).split(',').filter(Boolean);
   const minKg = Number(get('tc')) * 1000;

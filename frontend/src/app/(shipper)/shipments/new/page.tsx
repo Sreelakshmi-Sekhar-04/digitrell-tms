@@ -8,7 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { useApi } from '@/hooks/useApi';
 import { clearBookingDraft, useBookingDraft } from '@/hooks/useBookingDraft';
 import { prettyPhone, rupees } from '@/utils/format.utils';
-import { nowIstLocal, timeIST } from '@/utils/date.utils';
+import { istLocal, nowIstLocal, timeIST } from '@/utils/date.utils';
 import { bookingBody, budgetNumber, receiverPhoneError, toTonnes, weightError } from '@/utils/booking.utils';
 import { useRouteAvailability } from '@/hooks/useRouteAvailability';
 import { suggestedFleetText, suggestTrucks } from '@/utils/booking-trucks.utils';
@@ -89,14 +89,23 @@ export default function NewBookingPage() {
   // Once a method, pickup, drop, truck type and date are chosen: the contract carriers with a rate, and how many a broadcast reaches.
   // The budget is sent too so over-budget carriers are flagged; typing it waits a moment before asking again.
   const weightT = form.weight.trim() && !weightError(form) ? toTonnes(form.weight, form.weightUnit) : '';
-  const laneKey = [form.pickupAddressId, form.dropAddressId, form.truckType, form.pickupDate, form.bodyType ?? '', weightT].join('|');
+  const laneKey = [form.pickupAddressId, form.dropAddressId, form.truckType, form.pickupDate, form.bodyType ?? '', weightT, form.reportingAt, form.expectedDeliveryAt].join('|');
   const laneWanted =
     !!form.sourcingMode && !!form.pickupAddressId && !!form.dropAddressId && !!form.truckType && !!form.pickupDate;
   const laneCurrent = laneFor === laneKey;
   const laneInfo = laneWanted && laneCurrent ? rawLaneInfo : null;
   const laneLoading = laneWanted && !laneCurrent;
   useEffect(() => setServerNoFree(null), [laneKey]);
-  const noFree = laneInfo?.ready && laneInfo.unavailable ? { message: laneInfo.unavailable.message, days: laneInfo.unavailable.freeDays } : serverNoFree;
+  // The last answer's suggestion stays in the field while the next one loads.
+  const suggestedAt = !laneWanted
+    ? null
+    : ((form.sourcingMode === 'CONTRACT'
+        ? rawLaneInfo?.contract.carriers.find((c) => c.id === form.carrierIds[0])?.suggestedDeliveryAt
+        : rawLaneInfo?.broadcast.suggestedDeliveryAt) ?? rawLaneInfo?.suggestedDeliveryAt);
+  // Too heavy for every truck is said on the weight field; only a date problem shows the free days.
+  const nobody = laneInfo?.ready ? laneInfo.unavailable : null;
+  const tooHeavy = nobody?.field === 'weightTonnes' ? nobody.message : '';
+  const noFree = nobody ? (tooHeavy ? null : { message: nobody.message, days: nobody.freeDays }) : serverNoFree;
   useEffect(() => {
     const { pickupAddressId: p, dropAddressId: d, truckType: t, pickupDate: when } = form;
     if (!laneWanted) {
@@ -111,6 +120,8 @@ export default function NewBookingPage() {
     const budget = budgetNumber(form.budget);
     if (budget) query.set('budget', String(budget));
     if (weightT !== '' && weightT > 0) query.set('weightTonnes', String(weightT));
+    if (form.reportingAt) query.set('reportingAt', form.reportingAt);
+    if (form.expectedDeliveryAt) query.set('expectedDeliveryAt', form.expectedDeliveryAt);
     const timer = window.setTimeout(() => {
       api<LaneInfo>(`/bookings/lane-info?${query}`)
         .then((info) => {
@@ -147,6 +158,7 @@ export default function NewBookingPage() {
           dropAddressId: form.dropAddressId,
           pickupDate: form.pickupDate,
           weightTonnes: weightT === '' ? undefined : String(weightT),
+          expectedDeliveryAt: form.expectedDeliveryAt || undefined,
         }
       : null,
   );
@@ -260,6 +272,7 @@ export default function NewBookingPage() {
       ...e,
       [k]: '',
       ...(k === 'pickupDate' ? { reportingAt: '' } : {}),
+      ...(k === 'pickupDate' || k === 'reportingAt' ? { expectedDeliveryAt: '' } : {}),
       ...(k === 'weightUnit' ? { weight: '' } : {}),
     }));
     if (k === 'carrierIds') setNotes((n) => ({ ...n, carriers: undefined }));
@@ -270,7 +283,7 @@ export default function NewBookingPage() {
     if (err instanceof ApiError) {
       const f = { ...(err.body.fields ?? {}) };
       if (err.body.code === 'NO_FREE_CARRIER') {
-        setServerNoFree({ message: err.body.message, days: (f.freeDays ?? '').split(',').filter(Boolean) });
+        if (!f.weightTonnes) setServerNoFree({ message: err.body.message, days: (f.freeDays ?? '').split(',').filter(Boolean) });
         delete f.freeDays;
         delete f.pickupDate;
       }
@@ -377,7 +390,7 @@ export default function NewBookingPage() {
       return;
     }
     if (form.sourcingMode === 'CONTRACT' && !form.carrierIds.length) {
-      setErrors((x) => ({ ...x, carrierIds: 'Tick at least one carrier to offer the load to.' }));
+      setErrors((x) => ({ ...x, carrierIds: 'Choose the carrier to offer the load to.' }));
       return;
     }
     // A ticked contract with no rate for this truck type, route and day is a problem to fix, never dropped for the shipper.
@@ -412,7 +425,7 @@ export default function NewBookingPage() {
     setBusy(true);
     try {
       const { trip } = await api<{ trip: BookedTrip }>('/bookings', { method: 'POST', json: bookingBody(form) });
-      clearBookingDraft();
+      clearBookingDraft(user?.id);
       toast({ tone: 'success', title: `${trip.number} booked.`, text: bookedText(trip) });
       router.push(`/shipments/${trip.id}`);
     } catch (err) {
@@ -447,6 +460,7 @@ export default function NewBookingPage() {
       reportingAt: when.reportingAt,
       autoTime: '',
       deliveryOrderNo: '',
+      expectedDeliveryAt: '',
       // The method and the ticked contracts are never chosen by a repeat. The truck stays only if it is suggested.
     }));
     setFilledFrom(
@@ -621,6 +635,7 @@ export default function NewBookingPage() {
         noun="shipment"
         title="Bulk upload shipments"
         columns={['pickup', 'drop', 'pickupDate']}
+        note="Expected delivery is optional. Leave it blank and we suggest one."
         onImported={() => recent.reload()}
         doneAction={
           <LinkButton href="/shipments" variant="secondary">
@@ -643,7 +658,13 @@ export default function NewBookingPage() {
         ) : (
           <BookingFormCard
             form={form}
-            errors={errors}
+            errors={{
+              ...errors,
+              ...(tooHeavy && !errors.weight ? { weight: tooHeavy } : {}),
+              // Nobody is free for as long as the delivery time asks: said on that field too.
+              ...(nobody && form.expectedDeliveryAt && nobody.message.includes('your delivery date') ? { expectedDeliveryAt: nobody.message } : {}),
+            }}
+            suggestedDelivery={suggestedAt ? istLocal(suggestedAt) : ''}
             set={set}
             clearErrors={clearErrors}
             pickups={pickups}

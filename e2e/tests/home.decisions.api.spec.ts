@@ -1,22 +1,29 @@
 import { expect, test } from '@playwright/test';
 import { USERS, asUser } from './helpers';
-import { expireQuotes, refs, sourcingLane } from './trips.helpers';
-import { homeOf, tripsInView } from './home.helpers';
-import { ownShipper } from './own-company.helpers';
+import { expireQuotes, sourcingLane } from './trips.helpers';
+import { freshShipper, homeOf, tripsInView } from './home.helpers';
 
 type Row = { id: string; group: string; priority: string; title: string; detail: string | null; ref: string; tripId: string | null; amount: number | null; approvalId: string | null; waitingSince: string | null };
 type Decisions = { count: number; items: Row[] };
 
-/** Home shows only the top 15 decisions, so look the new rows up by trip id in the response. */
+/**
+ * Home shows only the top 15 decisions, longest waiting first, so each test books as a shipper company of its own:
+ * otherwise other specs' open shipments push the new rows off the list.
+ */
+async function ownShipper(request: Parameters<typeof asUser>[0], carriers = ['Kaveri Roadlines', 'Sai Ganesh Transport']) {
+  const { user, carrierIds } = freshShipper(carriers);
+  return { anita: await asUser(request, user), laneCarriers: carrierIds };
+}
+
+/** Looks a row up by trip id in the response. */
 const rowFor = async (client: Awaited<ReturnType<typeof asUser>>, tripId: string, group: string) =>
   ((await homeOf(client)).decisions as Decisions).items.find((d) => d.tripId === tripId && d.group === group);
 
 test.describe('Home "Needs your action": quote stage', () => {
   test('quotes in: a quoted trip is listed with the lowest quote, a link and no approval id', async ({ request }) => {
-    const { client: anita } = await ownShipper(request, { setUp: true }); // Home lists only 15 decisions
     const vijay = await asUser(request, USERS.carrier); // Kaveri
-    const r = await refs(anita);
-    const lane = await sourcingLane(anita, { laneCarriers: [r.kaveri, r.sai] });
+    const { anita, laneCarriers } = await ownShipper(request);
+    const lane = await sourcingLane(anita, { laneCarriers });
     try {
       const trip = (await (await lane.book('BROADCAST', { quoteWindowHours: 4 })).json()).trip;
       const before = (await homeOf(anita)).decisions as Decisions;
@@ -40,10 +47,9 @@ test.describe('Home "Needs your action": quote stage', () => {
   });
 
   test('quotes to award: the tile count equals the to_award list and the trip is in it only once quoted', async ({ request }) => {
-    const anita = await asUser(request, USERS.shipperHead);
     const vijay = await asUser(request, USERS.carrier);
-    const r = await refs(anita);
-    const lane = await sourcingLane(anita, { laneCarriers: [r.kaveri, r.sai] });
+    const { anita, laneCarriers } = await ownShipper(request);
+    const lane = await sourcingLane(anita, { laneCarriers });
     const inList = async (number: string) => (await tripsInView(anita, 'to_award')).trips.some((t) => t.number === number);
     try {
       const trip = (await (await lane.book('BROADCAST', { quoteWindowHours: 4 })).json()).trip;
@@ -60,9 +66,8 @@ test.describe('Home "Needs your action": quote stage', () => {
   });
 
   test('expired round: every offer expired with no quote is NO_QUOTES (window closed), never also ALL_PASSED', async ({ request }) => {
-    const { client: anita } = await ownShipper(request, { setUp: true }); // Home lists only 15 decisions
-    const r = await refs(anita);
-    const lane = await sourcingLane(anita, { laneCarriers: [r.kaveri, r.sai] });
+    const { anita, laneCarriers } = await ownShipper(request);
+    const lane = await sourcingLane(anita, { laneCarriers });
     try {
       const trip = (await (await lane.book('BROADCAST', { quoteWindowHours: 4 })).json()).trip;
       await expireQuotes(request, trip.number);
@@ -78,10 +83,9 @@ test.describe('Home "Needs your action": quote stage', () => {
   });
 
   test('all carriers passed: the trip is listed as urgent', async ({ request }) => {
-    const { client: anita } = await ownShipper(request, { setUp: true }); // Home lists only 15 decisions
     const vijay = await asUser(request, USERS.carrier);
-    const r = await refs(anita);
-    const lane = await sourcingLane(anita, { laneCarriers: [r.kaveri] });
+    const { anita, laneCarriers } = await ownShipper(request, ['Kaveri Roadlines']);
+    const lane = await sourcingLane(anita, { laneCarriers });
     try {
       const trip = (await (await lane.book('BROADCAST', { quoteWindowHours: 4 })).json()).trip;
       expect((await vijay.post(`/carrier/loads/${trip.id}/decline`, { reason: 'No truck' })).status()).toBe(200);
@@ -95,9 +99,8 @@ test.describe('Home "Needs your action": quote stage', () => {
   });
 
   test('no quotes: a request closing within 2 hours with nothing quoted is urgent; one with a longer window is not listed', async ({ request }) => {
-    const { client: anita } = await ownShipper(request, { setUp: true }); // Home lists only 15 decisions
-    const r = await refs(anita);
-    const lane = await sourcingLane(anita, { laneCarriers: [r.kaveri, r.sai] });
+    const { anita, laneCarriers } = await ownShipper(request);
+    const lane = await sourcingLane(anita, { laneCarriers });
     try {
       const soon = (await (await lane.book('BROADCAST', { quoteWindowHours: 1 })).json()).trip;
       const later = (await (await lane.book('BROADCAST', { quoteWindowHours: 6 })).json()).trip;

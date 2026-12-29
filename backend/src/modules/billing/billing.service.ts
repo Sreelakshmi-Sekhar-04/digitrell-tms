@@ -14,6 +14,8 @@ import { TRACKING_EVENTS } from '../../constants/trip.constants';
 import { issueLr } from '../documents/lr.service';
 import { generate as generateEwb, recordManual } from '../eway/eway.service';
 import { sendDeliveryCodeTx } from '../trips/delivery-code.service';
+import { deliveryAfter } from '../trips/delivery-time';
+import { DEFAULT_TRIP_DAYS } from '../carrier/fleet/fleet.constants';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../trips/trip.tx';
 
 /*
@@ -166,6 +168,20 @@ async function standInEwayBills(
   }
 }
 
+/**
+ * The delivery suggestion for a shipment being loaded: from its reporting time (or now when that has gone by) plus the
+ * assigned carrier's own transit days (its quote, else its contract line), else the default. Never another carrier's.
+ */
+async function suggestAtLoading(db: Db, t: TripFull) {
+  const pickup = t.reportingAt ?? t.pickupDate;
+  const quote = t.quotes.find((q) => q.carrierId === t.carrierId);
+  const line =
+    quote?.transitDays == null && quote?.rateCardLineId
+      ? await db.rateCardLine.findUnique({ where: { id: quote.rateCardLineId }, select: { transitDays: true } })
+      : null;
+  return deliveryAfter(new Date(Math.max(Date.now(), pickup?.getTime() ?? 0)), quote?.transitDays ?? line?.transitDays ?? DEFAULT_TRIP_DAYS);
+}
+
 /** Driver status buttons and location (BRD §4.8). LOADED moves the trip to In transit. */
 export async function trackingEventTx(
   db: Db,
@@ -189,13 +205,20 @@ export async function trackingEventTx(
       lastLocation: location ?? undefined,
       eta: eta ?? undefined,
       lastUpdateAt: new Date(),
-      promisedEta: type === 'LOADED' && eta && !trip.promisedEta ? eta : undefined,
     },
   });
+  // A shipment booked before the shipper gave a delivery time: the suggestion is filled in at loading.
+  // Written only while there is still none: a time the shipper saved meanwhile stays, and nothing is audited.
+  const at = type === 'LOADED' && !trip.promisedEta ? await suggestAtLoading(db, trip) : null;
+  const filled = at ? (await db.trip.updateMany({ where: { id: trip.id, promisedEta: null }, data: { promisedEta: at } })).count : 0;
+  const suggested = filled ? at : null;
+  const due = at && !filled ? (await db.trip.findUnique({ where: { id: trip.id }, select: { promisedEta: true } }))?.promisedEta : (trip.promisedEta ?? suggested);
   // At the drop the consignee gets the delivery code the driver needs to mark the shipment delivered.
   const code = type === 'REACHED_DROP' && !trip.deliveryCheckedAt ? await sendDeliveryCodeTx(db, trip, by) : null;
   return async (meta) => {
     await auditWith(meta)(by, `TRACK_${type}`, { location, eta }, { tripId: trip.id });
+    if (suggested)
+      await auditWith(meta)('system', 'DELIVERY_TIME_SUGGESTED', { expectedDeliveryAt: suggested.toISOString(), suggestedBy: 'system' }, { tripId: trip.id });
     const where = location ? ` at ${location}` : '';
     if (type === 'REACHED_PICKUP')
       await tellShipper(trip.shipperId, {
@@ -210,7 +233,9 @@ export async function trackingEventTx(
         title: shortTitle(`${trip.number} loaded, in transit`),
         body: eta
           ? `ETA ${eta.toLocaleString('en-GB', { timeZone: IST_TIME_ZONE, dateStyle: 'medium', timeStyle: 'short' })}.`
-          : undefined,
+          : due
+            ? `Expected delivery ${due.toLocaleString('en-GB', { timeZone: IST_TIME_ZONE, dateStyle: 'medium', timeStyle: 'short' })}.`
+            : undefined,
       });
     else if (type === 'REACHED_DROP')
       await tellShipper(trip.shipperId, {

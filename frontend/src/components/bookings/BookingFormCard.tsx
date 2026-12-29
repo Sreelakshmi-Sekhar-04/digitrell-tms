@@ -5,6 +5,7 @@ import { Banner } from '@/components/ui/Banner';
 import { Card } from '@/components/ui/Card';
 import { RadioCards } from '@/components/ui/Choice';
 import {
+  DeliveryField,
   PlacesSection,
   TimingSection,
   PICKUP_ID,
@@ -42,6 +43,8 @@ interface Props extends SectionProps, LocationActions {
   laneInfo: LaneInfo | null;
   /** The carriers for a newly chosen route, truck or date are loading. */
   laneLoading?: boolean;
+  /** The suggested delivery time (datetime-local); '' until the route is known. */
+  suggestedDelivery: string;
   /** Names for a ticked carrier. */
   contracts: ContractSummary[] | null;
   availability: RouteAvailabilityState;
@@ -94,6 +97,7 @@ export function BookingFormCard({
   onEditLocation,
   laneInfo,
   laneLoading,
+  suggestedDelivery,
   contracts,
   availability,
   notes,
@@ -134,7 +138,7 @@ export function BookingFormCard({
           </Banner>
         )}
         {noFree && <NoFreeDays message={noFree.message} days={noFree.days} onPick={onPickDay} />}
-        {!noFree && !!laneInfo?.leftOut && (
+        {!noFree && !laneInfo?.unavailable && !!laneInfo?.leftOut && (
           <div data-testid="left-out-note">
             <Banner tone="action">
               {laneInfo.leftOut} usual {laneInfo.leftOut === 1 ? 'carrier has' : 'carriers have'} no free truck or driver that day.
@@ -158,7 +162,7 @@ export function BookingFormCard({
               {
                 value: 'CONTRACT',
                 label: 'Contract',
-                help: 'Offer the shipment at your contract rate to the carriers you tick. The first to accept gets it.',
+                help: 'Offer the shipment at your contract rate to one carrier you choose. Only that carrier gets the enquiry.',
               },
               {
                 value: 'BROADCAST',
@@ -234,6 +238,7 @@ export function BookingFormCard({
                 )}
               />
               <TimingSection form={form} errors={errors} set={set} clearErrors={clearErrors} />
+              <DeliveryField form={form} errors={errors} set={set} clearErrors={clearErrors} suggestion={suggestedDelivery} />
               <Note text={notes.carriers} testId="carriers-note" />
               {mode && (
                 <OfferOrder

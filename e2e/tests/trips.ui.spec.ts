@@ -39,18 +39,18 @@ test.describe('Book a shipment', () => {
     await expect(field(page, 'Budget (₹)')).toBeVisible(); // optional; only the shipper ever sees it
     // Route, truck and date are known: the carriers at their contract rate are listed, none ticked for the shipper.
     const onContract = page.getByRole('group', { name: 'Carriers on contract for this route' });
-    await expect(onContract.getByRole('checkbox', { checked: true })).toHaveCount(0);
+    await expect(onContract.getByRole('radio', { checked: true })).toHaveCount(0);
     await tickContract(page, 'Deccan Freight Carriers');
     await expect(onContract).toContainText('Deccan Freight Carriers');
     await expect(onContract).toContainText('₹43,800');
     await expect(onContract).not.toContainText('Sai Ganesh'); // no contract rate
-    await expect(onContract.getByRole('checkbox', { name: /Kaveri Roadlines/ })).not.toBeChecked(); // covers the route, never added for the shipper
+    await expect(onContract.getByRole('radio', { name: /Kaveri Roadlines/ })).not.toBeChecked(); // covers the route, never added for the shipper
     await page.getByRole('button', { name: '+ Receiver, LR terms and notes' }).click();
     await field(page, 'Delivery order no.').fill('PO-77810');
     await page.getByRole('button', { name: 'Review and confirm' }).click();
 
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
-    await expect(page.getByText('Contract: offered at the contract rate to the carriers you ticked')).toBeVisible();
+    await expect(page.getByText('Contract: offered at the contract rate to the carrier you chose')).toBeVisible();
     await expect(page.getByRole('listitem').filter({ hasText: 'Deccan Freight Carriers at ₹43,800' })).toBeVisible();
     await expect(page.getByText('Answer within')).toBeVisible();
     await page.getByRole('button', { name: 'Confirm and offer the shipment' }).click();
@@ -59,7 +59,7 @@ test.describe('Book a shipment', () => {
     // (The "SH-… booked." toast shows for 6 s; the first dev-server compile of this page can take longer, so it isn't asserted here.)
     await expect(page.getByRole('heading', { name: 'Chennai → Bengaluru', level: 1 })).toBeVisible();
     await expect(page.getByText(/Booked on the web · Anita Rao/)).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Offered to 1 carrier at the contract rate' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Offered to .+ at the contract rate$/ })).toBeVisible();
     await expect(page.locator('dd').filter({ hasText: 'PO-77810' })).toBeVisible();
     await expect(page.locator('[aria-current="step"]')).toContainText('Offer');
   });
@@ -184,7 +184,7 @@ test.describe('Trips list', () => {
     await expect(page.getByRole('heading', { name: 'No shipments match' })).toBeVisible();
     await page.getByRole('button', { name: 'Clear filters' }).click();
     await expect(page.getByRole('textbox', { name: 'Search shipments' })).toHaveValue('');
-    await page.getByRole('tab', { name: /^Needs action/ }).click();
+    await page.getByRole('tab', { name: /^All/ }).click();
     await page.getByRole('row', { name: new RegExp(trip.number) }).click();
     await expect(page).toHaveURL(new RegExp(`/shipments/${trip.id}$`));
     await expect(page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Shipments' })).toBeVisible();

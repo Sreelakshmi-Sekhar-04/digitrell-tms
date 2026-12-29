@@ -23,3 +23,7 @@ export const remove = asyncHandler(async (req, res) => {
   await capacityService.deleteCommitment(companyOf(req), actorOf(req).id, req.params.id);
   res.status(204).end();
 });
+
+export const monthly = asyncHandler(async (req, res) => {
+  res.json(await capacityService.listMonthlyTotals(companyOf(req), req.query.date ? String(req.query.date) : undefined));
+});

@@ -79,14 +79,24 @@ test.describe('Availability follows the dates of the trips', () => {
     expect(later.suggested?.truckId).not.toBe(t.id);
   });
 
-  test('a trip on the road stays busy past its expected end, until delivered', async ({ request }) => {
+  test('a truck and driver on an undelivered trip are free in the grid after its due day, but cannot be assigned to any other load', async ({ request }) => {
     const anita = await shipperHead(request);
     const trip = await loadedTrip(request, anita, await refs(anita));
     const vijay = await asUser(request, USERS.carrier);
+    // Grid (relaxed rule): free on a far day.
+    const grid = await avail(vijay, 20);
+    expect(grid.trucks.find((x: { id: string }) => x.id === trip.truck.id).status).toBe('FREE');
+    expect(grid.drivers.find((x: { id: string }) => x.id === trip.driver.id).status).toBe('FREE');
+    // Assignment (strict rule): on the road means unavailable on every date; never suggested; refused with 409.
     const far = await won(request, 20, 5);
     const o = await opts(vijay, far.id);
-    expect(o.trucks.find((x: { id: string }) => x.id === trip.truck.id)).toMatchObject({ status: 'ON_TRIP', note: expect.stringContaining(`${trip.number} (on the road)`) });
-    expect(o.drivers.find((x: { id: string }) => x.id === trip.driver.id).status).toBe('ON_TRIP');
+    expect(o.trucks.find((x: { id: string }) => x.id === trip.truck.id)).toMatchObject({ status: 'ON_TRIP', note: expect.stringContaining(`${trip.number} (`) });
+    expect(o.drivers.find((x: { id: string }) => x.id === trip.driver.id)).toMatchObject({ status: 'ON_TRIP', note: expect.stringMatching(/on the road\)/) });
+    expect(o.suggested?.truckId).not.toBe(trip.truck.id);
+    expect(o.suggested?.driverId).not.toBe(trip.driver.id);
+    const res = await vijay.post(`/carrier/loads/${far.id}/assign`, { truckId: trip.truck.id, driverId: trip.driver.id });
+    expect(res.status()).toBe(409);
+    expect(await res.text()).toContain(`is still on ${trip.number} (not delivered yet)`);
   });
 
   test('no driver with a licence for the truck: no suggestion, with the reason (never an unqualified driver)', async ({ request }) => {

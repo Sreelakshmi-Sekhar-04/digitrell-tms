@@ -84,7 +84,7 @@ test.describe('Guided booking API', () => {
     expect(body.message).toBeNull();
     expect(body.carriers.length).toBeGreaterThan(1);
     expect(body.modes.map((m: { mode: string }) => m.mode)).toContain('CONTRACT');
-    for (const m of body.modes) expect(m.label).toBe(m.mode === 'CONTRACT' ? 'Contract - first to accept wins' : 'Broadcast - carriers quote, you award');
+    for (const m of body.modes) expect(m.label).toBe(m.mode === 'CONTRACT' ? 'Contract - one carrier at its contract rate' : 'Broadcast - carriers quote, you award');
     expect(body.carriers.filter((c: { recommended: boolean }) => c.recommended).length).toBeLessThanOrEqual(1);
     for (const c of body.carriers) {
       expect(c.option.startsWith(`${c.name} — ₹`)).toBe(true);
@@ -138,7 +138,7 @@ test.describe('Guided booking API', () => {
     expect(other).toMatchObject({ ready: false, carriers: [], modes: [] });
   });
 
-  test('Contract with two named carriers goes straight to the card, offered to only those two', async ({ request }) => {
+  test('Contract with two named carriers goes straight to the card, offered to one of them only', async ({ request }) => {
     const api = await asUser(request, USERS.demoHead);
     const v = VALUES();
     const q = new URLSearchParams({ pickup: v.pickup, drop: v.drop, truckType: v.truckType, pickupDate: v.pickupDate });
@@ -147,15 +147,18 @@ test.describe('Guided booking API', () => {
     const two = carriers.slice(0, 2) as { option: string; name: string; rate: number }[];
     const body = await (
       await api.post('/assistant/guide/booking', {
-        values: { ...v, sourcingMode: 'Contract - first to accept wins', carriers: two.map((c) => c.option).join(', ') },
+        values: { ...v, sourcingMode: 'Contract - one carrier at its contract rate', carriers: two.map((c) => c.option).join(', ') },
       })
     ).json();
     expect(body.form).toBeUndefined();
     expect(body.action.kind).toBe('CREATE_BOOKING');
-    // The card lists the carriers as a checklist: only the two chosen, both ticked.
+    // One carrier only: one of the two named is chosen; the others are listed to pick instead.
+    expect(body.action.select.single).toBe(true);
     const listed = body.action.select.options as { name: string; selected: boolean }[];
-    expect(listed.map((o) => o.name).sort()).toEqual(two.map((c) => c.name).sort());
-    expect(listed.every((o) => o.selected)).toBe(true);
+    const chosen = listed.filter((o) => o.selected);
+    expect(chosen).toHaveLength(1);
+    expect(two.map((c) => c.name)).toContain(chosen[0]!.name);
+    expect(listed[0]!.selected).toBe(true); // the chosen one comes first
   });
 
   test('the reporting time chosen in the steps is the one on the card', async ({ request }) => {
@@ -221,12 +224,13 @@ test.describe('Guided booking API', () => {
     expect(r3.status()).toBe(400);
   });
 
-  test('Contract without named carriers: the card lists every contract carrier, to untick before Confirm', async ({ request }) => {
+  test('Contract without named carriers: the card picks one contract carrier and lists the others to pick instead', async ({ request }) => {
     const api = await asUser(request, USERS.demoHead);
-    const body = await (await api.post('/assistant/guide/booking', { values: { ...VALUES(), sourcingMode: 'Contract - first to accept wins' } })).json();
+    const body = await (await api.post('/assistant/guide/booking', { values: { ...VALUES(), sourcingMode: 'Contract - one carrier at its contract rate' } })).json();
     expect(body.form).toBeUndefined();
     expect(body.action.status).toBe('PENDING'); // nothing is sent until Confirm
     expect(body.action.select.options.length).toBeGreaterThan(1);
+    expect(body.action.select.options.filter((o: { selected: boolean }) => o.selected)).toHaveLength(1);
   });
 
   test('authorization: carriers cannot use it, and another user’s conversation is not found', async ({ request }) => {

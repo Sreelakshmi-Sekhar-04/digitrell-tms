@@ -92,6 +92,7 @@ export const carrierToForm = (c: Carrier): CarrierForm => ({
   isActive: c.isActive,
   freightPoNumber: c.freightPoNumber ?? '',
   priority: c.priority ?? 'NORMAL',
+  monthlyShipmentLimit: c.monthlyShipmentLimit != null ? String(c.monthlyShipmentLimit) : '',
   internalNote: c.internalNote ?? '',
 });
 

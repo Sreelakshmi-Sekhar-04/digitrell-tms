@@ -17,8 +17,10 @@ import {
 import { activeContracts, routeAvailability } from '../trips/availability.service';
 import { getPolicy } from '../policies/policy.service';
 import { bodyTypeNames, listVehicleTypes, truckTypeNames } from '../masters/vehicle-type.service';
+import { capacityLeftText } from '../masters/capacity.service';
 import { createBookingAction } from './actions/create-booking.action';
 import { savePendingAction } from './assistant.actions';
+import { GENERAL_CHAT_MARK } from './assistant.trips';
 import { buildForm, MAX_PLACES, type FormField, type FormView } from './assistant.forms';
 import {
   availableModes,
@@ -249,6 +251,7 @@ export type ChatSuggestions = ReturnType<typeof chatSuggestions>;
 function answerLines(values: Record<string, string>): string {
   const labels = new Map([...REQUIRED_FIELDS, ...optionalFields()].map((f) => [f.key, f.label]));
   labels.set('carriers', 'Contract carriers');
+  labels.set('expectedDeliveryAt', 'Expected delivery');
   return Object.entries(values)
     .filter(([, v]) => v !== '')
     .map(([k, v]) => `${labels.get(k) ?? k}: ${v}${k === 'budget' ? ' ₹' : ''}`)
@@ -259,7 +262,7 @@ function answerLines(values: Record<string, string>): string {
 export function parseGuidedValues(body: unknown): Record<string, string> {
   const raw = (body as { values?: unknown } | null)?.values;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw badRequest('Send the booking details as values.');
-  const keys = new Set([...REQUIRED_FIELDS, ...optionalFields()].map((f) => f.key).concat('carriers'));
+  const keys = new Set([...REQUIRED_FIELDS, ...optionalFields()].map((f) => f.key).concat('carriers', 'expectedDeliveryAt'));
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     if (!keys.has(k) || (typeof v !== 'string' && typeof v !== 'number')) continue;
@@ -333,7 +336,7 @@ export async function prepareGuidedBooking(
   if (!conversation) throw notFound('That conversation no longer exists.');
   const conversationId = conversation.id;
   const save = (role: 'user' | 'assistant', content: string) =>
-    prisma.assistantMessage.create({ data: { conversationId, role, content } });
+    prisma.assistantMessage.create({ data: { conversationId, role, content, ...(ctx.general ? { toolName: GENERAL_CHAT_MARK } : {}) } });
   await save('user', lines);
 
   const v = input.values;
@@ -348,6 +351,7 @@ export async function prepareGuidedBooking(
     drop: v.drop,
     pickupDate: v.pickupDate,
     reportingAt: v.reportingAt,
+    expectedDeliveryAt: v.expectedDeliveryAt,
     truckType: v.truckType,
     bodyType: v.bodyType,
     // The step-by-step form does not ask about special handling, so nothing is inferred from the material there. The
@@ -419,6 +423,8 @@ export interface GuidedCarriers {
     rate: number;
     transitDays: number | null;
     onTimePct: number | null;
+    /** This shipper's own on-time record: "80% on time (4 of 5)" or "No history with you yet". */
+    onTimeText: string;
     recommended: boolean;
     reason: string | null;
     overBudget: boolean;
@@ -478,9 +484,12 @@ export async function guidedBookingCarriers(ctx: ToolContext, query: Record<stri
       rate: c.rate,
       transitDays: c.transitDays,
       onTimePct: c.onTimePct,
+      onTimeText: c.onTimeText,
       recommended: c.recommended,
       reason: c.reason,
       overBudget: c.overBudget,
+      left: c.capacity ? capacityLeftText(c.capacity) : null,
+      warning: c.history?.warnings[0]?.text ?? null,
     })),
     broadcast: { count: lane.broadcast.count, notJoined: lane.broadcast.notJoined },
     defaultWindowHours,
@@ -515,6 +524,7 @@ export async function guidedRouteAvailability(ctx: ToolContext, query: Record<st
     pickupDate: text('pickupDate'),
     truckType: text('truckType'),
     bodyType: text('bodyType'),
+    expectedDeliveryAt: text('expectedDeliveryAt'),
     weightTonnes: Number.isFinite(weight) && weight > 0 ? String(toTonnes(weight, unit)) : undefined,
   });
 }
