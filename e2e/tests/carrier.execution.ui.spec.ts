@@ -143,6 +143,9 @@ test.describe('Carrier execution screens', () => {
     await drawer.getByLabel(/^Licence number/).fill(licence());
     await drawer.getByLabel(/^Licence valid to/).fill(day(700));
     await drawer.getByRole('button', { name: 'Save driver' }).click();
+    // The drawer stays open with the new driver's app link until Done.
+    await expect(drawer.getByTestId('driver-invite-link')).toHaveValue(/\/invite\//);
+    await drawer.getByRole('button', { name: 'Done' }).click();
 
     await expect(page.getByTestId('assign-notice')).toContainText(`${name} added and selected.`);
     await expect(page.getByLabel(/^Driver( \*)?$/).locator('option:checked')).toContainText(name);
@@ -150,5 +153,7 @@ test.describe('Carrier execution screens', () => {
     await page.getByRole('button', { name: 'Assign truck and driver' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Truck and driver assigned.' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Truck assigned/ })).toBeVisible();
+    // A background refetch can still be inside the route handler; without this it fails the finished test.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 });

@@ -161,6 +161,11 @@ test.describe('Contract-rate offers: pass, expiry and exhaustion', () => {
     expect(t.quotes.some((q: Q) => q.status === 'REQUESTED')).toBe(false);
     expect(texts(t)).toContain('No carrier accepted');
 
+    // Kaveri was asked in the first round, so its bell has the offer.
+    const vijay = await asUser(request, USERS.carrier);
+    const offersInBell = async () => (await (await vijay.get(`/notifications`)).json()).notifications.filter((n: { kind: string; tripId: string }) => n.kind === `LOAD_OFFER` && n.tripId === trip.id).length;
+    expect(await offersInBell()).toBe(1);
+
     const again = await anita.post(`/trips/${trip.id}/send-again`);
     expect(again.status(), await again.text()).toBe(200);
     expect(await again.json()).toMatchObject({ ok: true, offeredTo: 'Deccan Freight Carriers', amount: 43800 });
@@ -169,6 +174,9 @@ test.describe('Contract-rate offers: pass, expiry and exhaustion', () => {
     const live = (t.quotes as Q[]).filter((q) => ['REQUESTED', 'QUEUED'].includes(q.status));
     expect(live.map((q) => [q.carrier, q.status])).toEqual([['Deccan Freight Carriers', 'REQUESTED'], ['Kaveri Roadlines', 'QUEUED'], ['NorthStar Logistics', 'QUEUED']]);
     expect((await anita.post(`/trips/${trip.id}/send-again`)).status()).toBe(409); // only valid once the list is exhausted
+    // Back in the queue it cannot open the shipment, so the old notice is gone and no notice leads to a missing page.
+    expect((await vijay.get(`/carrier/loads/${trip.id}`)).status()).toBe(404);
+    expect(await offersInBell()).toBe(0);
   });
 });
 

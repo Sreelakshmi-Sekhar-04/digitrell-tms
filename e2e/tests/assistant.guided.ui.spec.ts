@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
+import { expand, choice, lastReply, replies, settled, tapChoice, CHOICE, LINK, choices, quietNotices, turn } from './assistant.chat.helpers';
 import { book, refs } from './trips.helpers';
 
 /**
@@ -7,11 +8,9 @@ import { book, refs } from './trips.helpers';
  * questions and page links. Run against the fake model (ASSISTANT_FAKE_MODEL=1) for the parts that reach the AI.
  */
 const panel = (page: Page) => page.getByTestId('assistant-panel');
-const replies = (page: Page) => page.locator('[data-testid="assistant-message"][data-role="assistant"]');
-const lastReply = (page: Page) => replies(page).last();
 const userBubbles = (page: Page) => page.locator('[data-testid="assistant-message"][data-role="user"]');
-const option = (page: Page, name: string | RegExp) => lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: name });
-const record = (page: Page, name: string | RegExp) => lastReply(page).getByTestId('assistant-guide-record').filter({ hasText: name });
+const option = choice;
+const record = choice;
 const shot = (page: Page, name: string) => page.screenshot({ path: `../docs/assistant/screenshots/${name}.png` });
 
 async function openAssistant(page: Page) {
@@ -22,28 +21,32 @@ async function openAssistant(page: Page) {
 }
 
 async function menu(page: Page, label: string) {
-  await page.getByTestId('assistant-chip').filter({ hasText: label }).click();
-  await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+  await tapChoice(page, label);
 }
 
 async function pickOption(page: Page, name: string | RegExp) {
-  await option(page, name).first().click();
-  await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+  await tapChoice(page, name);
 }
+
+test.beforeEach(async ({ page }) => {
+  await quietNotices(page);
+});
 
 test.describe('Guided assistant: chat interactions', () => {
   test('opens on a greeting and the main options; a choice continues without typing', async ({ page }) => {
     await openAssistant(page);
-    await expect(page.getByTestId('assistant-empty')).toContainText('Hi Lakshmi! What would you like to do today?');
-    const starters = page.getByTestId('assistant-chip');
-    await expect(starters).toHaveText([
+    await expect(page.getByTestId('assistant-empty')).toContainText(/Good (morning|afternoon|evening), Lakshmi! 👋 Welcome back\. What can I help you with today\?/);
+    // Two choices are shown; the rest are behind More options.
+    await expect(page.getByTestId('assistant-chip')).toHaveText(['Book a shipment', 'Track a shipment']);
+    await expand(page);
+    await expect(choices(page)).toHaveText([
       'Book a shipment',
       'Track a shipment',
       'View shipments',
       'Find a carrier',
       'Manage bookings',
       'View exceptions',
-      'Other',
+      'Ask something else',
     ]);
     await shot(page, '01-welcome-menu');
 
@@ -63,25 +66,23 @@ test.describe('Guided assistant: chat interactions', () => {
     const transit = (await (await api.get('/trips?tab=transit&days=0')).json()) as { trips: { id: string; number: string }[] };
     await openAssistant(page);
     await menu(page, 'View shipments');
-    const tabsReply = replies(page).nth(0);
     await pickOption(page, 'In transit');
-    await expect(lastReply(page).getByTestId('assistant-guide-record').first()).toContainText(transit.trips[0].number);
+    await expect(choices(page).first()).toContainText(transit.trips[0].number);
     await record(page, transit.trips[0].number).click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+    await settled(page);
     await expect(lastReply(page).getByTestId('assistant-guide-detail')).toContainText(transit.trips[0].number);
 
-    // Change the earlier choice: the tabs message is still there and still clickable.
-    await tabsReply.getByTestId('assistant-guide-option').filter({ hasText: 'Closed' }).click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
-    await expect(lastReply(page).getByTestId('assistant-guide-record').first()).toContainText(closed.trips[0].number);
-    // Everything chosen so far stays in the chat.
-    await expect(userBubbles(page)).toHaveText([/View shipments/, /In transit/, new RegExp(transit.trips[0].number), /Closed/]);
-    await shot(page, '03-changed-earlier-choice');
-
-    // Back and Main menu chips.
-    await lastReply(page).getByTestId('assistant-guide-nav').filter({ hasText: 'Main menu' }).click();
+    // Choices the chat has moved past are history (greyed); the course is changed from the main menu.
+    await expect(page.locator(CHOICE).filter({ hasText: 'Closed' }).first()).toBeDisabled();
+    await pickOption(page, 'Main menu');
     await expect(lastReply(page)).toContainText('What would you like to do next?');
-    await expect(lastReply(page).getByTestId('assistant-guide-option')).toHaveCount(7);
+    await expect(choices(page)).toHaveCount(7);
+    await pickOption(page, 'View shipments');
+    await pickOption(page, 'Closed');
+    await expect(choices(page).first()).toContainText(closed.trips[0].number);
+    // Everything chosen so far stays in the chat.
+    await expect(userBubbles(page)).toHaveText([/View shipments/, /In transit/, new RegExp(transit.trips[0].number), /Main menu/, /View shipments/, /Closed/]);
+    await shot(page, '03-changed-earlier-choice');
   });
 
   test('a typed custom answer: a shipment number answers the open search; unknown text offers the AI', async ({ page, request }) => {
@@ -91,30 +92,34 @@ test.describe('Guided assistant: chat interactions', () => {
     await openAssistant(page);
     await menu(page, 'Track a shipment');
     await expect(lastReply(page)).toContainText(/on the road|No shipments are on the road/);
-    await expect(lastReply(page).getByTestId('assistant-guide-search')).toBeVisible();
 
     await page.getByTestId('assistant-input').fill(target.number);
     await page.getByTestId('assistant-send').click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+    await settled(page);
     const detail = lastReply(page).getByTestId('assistant-guide-detail');
     await expect(detail).toContainText(target.number);
-    await expect(lastReply(page).getByTestId('assistant-guide-link').filter({ hasText: 'Open shipment details' })).toBeVisible();
+    await expect(turn(page).locator(LINK).filter({ hasText: 'Open shipment details' })).toBeVisible();
     await shot(page, '04-track-typed-number');
 
-    await lastReply(page).getByTestId('assistant-guide-nav').filter({ hasText: 'Track a shipment' }).click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+    await choices(page).filter({ hasText: 'Track a shipment' }).click();
+    await settled(page);
+    // An open search takes the typed words: ask for Track again, and type straight under it.
+    await page.getByTestId('assistant-menu').click();
+    await page.getByTestId('assistant-chip').filter({ hasText: 'Track a shipment' }).last().click();
+    await expect(lastReply(page)).toContainText(/on the road/);
     await page.getByTestId('assistant-input').fill('zzz-no-such-thing');
     await page.getByTestId('assistant-send').click();
-    await expect(lastReply(page)).toContainText('No shipment matches “zzz-no-such-thing”');
+    await expect(lastReply(page)).toContainText('I couldn\'t find a shipment for “zzz-no-such-thing”');
     // The AI is one tap away for anything the search does not cover.
     await option(page, 'Ask the assistant instead').click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+    await settled(page);
     await expect(userBubbles(page).last()).toHaveText(/zzz-no-such-thing/);
   });
 
   test('Other offers the AI questions; a tapped question is answered by the AI', async ({ page }) => {
     await openAssistant(page);
-    await menu(page, 'Other');
+    await settled(page);
+    await choice(page, 'Ask something else').click();
     await expect(page.getByTestId('assistant-input')).toBeFocused();
     await pickOption(page, "What's waiting for my approval?");
     await expect(lastReply(page)).toContainText(/approvals? waiting for you|Nothing is waiting for your approval/);
@@ -136,10 +141,10 @@ test.describe('Guided assistant: loading and failures', () => {
       await route.continue();
     });
     await page.getByTestId('assistant-chip').filter({ hasText: 'Track a shipment' }).click();
-    await expect(lastReply(page).getByTestId('assistant-status')).toHaveText(/Looking up your shipments/);
+    await expect(lastReply(page).getByTestId('assistant-typing')).toContainText('Looking up your shipments');
     await shot(page, '05-loading');
     release();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+    await settled(page);
     await page.unroute('**/api/trips?*tab=transit*');
 
     // Error, then Retry once the service is back.
@@ -147,12 +152,12 @@ test.describe('Guided assistant: loading and failures', () => {
     await page.getByTestId('assistant-menu').click();
     await pickOption(page, 'Find a carrier');
     await option(page, 'Browse carriers').click();
-    await expect(lastReply(page).getByTestId('assistant-error')).toContainText('could not be loaded');
+    await expect(lastReply(page).getByTestId('assistant-error')).toContainText('I couldn\'t load that just now.');
     await shot(page, '06-error-retry');
     await page.unroute('**/api/carriers');
     await lastReply(page).getByTestId('assistant-retry').click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
-    await expect(lastReply(page).getByTestId('assistant-guide-record').first()).toBeVisible();
+    await settled(page);
+    await expect(choices(page).first()).toBeVisible();
 
     // Empty: no shipments in a group.
     await page.route('**/api/trips?*tab=waiting*', (route) =>
@@ -161,7 +166,7 @@ test.describe('Guided assistant: loading and failures', () => {
     await page.getByTestId('assistant-menu').click();
     await pickOption(page, 'Manage bookings');
     await pickOption(page, 'Finding a carrier');
-    await expect(lastReply(page)).toContainText('No shipments in finding a carrier right now.');
+    await expect(lastReply(page)).toContainText('You have no shipments in finding a carrier right now.');
     await expect(option(page, 'Book a shipment')).toBeVisible();
   });
 });
@@ -177,13 +182,14 @@ test.describe('Guided assistant: an API without the guided booking routes', () =
     await openAssistant(page);
     await menu(page, 'Book a shipment');
     await expect(lastReply(page).getByTestId('assistant-error')).toHaveCount(0);
-    await expect(lastReply(page)).toContainText('The quick booking form is not available on this server yet');
-    await expect(lastReply(page).getByTestId('assistant-guide-link').filter({ hasText: 'Open the Book a shipment page' })).toBeVisible();
+    await expect(lastReply(page)).toContainText('Quick booking isn\'t available on this server yet');
+    await expect(turn(page).locator(LINK).filter({ hasText: 'Use the booking page' })).toBeVisible();
     await shot(page, '25-book-fallback');
     // The AI's own booking form still works.
     await option(page, 'Book with the assistant').click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
-    await expect(lastReply(page).getByTestId('assistant-form')).toBeVisible();
+    await settled(page);
+    // It asks its questions one at a time in the chat.
+    await expect(lastReply(page)).toContainText(/pick ?up/i);
   });
 });
 
@@ -194,18 +200,18 @@ test.describe('Guided assistant: application data and navigation', () => {
     expect(transit.trips.length).toBeGreaterThan(0);
     await openAssistant(page);
     await menu(page, 'Track a shipment');
-    const shown = await lastReply(page).getByTestId('assistant-guide-record').count();
+    const shown = await choice(page, /SH-\d+/).count();
     expect(shown).toBe(Math.min(6, transit.trips.length));
     for (let i = 0; i < shown; i++)
-      await expect(lastReply(page).getByTestId('assistant-guide-record').nth(i)).toContainText(transit.trips[i].number);
+      await expect(choices(page).nth(i)).toContainText(transit.trips[i].number);
 
     const target = transit.trips[0];
     await record(page, target.number).click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+    await settled(page);
     await shot(page, '07-track-detail');
-    await lastReply(page).getByTestId('assistant-guide-link').filter({ hasText: 'Open shipment details' }).click();
+    await turn(page).locator(LINK).filter({ hasText: 'Open shipment details' }).click();
     await expect(page).toHaveURL(new RegExp(`/shipments/${target.id}$`));
-    await expect(panel(page)).toBeHidden();
+    await expect(panel(page)).toBeVisible(); // on a desktop the window floats and stays
     await expect(page.getByText(target.number).first()).toBeVisible();
   });
 
@@ -218,10 +224,10 @@ test.describe('Guided assistant: application data and navigation', () => {
     await pickOption(page, 'Shipment exceptions');
     if (ex.total === 0) await expect(lastReply(page)).toContainText('No shipments in shipment exceptions');
     else {
-      await expect(lastReply(page).getByTestId('assistant-guide-record')).toHaveCount(Math.min(6, ex.trips.length));
-      await expect(lastReply(page).getByTestId('assistant-guide-record').first()).toContainText(ex.trips[0].number);
+      await expect(choice(page, /SH-\d+/)).toHaveCount(Math.min(6, ex.trips.length));
+      await expect(choices(page).first()).toContainText(ex.trips[0].number);
       await shot(page, '08-exceptions');
-      await lastReply(page).getByTestId('assistant-guide-link').click();
+      await turn(page).locator(LINK).click();
       await expect(page).toHaveURL(/\/shipments\?view=exceptions$/);
       await expect(page.getByText('Showing: Shipment exceptions')).toBeVisible();
     }
@@ -235,7 +241,7 @@ test.describe('Guided assistant: application data and navigation', () => {
     await menu(page, 'Manage bookings');
     await expect(option(page, 'Finding a carrier')).toContainText(String(waiting.total));
     await pickOption(page, 'Finding a carrier');
-    if (waiting.total) await expect(lastReply(page).getByTestId('assistant-guide-record').first()).toContainText(waiting.trips[0].number);
+    if (waiting.total) await expect(choices(page).first()).toContainText(waiting.trips[0].number);
     await shot(page, '09-manage-bookings');
   });
 
@@ -245,28 +251,30 @@ test.describe('Guided assistant: application data and navigation', () => {
     const first = carriers.find((c) => c.isActive)!;
     await openAssistant(page);
     await menu(page, 'Find a carrier');
-    await pickOption(page, 'Browse carriers');
-    await expect(lastReply(page).getByTestId('assistant-guide-record').first()).toContainText(first.name);
-    // Typed text answers the carrier search.
+    await settled(page);
+    await choice(page, 'Browse carriers').click();
+    await expect(choices(page).first()).toContainText(first.name);
+    // Typed text, straight under the list (also with More options open), answers the carrier search.
+    await settled(page);
     const word = first.name.split(' ')[0];
     await page.getByTestId('assistant-input').fill(word);
     await page.getByTestId('assistant-send').click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+    await settled(page);
     await record(page, first.name).click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+    await settled(page);
     await expect(lastReply(page).getByTestId('assistant-guide-detail')).toContainText(first.name);
     await shot(page, '10-carrier-detail');
-    await lastReply(page).getByTestId('assistant-guide-link').click();
+    await turn(page).locator(LINK).click();
     await expect(page).toHaveURL(/\/masters\?tab=carriers$/);
 
     // By route: the lanes and their carriers.
-    await page.getByTestId('assistant-open').click();
+    await expect(panel(page)).toBeVisible(); // still open on a desktop
     await page.getByTestId('assistant-menu').click();
     await pickOption(page, 'Find a carrier');
     await pickOption(page, 'By route');
-    await expect(lastReply(page).getByTestId('assistant-guide-record').first()).toBeVisible();
-    await lastReply(page).getByTestId('assistant-guide-record').first().click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+    await expect(choices(page).first()).toBeVisible();
+    await choices(page).first().click();
+    await settled(page);
     await expect(lastReply(page)).toContainText(/carrier/);
   });
 
@@ -278,7 +286,7 @@ test.describe('Guided assistant: application data and navigation', () => {
     await menu(page, 'Track a shipment');
     await page.getByTestId('assistant-input').fill(theirs);
     await page.getByTestId('assistant-send').click();
-    await expect(lastReply(page)).toContainText(`No shipment matches “${theirs}”`);
+    await expect(lastReply(page)).toContainText(`I couldn\'t find a shipment for “${theirs}”`);
     await expect(lastReply(page).getByTestId('assistant-guide-detail')).toHaveCount(0);
   });
 
@@ -287,7 +295,8 @@ test.describe('Guided assistant: application data and navigation', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.getByTestId('assistant-open').click();
     // Carrier options (see carrier-assistant.guided.ui.spec.ts); none of the shipper's.
-    await expect(page.getByTestId('assistant-chip').first()).toContainText('Quote requests');
-    await expect(page.getByTestId('assistant-chip').filter({ hasText: /Book a shipment|Find a carrier/ })).toHaveCount(0);
+    await expect(page.getByTestId('assistant-chip').first()).toContainText('Available shipments');
+    await expand(page);
+    await expect(choice(page, /Book a shipment|Find a carrier/)).toHaveCount(0);
   });
 });

@@ -50,9 +50,9 @@ export async function fillDetails(page: Page, weight = '14') {
 /** The carriers listed in step 4 (Contract) and one of them by name. */
 export const carrierRows = (page: Page) => page.getByTestId('finalize-carrier');
 export const carrierRow = (page: Page, name: string) => carrierRows(page).filter({ hasText: name });
-/** Ticks a carrier in step 4: Contract lists only carriers with a rate for the route, truck and date. */
+/** Chooses the one carrier in step 4: Contract lists only carriers with a rate for the route, truck and date. */
 export async function tickContract(page: Page, carrier: string) {
-  await carrierRow(page, carrier).getByRole('checkbox').check();
+  await carrierRow(page, carrier).getByRole('radio').check();
 }
 
 /** Method, route, truck and all details for Chennai → Bengaluru, 32ft MXL. Contract ticks the given carriers. */

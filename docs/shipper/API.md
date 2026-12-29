@@ -82,10 +82,10 @@ Money is in rupees (numbers). Dates are ISO 8601 (UTC); the web app shows India 
 | GET | `/insights/reports/trips.csv?period=` | CSV export |
 | GET | `/activity` · `/activity/export.csv` | `q`, `who` (all, people, agents), `type` (decisions, money, changes, settings), `days`, `page` |
 
-## Integration endpoints (stand-ins for modules not built yet)
+## Integration endpoints (test and demo tools)
 
-Header `X-Integration-Key: <INTEGRATION_KEY>`. Not used by the web app. In production they need the
-key set; the two test tools are disabled.
+Header `X-Integration-Key: <INTEGRATION_KEY>`. Not used by the web app. Not available in
+production (404): real carriers and drivers use `/api/carrier` and `/api/driver`.
 
 | Method | Path | Plays the part of |
 |---|---|---|
@@ -99,3 +99,37 @@ key set; the two test tools are disabled.
 | POST | `/integration/trips/:number/exceptions` | Driver / exception agent: `{ kind, description, proposal? }` |
 | POST | `/integration/exceptions/:id/proposal` · `/resolve` | New fix proposal; fix carried out |
 | POST | `/integration/trips/:number/expire-quotes` · `/age-award` | **Test tools, non-production only** |
+
+## Carrier capacity and record on the booking form (December 2026)
+
+Shipper-only. None of this is returned by a carrier endpoint.
+
+| Method | Path | Notes |
+|---|---|---|
+| PATCH / POST | `/carriers/:id`, `/carriers` | New field `monthlyShipmentLimit`: whole shipments per calendar month (India time) the shipper will give this carrier across all routes. `1`-`100000`; empty or `null` = no limit. Returned on the carrier view. Stored on `ShipperCarrier`. |
+| GET | `/bookings/lane-info` | Each `contract.carriers[]` row now has `capacity` and `history` (below). `contract.full[]` also lists carriers at their monthly total. |
+
+`capacity` (null when no limit applies): the headline figures `unit, period, from, to, committed, allocated, remaining, extra, full`
+are the limit that runs out first, with `source` = `TOTAL` (monthly total) or `ROUTE` (lane + vehicle commitment). `monthly` and
+`route` hold each limit with the same fields (or `null`). `full` is true when either is used up; the monthly total has no "allow extra".
+Counting is the same for both: shipments awarded to the carrier by this shipper, not cancelled, pickup date in the period.
+Award (`assertCapacityTx`) and the booking preview refuse a full carrier with the same messages.
+
+`history`: `{ shipments, warnings: [{ code, text }] }`, worked out only from this shipper's own trips with the carrier (never other
+shippers'). `shipments: 0` = new carrier ("No history with you yet"). Thresholds are constants in
+`backend/src/modules/trips/carrier-history.constants.ts`:
+
+| Code | Rule | Warns at |
+|---|---|---|
+| `CLAIMS` | claims (not withdrawn) in the last 90 days | 1 |
+| `BREAKDOWNS` | BREAKDOWN or DELAY exceptions in the last 90 days | 2 |
+| `OFFERS_MISSED` | DECLINED or EXPIRED of the last 6 offers | 3 |
+| `LATE_PICKUP` | `TRACK_REACHED_PICKUP` later than `reportingAt` + 30 min, of the last 5 measurable | 2 |
+| `LATE_DELIVERY` | `deliveredAt` after `promisedEta`, of the last 5 | 2 |
+| `SLOW_POD` | POD more than 3 days after delivery (or still missing after 3 days), of the last 5 | 2 |
+
+At most 3 warnings, most serious first (the order above). The assistant card uses the same record: each carrier option has
+`left` ("12 of 40 left this month", or the route limit when tighter) and `note`/`warn` (the most serious warning, else
+"No history with you yet"). `left` is shown on the card only; it is not sent to the AI model.
+
+Tests: `e2e/tests/carrier-capacity-history.api.spec.ts`, `e2e/tests/booking.carrier-history.ui.spec.ts`.

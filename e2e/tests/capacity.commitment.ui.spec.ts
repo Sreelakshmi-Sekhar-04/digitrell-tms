@@ -26,7 +26,7 @@ test('the logistics head adds a capacity commitment and sees it in the tracking 
   await expect(page.getByText('Capacity commitment added.')).toBeVisible();
 
   await page.getByLabel(/^Carrier$/).first().selectOption(carrier.id);
-  const row = page.getByRole('row', { name: new RegExp(carrier.name) });
+  const row = page.getByRole('table', { name: 'Capacity commitments' }).getByRole('row', { name: new RegExp(carrier.name) });
   await expect(row).toContainText(`Madurai → ${city}`, { ignoreCase: true });
   await expect(row).toContainText('Daily');
   await expect(row).toContainText('1–2 trucks');
@@ -36,7 +36,7 @@ test('the logistics head adds a capacity commitment and sees it in the tracking 
   const ctx = await browser.newContext();
   const exec = await ctx.newPage();
   await loginUi(exec, USERS.shipperExec, '/masters?tab=capacity');
-  await expect(exec.getByRole('row', { name: new RegExp(carrier.name) })).toBeVisible();
+  await expect(exec.getByRole('table', { name: 'Capacity commitments' }).getByRole('row', { name: new RegExp(carrier.name) })).toBeVisible();
   await expect(exec.getByRole('button', { name: '+ Add commitment' })).toHaveCount(0);
   await ctx.close();
 });

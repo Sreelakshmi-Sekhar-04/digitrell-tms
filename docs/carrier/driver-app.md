@@ -5,6 +5,11 @@ updates **only their own assigned trips**. SMS and WhatsApp alerts are not built
 
 ## Sign in
 
+0. Adding a driver (`POST /api/carrier/drivers`) also makes their login and one-time link, in the same transaction, and returns `201 { driver, appLogin }`:
+   `appLogin` is `{ invitePath, phone }`, or `{ invitePath: null, reason }` when the mobile already belongs to another login (the driver is still saved; the reason never says whose number it is).
+   The drawer then shows "Driver added" with the sign-in mobile, the link and Copy until Done. No password is generated; the driver sets it on the link. Existing drivers and seed data get no login until invited.
+   An unused login holds **no mobile number** (`User.phone` is unique platform-wide): the number comes from the Driver record when the link is used, so someone else taking it first gives `409` there and the link stays unused. `GET /api/invites/:token` shows the Driver record's current number and needs an active driver.
+   `PATCH /api/carrier/drivers/:id` with a changed mobile, or `isActive: false`, ends the unused or reset link and returns `appNotice: { linkStopped, stillSignsInWith }` when the carrier must be told: invite again; a driver who has a password keeps signing in with the old number until a reset link is used.
 1. Owner or traffic manager: `POST /api/carrier/drivers/:id/invite` (driver must be active) returns `201 { invitePath: "/invite/<token>", phone: "+91…", hadLogin }`.
    Share the link (copy button). A second call makes a new link and ends the old one (forgotten password). Re-inviting a driver who already has a password is a **password reset**:
    the old password and open sessions keep working until the driver uses the new link, and nothing about the login changes before that (phone, name and an OFF login follow the Driver record only on accept; an OFF login's link works only while the Driver record is active). Parallel accepts of one link: exactly one wins, the other gets the usual expired/used `404`. Then every old session is deleted in the same transaction as the new password,
@@ -26,6 +31,11 @@ updates **only their own assigned trips**. SMS and WhatsApp alerts are not built
 A DRIVER gets `403` on every `/api/carrier/*`, `/api/assistant/*` and shipper route. Allowed: `/api/driver/*`, `/api/notifications*`, `/api/auth/me`, `/api/auth/logout`,
 `/api/vehicle-types`. Driver chat actions are not built yet (the assistant mount refuses drivers).
 
+## Telling the driver about an assignment
+
+- A notice needs a login (an invited driver's waits for them). On the driver's **first join** (not a password reset), `DRIVER_ASSIGNED` is made for each of their open trips (assigned to on hold, not delivered) that has none yet; it never fails the join.
+- Carrier chat, after assigning (one tap, confirm card, or seen from the page): if the driver's login is not `ACTIVE`, the message says so and offers **Invite driver to the app** (owner and traffic manager). The link shows with Copy and is kept on screen only: not in the message text, the saved chat, the AI or the audit log. After a refresh the chat offers a new link.
+
 ## Trips
 
 `GET /api/driver/trips` returns `{ trips: [{ id, number, status, label, group, pickupCity, dropCity, pickupDate, reportingAt, truckNumber }] }`.
@@ -33,7 +43,7 @@ A DRIVER gets `403` on every `/api/carrier/*`, `/api/assistant/*` and shipper ro
 `label`: Assigned, Ready for pickup, On the road, On hold, Delivered, Done.
 
 `GET /api/driver/trips/:id` returns `{ trip }` with exactly these fields (and nothing about money, the shipper, notes, quotes or other drivers):
-`id, number, status, label, pickup, drop` (each `{ name, city, address, contactName, contactPhone, hours }`), `pickupDate` (YYYY-MM-DD), `reportingAt, pickupEta, eta`
+`id, number, status, label, pickup, drop` (each `{ name, city, address, contactName, contactPhone, hours }`), `pickupDate` (YYYY-MM-DD), `reportingAt, pickupEta, expectedDeliveryAt` (the shipper’s delivery time, read only), `eta` (latest arrival reported)
 (ISO), `material, materials[{ name, quantity, unit }], weightKg, oversized, receiverContact, truckNumber, lrNumber, ewayBillNumber`,
 `steps { reachedPickup, reachedDrop }`, `allowed { reachedPickup, loaded, reachedDrop, delivered, problem, pod }` (show only the buttons that are true),
 `acknowledgedAt`. Not yours, or not found: `404 "That shipment is not assigned to you."`. The driver check is repeated inside each update's own transaction (trip row locked), so a reassignment between the check and the write gives `404`, not a write.
@@ -43,7 +53,7 @@ A DRIVER gets `403` on every `/api/carrier/*`, `/api/assistant/*` and shipper ro
 | Call | Body | Notes |
 |---|---|---|
 | `POST /driver/trips/:id/ack` | none | once per assignment; carrier gets `DRIVER_ACKNOWLEDGED`; returns `{ ok, acknowledgedAt }` |
-| `POST /driver/trips/:id/events` | `{ type: REACHED_PICKUP\|LOADED\|LOCATION\|REACHED_DROP, location?, eta? }` | `LOADED` needs `eta` (ISO) unless the trip has one; order enforced, `409 OUT_OF_ORDER / ALREADY_RECORDED / WRONG_STATE`; `LOCATION` needs `location` |
+| `POST /driver/trips/:id/events` | `{ type: REACHED_PICKUP\|LOADED\|LOCATION\|REACHED_DROP, location?, eta? }` | `eta` (ISO) is optional: a new arrival time, never the shipper’s delivery time; later than that needs `reason { category, note? }` (`422 REASON_REQUIRED`); order enforced, `409 OUT_OF_ORDER / ALREADY_RECORDED / WRONG_STATE`; `LOCATION` needs `location` |
 | `POST /driver/trips/:id/delivered` | `{ goodQty, damagedQty, remarks? }` | needs Reached drop first |
 | `POST /driver/trips/:id/problem` | `{ kind: DELAY\|BREAKDOWN\|ACCIDENT\|OTHER, description }` | description max 200, shown to the shipper (label it so); a plain delay moves the ETA only, anything else puts the trip on hold for the carrier to fix; `201` |
 | `POST /driver/trips/:id/pod` | multipart `photo` (JPG, PNG, WebP or PDF, 5 MB), `remarks?` | photo required; nothing reads the photo, so the POD is recorded with `qrMatched: false` and always waits for the shipper's review (never accepted by rule) |
@@ -62,6 +72,16 @@ To the driver, only when they have a login, never failing the action:
 | `TRIP_CANCELLED` | `SH-24190 was cancelled` |
 | `DRIVER_PASSWORD_RESET` | `Your password was reset by Vijay Kumar` (no trip) |
 | `LR_ISSUED` | `SH-24190 LR issued: KRL-000123` |
+| `REACHED_PICKUP` / `IN_TRANSIT` / `REACHED_DROP` | `SH-24190 reached pickup` / `loaded, on the road` / `reached drop` (carrier's updates only) |
+| `ETA_UPDATED` | `SH-24190 new ETA Sat 19 Dec 9:00` (a location update that moves the ETA; a location alone says nothing) |
+| `TRIP_DELAYED` / `TRIP_ON_HOLD` | `SH-24190 delay reported` / `on hold: breakdown` (body = the problem) |
+| `FIX_PROPOSED` / `FIX_APPROVED` / `FIX_REJECTED` | `SH-24190 fix proposed: <label>` / `go ahead with the fix: <label>` / `wait for your transporter, the plan is changing` (neutral: nothing about who was asked to pay) |
+| `TRIP_RESUMED` | `SH-24190 resumed: back on the road` (not sent on a swap to another driver: off + assigned instead) |
+| `DELIVERY_DECISION` | `SH-24190 deliver to the consignee again` / return / hold (no note) |
+| `DELIVERED` / `POD_UPLOADED` | `SH-24190 marked delivered` / `POD uploaded` |
+| `DRIVER_EXPENSE_DECIDED`, `DRIVER_LEAVE_DECIDED`, `DRIVER_UPI_DECIDED`, `DRIVER_SETTLED` | the driver's own requests and pay |
+
+Problem descriptions and fix labels are typed text the driver reads; the carrier's forms say to leave out amounts. Notices are sent only while the trip is still that driver's ("You're off" excepted). The chat's one-tap invite sends `{ onlyIfNotJoined: true }` to the invite route, which answers `409 ALREADY_JOINED` instead of making a password-reset link. A driver is never told of their own update (the shared services skip the notice when the call comes from the driver app), and no trip notice carries freight, extra cost, who pays, invoice or claim amounts. All of these show in the driver chat. Listing trips (`GET /driver/trips`, so opening the chat) also writes a missing `DRIVER_ASSIGNED` for each open trip, once.
 
 To the carrier company (its owner, traffic manager, accounts; never to drivers):
 
@@ -81,10 +101,13 @@ Phone-first, in `frontend/src/app/driver/` with `components/driver/`, `component
 |---|---|
 | `/driver/login` | Sign in with mobile number and password |
 | `/driver` (My trips) | See the current trip first, then upcoming and recent |
-| `/driver/trips/:id` | See pickup and drop (call, open in maps), times, material, weight, truck, LR and e-way bill, receiver. Acknowledge, then tap only the allowed steps: reached pickup, loaded (asks the ETA), reached drop, delivered (good and damaged quantity), report a problem, upload the POD photo. A trip that is not theirs shows a not-assigned screen |
-| `/driver/chat` | Notices as chat messages (Acknowledge, View) and tap choices for the allowed updates on the current trip |
+| `/driver/trips/:id` | See pickup and drop (call, open in maps), times, material, weight, truck, LR and e-way bill, receiver. Acknowledge, then tap only the allowed steps: reached pickup, loaded, reached drop, delivered (good and damaged quantity), report a problem, upload the POD photo. A trip that is not theirs shows a not-assigned screen |
+| Trip chat (round button on every driver page; `/driver/chat` redirects to the list) | A list of chats: General, then one per trip (current, upcoming, and finished ones with messages). See "Trip chats" below |
+| `/driver/leave` (Calendar + Leave) | A month calendar above the leave list (no new tab: the bottom bar already has five). Each day is Assigned (red, a trip from pickup to expected arrival, or to delivery once delivered; a trip still on the road past its due day is held through today only and marked Late), On leave (grey hatched, approved), Leave requested (dashed, pending) or Free; today is ringed. Tap a day for its trips (link to the trip) or leave reason and status. Data: `GET /api/driver/calendar?month=YYYY-MM` returns `{ month, trips[{id,number,route,from,to,delivered,late}], leaves[] }` for the signed-in driver only (`driver-calendar.service.ts`, same day rule as the carrier availability grid). Assignment is stricter: a truck or driver on an undelivered IN_TRANSIT or ON_HOLD trip cannot be assigned to another load on any date (`busyDuring(..., { strict: true })` in `fleet/occupancy.ts`; picker shows "On SH-x (late, on the road)", the chat suggestion skips them, a forced assign gets 409 "… is still on SH-x (not delivered yet)"); the grid, booking check and this calendar keep the relaxed rule |
 
-Tests: `e2e/tests/driver.app.ui.spec.ts`, `driver.login.api.spec.ts`, `driver.login.ui.spec.ts` (counts not recorded here).
+**Trip chats.** Each row shows number, route, last message, time, unread count, status and "Needs action" (a step or an acknowledgement is waiting). A trip's chat has Back, Documents, only its own messages, its step buttons, and its own text/voice box, draft and scroll position; the list has no box. Typed words act on that trip only; naming another trip does nothing and offers to open it. In General, a typed update with more than one active trip asks which trip first. Notices land in their trip's chat and count as read when it is open. A trip handed to another driver stays readable if it has messages, with no steps. The open chat, drafts and messages survive a refresh (sessionStorage, per user, cleared on sign-out). No backend change.
+
+Tests: `e2e/tests/driver.app.ui.spec.ts`, `driver.calendar.api.spec.ts`, `driver.login.api.spec.ts`, `driver.login.ui.spec.ts`, `driver.chats.ui.spec.ts`, `driver.chats.phone.spec.ts` (counts not recorded here).
 
 ## Notes
 

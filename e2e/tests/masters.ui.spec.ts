@@ -63,6 +63,7 @@ test.describe('Lanes (logistics head)', () => {
     await expect(field(page, 'Budget per trip (₹)')).toHaveCount(0);
     await field(page, 'Pickup city').fill('Coimbatore');
     await field(page, 'Drop city').fill('Kochi');
+    await field(page, 'Drop city').press('Tab'); // closes the city suggestions, which cover the truck types
     await drawer(page).getByText('19 ft (Eicher)', { exact: true }).click();
     await expect(drawer(page).getByText('Lowest within budget')).toHaveCount(0);
     await expect(drawer(page).getByText('Ask me')).toHaveCount(0);
@@ -89,6 +90,7 @@ test.describe('Lanes (logistics head)', () => {
     await page.getByRole('button', { name: '+ Add lane' }).click();
     await field(page, 'Pickup city').fill('chennai');
     await field(page, 'Drop city').fill('bengaluru');
+    await field(page, 'Drop city').press('Tab');
     await drawer(page).getByText('32 ft MXL', { exact: true }).click();
     await drawer(page).getByRole('button', { name: 'Save lane' }).click();
     await expect(drawer(page).getByText('This lane already exists. Edit it instead.')).toBeVisible();
@@ -229,7 +231,7 @@ test.describe('Users and invites', () => {
 test.describe('Booking executive view', () => {
   test('carriers, rate cards, lanes and users are read-only; addresses can be added', async ({ page }) => {
     await openMasters(page, USERS.shipperExec);
-    await expect(page.getByText('Carriers, rate cards, lanes and users are managed by your logistics head.')).toBeVisible();
+    await expect(page.getByText('You can add and edit locations. Carriers, rate cards, capacity, lanes and users are managed by your logistics head.')).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Carriers' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('row', { name: /Kaveri Roadlines/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /^\+ Add/ })).toHaveCount(0);
@@ -285,5 +287,22 @@ test.describe('Policies (logistics head)', () => {
     await expect(page.getByText('Enter free waiting hours between 0 and 72.')).toBeVisible();
     await page.getByRole('button', { name: 'Discard' }).click();
     await expect(hours).toHaveValue(before);
+  });
+});
+
+test.describe('Carriers that have not joined', () => {
+  test('shows Waiting for approval, and says when the typed mobile was not used', async ({ page, request }) => {
+    const mobile = () => `98${Math.floor(10000000 + Math.random() * 89999999)}`;
+    const meera = await asUser(request, USERS.otherShipper);
+    const name = `Waiting Probe ${uniq()}`;
+    expect((await meera.post('/carriers', { name, phone: mobile() })).status()).toBe(201);
+
+    await openMasters(page, USERS.shipperHead, 'carriers');
+    await page.getByRole('button', { name: /Add carrier/ }).click();
+    await field(page, 'Carrier company name').fill(name);
+    await field(page, "Owner's mobile").fill(mobile());
+    await drawer(page).getByRole('button', { name: /^(Add carrier|Save)/ }).click();
+    await expect(page.getByText('The mobile number you typed was not used to change it')).toBeVisible();
+    await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText('Waiting for approval');
   });
 });

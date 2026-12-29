@@ -32,71 +32,75 @@ test.describe('CONTRACT mode', () => {
     expect(t).toMatchObject({ status: 'AWARDED', carrier: 'Kaveri Roadlines', amount: 44500 });
   });
 
-  test('several carriers: the first accept wins and the others become WITHDRAWN', async ({ request }) => {
+  test('one carrier only: two are refused, and only the chosen carrier can accept', async ({ request }) => {
     const { anita, vijay, arjun } = await people(request);
     const r = await refs(anita);
-    const trip = await bookMode(anita, r, 'CONTRACT', { carrierIds: [r.deccan, r.kaveri, r.northstar] });
-    expect(trip.offeredTo).toHaveLength(3);
+    const base = { pickupAddressId: r.ambattur, dropAddressId: r.hosur, pickupDate: tomorrow(), reportingAt: reportAt(), truckType: '32ft MXL', materials: [{ name: 'x', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 14 };
+    const before = (await (await anita.get('/trips')).json()).total;
+    const two = await anita.post('/bookings', { ...base, sourcingMode: 'CONTRACT', carrierIds: [r.deccan, r.kaveri] });
+    expect(two.status()).toBe(400);
+    expect((await two.json()).error.fields.carrierIds).toBe('Choose one carrier: a contract enquiry goes to one carrier only.');
+    expect((await (await anita.get('/trips')).json()).total).toBe(before); // nothing created
+    const trip = await bookMode(anita, r, 'CONTRACT', { carrierIds: [r.northstar] });
+    expect(trip.offeredTo).toHaveLength(1);
     let t = await getTrip(anita, trip.id);
-    expect(Object.values(statuses(t))).toEqual(['REQUESTED', 'REQUESTED', 'REQUESTED']);
+    expect(statuses(t)).toEqual({ 'NorthStar Logistics': 'REQUESTED' });
+    // Kaveri has a contract rate too, but was not chosen: it has no offer to accept.
+    expect((await vijay.post(`/carrier/loads/${trip.id}/accept`)).status()).toBeGreaterThanOrEqual(400);
     expect((await arjun.post(`/carrier/loads/${trip.id}/accept`)).status()).toBe(200);
-    const late = await vijay.post(`/carrier/loads/${trip.id}/accept`);
-    expect(late.status()).toBe(409);
-    expect(await errCode(late)).toBe('OFFER_CLOSED');
     t = await getTrip(anita, trip.id);
-    expect(statuses(t)).toEqual({ 'NorthStar Logistics': 'AWARDED', 'Deccan Freight Carriers': 'WITHDRAWN', 'Kaveri Roadlines': 'WITHDRAWN' });
-    expect(t.quotes.filter((q: Q) => q.isWinner)).toHaveLength(1);
+    expect(statuses(t)).toEqual({ 'NorthStar Logistics': 'AWARDED' });
     expect(t).toMatchObject({ status: 'AWARDED', amount: 45200 });
-    // The carrier that lost the race is told the load is no longer needed, not that it went elsewhere.
-    const d = (await (await vijay.get(`/carrier/loads/${trip.id}`)).json()).load;
-    expect(d.label).toBe('No longer needed');
-    expect(JSON.stringify(d)).not.toMatch(/another carrier/i);
   });
 
-  test('two carriers accepting at once: exactly one 200, one 409, one winner', async ({ request }) => {
-    const { anita, vijay, arjun } = await people(request);
+  test('the chosen carrier accepting twice at once: exactly one 200, one 409, one winner', async ({ request }) => {
+    const { anita, vijay } = await people(request);
     const r = await refs(anita);
-    const trip = await bookPuneMode(anita, r, 'CONTRACT', { carrierIds: [r.kaveri, r.northstar] });
-    const res = await Promise.all([vijay.post(`/carrier/loads/${trip.id}/accept`), arjun.post(`/carrier/loads/${trip.id}/accept`)]);
+    const trip = await bookPuneMode(anita, r, 'CONTRACT', { carrierIds: [r.kaveri] });
+    const res = await Promise.all([vijay.post(`/carrier/loads/${trip.id}/accept`), vijay.post(`/carrier/loads/${trip.id}/accept`)]);
     expect(res.map((x) => x.status()).sort()).toEqual([200, 409]);
-    expect(await errCode(res.find((x) => x.status() === 409)!)).toBe('OFFER_CLOSED');
     const t = await getTrip(anita, trip.id);
     expect(t.status).toBe('AWARDED');
     expect(t.quotes.filter((q: Q) => q.isWinner)).toHaveLength(1);
-    expect(Object.values(statuses(t)).sort()).toEqual(['AWARDED', 'WITHDRAWN']);
+    expect(Object.values(statuses(t))).toEqual(['AWARDED']);
   });
 
-  test('two carriers declining at once close the round and offer Broadcast now', async ({ request }) => {
-    const { anita, vijay, arjun } = await people(request);
-    const r = await refs(anita);
-    const trip = await bookPuneMode(anita, r, 'CONTRACT', { carrierIds: [r.kaveri, r.northstar] });
-    const res = await Promise.all([vijay.post(`/carrier/loads/${trip.id}/decline`, { reason: 'busy' }), arjun.post(`/carrier/loads/${trip.id}/decline`, { reason: 'busy' })]);
-    expect(res.map((x) => x.status())).toEqual([200, 200]);
-    const t = await getTrip(anita, trip.id);
-    expect(Object.values(statuses(t))).toEqual(['DECLINED', 'DECLINED']);
-    expect(t.quotesClosedAt).not.toBeNull();
-    expect(t.canBroadcast).toBe(true);
-  });
-
-  test('all reject or expire, then Broadcast now re-asks EXPIRED carriers, keeps DECLINED, adds new ones, one row per carrier', async ({ request }) => {
+  test('the chosen carrier declining closes the round at once; Broadcast now keeps it DECLINED and asks the others', async ({ request }) => {
     const { anita, vijay } = await people(request);
     const r = await refs(anita);
-    const trip = await bookMode(anita, r, 'CONTRACT', { carrierIds: [r.deccan, r.kaveri, r.northstar] });
-    expect((await vijay.post(`/carrier/loads/${trip.id}/decline`, { reason: 'no truck' })).status()).toBe(200);
-    expect((await getTrip(anita, trip.id)).canBroadcast).toBe(false); // others still have time
+    const trip = await bookMode(anita, r, 'CONTRACT', { carrierIds: [r.kaveri] });
+    expect((await vijay.post(`/carrier/loads/${trip.id}/decline`, { reason: 'busy' })).status()).toBe(200);
+    let t = await getTrip(anita, trip.id);
+    expect(statuses(t)).toEqual({ 'Kaveri Roadlines': 'DECLINED' });
+    expect(t.quotesClosedAt).not.toBeNull();
+    expect(t.canBroadcast).toBe(true);
+    const res = await anita.post(`/trips/${trip.id}/broadcast`, { hours: 3 });
+    expect(res.status(), await res.text()).toBe(200);
+    t = await getTrip(anita, trip.id);
+    expect(quoteOf(t, 'Kaveri Roadlines').status).toBe('DECLINED');
+    expect(t.quotes.filter((q: Q) => q.status === 'REQUESTED').length).toBe((await res.json()).carriers);
+  });
+
+  test('no answer in time, then Broadcast now re-asks the EXPIRED carrier, adds new ones, one row per carrier', async ({ request }) => {
+    const { anita } = await people(request);
+    const r = await refs(anita);
+    const trip = await bookMode(anita, r, 'CONTRACT', { carrierIds: [r.deccan] });
+    expect((await getTrip(anita, trip.id)).canBroadcast).toBe(false); // still has time
     await expireQuotes(request, trip.number);
     let t = await getTrip(anita, trip.id);
-    expect(statuses(t)).toEqual({ 'Deccan Freight Carriers': 'EXPIRED', 'Kaveri Roadlines': 'DECLINED', 'NorthStar Logistics': 'EXPIRED' });
+    expect(statuses(t)).toEqual({ 'Deccan Freight Carriers': 'EXPIRED' });
     expect(t.canBroadcast).toBe(true);
 
     const res = await anita.post(`/trips/${trip.id}/broadcast`, { hours: 3 });
     expect(res.status(), await res.text()).toBe(200);
     const body = await res.json();
-    expect(body).toMatchObject({ ok: true, carriers: 3, notJoined: 0 }); // Deccan, NorthStar (reopened) + Sai Ganesh (lane carrier, new)
+    expect(body).toMatchObject({ ok: true, notJoined: 0 });
     expect(new Date(body.quoteDeadline).getTime()).toBeGreaterThan(Date.now());
     t = await getTrip(anita, trip.id);
     expect(t.sourcingMode).toBe('BROADCAST');
-    expect(statuses(t)).toEqual({ 'Deccan Freight Carriers': 'REQUESTED', 'Kaveri Roadlines': 'DECLINED', 'NorthStar Logistics': 'REQUESTED', 'Sai Ganesh Transport': 'REQUESTED' });
+    expect(quoteOf(t, 'Deccan Freight Carriers').status).toBe('REQUESTED'); // reopened
+    expect(quoteOf(t, 'Sai Ganesh Transport').status).toBe('REQUESTED'); // lane carrier, new
+    expect(t.quotes.filter((q: Q) => q.status === 'REQUESTED').length).toBe(body.carriers);
     const perCarrier = t.quotes.map((q: Q) => q.carrierId);
     expect(new Set(perCarrier).size).toBe(perCarrier.length); // no duplicate Quote rows for a trip and carrier
     expect(quoteOf(t, 'Deccan Freight Carriers').isContract).toBe(true);
@@ -133,15 +137,15 @@ test.describe('CONTRACT mode', () => {
     const info = await (await anita.get(`/bookings/lane-info?${q}`)).json();
     expect(info).toMatchObject({ ready: true, noContractRate: false, broadcast: { count: 4, contractCount: 3, notJoined: 0 } });
     expect(info).not.toHaveProperty('carriers'); // the old field is gone
-    const list = info.contract.carriers as { name: string; rate: number; overBudget: boolean; recommended: boolean; reason: string | null; score: number; rateCardLineId: string }[];
+    const list = info.contract.carriers as { name: string; rate: number; overBudget: boolean; recommended: boolean; reason: string | null; rateCardLineId: string }[];
     expect(list.map((c) => [c.name, c.rate, c.overBudget])).toEqual([['Deccan Freight Carriers', 43800, false], ['Kaveri Roadlines', 44500, true], ['NorthStar Logistics', 45200, true]]);
     expect(list.filter((c) => c.recommended)).toHaveLength(1);
     expect(list.find((c) => c.recommended)!.reason).toBeTruthy();
-    expect(list.every((c) => typeof c.score === 'number' && c.rateCardLineId)).toBe(true);
+    expect(list.every((c) => c.rateCardLineId && typeof (c as { onTimeText?: string }).onTimeText === "string")).toBe(true);
 
-    const pv = await (await anita.post('/bookings/preview', { pickupAddressId: r.ambattur, dropAddressId: r.hosur, pickupDate: tomorrow(), reportingAt: reportAt(), truckType: '32ft MXL', materials: [{ name: 'x', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 5, sourcingMode: 'CONTRACT', carrierIds: [r.deccan, r.kaveri], budget: 44000 })).json();
+    const pv = await (await anita.post('/bookings/preview', { pickupAddressId: r.ambattur, dropAddressId: r.hosur, pickupDate: tomorrow(), reportingAt: reportAt(), truckType: '32ft MXL', materials: [{ name: 'x', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 5, sourcingMode: 'CONTRACT', carrierIds: [r.kaveri], budget: 44000 })).json();
     expect(pv.mode).toBe('CONTRACT');
-    expect(pv.offeredTo.map((c: { name: string }) => c.name)).toEqual(['Deccan Freight Carriers', 'Kaveri Roadlines']);
+    expect(pv.offeredTo.map((c: { name: string }) => c.name)).toEqual(['Kaveri Roadlines']);
     expect(pv.warnings).toEqual([expect.objectContaining({ code: 'OVER_BUDGET', carriers: ['Kaveri Roadlines'] })]);
     const bc = await (await anita.post('/bookings/preview', { pickupAddressId: r.ambattur, dropAddressId: r.hosur, pickupDate: tomorrow(), reportingAt: reportAt(), truckType: '32ft MXL', materials: [{ name: 'x', packageQty: 10, packageUnit: 'Cartons' }], weightTonnes: 5, sourcingMode: 'BROADCAST' })).json();
     expect(bc).toMatchObject({ mode: 'BROADCAST', broadcastCount: 4 });
@@ -509,7 +513,7 @@ test.describe('Sourcing modes: visibility and blocked actions', () => {
   test('a carrier the shipper deactivated can no longer accept, pass or quote (409 "no longer works with you")', async ({ request }) => {
     const { anita, vijay } = await people(request);
     const r = await refs(anita);
-    const trip = await bookPuneMode(anita, r, 'CONTRACT', { carrierIds: [r.kaveri, r.northstar] });
+    const trip = await bookPuneMode(anita, r, 'CONTRACT', { carrierIds: [r.kaveri] });
     const lanes = (await (await anita.get('/lanes')).json()).lanes as { id: string; carriers: { id: string }[] }[];
     const onKaveri = lanes.filter((l) => l.carriers.some((c) => c.id === r.kaveri));
     try {

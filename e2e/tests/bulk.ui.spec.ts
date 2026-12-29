@@ -143,7 +143,7 @@ test.describe('Bulk upload: masters screens', () => {
     expect((await head.upload('/carriers/bulk/import', csvFile(HEAD.carriers, [[name, mobile()]]))).status()).toBe(200);
     await openMasters(page, USERS.shipperHead, 'rate-cards');
     await openBulk(page, 'Bulk upload rate cards');
-    await choose(page, 'rates.csv', csvFile(HEAD.rateCards, [[name, from, 'Madurai', '17ft', 21000], [`Nobody ${uniq()}`, from, 'Madurai', '17ft', 21000]]));
+    await choose(page, 'rates.csv', csvFile(HEAD.rateCards, [[name, from, 'Madurai', '19ft', 21000], [`Nobody ${uniq()}`, from, 'Madurai', '19ft', 21000]]));
     await expect(chip(page, 'Ready to add: 1')).toBeVisible();
     await expect(chip(page, 'Need fixing: 1')).toBeVisible();
     await expect(drawer(page)).toContainText('not in your carrier list');
@@ -154,7 +154,7 @@ test.describe('Bulk upload: masters screens', () => {
     await expect(row).toContainText('₹21,000');
 
     await openBulk(page, 'Bulk upload rate cards');
-    await choose(page, 'rates2.xlsx', await xlsxFile(HEAD.rateCards, [[name, from, 'Madurai', '17ft', 23500]]));
+    await choose(page, 'rates2.xlsx', await xlsxFile(HEAD.rateCards, [[name, from, 'Madurai', '19ft', 23500]]));
     await expect(chip(page, 'Ready to update: 1')).toBeVisible();
     await drawer(page).getByRole('button', { name: 'Import 1 row', exact: true }).click();
     await expect(chip(page, 'Updated: 1')).toBeVisible();

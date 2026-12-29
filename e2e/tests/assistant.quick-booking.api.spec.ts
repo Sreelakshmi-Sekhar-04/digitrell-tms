@@ -60,7 +60,9 @@ test.describe('One-step booking API', () => {
     expect(line(r, 'Pickup date')).toBe(`${tomorrow()} 09:00`);
     expect(line(r, 'Reporting at')).toBeUndefined();
     expect(r.action!.select.options.length).toBeGreaterThan(0);
-    expect(r.action!.select.options.every((o) => o.selected)).toBe(true);
+    // Contract: one carrier is chosen (the others can be picked instead); Broadcast: everyone is asked.
+    const single = (r.action!.select as { single?: boolean }).single;
+    expect(r.action!.select.options.filter((o) => o.selected).length).toBe(single ? 1 : r.action!.select.options.length);
 
     const count = async () => ((await (await api.get(`/trips?days=0&q=${encodeURIComponent(material)}`)).json()) as { total: number }).total;
     const before = await count();

@@ -1,6 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test, uniq } from './helpers';
 import { bookPune, carrierAccepts, refs, shipperHead, sourcingLane } from './trips.helpers';
+import { retireTestFleets } from './driver.notify.helpers';
 
 const SHOTS = 'test-results/shots';
 const day = (n: number) => {
@@ -94,7 +95,30 @@ test.describe('Carrier: a new order reaches the chat', () => {
     expect(told.some((n) => n.title.includes(trip.number))).toBe(true);
   });
 
+  test('a stale Accept (offer already accepted elsewhere by us) says Already accepted and still shows a live assign step', async ({ page, request }) => {
+    const { vijay, truck } = await fleet(request, 5350);
+    await loginUi(page, USERS.carrier, '/carrier');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 60_000 });
+    const anita = await shipperHead(request);
+    const trip = await bookPune(anita, await refs(anita), { weightTonnes: 5.3 });
+    await expect(page.getByTestId('assistant-unread')).toHaveText('1', { timeout: 45_000 });
+    await page.getByTestId('assistant-open').click();
+    await expect(offerMsg(page, trip.number)).toHaveCount(1);
+    // Accepted from the shipment page meanwhile; the notice in the chat still shows Accept.
+    expect((await vijay.post(`/carrier/loads/${trip.id}/accept`)).ok()).toBe(true);
+    await option(offerMsg(page, trip.number), 'Accept').click();
+    await expect(lastReply(page)).toContainText(`Already accepted ${trip.number}`, { timeout: 20_000 });
+    await expect(lastReply(page)).toContainText(`Assign truck for ${trip.number}`);
+    await expect(lastReply(page)).toContainText(truck.number);
+    await expect(lastReply(page)).not.toContainText("Couldn't accept");
+    // The earlier notice's tap (a user message) must not switch the assign step off.
+    for (const b of ['Assign', 'Change', 'Later']) await expect(option(lastReply(page), new RegExp(`^${b}$`))).toBeEnabled();
+    await option(lastReply(page), /^Assign$/).click();
+    await expect(lastReply(page)).toContainText(`Assigned ${truck.number}`, { timeout: 20_000 });
+  });
+
   test('Later leaves the load won; Change shows the free trucks and drivers and picking both assigns, no card', async ({ page, request }) => {
+    retireTestFleets();
     const { vijay, truck, driver } = await fleet(request, 5850);
     await loginUi(page, USERS.carrier, '/carrier');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 60_000 });

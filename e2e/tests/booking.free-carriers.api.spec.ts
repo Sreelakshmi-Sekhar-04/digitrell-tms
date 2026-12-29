@@ -73,8 +73,13 @@ test.describe('Booking asks only carriers with a free truck and driver that day'
     const when = day(3);
 
     expect(ids((await r.info(when)).contract.carriers)).toEqual([ok.id]);
-    // Contract: the others are asked for, none of them is offered the load.
-    const res = await r.anita.post('/bookings', r.body(when, 'CONTRACT', { carrierIds: [noDriver.id, lightLicence.id, ok.id] }));
+    // Contract: a carrier with no free truck and driver is refused; the free one is offered the load.
+    for (const busy of [noDriver.id, lightLicence.id]) {
+      const no = await r.anita.post('/bookings', r.body(when, 'CONTRACT', { carrierIds: [busy] }));
+      expect(no.status(), await no.text()).toBe(409);
+      expect((await no.json()).error.code).toBe('NO_FREE_CARRIER');
+    }
+    const res = await r.anita.post('/bookings', r.body(when, 'CONTRACT', { carrierIds: [ok.id] }));
     expect(res.status(), await res.text()).toBe(201);
     expect(((await res.json()).trip.offeredTo as { id: string }[]).map((c) => c.id)).toEqual([ok.id]);
     // Broadcast: the same.
@@ -143,6 +148,49 @@ test.describe('Booking asks only carriers with a free truck and driver that day'
     }
     // Choosing one of those days works.
     expect((await r.anita.post('/bookings/preview', r.body(day(7), 'BROADCAST'))).status()).toBe(200);
+  });
+
+  test('too heavy for every truck: said on the weight, with a limit only for a carrier worked with, and no day suggested', async ({ request }) => {
+    for (const workedWith of [true, false]) {
+      const r = await route(request);
+      const c = await r.carrier(`Small Truck Carrier ${workedWith}`);
+      const t = addTruck(c.id, TRUCK, 7000);
+      const d = addDriver(c.id);
+      if (workedWith) busyTrip(ANITA, c.id, t.id, d.id, day(30));
+      const less = workedWith ? '7 t or less per truck' : 'a lower weight per truck';
+      const text = `14 t is too heavy for the trucks available on ${r.o} → ${r.d}. Try ${less}, or book the load as separate trucks.`;
+
+      const info = await r.info(day(3));
+      expect(info.unavailable).toEqual({ message: text, freeDays: [], field: 'weightTonnes' });
+      const no = await r.anita.post('/bookings', r.body(day(3), 'BROADCAST'));
+      expect(no.status(), await no.text()).toBe(409);
+      const { error } = await no.json();
+      expect(error).toMatchObject({ code: 'NO_FREE_CARRIER', message: text, fields: { weightTonnes: text, freeDays: '' } });
+      expect(error.fields.pickupDate).toBeUndefined();
+
+      // The chat, with no truck named: the weight is asked again, not the pickup time.
+      const card = await r.anita.post('/assistant/guide/booking', {
+        quick: true,
+        values: { pickup: `${r.pickup.name}, ${r.o}`, drop: `${r.drop.name}, ${r.d}`, material: 'Rice bags', weight: '14', weightUnit: 'tonnes', pickupDate: day(3), reportingAt: `${day(3)}T09:00` },
+      });
+      const said = (await card.json()) as { error?: string; fields?: Record<string, string>; freeDays?: unknown };
+      expect(said.fields).toEqual({ weight: text });
+      expect(said.freeDays).toBeUndefined();
+      // A weight the truck takes is accepted.
+      expect((await r.anita.post('/bookings/preview', r.body(day(3), 'BROADCAST', { weightTonnes: 7 }))).status()).toBe(200);
+    }
+  });
+
+  test('a big enough truck that is only busy is a date problem, not a weight problem', async ({ request }) => {
+    const r = await route(request);
+    const c = await r.carrier('Big Busy Carrier');
+    addTruck(c.id);
+    const d = addDriver(c.id);
+    addLeave(c.id, d.id, day(3), day(10));
+    const info = await r.info(day(3));
+    expect(info.unavailable?.message).toMatch(/None is free in the next 7 days either; try another date\.$/);
+    const no = await r.anita.post('/bookings', r.body(day(3), 'BROADCAST'));
+    expect((await no.json()).error.fields.weightTonnes).toBeUndefined();
   });
 
   test('the assistant card re-checks at Confirm: a carrier that became busy is dropped and said so; none left is refused', async ({ request }) => {
