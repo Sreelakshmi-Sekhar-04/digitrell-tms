@@ -8,10 +8,11 @@ import { dateTimeIST } from '@/utils/date.utils';
 import { hasRole } from '@/utils/carrier.utils';
 import { openCarrierLr } from '@/utils/document.utils';
 import { ERR_BOX } from '@/constants/carrier.constants';
-import type { LoadDetail } from '@/types/carrier.types';
+import type { EwbList, LoadDetail } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
+import { LrEwayBlock, ewbOverrideBody, noOverride, type EwbOverrideState } from '@/components/carrier/execution/LrEwayBlock';
 import { NoSeries } from '@/components/carrier/execution/NoSeries';
 import {
   LrEntryFields,
@@ -23,12 +24,12 @@ import {
 } from '@/components/carrier/execution/LrEntryFields';
 
 /** Ready for pickup: the LR number, view/print, and void and reissue (with a reason) until the truck leaves. */
-export function ReadyExtras({ load, onDone }: { load: LoadDetail; onDone?: () => void }) {
+export function ReadyExtras({ load, ewb, onDone }: { load: LoadDetail; ewb: EwbList | null; onDone?: () => void }) {
   const { user } = useAuth();
   const x = load.execution!;
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
-  const [eway, setEway] = useState('');
+  const [override, setOverride] = useState<EwbOverrideState>(noOverride);
   const [entry, setEntry] = useState(lrEntryForm);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { busy, error, call } = useLrCall(load, () => onDone?.());
@@ -41,14 +42,14 @@ export function ReadyExtras({ load, onDone }: { load: LoadDetail; onDone?: () =>
     setConfirming(false);
     const f = await call(
       'lr/reissue',
-      { reason, ewayBill: eway || undefined, ...lrEntryBody(entry, !!eway) },
+      { reason, ...lrEntryBody(entry), ...ewbOverrideBody(override) },
       { title: 'New LR issued.', text: `${x.lr!.number} is void and will not be used again.` },
     );
     setErrors(f);
     if (!Object.keys(f).length) {
       setOpen(false);
       setReason('');
-      setEway('');
+      setOverride(noOverride);
     }
   };
   return (
@@ -57,7 +58,7 @@ export function ReadyExtras({ load, onDone }: { load: LoadDetail; onDone?: () =>
         <div>
           <h2 className="text-base font-bold">LR {x.lr.number}</h2>
           <p className="text-sm text-ink-muted">
-            Issued {dateTimeIST(x.lr.issuedAt)} · e-way bill {x.lr.ewayBill ?? 'not entered'} · freight{' '}
+            Issued {dateTimeIST(x.lr.issuedAt)} · e-way bill {x.lr.ewayBills?.length ? x.lr.ewayBills.map((e) => e.number).join(', ') : 'to follow'} · freight{' '}
             {x.awardedAmount != null ? rupees(x.awardedAmount) : '—'}
           </p>
         </div>
@@ -70,7 +71,6 @@ export function ReadyExtras({ load, onDone }: { load: LoadDetail; onDone?: () =>
               variant="ghost"
               onClick={() => {
                 // Start from what the current LR carries; the new one keeps it unless changed here.
-                setEway(x.lr!.ewayBill ?? '');
                 setEntry(lrEntryForm(x.lr));
                 setOpen(true);
               }}
@@ -91,7 +91,7 @@ export function ReadyExtras({ load, onDone }: { load: LoadDetail; onDone?: () =>
               </p>
             )
           )}
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3">
             <TextField
               label="Reason for voiding"
               required
@@ -99,12 +99,18 @@ export function ReadyExtras({ load, onDone }: { load: LoadDetail; onDone?: () =>
               onChange={(e) => setReason(e.target.value)}
               error={errors.reason}
             />
-            <TextField
-              label="E-way bill number (optional)"
-              inputMode="numeric"
-              value={eway}
-              onChange={(e) => setEway(e.target.value.replace(/\D/g, '').slice(0, 14))}
-              error={errors.ewayBill}
+          </div>
+          <div className="mt-3">
+            <LrEwayBlock
+              ewb={ewb}
+              truckNumber={x.truckNumber}
+              isOwner={hasRole(user, 'OWNER')}
+              errors={errors}
+              override={override}
+              onOverride={(o) => {
+                setOverride(o);
+                setErrors({});
+              }}
             />
           </div>
           <div className="mt-3">
@@ -112,7 +118,6 @@ export function ReadyExtras({ load, onDone }: { load: LoadDetail; onDone?: () =>
               value={entry}
               onChange={setEntry}
               errors={errors}
-              hasEway={eway.length > 0}
               weights={weights}
             />
             <LrWeightConfirm

@@ -1,5 +1,6 @@
 import { partyOf } from '../../masters/address.mapper';
 import { consignmentOf, lrEntryOf } from '../../documents/lr.mapper';
+import { activeForLr } from '../../eway/eway.query';
 import { deliveryCodeForCarrier } from '../../trips/delivery-code.service';
 import { bookedPackages } from '../../trips/delivery.service';
 import { toNumber } from '../../../utils/number.utils';
@@ -32,7 +33,6 @@ export interface LoadDetailParts {
 export function toLoadDetail(p: LoadDetailParts) {
   const { t, mine, base, extras, inv, ex, pod, lastReminder } = p;
   const lrDoc = t.documents.find((d) => d.kind === 'LR' && !d.isVoid);
-  const ewbDoc = t.documents.find((d) => d.kind === 'EWAY_BILL' && !d.isVoid);
   return {
     ...base,
     pickup: t.pickupAddress
@@ -65,7 +65,7 @@ export function toLoadDetail(p: LoadDetailParts) {
           pickupEta: t.pickupEta,
           assignment: p.assign,
           lr: lrDoc
-            ? { number: lrDoc.number, issuedAt: lrDoc.createdAt, ewayBill: ewbDoc?.number ?? null, ...lrEntryOf(t) }
+            ? { number: lrDoc.number, issuedAt: lrDoc.createdAt, ewayBills: activeForLr(t), ...lrEntryOf(t) }
             : null,
           consignment: consignmentOf(t),
           deliveryCode: deliveryCodeForCarrier(t),

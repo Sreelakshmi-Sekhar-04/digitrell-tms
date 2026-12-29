@@ -7,6 +7,26 @@ const list = (v?: string) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
+/** Demo/staging opt-in to run the mock e-way bill provider with NODE_ENV=production. Never for a real production. */
+const ewayAllowMockInProd = ['1', 'true'].includes((process.env.EWAY_ALLOW_MOCK_IN_PROD ?? '').toLowerCase());
+
+function ewayProvider(): 'mock' | 'gsp' {
+  const v = (process.env.EWAY_PROVIDER ?? '').trim().toLowerCase();
+  if (!v) {
+    if (isProduction) throw new Error('EWAY_PROVIDER must be set to "mock" or "gsp" in production');
+    return 'mock';
+  }
+  if (v !== 'mock' && v !== 'gsp') throw new Error('EWAY_PROVIDER must be "mock" or "gsp"');
+  if (v === 'mock' && isProduction) {
+    if (!ewayAllowMockInProd)
+      throw new Error(
+        'EWAY_PROVIDER=mock is not allowed in production: mock e-way bills are not valid. Use "gsp", or set EWAY_ALLOW_MOCK_IN_PROD=true for a demo/staging deployment only.',
+      );
+    console.warn('[eway] WARNING: the MOCK e-way bill provider is running in production (EWAY_ALLOW_MOCK_IN_PROD). Bills are simulated and NOT valid.');
+  }
+  return v;
+}
+
 /** Every environment setting the API reads, in one place. */
 export const env = {
   isProduction,
@@ -23,6 +43,12 @@ export const env = {
   smsWebhookToken: process.env.SMS_WEBHOOK_TOKEN || '',
   /** Test and demo stand-ins only; always empty in production, where they are not mounted. */
   integrationKey: isProduction ? '' : process.env.INTEGRATION_KEY || 'dev-integration-key',
+  /** E-way bill provider: 'mock' (simulated) or 'gsp'. Production must set it explicitly. */
+  ewayProvider: ewayProvider(),
+  /** Demo/staging only: allows EWAY_PROVIDER=mock when NODE_ENV=production. Mock bills are labelled "not valid". */
+  ewayAllowMockInProd,
+  /** Mock provider only: lets invoice-number suffixes force failures. Never on in production. */
+  ewayMockFailures: !isProduction && ['1', 'true'].includes((process.env.EWAY_MOCK_FAILURES ?? '').toLowerCase()),
   /** Shipper chat assistant on Azure OpenAI; without endpoint and key the assistant answers 503. */
   azureOpenAi: {
     endpoint: process.env.AZURE_OPENAI_ENDPOINT || '',

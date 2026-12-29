@@ -158,6 +158,7 @@ export const driverToForm = (x: Driver): DriverForm => ({
 export const profileToForm = (p: CarrierProfile): ProfileForm => ({
   address: p.address ?? '',
   gstin: p.gstin ?? '',
+  transporterId: p.transporterId ?? '',
   pan: p.pan ?? '',
   gstOption: p.gstOption ?? '',
   tdsDeclared: p.tdsDeclared,

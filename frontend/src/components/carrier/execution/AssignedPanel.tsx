@@ -7,11 +7,12 @@ import { prettyPhone } from '@/utils/format.utils';
 import { dateTimeIST } from '@/utils/date.utils';
 import { hasRole } from '@/utils/carrier.utils';
 import { ERR_BOX } from '@/constants/carrier.constants';
-import type { LoadDetail } from '@/types/carrier.types';
+import type { EwbList, LoadDetail } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Card } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
+import { LrEwayBlock, ewbOverrideBody, noOverride, type EwbOverrideState } from '@/components/carrier/execution/LrEwayBlock';
 import { AssignForm } from '@/components/carrier/execution/AssignForm';
 import { NoSeries } from '@/components/carrier/execution/NoSeries';
 import {
@@ -24,11 +25,11 @@ import {
 } from '@/components/carrier/execution/LrEntryFields';
 
 /** Truck assigned: issue the LR (the carrier numbers it from its own series), or change the truck and driver until then. */
-export function AssignedPanel({ load, onDone }: { load: LoadDetail; onDone: () => void }) {
+export function AssignedPanel({ load, ewb, onDone }: { load: LoadDetail; ewb: EwbList | null; onDone: () => void }) {
   const { user } = useAuth();
   const x = load.execution!;
   const [changing, setChanging] = useState(false);
-  const [eway, setEway] = useState('');
+  const [override, setOverride] = useState<EwbOverrideState>(noOverride);
   const [entry, setEntry] = useState(lrEntryForm);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { busy, error, call } = useLrCall(load, onDone);
@@ -41,7 +42,7 @@ export function AssignedPanel({ load, onDone }: { load: LoadDetail; onDone: () =
     setErrors(
       await call(
         'lr',
-        { ewayBill: eway || undefined, ...lrEntryBody(entry, !!eway) },
+        { ...lrEntryBody(entry), ...ewbOverrideBody(override) },
         { title: 'LR issued.', text: 'The shipment is ready for pickup.' },
       ),
     );
@@ -85,22 +86,18 @@ export function AssignedPanel({ load, onDone }: { load: LoadDetail; onDone: () =
               </p>
             )
           )}
-          <div className="flex flex-wrap items-start gap-3">
-            <div className="w-64">
-              <TextField
-                label="E-way bill number (optional)"
-                inputMode="numeric"
-                disabled={!can}
-                value={eway}
-                onChange={(e) => {
-                  setEway(e.target.value.replace(/\D/g, '').slice(0, 14));
-                  setErrors({});
-                }}
-                error={errors.ewayBill}
-                help="12 digits. You can add it later by voiding and reissuing."
-              />
-            </div>
-          </div>
+          <LrEwayBlock
+            ewb={ewb}
+            truckNumber={x.truckNumber}
+            isOwner={hasRole(user, 'OWNER')}
+            errors={errors}
+            override={override}
+            onOverride={(o) => {
+              setOverride(o);
+              setErrors({});
+            }}
+            disabled={!can}
+          />
           <div className="mt-3">
             <LrEntryFields
               value={entry}
@@ -110,7 +107,6 @@ export function AssignedPanel({ load, onDone }: { load: LoadDetail; onDone: () =
               }}
               errors={errors}
               disabled={!can}
-              hasEway={eway.length > 0}
               weights={weights}
             />
           </div>

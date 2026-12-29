@@ -16,6 +16,7 @@ const TONE: Record<HomeExceptionType, Tone> = {
   NO_TRUCK_DRIVER: 'action',
   NO_TRACKING: 'action',
   MISSING_DOCS: 'neutral',
+  EWB_EXPIRING: 'action',
 };
 
 /** Plain-language status for each type the backend can determine. */
@@ -31,6 +32,8 @@ function label(type: HomeExceptionType, r: HomeExceptionRow) {
       return r.trackingStaleHours != null ? `No tracking update for ${r.trackingStaleHours}h` : 'No tracking update yet';
     case 'MISSING_DOCS':
       return 'Missing documents';
+    case 'EWB_EXPIRING':
+      return 'E-way bill expiring';
   }
 }
 
@@ -63,6 +66,8 @@ function sentence(type: HomeExceptionType, r: HomeExceptionRow): string {
       return `${r.origin ? `Pickup at ${r.origin}; the` : 'The'} carrier hasn't assigned a truck and driver yet.`;
     case 'NO_TRACKING':
       return r.trackingStaleHours != null ? `No location update for ${r.trackingStaleHours} hours.` : 'No location update has come in yet.';
+    case 'EWB_EXPIRING':
+      return r.ewbValidUntil ? `The e-way bill is valid until ${eta(r.ewbValidUntil)}. The carrier can extend it.` : 'The e-way bill is about to expire.';
     case 'MISSING_DOCS':
       return r.missingDocs.length ? `Missing: ${r.missingDocs.join(', ')}.` : 'Some documents are missing.';
   }

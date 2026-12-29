@@ -111,6 +111,16 @@ export function ProfileTab({ canManage }: { canManage: boolean }) {
                 placeholder="ABCDE1234F"
               />
             </div>
+            <TextField
+              label="Transporter ID (TRANS ID)"
+              optional
+              maxLength={15}
+              value={form.transporterId}
+              onChange={(e) => set('transporterId', e.target.value.toUpperCase())}
+              error={errors.transporterId}
+              placeholder="15 characters"
+              help="Used on e-way bills you generate. If empty, your GSTIN is used."
+            />
             <RadioCards
               label="GST on freight"
               options={Object.entries(GST_OPTION_LABELS).map(([value, label]) => ({ value, label }))}

@@ -56,7 +56,7 @@ test.describe('Carrier execution API: assign truck and driver', () => {
     const eta = new Date(Date.now() + 6 * 3600_000).toISOString();
     const res = await vijay.post(`/carrier/loads/${trip.id}/assign`, { truckId: t.id, driverId: d.id, pickupEta: eta });
     expect(res.status(), await res.text()).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
+    expect(await res.json()).toEqual({ ok: true, ewbVehicleUpdateNeeded: [] }); // no e-way bill yet, so none to update
     const after = await detail(vijay, trip.id);
     expect(after).toMatchObject({ panel: 'assigned', label: 'Truck assigned', nextStep: 'Issue the LR', tone: 'action', group: 'action' });
     expect(after.execution).toMatchObject({ lr: null, truckNumber: expect.any(String) });
@@ -173,14 +173,14 @@ test.describe('Carrier execution API: the carrier issues the LR', () => {
     expect((await acc.post(`/carrier/loads/${trip.id}/lr`, {})).status()).toBe(403);
     expect((await shipperTrip(anita, trip.id)).status).toBe('TRUCK_CONFIRMED'); // the refusals changed nothing
 
-    const issued = await vijay.post(`/carrier/loads/${trip.id}/lr`, { ewayBill: '331012345678' });
+    const issued = await vijay.post(`/carrier/loads/${trip.id}/lr`, {}); // no invoice on this booking, so no e-way bill is required
     expect(issued.status(), await issued.text()).toBe(200);
     const { lrNumber } = await issued.json();
     expect((await vijay.post(`/carrier/loads/${trip.id}/lr`, {})).status()).toBe(409); // already issued
 
     const d = await detail(vijay, trip.id);
     expect(d).toMatchObject({ panel: 'ready', label: 'Ready for pickup', group: 'transit' });
-    expect(d.execution.lr).toMatchObject({ number: lrNumber, ewayBill: '331012345678' });
+    expect(d.execution.lr).toMatchObject({ number: lrNumber, ewayBills: [] });
 
     const html = await request.get(lrUrl, { headers: { Authorization: `Bearer ${token}` } });
     expect(html.status()).toBe(200);

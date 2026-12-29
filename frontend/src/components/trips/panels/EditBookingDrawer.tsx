@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Drawer } from '@/components/ui/Drawer';
 import { TextField } from '@/components/ui/Field';
 import { MaterialsField } from '@/components/bookings/MaterialsField';
+import { invoicesBody } from '@/utils/eway.utils';
 import { declaredKg, materialsBody, rowsFromLines } from '@/utils/booking.utils';
 import { useToast } from '@/components/ui/Toast';
 import type { TripPanelProps } from '@/types/trip.types';
@@ -59,6 +60,7 @@ export function EditBookingDrawer({
         pickupDate: form.pickupDate,
         weightTonnes: form.weightTonnes,
         materials: materialsBody(form.materials, form.oversized),
+        invoices: invoicesBody(form.materials),
         oversized: form.oversized,
       });
     const r = await tripRequest(`/trips/${trip.id}`, body, 'PATCH');

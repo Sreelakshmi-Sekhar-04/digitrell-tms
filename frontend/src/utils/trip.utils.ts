@@ -4,12 +4,10 @@ import { STAGE_OF } from '@/constants/trip.constants';
 
 export const stageOf = (status: string) => STAGE_OF[status] ?? 0;
 
-/** The LR and e-way bill documents on a shipment, if issued. */
-/** The server's delay or at-risk reason as a sentence starts. */
+/** The LR document on a shipment, if issued. E-way bills come from GET /trips/:id/eway (EwayBillList). */
 export const riskText = (reason: string) => reason.charAt(0).toUpperCase() + reason.slice(1);
 
 export const tripLr = (t: TripDetail) => t.documents.find((d) => d.kind === 'LR');
-export const tripEwb = (t: TripDetail) => t.documents.find((d) => d.kind === 'EWAY_BILL');
 
 /** Sends a shipment action and returns field errors and a message instead of throwing. */
 export async function tripRequest(path: string, json: unknown, method = 'POST') {

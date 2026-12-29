@@ -11,6 +11,14 @@ tripsRouter.get('/:id/lr', tripController.lr);
 tripsRouter.get('/:id/pod/photo', tripController.podPhoto);
 tripsRouter.get('/:id/invoice/print', tripController.invoicePrint);
 
+// E-way bills the carrier made (read only for the shipper)
+tripsRouter.get('/:id/eway', tripController.eway);
+tripsRouter.get('/:id/eway/:ewbId/print', tripController.ewayPrint);
+
+// Goods invoices behind the e-way bill: read, and fill in or correct after award
+tripsRouter.get('/:id/goods-invoices', tripController.goodsInvoices);
+tripsRouter.patch('/:id/goods-invoices/:invoiceId', tripController.patchGoodsInvoiceOn);
+
 // Reasons (why a shipment is late or changed), both sides
 tripsRouter.get('/:id/reasons', tripController.reasons);
 tripsRouter.post('/:id/reasons', tripController.addReason);

@@ -40,7 +40,7 @@ export const ACTION_GROUPS: Record<string, string[]> = {
     'CLAIM_DISPUTED',
     'CLAIM_WITHDRAWN',
   ],
-  changes: ['TRIP_CANCELLED', 'BOOKING_EDITED', 'DEADLINE_EXTENDED', 'CARRIERS_ADDED'],
+  changes: ['TRIP_CANCELLED', 'BOOKING_EDITED', 'GOODS_INVOICE_UPDATED', 'DEADLINE_EXTENDED', 'CARRIERS_ADDED'],
   settings: Object.keys(SETTINGS_TEXT),
 };
 

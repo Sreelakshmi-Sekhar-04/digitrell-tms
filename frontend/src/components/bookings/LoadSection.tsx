@@ -7,7 +7,13 @@ import { declaredKg } from '@/utils/booking.utils';
 import { MaterialsField } from '@/components/bookings/MaterialsField';
 
 /** Weight, materials (with package counts and sizes) and the delivery order number. */
-export function CargoSection({ form, errors, set, clearErrors }: SectionProps) {
+export function CargoSection({
+  form,
+  errors,
+  set,
+  clearErrors,
+  intrastate = null,
+}: SectionProps & { intrastate?: boolean | null }) {
   return (
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -51,6 +57,7 @@ export function CargoSection({ form, errors, set, clearErrors }: SectionProps) {
         onOversizedChange={(v) => set('oversized', v)}
         errors={errors}
         clearErrors={clearErrors}
+        intrastate={intrastate}
         declaredKg={declaredKg(form.weight, form.weightUnit)}
       />
     </>

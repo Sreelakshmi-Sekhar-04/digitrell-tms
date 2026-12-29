@@ -4,7 +4,6 @@ import { USERS, apiLogin, asUser } from './helpers';
 import { bookPune, carrierAccepts, refs, shipperHead, tomorrow } from './trips.helpers';
 import { freshFleet } from './lr.helpers';
 
-const in3Days = () => new Date(Date.now() + 5.5 * 3600_000 + 3 * 86400_000).toISOString().slice(0, 10);
 
 test.describe('LR details: invoices, consignment terms and the carrier entries print on the LR', () => {
   test('booking invoice lines and terms are checked, kept, shown to the winning carrier only, and printed', async ({ request }) => {
@@ -53,20 +52,22 @@ test.describe('LR details: invoices, consignment terms and the carrier entries p
     // The carrier issues the LR with validity, charged weight, branch and remarks.
     const f = await freshFleet(request);
     expect((await vijay.post(`/carrier/loads/${trip.id}/assign`, { truckId: f.truck.id, driverId: f.driver.id })).status()).toBe(200);
-    const noEway = await vijay.post(`/carrier/loads/${trip.id}/lr`, { ewayValidUntil: in3Days(), chargedWeightKg: 'heavy' });
+    const noEway = await vijay.post(`/carrier/loads/${trip.id}/lr`, { chargedWeightKg: 'heavy' });
     expect(noEway.status()).toBe(400);
-    expect(Object.keys((await noEway.json()).error.fields).sort()).toEqual(['chargedWeightKg', 'ewayValidUntil']);
+    expect(Object.keys((await noEway.json()).error.fields).sort()).toEqual(['chargedWeightKg']);
+    // The invoices are over the limit and no e-way bill exists yet: the LR is held (the owner overrides here to test the LR page).
+    expect((await vijay.post(`/carrier/loads/${trip.id}/lr`, { chargedWeightKg: '9,000' })).status()).toBe(409);
     const issued = await vijay.post(`/carrier/loads/${trip.id}/lr`, {
-      ewayBill: '341000000000', ewayValidUntil: in3Days(), chargedWeightKg: '9,000', branch: 'Pune', remarks: 'Keep dry. Seal no. 000123',
+      ewbOverride: { reason: 'LR layout test, e-way bill follows' }, chargedWeightKg: '9,000', branch: 'Pune', remarks: 'Keep dry. Seal no. 000123',
     });
     expect(issued.status(), await issued.text()).toBe(200);
     const { lrNumber } = await issued.json();
     const ready = (await (await vijay.get(`/carrier/loads/${trip.id}`)).json()).load;
-    expect(ready.execution.lr).toMatchObject({ number: lrNumber, ewayValidUntil: in3Days(), chargedWeightKg: 9000, branch: 'Pune', remarks: 'Keep dry. Seal no. 000123' });
+    expect(ready.execution.lr).toMatchObject({ number: lrNumber, chargedWeightKg: 9000, branch: 'Pune', remarks: 'Keep dry. Seal no. 000123' });
 
     const token = await apiLogin(request, USERS.shipperHead);
     const html = await (await request.get(`${API_URL}/trips/${trip.id}/lr`, { headers: { Authorization: `Bearer ${token}` } })).text();
-    for (const text of [lrNumber, 'LORRY RECEIPT / CONSIGNMENT NOTE', 'SP/26/0871', '₹18,40,000', '₹19,66,000', '8,420 kg', '9,000 kg (FTL)', 'Delivery order no.', 'DO-77231', 'Godown delivery', 'Transit policy 4471', 'Seal no. 000123', 'Pune', '341000000000']) {
+    for (const text of [lrNumber, 'LORRY RECEIPT / CONSIGNMENT NOTE', 'SP/26/0871', '₹18,40,000', '₹19,66,000', '8,420 kg', '9,000 kg (FTL)', 'Delivery order no.', 'DO-77231', 'Godown delivery', 'Transit policy 4471', 'Seal no. 000123', 'Pune', 'To follow']) {
       expect(html, text).toContain(text);
     }
     // Declared total (9 t) differs from the weighed lines (8,420 kg): both are shown, nothing is replaced. One page only.
@@ -75,10 +76,10 @@ test.describe('LR details: invoices, consignment terms and the carrier entries p
     expect(html).not.toContain('is shown on more than one line');
 
     // A reissue keeps the entries unless changed; here only the remarks change.
-    const again = await vijay.post(`/carrier/loads/${trip.id}/lr/reissue`, { reason: 'Seal changed', ewayBill: '341000000000', remarks: 'Seal no. 000999' });
+    const again = await vijay.post(`/carrier/loads/${trip.id}/lr/reissue`, { reason: 'Seal changed', remarks: 'Seal no. 000999' });
     expect(again.status(), await again.text()).toBe(200);
     const after = (await (await vijay.get(`/carrier/loads/${trip.id}`)).json()).load;
-    expect(after.execution.lr).toMatchObject({ chargedWeightKg: 9000, branch: 'Pune', remarks: 'Seal no. 000999', ewayValidUntil: in3Days() });
+    expect(after.execution.lr).toMatchObject({ chargedWeightKg: 9000, branch: 'Pune', remarks: 'Seal no. 000999' });
   });
 
   test('policy LR defaults, lane distance and the carrier terms of carriage', async ({ request }) => {
@@ -120,7 +121,7 @@ test.describe('LR details: invoices, consignment terms and the carrier entries p
     const vijay = await asUser(request, USERS.carrier);
     const f = await freshFleet(request);
     expect((await vijay.post(`/carrier/loads/${trip.id}/assign`, { truckId: f.truck.id, driverId: f.driver.id })).status()).toBe(200);
-    const issued = await vijay.post(`/carrier/loads/${trip.id}/lr`, { ewayBill: '341000000001', ewayValidUntil: in3Days() });
+    const issued = await vijay.post(`/carrier/loads/${trip.id}/lr`, { ewbOverride: { reason: 'LR layout test, e-way bill follows' } });
     expect(issued.status(), await issued.text()).toBe(200);
 
     const token = await apiLogin(request, USERS.shipperHead);

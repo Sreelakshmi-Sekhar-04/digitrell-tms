@@ -1,4 +1,4 @@
-import type { Consignment } from '@/types/trip.types';
+import type { Consignment, LineTax } from '@/types/trip.types';
 /** One cargo line as typed in the form: everything is a string until it is sent. */
 export interface MaterialRow {
   name: string;
@@ -13,6 +13,26 @@ export interface MaterialRow {
   invoiceNo?: string;
   invoiceDate?: string;
   invoiceValue?: string;
+  /** E-way bill details (optional; old drafts may lack them). Rates and amounts are typed as strings. */
+  hsnCode?: string;
+  uqc?: string;
+  quantity?: string;
+  taxableValue?: string;
+  /** Screen helper, never sent: the GST slab picked, which fills the rate fields. */
+  gstSlab?: string;
+  cgstRate?: string;
+  sgstRate?: string;
+  igstRate?: string;
+  cessRate?: string;
+  cgstAmount?: string;
+  sgstAmount?: string;
+  igstAmount?: string;
+  cessAmount?: string;
+  /** Invoice header fields; shared by every line with the same invoice number. */
+  docType?: string;
+  supplyType?: string;
+  subSupplyType?: string;
+  transactionType?: string;
 }
 
 /** One cargo line as the API returns it. */
@@ -23,6 +43,7 @@ export interface MaterialLine {
   dimensions: { length: number; width: number; height: number; unit: string } | null;
   weightKg?: number | null;
   invoice?: { number: string; date: string | null; value: number | null } | null;
+  tax?: LineTax | null;
 }
 
 export interface BookingForm {

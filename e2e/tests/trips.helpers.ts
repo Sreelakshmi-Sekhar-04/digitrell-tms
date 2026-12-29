@@ -69,7 +69,7 @@ export const integration = {
   truck: (request: APIRequestContext, n: string, over: Record<string, unknown> = {}) =>
     post(request, `/trips/${n}/truck`, {
       truckNumber: 'TN 10 AZ 2210', driverName: 'Murugan V', driverPhone: '9790000008', lrNumber: `KR-${n.slice(3)}`,
-      ewayBillNumber: `1810${n.slice(3)}7731`, ewayValidUntil: new Date(Date.now() + 3 * 86400_000).toISOString(), ...over,
+      ewayBillNumber: `1810${n.slice(-4)}7731`, ewayValidUntil: new Date(Date.now() + 3 * 86400_000).toISOString(), ...over,
     }),
   event: (request: APIRequestContext, n: string, type: string, extra: Record<string, unknown> = {}) => post(request, `/trips/${n}/events`, { type, ...extra }),
   delivered: (request: APIRequestContext, n: string, goodQty = 220, damagedQty = 0, remarks?: string) => post(request, `/trips/${n}/delivered`, { goodQty, damagedQty, remarks }),

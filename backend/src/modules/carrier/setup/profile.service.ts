@@ -18,6 +18,7 @@ export async function profileView(companyId: string) {
     address: c.address,
     gstin: c.gstin,
     pan: c.pan,
+    transporterId: c.transporterId,
     gstOption: c.gstOption,
     tdsDeclared: c.tdsDeclared,
     tdsDeclaredAt: c.tdsDeclaredAt,

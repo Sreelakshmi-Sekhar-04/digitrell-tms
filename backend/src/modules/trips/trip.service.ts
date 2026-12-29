@@ -7,7 +7,7 @@ import { notFound } from '../../errors/http-error';
 import { expireOffers, loadTrip, tripInclude } from '../tender/tender.service';
 import { carrierHistory } from './carrier-history.service';
 import { getPolicy } from '../policies/policy.service';
-import { cancelPreview, editRules } from './exception.service';
+import { cancelPreview, editRules, liveEwbs } from './exception.service';
 import { sourcingActions, toActivityRow, tripDetail, tripSummary } from './trip.mapper';
 import { GROUPS, PAGE_SIZE } from './trip.constants';
 import { isTripView, tripIdsForView } from './trip-attention';
@@ -112,7 +112,7 @@ export async function getTripDetail(shipperId: string, role: string, id: string)
   // This shipper's own on-time record and warnings for each quoted carrier (never another shipper's data).
   const records = await carrierHistory(prisma, shipperId, [...new Set(trip.quotes.map((q) => q.carrierId))]);
   const extra = {
-    cancel: cancelPreview(trip, role),
+    cancel: cancelPreview(trip, role, await liveEwbs(prisma, trip.id)),
     edit: editRules(trip),
     canApprove: false,
     ...sourcingActions(trip),

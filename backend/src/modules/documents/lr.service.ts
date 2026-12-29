@@ -1,7 +1,9 @@
 import { prisma } from '../../lib/prisma';
 import { audit } from '../../lib/audit';
-import { HttpError } from '../../errors/http-error';
+import { HttpError, forbidden } from '../../errors/http-error';
 import { loadTrip } from '../tender/tender.service';
+import { activeForLr, requirementFor } from '../eway/eway.query';
+import { normaliseVehicle } from '../eway/eway.rules';
 import { shortTitle, tellShipper } from '../notifications/notification.service';
 import { NOTICE } from '../notifications/notification.kinds';
 import { tellDriverLr } from '../notifications/driver-notice';
@@ -14,7 +16,6 @@ import { tellDriverLr } from '../notifications/driver-notice';
 
 /** Carrier's additions to the LR; a field left undefined keeps its stored value. */
 export interface LrEntry {
-  ewayValidUntil?: Date | null;
   chargedWeightKg?: number | null;
   branch?: string | null;
   remarks?: string | null;
@@ -23,6 +24,12 @@ export interface LrEntry {
 export interface LrActor {
   id: string;
   name: string;
+  roles?: string[];
+}
+
+/** The owner's reason for issuing the LR without a required e-way bill. */
+export interface EwbOverride {
+  reason: string;
 }
 const wrongState = (m: string) => new HttpError(409, 'WRONG_STATE', m);
 
@@ -32,7 +39,7 @@ export const LR_EDITABLE = ['TRUCK_CONFIRMED', 'CLEARED', 'READY_FOR_PICKUP'] as
 const activeOf = <T extends { kind: string; isVoid: boolean }>(docs: T[], kind: string) =>
   docs.find((d) => d.kind === kind && !d.isVoid);
 
-/** Normalises an optional e-way bill number; returns an error message when it is not 12 digits. */
+/** A typed e-way bill number (spaces allowed): 12 digits, or none. Used by the carrier chat's Issue LR. */
 export function readEwayBill(raw: unknown): { value: string | null; error?: string } {
   const n = typeof raw === 'string' ? raw.replace(/\s+/g, '') : '';
   if (!n) return { value: null };
@@ -49,12 +56,48 @@ async function nextLrNumber(tx: Parameters<Parameters<typeof prisma.$transaction
   return lrNumberOf(row.prefix, row.nextNumber - 1);
 }
 
-/** Issue the LR (and the e-way bill record when its number is given) and make the trip ready for pickup. */
+/**
+ * The e-way bill readiness gate. Returns the override to store (owner only) or null when nothing is overridden.
+ * An invoice whose requirement is unknown (no value) never blocks; a trip already overridden is not asked again.
+ */
+async function ewbGate(trip: Awaited<ReturnType<typeof loadTrip>>, actor: LrActor, ov: EwbOverride | null) {
+  if (trip.ewbOverrideAt) return null;
+  const truck = normaliseVehicle(trip.truckNumber);
+  const { perInvoice } = await requirementFor(trip);
+  const blocking = perInvoice.filter(
+    (r) =>
+      r.required === true &&
+      !trip.ewayBills.some((e) => e.invoiceId === r.invoiceId && e.status === 'ACTIVE' && e.vehicleNo === truck),
+  );
+  if (!blocking.length) return null;
+  if (ov) {
+    if (!actor.roles?.includes('OWNER'))
+      throw forbidden('Only the owner can issue the LR without a required e-way bill.');
+    return ov;
+  }
+  const fields = Object.fromEntries(
+    blocking.map((r) => [
+      `invoice.${r.invoiceNumber}`,
+      `Invoice ${r.invoiceNumber} needs an e-way bill on ${trip.truckNumber ?? 'the assigned truck'} before the LR.`,
+    ]),
+  );
+  throw new HttpError(
+    409,
+    'EWB_REQUIRED',
+    'Generate the e-way bill for each invoice that needs one, on this truck, before issuing the LR.',
+    fields,
+  );
+}
+
+/**
+ * Issue the LR and make the trip ready for pickup. Every invoice that needs an e-way bill must have an ACTIVE one on the
+ * trip's truck (EWB_REQUIRED otherwise); the owner can override with a reason. The LR shows the ACTIVE e-way bills.
+ */
 export async function issueLr(
   tripId: string,
   carrierCompanyId: string,
   by: LrActor | string,
-  o: { ewayBill?: string | null; replaces?: { id: string; reason: string }; number?: string; lr?: LrEntry } = {},
+  o: { replaces?: { id: string; reason: string }; number?: string; lr?: LrEntry; ewbOverride?: EwbOverride | null } = {},
 ) {
   const actor: LrActor =
     typeof by === 'string'
@@ -74,8 +117,8 @@ export async function issueLr(
     );
   }
   if (!replaces && activeOf(trip.documents, 'LR')) throw wrongState('An LR is already issued for this shipment.');
-  const eway = o.ewayBill ?? null;
   const lr = o.lr ?? {};
+  const override = await ewbGate(trip, actor, o.ewbOverride ?? null);
   const lrNumber = await prisma.$transaction(async (tx) => {
     const number = o.number ?? (await nextLrNumber(tx, carrierCompanyId));
     const created = await tx.document.create({ data: { tripId: trip.id, kind: 'LR', number, issuedById: actor.id } });
@@ -92,31 +135,16 @@ export async function issueLr(
       });
       if (voided.count !== 1) throw wrongState('This LR was just changed by someone else. Reload and check it.');
     }
-    const oldEway = activeOf(trip.documents, 'EWAY_BILL');
-    if (eway && oldEway?.number !== eway) {
-      if (oldEway)
-        await tx.document.update({
-          where: { id: oldEway.id },
-          data: { isVoid: true, voidedById: actor.id, voidedAt: new Date() },
-        });
-      await tx.document.create({
-        data: {
-          tripId: trip.id,
-          kind: 'EWAY_BILL',
-          number: eway,
-          issuedById: actor.id,
-          validUntil: lr.ewayValidUntil ?? null,
-        },
-      });
-    } else if (oldEway && lr.ewayValidUntil !== undefined) {
-      await tx.document.update({ where: { id: oldEway.id }, data: { validUntil: lr.ewayValidUntil } });
-    }
+    // E-way bills live in EwayBill now (see ewbGate above); the LR no longer writes EWAY_BILL documents.
     // Only one concurrent issue can move the trip on; the loser throws and its LR number and documents roll back.
     const moved = await tx.trip.updateMany({
       where: { id: trip.id, status: { in: replaces ? [...LR_EDITABLE] : ['TRUCK_CONFIRMED'] } },
       data: {
         status: 'READY_FOR_PICKUP',
         lastUpdateAt: new Date(),
+        ...(override
+          ? { ewbOverrideReason: override.reason, ewbOverrideById: actor.id, ewbOverrideAt: new Date() }
+          : {}),
         ...(lr.chargedWeightKg !== undefined ? { chargedWeightKg: lr.chargedWeightKg } : {}),
         ...(lr.branch !== undefined ? { lrBranch: lr.branch } : {}),
         ...(lr.remarks !== undefined ? { lrRemarks: lr.remarks } : {}),
@@ -125,8 +153,16 @@ export async function issueLr(
     if (moved.count !== 1) throw wrongState('This LR was just changed by someone else. Reload and check it.');
     return number;
   });
-  const ewayShown = eway ?? activeOf(trip.documents, 'EWAY_BILL')?.number ?? 'to follow';
+  const numbers = activeForLr(trip).map((e) => e.number);
+  const ewayShown = numbers.length ? numbers.join(', ') : 'to follow';
   await audit(actor.id, 'DOCUMENTS_ISSUED', { lr: lrNumber, ewayBill: ewayShown, by: actor.name }, { tripId: trip.id });
+  if (override)
+    await audit(
+      actor.id,
+      'EWB_REQUIREMENT_OVERRIDDEN',
+      { owner: actor.name, lr: lrNumber },
+      { tripId: trip.id, reason: override.reason },
+    );
   if (replaces) {
     await audit(
       actor.id,
@@ -150,15 +186,15 @@ export async function reissueLr(
   tripId: string,
   carrierCompanyId: string,
   by: LrActor | string,
-  o: { reason: string; ewayBill?: string | null; lr?: LrEntry },
+  o: { reason: string; lr?: LrEntry; ewbOverride?: EwbOverride | null },
 ) {
   const trip = await loadTrip(tripId);
   if (trip.carrierId !== carrierCompanyId) throw new HttpError(404, 'NOT_FOUND', 'Shipment not found.');
   const cur = activeOf(trip.documents, 'LR');
   if (!cur) throw wrongState('There is no LR to void.');
   return issueLr(tripId, carrierCompanyId, by, {
-    ewayBill: o.ewayBill,
     lr: o.lr,
+    ewbOverride: o.ewbOverride,
     replaces: { id: cur.id, reason: o.reason },
   });
 }

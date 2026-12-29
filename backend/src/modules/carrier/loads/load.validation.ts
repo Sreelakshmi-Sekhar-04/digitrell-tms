@@ -4,7 +4,7 @@ import { TRACKING_EVENTS } from '../../../constants/trip.constants';
 import { HttpError, badRequest } from '../../../errors/http-error';
 import { POD_FILE_TYPES } from '../../documents/pod-photo.service';
 import { Validator } from '../../../validation/validator';
-import { readEwayBill, type LrEntry } from '../../documents/lr.service';
+import type { LrEntry } from '../../documents/lr.service';
 import { istToday } from '../../../utils/date.utils';
 import { EXCEPTION_KINDS, FIX_KINDS } from '../../trips/exception.service';
 import type { GiveInput } from '../execution/advance.service';
@@ -22,12 +22,12 @@ const isoDateTime = (v: Validator, key: string, label: string, required = false)
 };
 
 /** An optional override: `{ reason }` is required whenever one is sent. Failures are reported under `override`. */
-function readOverride(v: Validator, raw: unknown) {
+function readOverride(v: Validator, raw: unknown, field = 'override') {
   if (raw == null || raw === false) return null;
   const ov = new Validator((raw as Record<string, unknown>) ?? {});
   const reason = ov.text('reason', 'the reason for the override', { required: true, max: 200 });
   if (ov.fields.reason) {
-    v.fail('override', ov.fields.reason);
+    v.fail(field, ov.fields.reason);
     return null;
   }
   return { reason: reason! };
@@ -83,29 +83,21 @@ export function parseAssign(body: Record<string, unknown>) {
   return { truckId: truckId!, driverId: driverId!, pickupEta, override };
 }
 
-/** The e-way bill record sent with the LR (optional); a bad one is a 400 on its own. */
+/** The LR request: what the carrier adds, and the owner's override of a required e-way bill (checked by the LR service). */
 export function parseLrIssue(body: Record<string, unknown>) {
-  const eway = readEwayBill(body.ewayBill);
-  if (eway.error) throw badRequest(eway.error, { ewayBill: eway.error });
   const v = new Validator(body);
-  const lr = readLrEntry(v, body, !!eway.value);
+  const lr = readLrEntry(v, body);
+  const ewbOverride = readOverride(v, body.ewbOverride, 'ewbOverride');
   v.done();
-  return { ewayBill: eway.value, lr };
+  return { lr, ewbOverride };
 }
 
 /**
- * What the carrier adds to the LR when issuing it: e-way bill validity, charged weight, booking branch
- * and remarks (seal number, handling). A field left out of the request stays as it was (reissue).
+ * What the carrier adds to the LR when issuing it: charged weight, booking branch and remarks (seal number,
+ * handling). A field left out of the request stays as it was (reissue). E-way bills are not entered here any more.
  */
-export function readLrEntry(v: Validator, body: Record<string, unknown>, hasEway: boolean): LrEntry {
+export function readLrEntry(v: Validator, body: Record<string, unknown>): LrEntry {
   const out: LrEntry = {};
-  if (v.has('ewayValidUntil')) {
-    const d = v.date('ewayValidUntil', 'the e-way bill validity');
-    if (d && !hasEway) v.fail('ewayValidUntil', 'Enter the e-way bill number too.');
-    else if (d && d.toISOString().slice(0, 10) < istToday())
-      v.fail('ewayValidUntil', 'This e-way bill has expired. Check the date.');
-    out.ewayValidUntil = d;
-  }
   if (v.has('chargedWeightKg')) {
     const raw = body.chargedWeightKg;
     const n = typeof raw === 'number' ? raw : Number(String(raw ?? '').replace(/,/g, ''));
@@ -122,11 +114,10 @@ export function readLrEntry(v: Validator, body: Record<string, unknown>, hasEway
 export function parseLrReissue(body: Record<string, unknown>) {
   const v = new Validator(body);
   const reason = v.text('reason', 'why the LR is being voided', { required: true, max: 200 });
-  const eway = readEwayBill(body.ewayBill);
-  if (eway.error) v.fail('ewayBill', eway.error);
-  const lr = readLrEntry(v, body, !!eway.value);
+  const lr = readLrEntry(v, body);
+  const ewbOverride = readOverride(v, body.ewbOverride, 'ewbOverride');
   v.done();
-  return { reason: reason!, ewayBill: eway.value, lr };
+  return { reason: reason!, lr, ewbOverride };
 }
 
 /** The optional { category, note } that comes with a delayed ETA; the category list is checked by the reason service. */

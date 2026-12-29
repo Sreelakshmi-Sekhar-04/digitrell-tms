@@ -3,6 +3,8 @@ import { inr } from '../../../utils/format.utils';
 import { istDay } from '../../../utils/date.utils';
 import { DAY_MS } from '../../../constants/time.constants';
 import type { Actor } from '../../../types/auth.types';
+import { CANCEL_WINDOW_MS, EXPIRE_GRACE_MS, EWB_VEHICLE_STATES, type StateLimits } from '../../eway/eway.rules';
+import { requirementWith, vehicleMismatchIds } from '../../eway/eway.query';
 import { carrierState } from './load-state.mapper';
 import type { CarrierTrip } from './load.service';
 import type { ExtrasMap } from './load.types';
@@ -20,7 +22,11 @@ export type ActionKind =
   | 'CREATE_INVOICE'
   | 'CLAIM_RESPONSE'
   | 'INVOICE'
-  | 'DRIVER_ADVANCE';
+  | 'DRIVER_ADVANCE'
+  | 'EWB_MISSING'
+  | 'EWB_EXPIRING'
+  | 'EWB_VEHICLE_MISMATCH'
+  | 'EWB_CANCEL_DUE';
 
 export interface CarrierAction {
   id: string;
@@ -78,12 +84,91 @@ interface ApprovalRow {
   ownRequest?: boolean;
 }
 
+/** Open e-way bill work on one of this carrier's trips (fixed rules; the owner or traffic manager acts on them). */
+function ewbActions(t: CarrierTrip, href: string, limits: StateLimits): CarrierAction[] {
+  const base = { amount: null, dueAt: null, waitingSince: null, approvalId: null, ownRequest: false };
+  const out: CarrierAction[] = [];
+  const now = Date.now();
+  const live = t.ewayBills.filter((e) => e.status === 'ACTIVE');
+  if (t.status === 'CANCELLED') {
+    // The shipper cancelled: bills made through the provider can still be cancelled for 24 hours; after that they expire.
+    for (const e of live.filter((x) => x.source !== 'MANUAL' && x.generatedAt)) {
+      const by = new Date(e.generatedAt!.getTime() + CANCEL_WINDOW_MS);
+      if (by.getTime() > now)
+        out.push({
+          ...base,
+          id: `ewb-cancel-${e.id}`,
+          kind: 'EWB_CANCEL_DUE',
+          ref: t.number,
+          title: `${t.number} cancelled: e-way bill ${e.number} is still active`,
+          detail: `cancel it by ${closesText(by)}`,
+          priority: byDue(by, 4, 12),
+          dueAt: by.toISOString(),
+          href,
+          cta: 'Cancel e-way bill',
+        });
+    }
+    return out;
+  }
+  if (!(EWB_VEHICLE_STATES as readonly string[]).includes(t.status)) return out;
+  if (!t.ewbOverrideAt) {
+    const pickup = t.reportingAt ?? t.pickupDate;
+    for (const r of requirementWith(t, limits).perInvoice) {
+      if (r.required !== true || live.some((e) => e.invoiceId === r.invoiceId)) continue;
+      out.push({
+        ...base,
+        id: `ewb-missing-${t.id}-${r.invoiceId}`,
+        kind: 'EWB_MISSING',
+        ref: t.number,
+        title: `${t.number} invoice ${r.invoiceNumber} needs an e-way bill`,
+        detail: r.reason,
+        priority: pickup ? byDue(pickup, 12, 24) : 'high',
+        dueAt: pickup ? pickup.toISOString() : null,
+        href,
+        cta: 'Generate e-way bill',
+      });
+    }
+  }
+  for (const e of live) {
+    if (!e.validUntil) continue;
+    const left = e.validUntil.getTime() - now;
+    if (left > EXPIRE_GRACE_MS) continue;
+    out.push({
+      ...base,
+      id: `ewb-expiring-${e.id}`,
+      kind: 'EWB_EXPIRING',
+      ref: t.number,
+      title: `${t.number} e-way bill ${e.number} ${left <= 0 ? 'has expired' : 'expires soon'}`,
+      detail: left <= 0 ? 'expired: extend it now' : `valid until ${closesText(e.validUntil)}`,
+      priority: left <= 2 * HOUR ? 'urgent' : 'high',
+      dueAt: e.validUntil.toISOString(),
+      href,
+      cta: 'Extend',
+    });
+  }
+  const mismatched = vehicleMismatchIds(t);
+  if (mismatched.length)
+    out.push({
+      ...base,
+      id: `ewb-vehicle-${t.id}`,
+      kind: 'EWB_VEHICLE_MISMATCH',
+      ref: t.number,
+      title: `${t.number} truck changed to ${t.truckNumber}`,
+      detail: `update the vehicle on ${mismatched.length} e-way bill${mismatched.length === 1 ? '' : 's'}`,
+      priority: t.status === 'IN_TRANSIT' ? 'urgent' : 'high',
+      href,
+      cta: 'Update vehicle',
+    });
+  return out;
+}
+
 export function buildActions(
   trips: CarrierTrip[],
   carrierId: string,
   by: Actor,
   extras: ExtrasMap,
   approvals: ApprovalRow[],
+  limits: StateLimits = new Map(),
 ): { items: CarrierAction[]; count: number } {
   const out: CarrierAction[] = [];
   const base = { amount: null, dueAt: null, waitingSince: null, approvalId: null, ownRequest: false };
@@ -134,6 +219,8 @@ export function buildActions(
       });
       continue;
     }
+
+    if (can(by, OPS)) out.push(...ewbActions(t, href, limits));
 
     if (t.status !== 'DELIVERED' && t.status !== 'POD_RECEIVED') continue;
     const since = t.deliveredAt ?? t.updatedAt;
