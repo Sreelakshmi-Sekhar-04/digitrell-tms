@@ -1,30 +1,11 @@
+import './fonts.css';
 import './globals.css';
 import type { ReactNode } from 'react';
-import { Inter, Manrope, Space_Grotesk } from 'next/font/google';
 import { AuthProvider } from '@/lib/auth';
 import { ToastProvider } from '@/components/ui/Toast';
 
-// Downloaded at build time and served from this app (no request to Google from users' browsers).
-const inter = Inter({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-inter',
-  display: 'swap',
-});
-const grotesk = Space_Grotesk({
-  subsets: ['latin'],
-  weight: ['500', '600', '700'],
-  variable: '--font-grotesk',
-  display: 'swap',
-});
-// Chat assistant only (see .assistant-font in globals.css).
-const manrope = Manrope({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-manrope',
-  display: 'swap',
-  preload: false,
-});
+/** The two fonts every page uses, fetched early. Manrope (chat only) loads when the chat opens. See fonts.css. */
+const PRELOAD_FONTS = ['/fonts/inter-latin.woff2', '/fonts/space-grotesk-latin.woff2'];
 
 export const metadata = {
   title: 'DigitRell TMS',
@@ -34,7 +15,12 @@ export const viewport = { width: 'device-width', initialScale: 1, viewportFit: '
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${grotesk.variable} ${manrope.variable}`}>
+    <html lang="en">
+      <head>
+        {PRELOAD_FONTS.map((href) => (
+          <link key={href} rel="preload" href={href} as="font" type="font/woff2" crossOrigin="anonymous" />
+        ))}
+      </head>
       <body>
         <AuthProvider>
           <ToastProvider>{children}</ToastProvider>

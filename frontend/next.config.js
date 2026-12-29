@@ -14,9 +14,9 @@ const apiOrigin = (() => {
 const adminCsp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
-  `style-src 'self' 'unsafe-inline'${isDev ? ' https://fonts.googleapis.com' : ''}`,
+  `style-src 'self' 'unsafe-inline'`,
   "img-src 'self' data: blob:",
-  `font-src 'self'${isDev ? ' https://fonts.gstatic.com' : ''}`,
+  `font-src 'self'`,
   `connect-src 'self' ${apiOrigin}${isDev ? ' ws: wss:' : ''}`,
   "object-src 'none'",
   "base-uri 'self'",

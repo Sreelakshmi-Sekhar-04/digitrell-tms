@@ -451,7 +451,6 @@ async function main() {
   };
   const assign = async (tripId: string, k: CKey, truck: string, driver: string) =>
     assignWith(k, truck, driver, (truckId, driverId) => assignTruck(tripId, C[k].id, C[k].by, { truckId, driverId, pickupEta: hours(6), override: null }));
-    assignTruck(tripId, C[k].id, C[k].by, { truckId: (await truckOf(truck)).id, driverId: (await driverOf(k, driver)).id, pickupEta: hours(6), override: null });
   // One goods invoice per trip (its lines carry HSN, taxable value and GST). With `ewb`, an e-way bill is recorded as if
   // generated through the mock provider; without it the invoice has no value, so the LR is not held for a bill.
   let eway = 0;
