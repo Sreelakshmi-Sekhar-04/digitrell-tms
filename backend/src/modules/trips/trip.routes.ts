@@ -9,6 +9,7 @@ tripsRouter.get('/:id', tripController.detail);
 // LR (the carrier issues it; the shipper can view and print it)
 tripsRouter.get('/:id/lr', tripController.lr);
 tripsRouter.get('/:id/pod/photo', tripController.podPhoto);
+tripsRouter.get('/:id/invoice/print', tripController.invoicePrint);
 
 // Reasons (why a shipment is late or changed), both sides
 tripsRouter.get('/:id/reasons', tripController.reasons);

@@ -6,7 +6,11 @@ import { audit } from '../../lib/audit';
 import { getPolicy } from '../policies/policy.service';
 import { inr } from '../../utils/format.utils';
 import { broadcastEligible, matchContractLines } from './sourcing.service';
-import { dayLabel, freeCarriers } from '../trips/availability.service';
+import { addDays, dayLabel, freeCarriers } from '../trips/availability.service';
+import { loadWindow } from '../carrier/fleet/occupancy';
+import { DAY_MS } from '../../constants/time.constants';
+import { DEFAULT_TRIP_DAYS } from '../carrier/fleet/fleet.constants';
+import { carrierHistory } from '../trips/carrier-history.service';
 import { notifyCarrier, notifyOfferToCarrier, notifyShipper, tellShipper, tripNumber } from '../notifications/notification.service';
 import { NOTICE } from '../notifications/notification.kinds';
 import { assertCapacityTx } from '../masters/capacity.service';
@@ -14,7 +18,7 @@ import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from 
 
 /*
  * Contract-rate offers. The shipper types no price. Trips have a sourcingMode: null (one-by-one waterfall,
- * below), CONTRACT (ticked carriers offered their contract rate at once, first to accept wins) or BROADCAST
+ * below), CONTRACT (the one chosen carrier is offered its contract rate) or BROADCAST
  * (every eligible carrier asked; contract carriers Accept at their rate, others quote; the shipper awards).
  * Waterfall: every carrier with a valid rate-card line for
  * the trip's cities and truck type is a candidate, ordered by that rate. Only the lowest is offered
@@ -28,7 +32,7 @@ export const tripInclude = {
   dropAddress: true,
   carrier: { select: { id: true, name: true } },
   quotes: {
-    include: { carrier: { include: { performance: true } } },
+    include: { carrier: true },
     orderBy: [{ sequence: 'asc' as const }, { createdAt: 'asc' as const }],
   },
   approvals: { where: { kind: 'AWARD', status: 'PENDING' as const } },
@@ -62,15 +66,9 @@ export interface Candidate {
   rate: number;
   rateCardLineId: string;
   transitDays: number | null;
-  perfScore: number;
-}
-
-/** Tie-break only: higher is better. Carriers with no record are scored at a neutral level. */
-function perfScore(p: { onTimePct: number; acceptPct: number; podDays: Prisma.Decimal } | null) {
-  const onTime = p?.onTimePct ?? 70;
-  const accept = p?.acceptPct ?? 70;
-  const pod = Math.max(0, Math.min(100, 100 - ((p ? toNumber(p.podDays)! : 3) - 1) * 20));
-  return 0.5 * onTime + 0.3 * accept + 0.2 * pod;
+  /** Tie-break only: this shipper's own warnings (fewer first), then own on-time rate (higher first). */
+  warnings: number;
+  onTimePct: number | null;
 }
 
 export const noContractRate = (origin: string, destination: string, truckType: string) =>
@@ -96,15 +94,23 @@ export async function offerCandidates(
   pickupDay: string,
 ): Promise<Candidate[]> {
   const lines = await matchContractLines(shipperId, origin, destination, truckType, pickupDay);
+  const history = await carrierHistory(prisma, shipperId, [...new Set(lines.map((l) => l.carrierId))]);
   const out: Candidate[] = lines.map((l) => ({
     carrierId: l.carrierId,
     carrierName: l.carrierName,
     rate: l.rate,
     rateCardLineId: l.rateCardLineId,
     transitDays: l.transitDays,
-    perfScore: perfScore(l.performance),
+    warnings: history.get(l.carrierId)?.warnings.length ?? 0,
+    onTimePct: history.get(l.carrierId)?.onTime.pct ?? null,
   }));
-  return out.sort((a, b) => a.rate - b.rate || b.perfScore - a.perfScore || a.carrierName.localeCompare(b.carrierName));
+  return out.sort(
+    (a, b) =>
+      a.rate - b.rate ||
+      a.warnings - b.warnings ||
+      (b.onTimePct ?? -1) - (a.onTimePct ?? -1) ||
+      a.carrierName.localeCompare(b.carrierName),
+  );
 }
 
 /** Quote rows for an ordered candidate list: the first is offered now, the rest wait in line. */
@@ -281,8 +287,8 @@ async function notifyAwardOutcome(tripId: string, a: AwardInfo) {
 // ---------- rows for a new-mode booking ----------
 
 /**
- * CONTRACT rows: every ticked carrier is REQUESTED at once at its contract rate, all answering by
- * the same respondBy. Whoever accepts first is awarded.
+ * CONTRACT rows: the chosen carrier is REQUESTED at its contract rate, answering by respondBy.
+ * (Older trips may hold several rows; whoever accepted first was awarded.)
  */
 export function contractRows(
   carriers: { carrierId: string; rate: number; rateCardLineId: string }[],
@@ -519,8 +525,8 @@ async function afterAdvance(
 
 /**
  * Carrier accepts the offer at the contract rate on its Quote row (the amount never comes from the
- * caller) and the trip is awarded at once. CONTRACT mode: first to accept wins, every other ticked
- * carrier is WITHDRAWN and told. BROADCAST trips use carrier-quote.acceptContractRate instead (the
+ * caller) and the trip is awarded at once. CONTRACT mode: one carrier (older trips: any
+ * other open carrier is WITHDRAWN and told). BROADCAST trips use carrier-quote.acceptContractRate instead (the
  * acceptance is a QUOTED price, not an award). No shipper approval; the shipper is notified.
  */
 export async function acceptOfferTx(db: Db, tripId: string, carrierId: string, userId: string): Promise<After> {
@@ -940,7 +946,8 @@ export async function broadcastNowTx(db: Db, tripId: string, shipperId: string, 
     );
   // Only carriers with a free truck and driver on the pickup day are asked.
   const weight = trip.weightKg != null ? Number(trip.weightKg) / 1000 : null;
-  const open = (await freeCarriers(shipperId, eligible.carriers.map((c) => c.carrierId), trip.truckType ?? '', weight)).on(day);
+  const held = loadWindow(trip).end;
+  const open = (await freeCarriers(shipperId, eligible.carriers.map((c) => c.carrierId), trip.truckType ?? '', weight)).on(day, () => held);
   eligible.carriers = eligible.carriers.filter((c) => open.has(c.carrierId));
   eligible.count = eligible.carriers.length;
   eligible.contractCount = eligible.carriers.filter((c) => c.rateCardLineId).length;
@@ -948,7 +955,9 @@ export async function broadcastNowTx(db: Db, tripId: string, shipperId: string, 
     throw new HttpError(
       409,
       'NO_FREE_CARRIER',
-      `No carrier has a free ${trip.truckType ?? 'truck'} and driver on ${dayLabel(day)}. Change the pickup date to one when a carrier is free.`,
+      held - Date.parse(day) / DAY_MS > DEFAULT_TRIP_DAYS
+        ? `No carrier has a free ${trip.truckType ?? 'truck'} and driver from ${dayLabel(day)} to ${dayLabel(addDays(day, held - Date.parse(day) / DAY_MS))}, the expected delivery date. Change the expected delivery or pickup date.`
+        : `No carrier has a free ${trip.truckType ?? 'truck'} and driver on ${dayLabel(day)}. Change the pickup date to one when a carrier is free.`,
     );
   const windowHours = hours ?? (await getPolicy(shipperId)).quoteWindowHours;
   const now = new Date();
@@ -1068,6 +1077,10 @@ export async function restartOffers(
     data: { status: 'REJECTED', reason: 'Offers restarted', decidedAt: new Date() },
   });
   await db.quote.deleteMany({ where: { tripId: trip.id } });
+  // Carriers asked earlier go back in the queue and cannot open the shipment: their old offer notices lead nowhere.
+  await db.notification.deleteMany({
+    where: { tripId: trip.id, companyId: { not: trip.shipperId }, kind: { in: ['LOAD_OFFER', 'OFFER_EXTENDED'] } },
+  });
   await db.quote.createMany({ data: rows.map((r) => ({ ...r, tripId: trip.id })) });
   await db.trip.update({
     where: { id: trip.id },

@@ -5,6 +5,8 @@ import { isoDate } from '../../utils/format.utils';
 import { normCity } from '../../constants/city.constants';
 import { ANY_TRUCK } from '../masters/vehicle-type.service';
 import { capacityFor, type CarrierCapacity } from '../masters/capacity.service';
+import { carrierHistory, NO_HISTORY_TEXT, type CarrierHistory } from '../trips/carrier-history.service';
+import { pickSuggested } from '../trips/carrier-suggest';
 
 /*
  * Who can be asked to carry a load, for the two sourcing modes.
@@ -15,8 +17,6 @@ import { capacityFor, type CarrierCapacity } from '../masters/capacity.service';
  * would leave no one to ask. Same rule as the one-by-one waterfall (tender.offerCandidates).
  */
 
-type CarrierPerf = { onTimePct: number; acceptPct: number; podDays: Prisma.Decimal } | null;
-
 export interface ContractLine {
   carrierId: string;
   carrierName: string;
@@ -25,7 +25,6 @@ export interface ContractLine {
   rateCardLineId: string;
   transitDays: number | null;
   truckType: string;
-  performance: CarrierPerf;
 }
 
 /**
@@ -55,9 +54,15 @@ export async function matchContractLines(
   pickupDay: string,
   opts: { activeOnly?: boolean } = {},
 ): Promise<ContractLine[]> {
-  const lines = await prisma.rateCardLine.findMany({
+  const lines = await rateLines(shipperId, truckType, opts);
+  return onRouteOn(lines, origin, destination, pickupDay);
+}
+
+/** The shipper's rate-card lines, any route or date. */
+function rateLines(shipperId: string, truckType: string | string[] | undefined, opts: { activeOnly?: boolean } = {}) {
+  return prisma.rateCardLine.findMany({
     where: {
-      ...(truckType ? { truckType } : {}),
+      ...(truckType ? { truckType: Array.isArray(truckType) ? { in: truckType } : truckType } : {}),
       rateCard: {
         shipperId,
         carrier: {
@@ -66,8 +71,12 @@ export async function matchContractLines(
         },
       },
     },
-    include: { rateCard: { include: { carrier: { include: { performance: true } } } } },
+    include: { rateCard: { include: { carrier: true } } },
   });
+}
+
+/** Those of the lines that are on the route and valid on the day. */
+function onRouteOn(lines: Awaited<ReturnType<typeof rateLines>>, origin: string, destination: string, pickupDay: string): ContractLine[] {
   const o = normCity(origin);
   const d = normCity(destination);
   const out: ContractLine[] = [];
@@ -84,10 +93,34 @@ export async function matchContractLines(
       rateCardLineId: l.id,
       transitDays: l.transitDays,
       truckType: l.truckType,
-      performance: l.rateCard.carrier.performance,
     });
   }
   return out;
+}
+
+/**
+ * Which carriers a broadcast would ask for each truck type and day (as broadcastEligible), from two reads however many
+ * types and days are looked at.
+ */
+export async function broadcastAskedIds(shipperId: string, origin: string, destination: string, truckTypes: string[]) {
+  const [lines, lanes] = await Promise.all([
+    rateLines(shipperId, truckTypes),
+    prisma.lane.findMany({
+      where: { shipperId, isActive: true, truckType: { in: [...truckTypes, ANY_TRUCK] } },
+      include: {
+        carriers: {
+          where: { carrier: { status: { in: ['ACTIVE', 'INVITED'] }, listedBy: { some: { shipperId, isActive: true } } } },
+          select: { carrierId: true },
+        },
+      },
+    }),
+  ]);
+  const onRoute = lanes.filter((l) => normCity(l.origin) === normCity(origin) && normCity(l.destination) === normCity(destination));
+  return (truckType: string, day: string) => {
+    const lane = onRoute.find((l) => l.truckType === truckType) ?? onRoute.find((l) => l.truckType === ANY_TRUCK);
+    const contract = onRouteOn(lines, origin, destination, day).filter((l) => l.truckType === truckType);
+    return [...new Set([...contract, ...(lane?.carriers ?? [])].map((c) => c.carrierId))];
+  };
 }
 
 // ---------- contract list with a recommendation ----------
@@ -98,14 +131,17 @@ export interface ContractOption {
   rate: number;
   rateCardLineId: string;
   transitDays: number | null;
+  /** This shipper's own on-time rate with the carrier (last 180 days); null = no deliveries with you yet. */
   onTimePct: number | null;
-  acceptPct: number | null;
-  score: number;
+  /** Ready to show: "80% on time (4 of 5)" or "No history with you yet". */
+  onTimeText: string;
   recommended: boolean;
   reason: string | null;
   overBudget: boolean;
   /** Room left on the carrier's capacity commitment for this lane, vehicle and period; null = no commitment. */
   capacity: CarrierCapacity | null;
+  /** This shipper's own record with the carrier (warnings, on-time sample). */
+  history: CarrierHistory | null;
 }
 
 /** contractChoice's result: carriers on offer, and those left out because their commitment is used up. */
@@ -114,14 +150,10 @@ export interface ContractChoice {
   full: { id: string; name: string; capacity: CarrierCapacity }[];
 }
 
-/** 0.6 * price score + 0.25 * on-time + 0.15 * accept rate; a missing record scores 50 on that part. */
-export function recommendationScore(rate: number, lowest: number, onTimePct: number | null, acceptPct: number | null) {
-  return 0.6 * ((100 * lowest) / rate) + 0.25 * (onTimePct ?? 50) + 0.15 * (acceptPct ?? 50);
-}
-
 /**
  * The contract list the booking form shows: one row per carrier (its lowest valid line), cheapest
- * first, each with a score; the best score is `recommended` with a short reason. `overBudget` flags a
+ * first; one is `recommended` by pickSuggested (cheapest with no warnings) with a truthful reason.
+ * On-time and warnings come from this shipper's own trips (carrierHistory). `overBudget` flags a
  * rate above the optional booking budget (a warning only).
  */
 export async function contractList(
@@ -165,36 +197,46 @@ export async function contractChoice(
         pickupDay,
       )
     : new Map<string, CarrierCapacity>();
+  const history = await carrierHistory(prisma, shipperId, list.map((l) => l.carrierId));
   const full = list
     .filter((l) => caps.get(l.carrierId)?.full)
     .map((l) => ({ id: l.carrierId, name: l.carrierName, capacity: caps.get(l.carrierId)! }));
   list = list.filter((l) => !caps.get(l.carrierId)?.full);
   if (!list.length) return { carriers: [], full };
-  const lowest = Math.min(...list.map((l) => l.rate));
   const options: ContractOption[] = list.map((l) => {
-    const onTimePct = l.performance?.onTimePct ?? null;
-    const acceptPct = l.performance?.acceptPct ?? null;
+    const h = history.get(l.carrierId) ?? null;
     return {
       id: l.carrierId,
       name: l.carrierName,
       rate: l.rate,
       rateCardLineId: l.rateCardLineId,
       transitDays: l.transitDays,
-      onTimePct,
-      acceptPct,
-      score: Math.round(recommendationScore(l.rate, lowest, onTimePct, acceptPct) * 10) / 10,
+      onTimePct: h?.onTime.pct ?? null,
+      onTimeText: h?.onTimeText ?? NO_HISTORY_TEXT,
       recommended: false,
       reason: null,
       overBudget: budget != null && l.rate > budget,
       capacity: caps.get(l.carrierId) ?? null,
+      history: h,
     };
   });
-  options.sort((a, b) => a.rate - b.rate || b.score - a.score || a.name.localeCompare(b.name));
-  const top = options.reduce((a, b) => (b.score > a.score ? b : a));
-  top.recommended = true;
-  const parts = [top.rate === lowest ? 'Lowest rate' : 'Best overall score'];
-  if (top.onTimePct != null) parts.push(`${top.onTimePct}% on time`);
-  top.reason = parts.join(', ');
+  options.sort(
+    (a, b) => a.rate - b.rate || (b.onTimePct ?? -1) - (a.onTimePct ?? -1) || a.name.localeCompare(b.name),
+  );
+  const pick = pickSuggested(
+    options.map((o) => ({
+      id: o.id,
+      name: o.name,
+      rate: o.rate,
+      onTimePct: o.onTimePct,
+      warnings: o.history?.warnings.length ?? 0,
+    })),
+  );
+  const top = options.find((o) => o.id === pick?.id);
+  if (top && pick) {
+    top.recommended = true;
+    top.reason = pick.reason;
+  }
   return { carriers: options, full };
 }
 

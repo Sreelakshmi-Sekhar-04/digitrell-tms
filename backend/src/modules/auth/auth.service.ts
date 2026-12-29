@@ -16,6 +16,12 @@ function recent(key: string) {
 const isLockedOut = (key: string) => recent(key).length >= MAX_FAILURES;
 const recordFailure = (key: string) => failures.set(key, [...recent(key), Date.now()]);
 
+/** Platform staff unlock (docs/admin): forgets this user's failed sign-in and password-change attempts. */
+export const clearLoginFailures = (userId: string) => {
+  failures.delete(`user:${userId}`);
+  failures.delete(`pw:${userId}`);
+};
+
 /** Verified when the account is missing or unusable, so the response time does not reveal which accounts exist. */
 let dummyHash: Promise<string> | null = null;
 const getDummyHash = () => (dummyHash ??= hashPassword(newSessionToken()));
@@ -38,7 +44,8 @@ export async function login(email: string, password: string, phone?: string) {
     );
   }
   const driverOk = !user || user.role !== 'DRIVER' || (!!user.driver?.isActive && user.driver.carrierId === user.companyId);
-  const usable = !!user && user.isActive && driverOk;
+  // A company suspended by DigitRell staff (docs/admin) cannot sign in: same message as a wrong password.
+  const usable = !!user && user.isActive && driverOk && user.company.status !== 'SUSPENDED';
   // Always one password check, against a dummy hash when there is no usable account.
   const passwordOk = await verifyPassword(password, (usable && user.passwordHash) || (await getDummyHash()));
   // Same message for unknown account and wrong password, so accounts can't be discovered.

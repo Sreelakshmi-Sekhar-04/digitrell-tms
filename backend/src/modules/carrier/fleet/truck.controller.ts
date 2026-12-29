@@ -18,7 +18,7 @@ export const create = asyncHandler(async (req, res) => {
 export const update = asyncHandler(async (req, res) => {
   const carrierId = companyOf(req);
   const existing = await truckService.loadTruck(req.params.id, carrierId);
-  const data = await readTruck(bodyOf(req), true, (id) => truckService.isActiveDriver(carrierId, id));
+  const data = await readTruck(bodyOf(req), true, (id) => truckService.isActiveDriver(carrierId, id), existing.truckType);
   res.json({ truck: await truckService.updateTruck(carrierId, actorOf(req).id, existing, data) });
 });
 

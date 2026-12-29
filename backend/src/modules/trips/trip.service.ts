@@ -5,6 +5,7 @@ import { CARRIER_PRIVATE_ACTIONS } from '../../constants/carrier.constants';
 import { DAY_MS } from '../../constants/time.constants';
 import { notFound } from '../../errors/http-error';
 import { expireOffers, loadTrip, tripInclude } from '../tender/tender.service';
+import { carrierHistory } from './carrier-history.service';
 import { getPolicy } from '../policies/policy.service';
 import { cancelPreview, editRules } from './exception.service';
 import { sourcingActions, toActivityRow, tripDetail, tripSummary } from './trip.mapper';
@@ -108,6 +109,8 @@ export async function getTripDetail(shipperId: string, role: string, id: string)
   );
   const activity = logs.map((l) => toActivityRow(l, users));
   const policy = await getPolicy(shipperId);
+  // This shipper's own on-time record and warnings for each quoted carrier (never another shipper's data).
+  const records = await carrierHistory(prisma, shipperId, [...new Set(trip.quotes.map((q) => q.carrierId))]);
   const extra = {
     cancel: cancelPreview(trip, role),
     edit: editRules(trip),
@@ -118,7 +121,7 @@ export async function getTripDetail(shipperId: string, role: string, id: string)
   };
   return {
     trip: {
-      ...tripDetail(trip, activity, {
+      ...tripDetail(trip, activity, records, {
         podRule: policy.podRule,
         paymentApprovalAbove: Number(policy.paymentApprovalAbove),
         hardCopyPodForPayment: policy.hardCopyPodForPayment,

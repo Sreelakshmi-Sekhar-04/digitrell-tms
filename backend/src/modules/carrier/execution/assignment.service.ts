@@ -12,6 +12,7 @@ import { notifyTruckAssigned } from '../../notifications/shipper-trip.notices';
 import { truckStatus } from '../fleet/fleet.mapper';
 import { BUSY } from '../fleet/fleet.constants';
 import { busyDuring, loadWindow, today, type Window } from '../fleet/occupancy';
+import { explainNoSuggestion } from './no-suggestion';
 
 /**
  * Carrier phase 4: assign a truck and driver. The LR is issued by the carrier (trips/lr.service.ts).
@@ -68,8 +69,13 @@ export function complianceIssues(truck: Truck, driver: Driver, tripTruckType: st
 
 /** Busy trucks and drivers during the window (default: today), as id → "SH-x until 21 Dec". */
 export async function busyIds(carrierId: string, exceptTripId: string, db: Db = prisma, w: Window = today()) {
-  return busyDuring(carrierId, w, exceptTripId, db);
+  return busyDuring(carrierId, w, exceptTripId, db, { strict: true });
 }
+
+const ON_ROAD_TAIL = / \((late, )?on the road\)$/;
+/** "TN 09 YY 0042 is still on SH-24408 (not delivered yet)." for an on-road trip, else "... is already on SH-x until 21 Dec." */
+export const busyMessage = (who: string, on: string) =>
+  ON_ROAD_TAIL.test(on) ? `${who} is still on ${on.replace(ON_ROAD_TAIL, '')} (not delivered yet).` : `${who} is already on ${on}.`;
 
 /** Choices for the assign form: trucks of the load's type first, free and compliant ones first. */
 export async function assignmentOptions(
@@ -136,12 +142,14 @@ export async function assignmentOptions(
     );
   const idle = await lastTripEnd(trucks.map((t) => t.id));
   const suggested = suggestAssignment(truckRows, driverRows, trip, idle);
+  const noSuggestion = suggested.pick ? null : await explainNoSuggestion(carrierId, trip, truckRows, driverRows, suggested.why);
   return {
     trucks: truckRows,
     drivers: driverRows,
     suggested: suggested.pick,
     /** Why there is no suggestion (null when there is one). */
-    noSuggestionReason: suggested.pick ? null : suggested.why,
+    noSuggestionReason: noSuggestion?.message ?? null,
+    noSuggestion,
   };
 }
 
@@ -253,12 +261,12 @@ export async function checkAssignment(tripId: string, carrierId: string, by: Act
     throw new HttpError(
       409,
       'TRUCK_BUSY',
-      `${formatTruckNumber(truck.number)} is already on ${busy.truck.get(truck.id)}.`,
+      busyMessage(formatTruckNumber(truck.number), busy.truck.get(truck.id)!),
     );
   if (busy.leave.has(driver.id))
     throw new HttpError(409, 'DRIVER_ON_LEAVE', `${driver.name} is on leave ${busy.leave.get(driver.id)!.text}.`);
   if (busy.driver.has(driver.id))
-    throw new HttpError(409, 'DRIVER_BUSY', `${driver.name} is already on ${busy.driver.get(driver.id)}.`);
+    throw new HttpError(409, 'DRIVER_BUSY', busyMessage(driver.name, busy.driver.get(driver.id)!));
 
   const issues = complianceIssues(truck, driver, trip.truckType, trip.pickupDate ?? trip.reportingAt ?? undefined);
   if (issues.length) {

@@ -70,6 +70,8 @@ export function carrierBoard(trips: CarrierTrip[], carrierId: string, extras: Ex
         pickupDueAt: mine && missed(t) ? new Date(pickupDueAt(t)!).toISOString() : null,
         noTracking: !!h && h.health === 'at-risk' && onlyStale(h),
         staleHours,
+        // Why the fixed health rule flags it (this carrier's own trip only).
+        reasons: mine ? (h?.reasons ?? []) : [],
         eta: mine ? iso(t.eta ?? t.promisedEta) : null,
         promisedEta: mine ? iso(t.promisedEta) : null,
         lastLocation: mine ? t.lastLocation : null,

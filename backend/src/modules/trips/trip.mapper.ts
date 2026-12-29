@@ -1,3 +1,4 @@
+import { deliveryReason } from './trip-attention';
 import { toNumber } from '../../utils/number.utils';
 import { isoDate } from '../../utils/format.utils';
 import { IST_TIME_ZONE } from '../../constants/time.constants';
@@ -6,7 +7,8 @@ import { acceptedClaims, currentInvoice, invoiceChecks, podState } from '../bill
 import type { AuditLog } from '@prisma/client';
 import { ACTION_TEXT, AGENTS, GROUPS, OFFER_LABEL, REASON_SHOWN_FOR } from './trip.constants';
 import { toMaterialDtos } from './material.mapper';
-import { recommendationScore } from '../tender/sourcing.service';
+import { NO_HISTORY_TEXT, type CarrierHistory } from './carrier-history.service';
+import { pickSuggested } from './carrier-suggest';
 import { counterOf } from '../tender/carrier-quote.service';
 import { partyOf } from '../masters/address.mapper';
 import { consignmentOf } from '../documents/lr.mapper';
@@ -82,7 +84,9 @@ export function nextStep(t: TripFull, podRule = 'DIGITAL'): string {
     case 'QUOTES_REQUESTED':
       if (t.sourcingMode === 'CONTRACT') {
         if (t.quotesClosedAt) return 'No carrier accepted: broadcast now or cancel';
-        return `Offered to ${open.length} ${open.length === 1 ? 'carrier' : 'carriers'} at contract rates; first to accept wins`;
+        return open.length === 1
+          ? `Offered to ${open[0]!.carrier.name} at the contract rate`
+          : `Offered to ${open.length} carriers at contract rates; first to accept wins`;
       }
       if (t.sourcingMode === 'BROADCAST') {
         if (t.approvals.length) return 'Award pending approval';
@@ -121,6 +125,10 @@ export function tripSummary(t: TripFull, podRule = 'DIGITAL') {
     bodyType: t.bodyType,
     pickupDate: isoDate(t.pickupDate),
     reportingAt: t.reportingAt,
+    // The shipper's delivery time; `eta` is the latest arrival the carrier or driver reported.
+    expectedDeliveryAt: t.promisedEta,
+    // Why it is delayed or at risk on time (the Home cards' rule), so screens can show the real cause.
+    riskReason: deliveryReason(t),
     deliveryOrderNo: t.deliveryOrderNo,
     carrier: t.carrier?.name ?? null,
     amount: toNumber(t.awardedAmount),
@@ -129,26 +137,26 @@ export function tripSummary(t: TripFull, podRule = 'DIGITAL') {
   };
 }
 
-const PRICED = ['QUOTED', 'AWARDED', 'ACCEPTED', 'LOST'];
-
-/** Lowest price among answered quotes: the base of the price part of the score. */
-function lowestQuoted(t: TripFull): number | null {
-  const prices = t.quotes.filter((q) => PRICED.includes(q.status) && q.amount != null).map((q) => toNumber(q.amount)!);
-  return prices.length ? Math.min(...prices) : null;
-}
-
-/** Same recommendation score as the booking form's contract list; only answered quotes have one. */
-function quoteScore(q: TripFull['quotes'][number], lowest: number | null): number | null {
-  if (lowest == null || q.amount == null || !PRICED.includes(q.status)) return null;
-  const p = q.carrier.performance;
-  return (
-    Math.round(recommendationScore(toNumber(q.amount)!, lowest, p?.onTimePct ?? null, p?.acceptPct ?? null) * 10) / 10
+/** Same suggestion rule as the booking form's contract list, over the quotes still open to award (2 or more). */
+function suggestedQuote(t: TripFull, records: Map<string, CarrierHistory>) {
+  const open = t.quotes.filter((q) => q.status === 'QUOTED' && q.amount != null);
+  if (open.length < 2) return null;
+  return pickSuggested(
+    open.map((q) => ({
+      id: q.id,
+      name: q.carrier.name,
+      rate: toNumber(q.amount)!,
+      onTimePct: records.get(q.carrierId)?.onTime.pct ?? null,
+      warnings: records.get(q.carrierId)?.warnings.length ?? 0,
+    })),
   );
 }
 
 export function tripDetail(
   t: TripFull,
   activity: { at: Date; actor: string; action: string; text: string }[],
+  /** This shipper's own record with each quoted carrier (carrierHistory). */
+  records: Map<string, CarrierHistory>,
   policy: {
     podRule: string;
     paymentApprovalAbove: number;
@@ -158,7 +166,7 @@ export function tripDetail(
   },
 ) {
   const inv = currentInvoice(t);
-  const lowestPrice = lowestQuoted(t);
+  const suggestion = suggestedQuote(t, records);
   return {
     ...tripSummary(t, policy.podRule),
     truck: t.truckNumber ? { number: t.truckNumber, driverName: t.driverName, driverPhone: t.driverPhone } : null,
@@ -295,9 +303,11 @@ export function tripDetail(
       note: q.note,
       counter: counterOf(q),
       overBudget: t.budget != null && q.amount != null && toNumber(q.amount)! > toNumber(t.budget)!,
-      onTimePct: q.carrier.performance?.onTimePct ?? null,
-      acceptPct: q.carrier.performance?.acceptPct ?? null,
-      score: quoteScore(q, lowestPrice),
+      onTimePct: records.get(q.carrierId)?.onTime.pct ?? null,
+      onTimeText: records.get(q.carrierId)?.onTimeText ?? NO_HISTORY_TEXT,
+      warnings: records.get(q.carrierId)?.warnings.map((w) => w.text) ?? [],
+      suggested: suggestion?.id === q.id,
+      suggestedReason: suggestion?.id === q.id ? suggestion.reason : null,
     })),
     activity,
   };

@@ -9,9 +9,12 @@ import type { ShipperActor } from './trip.types';
 import { toNumber } from '../../utils/number.utils';
 import { loadTrip, restartOffers, type TripFull } from '../tender/tender.service';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from './trip.tx';
-import { notifyCarrier, notifyOfferToCarrier, shortTitle, tellShipper } from '../notifications/notification.service';
+import { notifyCarrier, notifyOfferToCarrier, shortTitle, tellShipper, whenText } from '../notifications/notification.service';
 import { NOTICE } from '../notifications/notification.kinds';
-import { tellDriverCancelled, tellDriverRescheduled } from '../notifications/driver-notice';
+import { tellDriverCancelled, tellDriverRescheduled, tellDriverTrip } from '../notifications/driver-notice';
+import { deliveryProblem, deliveryText } from './delivery-time';
+import { freeCarriers, workedWith } from './availability.service';
+import { loadWindow } from '../carrier/fleet/occupancy';
 
 /*
  * Phase 5: when things don't go to plan (BRD §4.9, §5 "On hold" / "Cancelled", §6 Bids).
@@ -84,6 +87,14 @@ async function tellFixProposed(trip: { id: string; number: string; shipperId: st
   });
 }
 
+/**
+ * Cancel, edit and extend take the trip row before anything under it (offers, approvals, documents), in one order, so two
+ * of them cannot deadlock, and what they read is what they change.
+ */
+async function lockTrip(db: Db, tripId: string, shipperId: string) {
+  await db.$queryRaw`SELECT id FROM "Trip" WHERE id = ${tripId} AND "shipperId" = ${shipperId} FOR UPDATE`;
+}
+
 /** Cancel: the state change for a caller's own transaction. `after` audits and tells the carrier. */
 export async function cancelTripTx(
   db: Db,
@@ -93,6 +104,7 @@ export async function cancelTripTx(
   reasonCode: string,
   note: string | null,
 ): Promise<After> {
+  await lockTrip(db, tripId, shipperId);
   const trip = await loadTrip(tripId, shipperId, db);
   const p = cancelPreview(trip, actor.role);
   if (!p.allowed) throw p.roleOnly ? forbidden(p.reason!) : conflictWith('WRONG_STATE', p.reason!);
@@ -157,6 +169,8 @@ export function cancelTrip(
 
 export interface BookingEdit {
   pickupDate?: string;
+  /** "YYYY-MM-DDTHH:mm" India time. Without it, a new pickup date moves the delivery time by the same number of days. */
+  expectedDeliveryAt?: string;
   weightTonnes?: number;
   /** Replaces the whole cargo list; Trip.material is rewritten from the names. */
   materials?: MaterialInput[];
@@ -164,6 +178,53 @@ export interface BookingEdit {
   receiverContact?: string | null;
   reference?: string | null;
   notes?: string | null;
+}
+
+/**
+ * The delivery time an edit sets, or null when it stays. A given time is checked against the (new) pickup; a new pickup
+ * date alone moves the time by the same number of days.
+ */
+function newDelivery(trip: TripFull, e: BookingEdit, dateChanged: boolean): Date | null {
+  const oldDay = trip.pickupDate?.toISOString().slice(0, 10);
+  const moved =
+    dateChanged && oldDay && trip.promisedEta
+      ? new Date(trip.promisedEta.getTime() + (Date.parse(e.pickupDate!) - Date.parse(oldDay)))
+      : null;
+  if (e.expectedDeliveryAt === undefined) return moved;
+  // A time the shipper gives wins over moving it with the pickup, also when it is the old one.
+  const at = new Date(`${e.expectedDeliveryAt}:00+05:30`);
+  const same = at.getTime() === trip.promisedEta?.getTime();
+  if (same && !dateChanged) return null;
+  const refuse = (message: string) => badRequest(message, { expectedDeliveryAt: message });
+  if (trip.deliveredAt) throw conflictWith('LOCKED', 'The shipment is delivered: its expected delivery time is fixed.');
+  const day = e.pickupDate ?? oldDay;
+  const time = trip.reportingAt ? deliveryText(trip.reportingAt).slice(11) : '00:00';
+  const problem = day ? deliveryProblem(at, new Date(`${day}T${time}:00+05:30`)) : null;
+  if (problem) throw refuse(problem);
+  if (!same && at.getTime() <= Date.now()) throw refuse('Expected delivery cannot be in the past.');
+  return same ? null : at;
+}
+
+/**
+ * A later delivery time holds the truck longer. Before a truck is assigned on a Contract or Broadcast shipment, the
+ * carrier that won it (or one still asked) must be free until then, else it accepts and has nothing to assign.
+ */
+async function assertCarrierFreeUntil(trip: TripFull, delivery: Date) {
+  if (trip.sourcingMode == null || trip.truckId || !trip.pickupDate) return;
+  const ids = trip.carrierId ? [trip.carrierId] : trip.quotes.filter((q) => ['REQUESTED', 'QUOTED'].includes(q.status)).map((q) => q.carrierId);
+  if (!ids.length) return;
+  const day = trip.pickupDate.toISOString().slice(0, 10);
+  const held = loadWindow({ pickupDate: trip.pickupDate, promisedEta: delivery }).end;
+  const free = await freeCarriers(trip.shipperId, ids, trip.truckType ?? '', trip.weightKg != null ? toNumber(trip.weightKg)! / 1000 : null);
+  if (free.on(day, () => held).size) return;
+  // A carrier never worked with is not named and nothing is said about its trucks or drivers.
+  if ((await workedWith(trip.shipperId, ids)).length < ids.length) {
+    const message = 'That delivery date cannot be set on this shipment. Choose an earlier delivery date.';
+    throw new HttpError(409, 'DELIVERY_DATE_REFUSED', message, { expectedDeliveryAt: message });
+  }
+  const what = `free ${trip.truckType ?? 'truck'} and driver until that date`;
+  const message = `${trip.carrierId ? `The carrier has no ${what}` : `None of the carriers asked has a ${what}`}. Choose an earlier delivery date.`;
+  throw new HttpError(409, 'NO_FREE_CARRIER', message, { expectedDeliveryAt: message });
 }
 
 /** Which parts of a booking may still change. Lane, addresses and truck type never: cancel and rebook. */
@@ -179,6 +240,8 @@ export function editRules(trip: TripFull) {
  * list from the start (prices re-read for that date); weight and materials do not change contract rates.
  */
 export async function editBookingTx(db: Db, tripId: string, shipperId: string, actor: ShipperActor, e: BookingEdit) {
+  // Locked before reading, so an edit cannot rewrite a date after a delivery was committed meanwhile.
+  await lockTrip(db, tripId, shipperId);
   const trip = await loadTrip(tripId, shipperId, db);
   const rules = editRules(trip);
   const dateChanged = e.pickupDate !== undefined && e.pickupDate !== trip.pickupDate?.toISOString().slice(0, 10);
@@ -208,6 +271,9 @@ export async function editBookingTx(db: Db, tripId: string, shipperId: string, a
     if (e.oversized !== undefined) data.oversized = e.oversized;
     if (e.materials !== undefined) data.material = materialSummary(e.materials);
   }
+  const delivery = newDelivery(trip, e, dateChanged);
+  if (delivery) data.promisedEta = delivery;
+  if (delivery && delivery > (trip.promisedEta ?? delivery)) await assertCarrierFreeUntil(trip, delivery);
   const oversizedNow = e.oversized ?? trip.oversized;
   const cargo = e.materials ?? (loadChanged ? trip.materials.map(fromRow) : null);
   if (cargo && oversizedNow) {
@@ -226,13 +292,15 @@ export async function editBookingTx(db: Db, tripId: string, shipperId: string, a
   }
   return {
     requoted: restart,
+    /** The delivery time as saved. */
+    expectedDeliveryAt: delivery ?? trip.promisedEta,
     after: async (meta?: AuditMeta) => {
       markInsightsStale(trip.shipperId, trip.carrierId);
       await restarted?.after(meta);
       await auditWith(meta)(
         actor.id,
         'BOOKING_EDITED',
-        { changes: Object.keys(e), requoted: restart },
+        { changes: Object.keys(e), requoted: restart, ...(delivery ? { expectedDeliveryAt: { from: trip.promisedEta?.toISOString() ?? null, to: delivery.toISOString() } } : {}) },
         { tripId: trip.id },
       );
       // The awarded carrier, or carriers holding an offer that was not rebuilt. Notes and reference stay internal.
@@ -245,8 +313,11 @@ export async function editBookingTx(db: Db, tripId: string, shipperId: string, a
         e.materials !== undefined && loadChanged && 'cargo',
         e.oversized !== undefined && e.oversized !== trip.oversized && 'oversized flag',
         e.receiverContact !== undefined && e.receiverContact !== trip.receiverContact && 'receiver contact',
+        delivery && 'expected delivery',
       ].filter(Boolean) as string[];
       if (dateChanged && trip.driverId) await tellDriverRescheduled(trip.driverId, { ...trip, pickupDate: new Date(`${e.pickupDate}T00:00:00.000Z`) });
+      if (delivery && trip.driverId)
+        await tellDriverTrip(trip.driverId, trip, NOTICE.TRIP_RESCHEDULED, `delivery now due ${whenText(delivery)}`);
       if (changed.length) {
         const holders = trip.carrierId
           ? [trip.carrierId]
@@ -255,6 +326,7 @@ export async function editBookingTx(db: Db, tripId: string, shipperId: string, a
             : trip.quotes.filter((q) => ['REQUESTED', 'QUOTED'].includes(q.status)).map((q) => q.carrierId);
         const body = [
           dateChanged ? `New pickup date ${e.pickupDate}.` : null,
+          delivery ? `Deliver by ${whenText(delivery)}.` : null,
           e.weightTonnes !== undefined && changed.includes('weight') ? `Weight now ${e.weightTonnes} t.` : null,
           `Changed: ${changed.join(', ')}.`,
         ]
@@ -282,6 +354,7 @@ export const editBooking = (tripId: string, shipperId: string, actor: ShipperAct
  * CONTRACT and BROADCAST). Not possible once every carrier has answered.
  */
 export async function extendDeadlineTx(db: Db, tripId: string, shipperId: string, actor: ShipperActor, hours: number) {
+  await lockTrip(db, tripId, shipperId);
   const trip = await loadTrip(tripId, shipperId, db);
   const offers = trip.status === 'QUOTES_REQUESTED' ? trip.quotes.filter((q) => q.status === 'REQUESTED') : [];
   if (!offers.length)
@@ -536,6 +609,13 @@ export async function decideFixTx(
       title: `${trip.number}: shipper ${approve ? 'approved' : 'rejected'} the fix "${p.label}"`,
       body: reason ?? undefined,
     });
+    // Neutral words, no amount and no note: the driver must not learn that the shipper was asked to pay.
+    await tellDriverTrip(
+      trip.driverId,
+      trip,
+      approve ? 'FIX_APPROVED' : 'FIX_REJECTED',
+      approve ? `go ahead with the fix: ${p.label}` : 'wait for your transporter, the plan is changing',
+    );
   };
 }
 

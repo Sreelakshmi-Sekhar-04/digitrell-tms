@@ -4,6 +4,7 @@ import { storage } from '../../lib/storage';
 import { markInsightsStale } from '../../lib/insight-records';
 import { HttpError, badRequest, notFound } from '../../errors/http-error';
 import { notifyCarrier, notifyShipper } from '../notifications/notification.service';
+import { tellDriverTrip } from '../notifications/driver-notice';
 import { loadTrip } from '../tender/tender.service';
 import { deliveredTx } from '../billing/billing.service';
 import { CLEARED, RESET_DELIVERY_CHECK, linkHash, reachedDropSinceAttempt } from './delivery-code.service';
@@ -218,6 +219,8 @@ export async function decideRefusal(
               ? `Take the goods back to the consignor; record “Reached drop” there.${note ? ` ${note}` : ''}`
               : (note ?? 'Hold the goods until the shipper says what to do.'),
       });
+      // The decision only: the shipper's note stays between the two companies.
+      await tellDriverTrip(trip.driverId, trip, 'DELIVERY_DECISION', REFUSAL_DECISION_LABEL[decision].toLowerCase());
     };
   });
 }

@@ -1,6 +1,8 @@
 import { TRACKING_EVENTS } from '../../../../constants/trip.constants';
-import { badRequest } from '../../../../errors/http-error';
-import { checkDelivered, markDeliveredTx, planEvent, recordEventTx } from '../../../carrier/execution/on-road.service';
+import { CARRIER_REASONS, REASON_LABELS } from '../../../../constants/trip-reason.constants';
+import { badRequest, HttpError } from '../../../../errors/http-error';
+import { checkDelivered, markDeliveredTx, planEvent, recordEventTx, type EventReason } from '../../../carrier/execution/on-road.service';
+import { validateReason } from '../../../trips/trip-reason.service';
 import type { ActionDefinition } from '../../assistant.types';
 import { str } from '../../tools/booking.tools';
 import {
@@ -33,14 +35,16 @@ export const addTripEventAction: ActionDefinition = {
     name: 'prepare_add_trip_event',
     label: 'Preparing the shipment update',
     description:
-      'Prepare a driver step on a shipment: REACHED_PICKUP, LOADED (needs eta unless one is known), LOCATION (needs location) or REACHED_DROP. Changes nothing: the user must press Confirm on the card.',
+      'Prepare a driver step on a shipment: REACHED_PICKUP, LOADED, LOCATION (needs location) or REACHED_DROP. Changes nothing: the user must press Confirm on the card.',
     parameters: {
       type: 'object',
       properties: {
         number: { type: 'string', description: 'Shipment number, e.g. SH-1042' },
         step: { type: 'string', enum: [...TRACKING_EVENTS] },
         location: { type: 'string', description: 'Where the truck is (needed for LOCATION)' },
-        eta: { type: 'string', description: 'Expected arrival at the drop, YYYY-MM-DDTHH:mm (India time)' },
+        eta: { type: 'string', description: 'Only when the user gave a new arrival time at the drop, YYYY-MM-DDTHH:mm (India time)' },
+        reasonCategory: { type: 'string', enum: Object.keys(CARRIER_REASONS), description: 'Why the arrival is late. Only when the tool said a reason is needed, or the user gave one' },
+        reasonNote: { type: 'string', description: 'Short note on the reason; required for OTHER' },
       },
       required: ['number', 'step'],
     },
@@ -54,16 +58,34 @@ export const addTripEventAction: ActionDefinition = {
       throw badRequest(`step must be one of ${TRACKING_EVENTS.join(', ')}.`);
     const location = str(args.location).slice(0, 80);
     const eta = dateTimeArg(args.eta, 'eta');
-    const plan = await planEvent(trip.id, ctx.companyId, {
-      type,
-      location: location || null,
-      eta: eta ? new Date(eta) : null,
-    });
+    const category = str(args.reasonCategory).toUpperCase();
+    if (category === 'OTHER' && !str(args.reasonNote))
+      return {
+        prepared: false,
+        error: 'Add a short note saying why the shipment is late.',
+        fields: { note: 'Add a short note saying why the shipment is late.' } as Record<string, string>,
+      };
+    const reason = category ? { category, note: validateReason('CARRIER', { category, note: str(args.reasonNote) || null }) } : null;
+    let plan;
+    try {
+      plan = await planEvent(trip.id, ctx.companyId, { type, location: location || null, eta: eta ? new Date(eta) : null, reason });
+    } catch (e) {
+      if (!(e instanceof HttpError) || e.code !== 'REASON_REQUIRED') throw e;
+      return {
+        prepared: false,
+        error: `That arrival time is later than planned. What is the reason: ${Object.values(CARRIER_REASONS).join(', ')}?`,
+        fields: { reasonCategory: 'Pick a reason for the delay.' },
+      };
+    }
     const lines = [...loadLines(state), { label: 'Update', value: STEP_LABEL[type] ?? type }];
     if (plan.location) lines.push({ label: 'Location', value: plan.location });
     if (plan.eta) lines.push({ label: 'ETA at drop', value: istText(plan.eta.toISOString()) });
+    if (reason) {
+      const label = REASON_LABELS.CARRIER[reason.category]!;
+      lines.push({ label: 'Reason', value: reason.note ? `${label} · ${reason.note}` : label });
+    }
     return {
-      payload: { tripId: trip.id, number: trip.number, type, location, eta },
+      payload: { tripId: trip.id, number: trip.number, type, location, eta, ...(reason ? { reason } : {}) },
       lines,
       offerSnapshot: stateSignature(state),
     };
@@ -76,6 +98,7 @@ export const addTripEventAction: ActionDefinition = {
       type: String(payload.type) as (typeof TRACKING_EVENTS)[number],
       location: str(payload.location) || null,
       eta: eta ? new Date(eta) : null,
+      reason: (payload.reason as EventReason | undefined) ?? null,
     });
     const label = STEP_LABEL[String(payload.type)] ?? 'Update';
     return {

@@ -14,10 +14,24 @@ export const carrierInclude = {
         select: { shipperId: true, validFrom: true, validTo: true, _count: { select: { lines: true } } },
       },
       listedBy: { select: { shipperId: true } },
+      // Only used to tell whether anyone at the carrier has (or has been given) a login.
+      users: { where: { role: { not: 'DRIVER' } }, select: { id: true }, take: 1 },
     },
   },
 } satisfies Prisma.ShipperCarrierInclude;
 export type CarrierRow = Prisma.ShipperCarrierGetPayload<{ include: typeof carrierInclude }>;
+
+/**
+ * The name and owner's mobile belong to the carrier company. A shipper may correct them only while
+ * the carrier hasn't joined, has no login yet (platform staff create one when they approve it) and
+ * no other shipper lists it.
+ */
+export function identityEditable(
+  c: { status: string; listedBy: { shipperId: string }[]; users: { id: string }[] },
+  shipperId: string,
+) {
+  return c.status === 'INVITED' && c.users.length === 0 && c.listedBy.every((l) => l.shipperId === shipperId);
+}
 
 export function toCarrierView(r: CarrierRow) {
   const c = r.carrier;
@@ -32,6 +46,9 @@ export function toCarrierView(r: CarrierRow) {
     relationship: contract ? ('CONTRACT' as const) : ('NON_CONTRACT' as const),
     contractEnded: !contract && mine.length > 0,
     status: c.status,
+    // Not joined yet: waiting for DigitRell staff to approve it (no login), or approved and invited. No user details.
+    joinState:
+      c.status !== 'INVITED' ? null : c.users.length ? ('INVITED' as const) : ('AWAITING_APPROVAL' as const),
     contactName: r.contactName,
     contactPhone: r.contactPhone,
     email: r.email,
@@ -43,6 +60,8 @@ export function toCarrierView(r: CarrierRow) {
     // Shipper-only: never returned by any carrier endpoint.
     freightPoNumber: r.freightPoNumber,
     priority: r.priority,
+    // Shipper-only: most shipments per calendar month across all routes (null = no limit).
+    monthlyShipmentLimit: r.monthlyShipmentLimit,
     internalNote: r.internalNote,
     isActive: r.isActive,
     approvedLanes: c.carrierOn.filter((lc) => lc.lane.shipperId === r.shipperId && lc.lane.isActive).length,
@@ -54,8 +73,6 @@ export function toCarrierView(r: CarrierRow) {
           expiringSoon: expiringSoon(card),
         }
       : null,
-    // The name and owner's mobile belong to the carrier company. A shipper may correct them only
-    // while the carrier hasn't joined and no other shipper lists it.
-    canEditIdentity: c.status === 'INVITED' && c.listedBy.every((l) => l.shipperId === r.shipperId),
+    canEditIdentity: identityEditable(c, r.shipperId),
   };
 }

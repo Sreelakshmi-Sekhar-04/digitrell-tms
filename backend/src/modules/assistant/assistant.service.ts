@@ -1,6 +1,6 @@
 import type { AssistantMessage, Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
-import { singleTripId, tripFields, tripLabels, visibleTripId } from './assistant.trips';
+import { GENERAL_CHAT_MARK, chatTrip, chatTripPrompt, type ChatTrip, singleTripId, tripFields, tripLabels, visibleTripId } from './assistant.trips';
 import { istDateTime, istToday } from '../../utils/date.utils';
 import { HttpError, notFound } from '../../errors/http-error';
 import {
@@ -50,8 +50,20 @@ function toChatMessage(m: AssistantMessage): ChatMessage {
   return { role: 'user', content: m.content };
 }
 
-/** The last messages of a conversation, starting at a user message so tool calls are never cut from their results. */
-async function loadHistory(conversationId: string): Promise<ChatMessage[]> {
+/**
+ * The last messages of a conversation, starting at a user message so tool calls are never cut from their results.
+ * A shipment's chat has its own history: only what was said about that shipment (no tool traffic), so "it" cannot
+ * mean another shipment's. It is read from all of this user's own conversations, so it goes on after New chat.
+ */
+async function loadHistory(conversationId: string, chat?: { tripId: string; userId: string; companyId: string }): Promise<ChatMessage[]> {
+  if (chat) {
+    const said = await prisma.assistantMessage.findMany({
+      where: { conversation: { userId: chat.userId, companyId: chat.companyId }, tripId: chat.tripId, role: { in: ['user', 'assistant'] satisfies MessageRole[] }, NOT: { content: '' } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: MAX_HISTORY_MESSAGES,
+    });
+    return said.reverse().map((m) => ({ role: m.role === 'user' ? ('user' as const) : ('assistant' as const), content: m.content }));
+  }
   const rows = await prisma.assistantMessage.findMany({
     where: { conversationId },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -101,13 +113,23 @@ export interface TurnResult {
   trip?: { number: string; route: string | null; status: string };
 }
 
+export interface TurnInput {
+  conversationId: string | null;
+  message: string;
+  source?: 'voice';
+  /** The shipment whose chat the message was typed in. */
+  tripId?: string | null;
+}
+
 /**
  * Checks limits and opens (or finds) the conversation. Everything that can fail with a plain HTTP error
  * happens here, so a streaming endpoint can still answer with JSON before it sends any event.
  */
-export async function startTurn(ctx: ToolContext, input: { conversationId: string | null; message: string; source?: 'voice'}) {
+export async function startTurn(ctx: ToolContext, input: TurnInput) {
   const model = chatModel();
   checkUsage(ctx.user.id);
+  // Before anything is stored: a shipment this user may not see is the trip APIs' not-found answer.
+  const about = await chatTrip(ctx.companyId, ctx.user.companyType, input.tripId ?? null);
   const conversation = input.conversationId
     ? await ownConversation(ctx, input.conversationId)
     : await prisma.assistantConversation.create({
@@ -115,11 +137,11 @@ export async function startTurn(ctx: ToolContext, input: { conversationId: strin
       });
   return {
     conversationId: conversation.id,
-    run: (sink?: TurnSink) => runTurn(ctx, model, conversation.id, input.message, sink, input.source),
+    run: (sink?: TurnSink) => runTurn(ctx, model, conversation.id, input.message, sink, input.source, about),
   };
 }
 
-export async function sendMessage(ctx: ToolContext, input: { conversationId: string | null; message: string; source?: 'voice' }) {
+export async function sendMessage(ctx: ToolContext, input: TurnInput) {
   return (await startTurn(ctx, input)).run();
 }
 
@@ -130,24 +152,27 @@ async function runTurn(
   message: string,
   sink?: TurnSink,
   source?: 'voice',
+  about: ChatTrip | null = null,
 ): Promise<TurnResult> {
   const toolset = toolsetFor(baseCtx.user.companyType);
   const trips = new Map<string, string>();
   const prepared: { action: ActionView | null } = { action: null };
   const shown: { form: FormView | null; lead?: string } = { form: null };
-  const ctx: ToolContext = { ...baseCtx, trips, conversationId, prepared, shown };
+  const general = !!baseCtx.general && !about;
+  const ctx: ToolContext = { ...baseCtx, general, chatTrip: about ?? undefined, trips, conversationId, prepared, shown };
   let lastAssistantId = '';
   let autoCard = false;
   const lang = detectLang(message);
   // User and assistant messages of this turn; they get the turn's shipment at the end (tool messages stay general).
   const turnMessageIds: string[] = [];
   const save = async (m: NewMessage) => {
-    const row = await prisma.assistantMessage.create({ data: { ...m, conversationId } });
+    // In a shipment's chat the question and the reply belong to it from the start (kept even if the turn fails).
+    const row = await prisma.assistantMessage.create({ data: { ...m, conversationId, ...(about && m.role !== 'tool' ? { tripId: about.id } : {}), ...(general && m.role !== 'tool' ? { toolName: GENERAL_CHAT_MARK } : {}) } });
     if (m.role !== 'tool') turnMessageIds.push(row.id);
     return row;
   };
 
-  const history = await loadHistory(conversationId);
+  const history = await loadHistory(conversationId, about ? { tripId: about.id, userId: baseCtx.user.id, companyId: baseCtx.companyId } : undefined);
   await save({ role: 'user', content: message });
   ctx.lastUserText = message;
   ctx.userText = [...history.filter((m) => m.role === 'user').map((m) => m.content), message].join('\n');
@@ -158,6 +183,7 @@ async function runTurn(
     SUGGESTIONS_PROMPT,
     `Now in India: ${istDateTime(new Date())} (${istWeekday()}). Today's date is ${istToday()}.`,
     ...(source === 'voice' ? [VOICE_PROMPT] : []),
+    ...(about ? [chatTripPrompt(about.number)] : []),
   ].join('\n\n');
   const messages: ChatMessage[] = [{ role: 'system', content: system }, ...history, { role: 'user', content: message }];
   const turnStart = messages.length - 1;
@@ -285,8 +311,9 @@ async function runTurn(
   }
   await prisma.assistantConversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
   // The turn is about one shipment when exactly one was resolved (and this company can see it).
-  const turnTripId = await visibleTripId(baseCtx.companyId, singleTripId(trips));
-  if (turnTripId && turnMessageIds.length)
+  // In a shipment's chat it is that shipment, whatever was looked up; what was typed in General stays there.
+  const turnTripId = about?.id ?? (general ? null : await visibleTripId(baseCtx.companyId, singleTripId(trips)));
+  if (!about && turnTripId && turnMessageIds.length)
     await prisma.assistantMessage.updateMany({ where: { id: { in: turnMessageIds } }, data: { tripId: turnTripId } });
   const tripInfo = await tripFields(baseCtx.companyId, turnTripId);
   // The card belongs to the reply that announces it, so the history can show it again with its status.
@@ -401,6 +428,7 @@ export async function getConversation(ctx: ToolContext, id: string) {
     messages: rows.map((m) => ({
       ...toMessageView(m),
       ...(m.tripId && labels.has(m.tripId) ? { tripId: m.tripId, trip: labels.get(m.tripId) } : { tripId: null }),
+      ...(m.toolName === GENERAL_CHAT_MARK ? { general: true } : {}),
       ...(byMessage.has(m.id) ? { action: byMessage.get(m.id) } : {}),
     })),
   };

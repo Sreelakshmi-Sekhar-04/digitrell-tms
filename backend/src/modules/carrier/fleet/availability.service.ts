@@ -18,7 +18,7 @@ const DAY = 86_400_000;
 const dayIso = (n: number) => new Date(n * DAY).toISOString().slice(0, 10);
 
 const busyNote = (s: Slot) =>
-  `On ${s.number}, ${s.route}, ${s.end == null ? 'until delivered' : `until ${dayText(s.end)}`}`;
+  `On ${s.number}, ${s.route}, ${s.late ? 'late, on the road, held until today' : `until ${dayText(s.end)}`}`;
 
 /**
  * Trucks and drivers of one carrier by day: the status at the chosen moment, and one cell per day for `days` days.
@@ -44,7 +44,7 @@ export async function fleetAvailability(carrierId: string, at: Date, days: numbe
       if (!active) return { date, status: 'INACTIVE', note: 'Deactivated', tripId: null, tripNumber: null };
       const gone = away?.(d);
       if (gone) return { date, status: 'LEAVE', note: gone, tripId: null, tripNumber: null };
-      const s = list.find((x) => x.start <= d && (x.end == null || x.end >= d));
+      const s = list.find((x) => x.start <= d && x.end >= d);
       if (s) return { date, status: 'BUSY', note: busyNote(s), tripId: s.tripId, tripNumber: s.number };
       const b = blocked(d);
       if (b) return { date, status: 'BLOCKED', note: b, tripId: null, tripNumber: null };

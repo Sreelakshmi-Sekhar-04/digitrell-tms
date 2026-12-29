@@ -49,6 +49,7 @@ export function parseBookingFields(v: Validator, body: Record<string, unknown>, 
   const notes = v.text('notes', 'notes', { max: 200 });
   const deliveryOrderNo = v.text('deliveryOrderNo', 'the delivery order number', { max: 40 });
   const reportingRaw = v.text('reportingAt', 'the reporting time', { required: opts.reportingRequired });
+  const deliveryRaw = v.text('expectedDeliveryAt', 'the expected delivery time');
   return {
     pickupAddressId,
     dropAddressId,
@@ -67,6 +68,7 @@ export function parseBookingFields(v: Validator, body: Record<string, unknown>, 
     notes,
     deliveryOrderNo,
     reportingRaw,
+    deliveryRaw,
   };
 }
 
@@ -248,7 +250,7 @@ export const MAX_QUOTE_WINDOW_HOURS = 72;
 
 /**
  * Sourcing fields of the booking form: mode (absent = one-by-one waterfall, kept for older callers),
- * the ticked carriers for CONTRACT, the carrier response time (both modes), and the optional budget (₹).
+ * the one chosen carrier for CONTRACT, the carrier response time (both modes), and the optional budget (₹).
  * Whether carrierIds belong to the contract list is checked in the service.
  */
 export function parseSourcing(v: Validator, body: Record<string, unknown>) {
@@ -258,9 +260,11 @@ export function parseSourcing(v: Validator, body: Record<string, unknown>) {
   let carrierIds: string[] = [];
   if (sourcingMode === 'CONTRACT') {
     const raw = body.carrierIds;
-    if (!Array.isArray(raw) || raw.length === 0 || raw.some((x) => typeof x !== 'string' || !x))
-      v.fail('carrierIds', 'Tick at least one carrier to offer the load to.');
-    else carrierIds = [...new Set(raw as string[])];
+    // A contract enquiry goes to one carrier only.
+    const ids = Array.isArray(raw) && raw.every((x) => typeof x === 'string' && x) ? [...new Set(raw as string[])] : [];
+    if (!ids.length) v.fail('carrierIds', 'Choose the carrier to offer the load to.');
+    else if (ids.length > 1) v.fail('carrierIds', 'Choose one carrier: a contract enquiry goes to one carrier only.');
+    else carrierIds = ids;
   }
   let quoteWindowHours: number | null = null;
   if (body.quoteWindowHours != null && body.quoteWindowHours !== '')

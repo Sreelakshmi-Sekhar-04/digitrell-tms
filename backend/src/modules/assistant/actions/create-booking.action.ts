@@ -9,13 +9,16 @@ import {
   refreshVehicleMasters,
   truckTypeNames,
 } from '../../masters/vehicle-type.service';
-import { broadcastFree, insertTrip, laneInfo, previewBooking, readBooking, recordNewTrip, type ReadBooking } from '../../trips/booking.service';
-import { dayLabel, noFreeMessage } from '../../trips/availability.service';
+import { broadcastFree, insertTrip, laneInfo, nearestFreeDays, previewBooking, readBooking, recordNewTrip, tooHeavyMessage, longDeliveryDay, type ReadBooking } from '../../trips/booking.service';
+import { dayLabel, FREE_DAYS_SHOWN, noFreeMessage } from '../../trips/availability.service';
+import { deliveryProblem, deliveryText, parseDeliveryAt } from '../../trips/delivery-time';
+import { Validator } from '../../../validation/validator';
 import { inr } from '../../../utils/format.utils';
 import { istToday } from '../../../utils/date.utils';
 import { buildForm } from '../assistant.forms';
 import type { ActionDefinition, ActionSelect, ActionSwitch, SummaryLine } from '../assistant.types';
 import { carrierNotes } from '../assistant.carrier-review';
+import { capacityLeftText } from '../../masters/capacity.service';
 import { carriedBefore, learnedTrucks, quickPackages, type LearnedTruck } from '../assistant.learned';
 import { matchAddress, option, OPTION_LIMIT, str, where } from '../tools/booking.tools';
 import {
@@ -98,7 +101,7 @@ const FIELDS = {
     description:
       'Only when the user asked for it ("make it broadcast"). Omit otherwise: the server uses Contract when the route has carriers with a valid rate card, else Broadcast',
   },
-  carriers: { type: 'string', description: 'CONTRACT only: the carriers to offer to (names, or "All"); omit for all' },
+  carriers: { type: 'string', description: 'CONTRACT only: the one carrier to offer to (a name); omit for the recommended one. A contract enquiry goes to one carrier only' },
   quoteWindowHours: { type: 'number', description: `Carrier response time: hours the carriers have to accept (CONTRACT) or quote (BROADCAST), one of ${QUOTE_WINDOWS.join(', ')}; omit for the default` },
   budget: { type: 'number', description: 'Optional budget in rupees' },
   receiverContact: { type: 'string' },
@@ -106,6 +109,7 @@ const FIELDS = {
   notes: { type: 'string' },
   deliveryOrderNo: { type: 'string' },
   reportingAt: { type: 'string', description: 'Only if the user gave a reporting time different from the pickup time, YYYY-MM-DDTHH:mm' },
+  expectedDeliveryAt: { type: 'string', description: 'Only when the user said when the goods must be delivered, YYYY-MM-DDTHH:mm India time (a date alone if no time was said). Never ask for it and never copy the suggestion from a card: the server suggests one' },
 };
 
 /** Per-package dimensions the model passed, or undefined when any part is missing or the unit is unknown. */
@@ -311,8 +315,21 @@ export const createBookingAction: ActionDefinition = {
     let bodyType = str(args.bodyType);
     let fitWarning = '';
     let learned: LearnedTruck | undefined;
-    const laneFor = (truck: string) =>
-      laneInfo(ctx.companyId, { pickupAddressId: pickup!.id, dropAddressId: drop!.id, truckType: truck, pickupDate, weightTonnes: weightKg / 1000 });
+    // The user's own delivery time only: without it the suggestion follows the pickup time.
+    const deliveryGiven = Array.isArray(args.autoFilled) && args.autoFilled.includes('expectedDeliveryAt') ? '' : str(args.expectedDeliveryAt);
+    const reportingTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(reportingAt) ? new Date(`${reportingAt}:00+05:30`) : null;
+    const givenTime = parseDeliveryAt(new Validator({}), deliveryGiven || null);
+    const given = givenTime && !deliveryProblem(givenTime, reportingTime ?? new Date(`${pickupDate}T00:00:00+05:30`)) ? givenTime : null;
+    const laneFor = (truck: string, delivery = given) =>
+      laneInfo(ctx.companyId, {
+        pickupAddressId: pickup!.id,
+        dropAddressId: drop!.id,
+        truckType: truck,
+        pickupDate,
+        weightTonnes: weightKg / 1000,
+        reportingAt,
+        ...(delivery ? { expectedDeliveryAt: deliveryText(delivery) } : {}),
+      });
     let lane: Awaited<ReturnType<typeof laneInfo>>;
     if (truckType) {
       if (!truckTypeNames().includes(truckType))
@@ -356,16 +373,34 @@ export const createBookingAction: ActionDefinition = {
       bodyType ||= rec.bodyType ?? (learned?.bodyType && bodyTypeNames().includes(learned.bodyType) ? learned.bodyType : '');
     }
     const modes = lane.ready ? availableModes(lane) : [];
-    // Carriers exist for the route but none has a free truck and driver that day: say so and offer the nearest free days.
-    if (lane.ready && !modes.length && lane.unavailable) {
+    // Carriers exist for the route but none can take the load that day: the weight, or no free truck and driver (then offer
+    // the nearest free days). With no truck named, every truck type that suits the goods is looked at.
+    if (lane.ready && !modes.length) {
       const truckSaid = str(args.truckType) !== '' && !(Array.isArray(args.autoFilled) && args.autoFilled.includes('truckType'));
-      const text = noFreeMessage(truckSaid ? truckType : null, pickupDate, lane.unavailable.freeDays);
-      return {
-        prepared: false,
-        error: text,
-        fields: { reportingAt: text },
-        freeDays: lane.unavailable.freeDays.map((d) => ({ date: d, label: dayLabel(d) })),
-      };
+      // Every truck that suits these goods at any weight.
+      const small = recommendTruck(1, { refrigerated, hazardous, oversized, dimensions });
+      const types = small.suitable ? small.fits.map((t) => t.name) : truckTypeNames();
+      const search = { mode: 'BROADCAST' as const, origin: pickup!.city, destination: drop!.city, day: pickupDate, weight: weightKg / 1000, reportingAt: reportingTime, given };
+      let freeDays = lane.unavailable?.freeDays ?? [];
+      if (!truckSaid) {
+        const each: string[] = [];
+        for (const t of types) each.push(...(await nearestFreeDays(ctx.companyId, { ...search, truckType: t })));
+        freeDays = [...new Set(each)].sort().slice(0, FREE_DAYS_SHOWN);
+      }
+      const heavy = freeDays.length
+        ? null
+        : await tooHeavyMessage(ctx.companyId, search, truckSaid ? truckType : null, truckSaid ? truckTypeNames() : types, weightLine(weight, unit));
+      if (heavy) return { prepared: false, error: heavy, fields: { weight: heavy } };
+      if (freeDays.length || lane.unavailable) {
+        const until = await longDeliveryDay(ctx.companyId, { ...search, truckType });
+        const text = noFreeMessage(truckSaid ? truckType : null, pickupDate, freeDays, until);
+        return {
+          prepared: false,
+          error: text,
+          fields: { reportingAt: text },
+          freeDays: freeDays.map((d) => ({ date: d, label: dayLabel(d) })),
+        };
+      }
     }
     if (lane.ready && !modes.length) {
       // Which truck types the route does have carriers for, so the user can choose one of them.
@@ -401,7 +436,9 @@ export const createBookingAction: ActionDefinition = {
     const modeAuto = !mode;
     mode ??= modes.includes('CONTRACT') ? 'CONTRACT' : 'BROADCAST';
     const list = lane.contract.carriers;
-    const chosen = mode === 'CONTRACT' ? (matchCarriers(args.carriers, list) ?? list) : undefined;
+    // Contract: one carrier only. The one the user named, else the recommended one, else the lowest rate (the list is cheapest first).
+    const named = matchCarriers(args.carriers, list);
+    const chosen = mode === 'CONTRACT' && list.length ? [(named && named.length < list.length ? named[0] : undefined) ?? list.find((c) => c.recommended) ?? list[0]!] : undefined;
     // Carrier response time (both modes), one of the page's choices; the policy default when not given.
     const windowRaw = str(args.quoteWindowHours);
     const hours = windowRaw ? parseWindow(windowRaw) : undefined;
@@ -425,6 +462,7 @@ export const createBookingAction: ActionDefinition = {
       .filter(Boolean)
       .join('. ');
     const body = {
+      ...(deliveryGiven ? { expectedDeliveryAt: deliveryGiven } : {}),
       pickupAddressId: pickup!.id,
       dropAddressId: drop!.id,
       pickupDate,
@@ -441,7 +479,7 @@ export const createBookingAction: ActionDefinition = {
       deliveryOrderNo: str(args.deliveryOrderNo),
       reportingAt,
       sourcingMode: mode,
-      ...(mode === 'CONTRACT' ? { carrierIds: chosen!.map((c) => c.id) } : {}),
+      ...(mode === 'CONTRACT' && chosen ? { carrierIds: chosen.map((c) => c.id) } : {}),
       ...(hours ? { quoteWindowHours: hours } : {}),
       ...(Number.isFinite(budget) && budget > 0 ? { budget } : {}),
     };
@@ -472,6 +510,8 @@ export const createBookingAction: ActionDefinition = {
     // The truck, body and packages the server worked out (or took from a past trip) are for the carrier: the shipper's card
     // shows them only when the user said them.
     const autoFilled = Array.isArray(args.autoFilled) ? args.autoFilled : [];
+    // The carriers on the card are those free until the delivery time it shows.
+    const shown = await laneFor(truckType, preview.expectedDeliveryAt);
     const said = (key: string) => str(args[key]) !== '' && !autoFilled.includes(key);
 
     const lines: SummaryLine[] = [
@@ -480,6 +520,7 @@ export const createBookingAction: ActionDefinition = {
       { label: 'Material', value: material },
       // One line for the day and time the truck reports (the guided steps give the time on its own; it wins).
       { label: 'Pickup date', value: `${(str(args.reportingAt) ? reportingAt : pickupAt).replace('T', ' ')}${timeDefault && !str(args.reportingAt) ? ' (default time)' : ''}` },
+      { label: 'Expected delivery', value: `${deliveryText(preview.expectedDeliveryAt).replace('T', ' ')}${preview.deliverySuggested ? ' (suggested)' : ''}` },
       { label: 'Weight', value: weightLine(weight, unit) },
       ...(said('truckType') ? [{ label: 'Truck', value: body.truckType }] : []),
       ...(fitWarning ? [{ label: 'Check truck', value: `${fitWarning} You can still confirm, or ${quick ? 'choose another' : 'ask to change the'} truck.` }] : []),
@@ -500,16 +541,20 @@ export const createBookingAction: ActionDefinition = {
     for (const [label, value] of optional) if (value) lines.push({ label, value });
     let offerSnapshot: string;
     // The carriers the booking would go to, each with a one-line review from this shipper's own history; the user can untick any.
-    let options: { id: string; name: string; detail: string }[];
+    let options: { id: string; name: string; detail: string; left?: string }[];
     if ('offeredTo' in preview) {
       lines.push({
         label: 'Carrier search',
-        value: `Contract: first carrier to accept within ${windowLabel(preview.respondHours)} gets it.${modeNote ? ` ${modeNote}` : ''}`,
+        value: `Contract: offered to ${preview.offeredTo[0]?.name ?? 'one carrier'} only, at its contract rate; it has ${windowLabel(preview.respondHours)} to accept.${modeNote ? ` ${modeNote}` : ''}`,
       });
-      options = preview.offeredTo.map((c) => ({
+      // The one offered first, then the other free contract carriers to pick instead (one only).
+      const offered = new Set(preview.offeredTo.map((c) => c.id));
+      options = [...preview.offeredTo, ...shown.contract.carriers.filter((c) => !offered.has(c.id))].map((c) => ({
         id: c.id,
         name: c.name,
         detail: `${inr(c.rate)} · contract rate${c.transitDays ? ` · ${c.transitDays} day transit` : ''}`,
+        // Room left this month (or on the route when tighter): the shipper's own limits, shown on the card only.
+        ...(list.find((x) => x.id === c.id)?.capacity ? { left: capacityLeftText(list.find((x) => x.id === c.id)!.capacity!) } : {}),
       }));
       offerSnapshot = `contract:${preview.offeredTo.map((c) => `${c.id}@${c.rate}`).sort().join(',')}`;
     } else {
@@ -518,27 +563,37 @@ export const createBookingAction: ActionDefinition = {
         label: 'Carrier search',
         value: `Broadcast: carriers quote within ${windowLabel(respond)}, you choose.${modeNote ? ` ${modeNote}` : ''}`,
       });
-      const eligible = await broadcastFree(ctx.companyId, pickup!.city, drop!.city, truckType, pickupDate, weightKg / 1000);
+      const eligible = await broadcastFree(ctx.companyId, pickup!.city, drop!.city, truckType, pickupDate, weightKg / 1000, preview.expectedDeliveryAt);
       options = eligible.carriers.map((c) => ({ id: c.carrierId, name: c.carrierName, detail: 'will be asked for a quote' }));
       offerSnapshot = `broadcast:${eligible.carriers.map((c) => c.carrierId).sort().join(',')}`;
     }
     const reviews = await carrierNotes(ctx.companyId, options.map((o) => o.id));
+    const contract = 'offeredTo' in preview;
+    const chosenId = 'offeredTo' in preview ? preview.offeredTo[0]?.id : undefined;
     const select: ActionSelect = {
       key: 'carriers',
-      label: 'Carriers to ask',
+      label: contract ? 'Carrier to offer to' : 'Carriers to ask',
       min: 1,
-      options: options.map((o) => ({ ...o, ...(reviews.get(o.id) ?? {}), selected: true })),
-      free: { truck: said('truckType') ? truckType : null, leftOut: lane.leftOut },
+      ...(contract ? { single: true } : {}),
+      options: options.map((o) => ({ ...o, ...(reviews.get(o.id) ?? {}), selected: !contract || o.id === chosenId })),
+      // A contract card counts the contract carriers (not every carrier a broadcast could ask), so the sentence matches the list.
+      free: {
+        truck: said('truckType') ? truckType : null,
+        leftOut: contract ? shown.contract.unfree.length : shown.leftOut,
+        ...(contract ? { leftOutNames: shown.contract.unfreeNames, fullNames: shown.contract.full.map((c) => c.name) } : {}),
+      },
     };
     // One-tap switch to the other way of finding carriers, offered only when it has carriers (the server re-prepares the card).
     let alt: ActionSwitch | undefined;
     if (mode === 'CONTRACT') {
-      const b = await broadcastFree(ctx.companyId, pickup!.city, drop!.city, truckType, pickupDate, weightKg / 1000);
+      const b = await broadcastFree(ctx.companyId, pickup!.city, drop!.city, truckType, pickupDate, weightKg / 1000, preview.expectedDeliveryAt);
       if (b.carriers.length) alt = { mode: 'BROADCAST', label: 'Make it broadcast' };
     } else if (modes.includes('CONTRACT') && lane.contract.carriers.length) alt = { mode: 'CONTRACT', label: 'Use contract rates' };
     // What re-preparing needs: the same arguments, with the pickup time already resolved to an exact time.
     const keep = { ...args, pickupAt, ...(quick ? { quick: true } : {}) };
-    return { payload: body, lines, offerSnapshot, select, args: keep, ...(alt ? { switch: alt } : {}) };
+    // What the card shows is what gets booked.
+    const payload = { ...body, expectedDeliveryAt: deliveryText(preview.expectedDeliveryAt) };
+    return { payload, lines, offerSnapshot, select, args: keep, ...(alt ? { switch: alt } : {}) };
   },
 
   /** The date, contracts or addresses may have changed since the card was shown: the carriers and rates must be the same. */
@@ -550,11 +605,10 @@ export const createBookingAction: ActionDefinition = {
   /** `selected` = the carrier ids the user left ticked on the card (undefined = all, as before). Only they get the offer or invite. */
   async confirm(tx, ctx, payload, selected) {
     let body = payload;
-    // Contract: the offers go to the ticked carriers only (readBooking re-checks each still has a valid rate).
+    // Contract: the offer goes to the one carrier picked on the card (readBooking re-checks its rate and free truck).
     if (selected && Array.isArray(payload.carrierIds)) {
-      const kept = (payload.carrierIds as string[]).filter((id) => selected.includes(id));
-      if (!kept.length) throw new HttpError(400, 'INVALID_SELECTION', 'Pick at least one carrier');
-      body = { ...payload, carrierIds: kept };
+      if (selected.length !== 1) throw new HttpError(400, 'INVALID_SELECTION', 'Choose one carrier.');
+      body = { ...payload, carrierIds: selected };
     }
     const booking = await readBooking(body, ctx.companyId, { reportingRequired: true, sourcing: true });
     // Everyone the booking would have gone to, then only the ticked ones.

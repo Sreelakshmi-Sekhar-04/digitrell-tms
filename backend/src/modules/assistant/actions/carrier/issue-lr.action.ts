@@ -37,11 +37,18 @@ export const issueLrAction: ActionDefinition = {
     const { trip, state, mine } = await loadByNumber(ctx, args.number);
     if (!mine || state.panel !== 'assigned')
       throw wrongState(`${trip.number} is not waiting for an LR (${state.label}).`);
+    // Checked before anything about the e-way bill: without a series no LR can be issued at all.
+    if (!(await prisma.lrSeries.findUnique({ where: { carrierId: ctx.companyId }, select: { carrierId: true } })))
+      throw new HttpError(
+        409,
+        'NO_LR_SERIES',
+        ctx.user.roles.includes('OWNER')
+          ? 'Set your LR series first in Company profile › LR series.'
+          : 'The LR series is not set yet. Only an Owner can set it (Company profile › LR series), so please ask your owner.',
+      );
     const eway = readEwayBill(args.ewayBill);
     if (eway.error)
       return { prepared: false, error: eway.error, fields: { ewayBill: 'An e-way bill number has 12 digits.' } };
-    if (!(await prisma.lrSeries.findUnique({ where: { carrierId: ctx.companyId }, select: { carrierId: true } })))
-      throw new HttpError(409, 'NO_LR_SERIES', 'Set your LR series first in Company profile › LR series.');
     const lines = [
       ...loadLines(state),
       { label: 'Truck', value: trip.truckNumber ?? 'Assigned' },

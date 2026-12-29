@@ -27,6 +27,7 @@ export const NOTICE = {
   DRIVER_PASSWORD_RESET: 'DRIVER_PASSWORD_RESET', // your app password was reset by the carrier
   DRIVER_UNASSIGNED: 'DRIVER_UNASSIGNED', // you are off this shipment
   TRIP_RESCHEDULED: 'TRIP_RESCHEDULED', // pickup time changed
+  ETA_UPDATED: 'ETA_UPDATED', // the carrier moved the arrival time at the drop
   // driver -> carrier company
   DRIVER_ACKNOWLEDGED: 'DRIVER_ACKNOWLEDGED', // driver has seen the assignment
   DRIVER_UPDATE: 'DRIVER_UPDATE', // driver recorded a step, problem or POD

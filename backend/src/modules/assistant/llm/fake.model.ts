@@ -75,6 +75,7 @@ const BOOKING_LABELS: Record<string, string> = {
   'carrier response time': 'quoteWindowHours',
   budget: 'budget',
   'reporting time': 'reportingAt',
+  'expected delivery': 'expectedDeliveryAt',
   reference: 'reference',
 };
 
@@ -142,6 +143,15 @@ export class FakeChatModel implements ChatModel {
 
   private reply(messages: ChatMessage[], _tools: ToolSpec[]): ChatReply {
     const last = messages[messages.length - 1];
+    // A message typed in a shipment's chat carries its number in the system prompt ("which shipment is this?", "where is it?").
+    const open = messages[0]?.content.match(/chat of shipment ([A-Z]{2,5}-\d[\w-]*?)\./)?.[1];
+    // What this chat remembers: the user's earlier lines the model was given.
+    if (last?.role === 'user' && /^what did i say here\??$/i.test(last.content))
+      return { content: `Earlier here: ${messages.slice(0, -1).filter((m) => m.role === 'user').map((m) => m.content).join(' | ') || 'nothing'}`, toolCalls: [] };
+    if (last?.role === 'user' && /^which shipment is this\??$/i.test(last.content))
+      return { content: open ? `This is the chat of ${open}.` : 'This chat is not about one shipment.', toolCalls: [] };
+    if (last?.role === 'user' && open && /^where is it\??$/i.test(last.content) && _tools.some((t) => t.name === 'get_trip'))
+      return { content: '', toolCalls: [{ id: 'fake-it', name: 'get_trip', arguments: JSON.stringify({ number: open }) }] };
     const carrier = carrierFakeReply(messages);
     if (carrier) return carrier;
     if (last?.role === 'tool') {

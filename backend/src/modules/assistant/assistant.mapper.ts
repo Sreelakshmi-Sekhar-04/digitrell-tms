@@ -59,6 +59,7 @@ export function toTripBrief(t: TripDetail, people: string[] = []) {
     amount: t.amount,
     nextStep: t.nextStep,
     truckNumber: t.truck?.number ?? null,
+    expectedDeliveryAt: t.expectedDeliveryAt,
     eta: t.eta,
     lastLocation: redact(t.lastLocation, names),
     pod: t.pod,

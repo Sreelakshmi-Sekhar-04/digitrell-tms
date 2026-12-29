@@ -54,6 +54,7 @@ export const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string>
   TRUCK_CONFIRMED: (d) => `Truck ${d.truck} confirmed, driver ${d.driver}`,
   DOCUMENTS_ISSUED: (d) => `LR ${d.lr} and e-way bill ${d.ewayBill} issued`,
   TRACK_REACHED_PICKUP: () => 'Driver reached pickup',
+  DELIVERY_TIME_SUGGESTED: () => 'Expected delivery time suggested by the system',
   TRACK_LOADED: () => 'Loaded; on the way',
   TRACK_LOCATION: (d) => `Location: ${d.location ?? 'shared'}`,
   TRACK_REACHED_DROP: () => 'Driver reached drop',

@@ -1,5 +1,6 @@
 import { broadcastEligible } from '../../tender/sourcing.service';
 import { freeCarriers } from '../../trips/availability.service';
+import { loadWindow } from '../../carrier/fleet/occupancy';
 import { broadcastNowTx } from '../../tender/tender.service';
 import { getPolicy } from '../../policies/policy.service';
 import { QUOTE_WINDOWS, windowLabel } from '../assistant.booking';
@@ -37,7 +38,7 @@ export const broadcastNowAction: ActionDefinition = {
     const day = (trip.pickupDate ?? new Date()).toISOString().slice(0, 10);
     const eligible = await broadcastEligible(ctx.companyId, trip.pickupAddress?.city ?? trip.lane?.origin ?? '', trip.dropAddress?.city ?? trip.lane?.destination ?? '', trip.truckType ?? '', day);
     // Only carriers with a free truck and driver that day count, as in the service.
-    const open = (await freeCarriers(ctx.companyId, eligible.carriers.map((c) => c.carrierId), trip.truckType ?? '', trip.weightKg != null ? Number(trip.weightKg) / 1000 : null)).on(day);
+    const open = (await freeCarriers(ctx.companyId, eligible.carriers.map((c) => c.carrierId), trip.truckType ?? '', trip.weightKg != null ? Number(trip.weightKg) / 1000 : null)).on(day, () => loadWindow(trip).end);
     eligible.count = eligible.carriers.filter((c) => open.has(c.carrierId)).length;
     return {
       payload: { ...tripPayload(trip), hours: hours ?? null },

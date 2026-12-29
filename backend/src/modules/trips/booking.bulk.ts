@@ -3,6 +3,7 @@ import { HttpError } from '../../errors/http-error';
 import { byName, fieldsOf, type BulkSpec, type Checked } from '../../lib/bulk';
 import { DIMENSION_UNITS, PACKAGE_UNITS } from '../../constants/master.constants';
 import { truckTypeNames } from '../masters/vehicle-type.service';
+import { istToday } from '../../utils/date.utils';
 import { createTrip, readBooking, type ReadBooking } from './booking.service';
 
 /**
@@ -23,6 +24,14 @@ export function normaliseDate(s: string): string | null {
   const iso = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
   const dt = new Date(`${iso}T00:00:00.000Z`);
   return Number.isNaN(dt.getTime()) || dt.toISOString().slice(0, 10) !== iso ? null : iso;
+}
+
+/** "DD-MM-YYYY HH:mm" and the other date forms to what the booking form takes; unreadable text is left for its check. */
+function normaliseDelivery(s: string): string {
+  const [date = '', time, ...rest] = s.trim().split(/[ T]+/);
+  const day = normaliseDate(date);
+  if (!day || rest.length) return s.trim();
+  return time ? `${day}T${time.padStart(5, '0')}` : day;
 }
 
 const weightKey = (raw: string) => {
@@ -89,7 +98,9 @@ export const bookingsBulk: BulkSpec<ReadBooking> = {
       key: 'pickupDate',
       header: 'Pickup date',
       required: true,
-      example: '2026-12-05',
+      get example() {
+        return istToday(1);
+      },
       help: 'YYYY-MM-DD, DD-MM-YYYY or DD/MM/YYYY. Not in the past, at most 60 days ahead.',
     },
     {
@@ -151,6 +162,14 @@ export const bookingsBulk: BulkSpec<ReadBooking> = {
     { key: 'weightTonnes', header: 'Weight (tonnes)', required: true, example: '14', help: 'Between 0.1 and 60.' },
     { key: 'receiverContact', header: 'Receiver contact', example: 'Ravi 9876543210', help: 'Who receives the cargo.' },
     { key: 'notes', header: 'Notes for carrier', example: 'Call before arrival', help: 'Up to 200 characters.' },
+    {
+      key: 'expectedDeliveryAt',
+      header: 'Expected delivery',
+      get example() {
+        return `${istToday(3)} 18:00`;
+      },
+      help: 'When the goods should arrive: YYYY-MM-DD HH:mm (India time) or a date alone. Blank: suggested from the route.',
+    },
   ],
 
   async lists(ctx) {
@@ -260,6 +279,7 @@ export const bookingsBulk: BulkSpec<ReadBooking> = {
         weightTonnes: r.weightTonnes,
         receiverContact: r.receiverContact,
         notes: r.notes,
+        expectedDeliveryAt: normaliseDelivery(r.expectedDeliveryAt ?? ''),
       };
       const res = await fieldsOf(() => readBooking(body, companyId));
       for (const [field, message] of Object.entries(res.errors)) {
