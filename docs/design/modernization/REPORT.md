@@ -1,6 +1,6 @@
 # UI modernization report
 
-Every shipper, carrier, driver, consignee and sign-in screen now uses one design system. Business rules, API contracts, database schema and role permissions are unchanged; the backend gained two optional, backward-compatible additions (section 10).
+Every shipper, carrier, driver, consignee, sign-in and DigitRell staff screen now uses one design system. The branch includes the delivery time, shipment chats and staff console that reached `main` while this work was going on; they work as on `main` and carry the new look. Business rules, API contracts, database schema and role permissions are unchanged; the backend gained two optional, backward-compatible additions (section 10).
 
 ## 1. Page inventory
 
@@ -8,10 +8,11 @@ Every shipper, carrier, driver, consignee and sign-in screen now uses one design
 |---|---|
 | Access | Sign in, invite, driver sign in |
 | Shipper | Home (with AI insights), Shipments, Shipment detail (one layout per stage), Book a shipment (with repeat and review), Bulk upload, Approvals, Master data (carriers, rate cards, capacity, lanes, locations, users), Reports, Activity log, Policies, My messages |
-| Carrier | Home (with AI insights), Shipments, Shipment detail (offer to billing), Approvals, Carrier management (trucks, drivers, rate cards, users, company profile), Availability, Policies, Reports ("Arrives in phase 7" placeholder, already so before this work) |
-| Driver app | My trips, Trip, Earnings, Expenses, Leave, Chat, Profile |
+| Carrier | Home (with AI insights), Shipments, Shipment detail (offer to billing), Approvals, Carrier management (trucks, drivers, rate cards, users, company profile), Availability, Policies, Reports, Activity log |
+| Driver app | My trips, Trip, Earnings, Expenses, Leave (with schedule calendar), Chat (one per trip), Profile |
+| DigitRell staff | Sign in, invite, Accounts, Onboard a company, Account detail, People, Audit, Masters, Staff, Health |
 | Consignee | Confirm delivery link |
-| Everywhere | AI assistant, notifications, account menu, header search |
+| Everywhere | AI assistant (timeline and by shipment), notifications, account menu, header search |
 
 `/ai-insights` and `/carrier/ai-insights` lead to Home, where the insights live.
 
@@ -34,11 +35,11 @@ See [DESIGN.md](DESIGN.md). In short: quiet, dense and exact. One accent colour 
 
 ## 4. Screenshots
 
-15 key screens are in [screenshots/](screenshots). `SHOTS_DIR=… npx playwright test --project=capture redesign.capture.ts` recreates all 65.
+15 key screens are in [screenshots/](screenshots). `SHOTS_DIR=… npx playwright test --project=capture redesign.capture.ts` recreates all 77.
 
 ## 5. Changed files
 
-33 new and 201 changed application files (tests and docs not counted).
+33 new and 218 changed application files compared with `main` (tests and docs not counted). None were deleted.
 
 ### New
 
@@ -72,11 +73,15 @@ See [DESIGN.md](DESIGN.md). In short: quiet, dense and exact. One accent colour 
 | `app/(shipper)/shipments/[id]` | page.tsx |
 | `app/(shipper)/shipments/new` | page.tsx |
 | `app/(shipper)/shipments` | page.tsx |
+| `app/admin/invite/[token]` | page.tsx |
+| `app/admin/login` | page.tsx |
 | `app/carrier/approvals` | page.tsx |
 | `app/carrier/fleet/availability` | page.tsx |
 | `app/carrier/fleet` | page.tsx |
 | `app/carrier` | page.tsx |
 | `app/carrier/policies` | page.tsx |
+| `app/carrier/reports/activity` | page.tsx |
+| `app/carrier/reports` | page.tsx |
 | `app/carrier/shipments/[id]` | page.tsx |
 | `app/carrier/shipments` | page.tsx |
 | `app/deliver/[token]` | page.tsx |
@@ -86,7 +91,13 @@ See [DESIGN.md](DESIGN.md). In short: quiet, dense and exact. One accent colour 
 | `app` | globals.css, layout.tsx, not-found.tsx |
 | `app/invite/[token]` | page.tsx |
 | `app/login` | page.tsx |
-| `components/assistant` | AssistantPopup.tsx |
+| `components/admin` | AdminShell.tsx |
+| `components/admin/accounts` | AccountsList.tsx, InviteLink.tsx, SupportTab.tsx, UsersTab.tsx |
+| `components/admin/audit` | AuditPage.tsx |
+| `components/admin/masters` | MastersPage.tsx |
+| `components/admin/people` | PeopleSearch.tsx |
+| `components/admin/staff` | StaffPage.tsx |
+| `components/assistant` | AssistantPopup.tsx, ShipmentChatList.tsx, ShipmentChatView.tsx |
 | `components/bookings` | BookingConfirmCard.tsx, BookingFormCard.tsx, BookingGroup.tsx, EwayFields.tsx, HsnInput.tsx, LoadSection.tsx, LocationParty.tsx, MaterialsField.tsx, NoFreeDays.tsx, OfferOrder.tsx, QuickPicks.tsx, RecentBookings.tsx, RouteSection.tsx, TruckSuggestions.tsx, UsualPicks.tsx |
 | `components/bulk` | BulkUpload.tsx |
 | `components/carrier` | ApprovalCard.tsx, AvailabilityGrid.tsx, BillingPanels.tsx, CarrierHomeCards.tsx, CarrierUsersTab.tsx, DriverAllowanceBox.tsx, DriverDrawer.tsx, DriverLeaveBox.tsx, DriverRequests.tsx, DriversTab.tsx, LrSeriesCard.tsx, ProfileTab.tsx, RateCardsTab.tsx, ReasonsCard.tsx, TruckDrawer.tsx, TrucksTab.tsx |
@@ -96,7 +107,7 @@ See [DESIGN.md](DESIGN.md). In short: quiet, dense and exact. One accent colour 
 | `components/carrier/load` | CounterOfferForm.tsx, InfoPanel.tsx, Kpi.tsx, LoadActivityCard.tsx, LoadDetailsCard.tsx, LoadDocumentsCard.tsx, LoadStepper.tsx, OfferPanel.tsx, QuoteForm.tsx, StatusPanel.tsx |
 | `components/carrier/road` | ClaimsList.tsx, DelayReasonFields.tsx, DeliveredPanel.tsx, DeliveryAtDrop.tsx, DeliveryCodeField.tsx, HoldPanel.tsx, LocationField.tsx, PhotoPicker.tsx, ProblemForm.tsx, RoadFacts.tsx, RoadPanel.tsx |
 | `components/dashboard` | AiInsightParts.tsx, AiInsightsPage.tsx, AiInsightsPanel.tsx, AiInsightsRail.tsx, DecisionShell.tsx, DecisionsCard.tsx, ExceptionsCard.tsx, Glyph.tsx, HomeDecisions.tsx, HomeKpis.tsx, HomeParts.tsx, RecentActivityCard.tsx, SetupSteps.tsx, Stat.tsx |
-| `components/driver` | DriverBottomNav.tsx, DriverChat.tsx, DriverParts.tsx, DriverPopup.tsx, EarningsView.tsx, ExpenseForm.tsx, ExpenseList.tsx, HistoryView.tsx, LeaveView.tsx, ProfileView.tsx, SettlementsView.tsx, TripDetail.tsx, TripList.tsx, TripMoney.tsx, TripPanel.tsx, TripSteps.tsx |
+| `components/driver` | DriverBottomNav.tsx, DriverCalendar.tsx, DriverChat.tsx, DriverChatList.tsx, DriverParts.tsx, DriverPopup.tsx, EarningsView.tsx, ExpenseForm.tsx, ExpenseList.tsx, HistoryView.tsx, LeaveView.tsx, ProfileView.tsx, SettlementsView.tsx, TripDetail.tsx, TripList.tsx, TripMoney.tsx, TripPanel.tsx, TripSteps.tsx |
 | `components/insights` | AllInsights.tsx, CarrierSections.tsx, InsightCharts.tsx, InsightDrawer.tsx, InsightFeedParts.tsx, IntelligenceParts.tsx, ShipperSections.tsx, carrierActions.tsx, insightActionKit.tsx, shipperActions.tsx |
 | `components/masters` | AddressesTab.tsx, CapacityTab.tsx, CarriersTab.tsx, LanesTab.tsx, LocationDrawer.tsx, RateCardsTab.tsx, RateCardsTable.tsx, RateLinesEditor.tsx, Table.tsx, UserFormFields.tsx, UserInviteReady.tsx, UsersTab.tsx |
 | `components/shell` | AccountMenu.tsx, AppShell.tsx, DriverShell.tsx, NavIcon.tsx |
@@ -106,7 +117,7 @@ See [DESIGN.md](DESIGN.md). In short: quiet, dense and exact. One accent colour 
 | `constants` | booking.constants.ts, carrier.constants.ts, nav.constants.ts |
 | `lib` | auth.tsx |
 | `types` | booking.types.ts, nav.types.ts |
-| `utils` | assistant-guide.assign.ts, assistant-notify.ts, assistant-offer.carrier.ts, booking.utils.ts, carrier.utils.ts |
+| `utils` | assistant-docs.reply.ts, assistant-notify.ts, assistant-offer.carrier.ts, booking.utils.ts, carrier.utils.ts |
 | `(frontend root)` | tailwind.config.js |
 
 ## 6. Workflow improvements
@@ -114,14 +125,15 @@ See [DESIGN.md](DESIGN.md). In short: quiet, dense and exact. One accent colour 
 - Header search lists matching shipments while typing and opens one directly (Ctrl K). Carriers can also search trucks by number and drivers by mobile.
 - Shipment rows show the next step and its button. The row menu has "Repeat this shipment".
 - "Select all" and one confirmation approve several items. Each item is still approved by the same server call with the same limits. Invoices with a failed check are left out of "Select all" and show the failed check in the dialog.
-- Booking: choosing the pickup opens the delivery list; a route used before fills its last reporting time; a known material fills empty quantity, unit and weight; when only one contracted carrier is eligible it is ticked, with the reason shown. All of it stays editable and appears in the review step.
-- Carrier Home and Shipments have "Update trip" for Reached pickup, Loaded and Reached drop, with one-tap arrival times.
+- Booking: choosing the pickup opens the delivery list; a route used before fills its last reporting time; a known material fills empty quantity, unit and weight; when only one contracted carrier is eligible it is chosen, with the reason shown (never after a carrier the shipper chose was cleared). All of it stays editable and appears in the review step.
+- Carrier Home and Shipments have "Update trip" for Reached pickup, Loaded and Reached drop. A location update has one-tap arrival times.
 - The breadcrumb returns to the list with its tab, search, filters, sorting and page.
 - Searchable pickers replace long dropdowns.
+- The chat lists the e-way bill among a shipment's documents again; on `main` it had gone missing.
 
 ## 7. Clicks before and after
 
-Measured by the same Playwright script on both versions, from a signed-in Home to the finished task. A dropdown choice counts as 2 clicks and a typed field as 1.
+Measured by the same Playwright script on `main` as it is today and on this branch, from a signed-in Home to the finished task. A dropdown choice counts as 2 clicks and a typed field as 1.
 
 Clicks / typed fields / page loads:
 
@@ -138,7 +150,7 @@ Clicks / typed fields / page loads:
 | Shipper: open a record from a filtered list and return to it | 2 / 0 / 2 | 2 / 0 / 2 (now keeps the filters) |
 | Carrier: accept a quote request | 2 / 0 / 1 | 2 / 0 / 1 |
 | Carrier: assign truck and driver to a won shipment | 2 / 0 / 1 | 2 / 0 / 1 |
-| Carrier: mark Reached pickup then Loaded with ETA | 5 / 1 / 2 | **4 / 0 / 0** |
+| Carrier: mark Reached pickup then Loaded | 4 / 0 / 2 | **3 / 0 / 0** |
 | Carrier: open a truck for edit | 2 / 0 / 1 | 2 / 0 / 1 |
 
 Four of the 13 routes got shorter. Nine did not: they already took two or three clicks. Booking from an empty form is still the longest task, because every required field stays required; repeating a shipment or using a usual route is the short way.
@@ -148,22 +160,21 @@ Four of the 13 routes got shorter. Nine did not: they already took two or three 
 | Run | Passed | Failed | Skipped |
 |---|---|---|---|
 | Original code, before any change | 729 | 121 | 18 |
-| Redesigned code | 856 | 13 | 18 |
+| Redesign alone, before the new features from `main` | 856 | 13 | 18 |
+| Redesign with `main` merged in, full run | 1,020 | 54 | 18 |
+| Every test file with a failure in that run, after fixes | all pass | 0 | - |
 
-- The 121 original failures were mostly tests left behind by earlier changes (the 21 December chat redesign, e-way bills, new wording). They were updated to the current behaviour. No test was skipped or deleted to get there; the 18 skipped were already skipped.
+- The 54 failures were fixed and only the affected files were run again, together with every chat, driver, report and staff suite after the last styling changes. The whole suite was not run once more in a single pass, so there is no single all-green run to quote.
+- Most of the 54 were test problems: helpers whose shell command only works on Windows, and tests written for the old dropdowns, wording or the old LR form. Three were in the application and are fixed: the e-way bill missing from chat documents (also on `main`), a carrier chosen automatically after the shipper's own choice was cleared, and "1 carriers" in the review step.
+- No test was skipped, and none was deleted by this work. Two chat booking test files are gone because `main` itself removed them with the feature they covered. The 18 skipped tests were already skipped.
 - 19 new tests cover bulk approval, search, sorting, list return, booking defaults and trip updates.
-- The redesigned figures come from the last full run (855 passed, 14 failed) plus one chat scrolling fix made after it. That fix was confirmed by re-running all chat suites, not by another full run.
-- Accessibility (axe, WCAG 2 A and AA rules) at 1440 and 390 px, and sideways scrolling at 1440, 1024, 768 and 390 px: no findings on 30 shipper, carrier and sign-in pages after fixes. Driver app pages, open drawers and dialogs were not part of that sweep.
+- Accessibility (axe, WCAG 2 A and AA rules) at 1440 and 390 px, and sideways scrolling at 1440, 1280, 1024, 768 and 390 px: 39 shipper, carrier, staff and sign-in pages. One finding, a table on the staff Audit page that a keyboard could not scroll, was fixed afterwards and not measured again. Driver app pages, open drawers and dialogs were not part of that sweep.
 
 ## 9. Not preserved or not tested
 
-- **Failing tests that need a product decision.** All 13 are about booking through the AI chat; 11 of them also failed on the original code.
-  - Eleven protect steps of the older chat booking (truck cards, Back, step validations) that the 21 December chat redesign removed, before this work.
-  - One: after a person unticks a carrier, a later date change ticks a newly eligible carrier by itself.
-  - One: a route change drops a carrier from the chat card without naming it.
 - **Deliberate small changes.** On Approvals the button "Change" is now "Open". Enter in the carrier header search opens the filtered Shipments list; before, it went to carrier Home. The "+ New location" buttons moved into the picker's list.
 - **Not tested.** Real integrations: tracking, e-way bill and the AI model ran against the project's own stand-ins. Real phones: phone and tablet sizes were emulated in Chrome. Firefox and Safari were not run.
-- **Open follow-ups.** Driver search loads the company's driver list in the browser; a small search endpoint would be leaner. After a shipper changes the pickup date, the carrier's bell can still list the old quote request.
+- **Open follow-ups.** Driver search loads the company's driver list in the browser; a small search endpoint would be leaner. After a shipper changes the pickup date, the carrier's bell can still list the old quote request. The carrier chat asks the server for a shipment whose offer was withdrawn and gets a harmless "not found"; `main` does the same.
 
 ## 10. APIs, business rules and permissions
 
