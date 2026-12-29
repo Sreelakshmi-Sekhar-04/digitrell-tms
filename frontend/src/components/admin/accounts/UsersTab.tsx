@@ -39,7 +39,7 @@ export function UsersTab({ data, canWrite, reload }: { data: CompanyDetail; canW
       )}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-left text-sm" data-testid="users-table">
-          <thead className="border-b border-line text-xs uppercase tracking-wide text-ink-muted">
+          <thead className="border-b border-line text-xs text-ink-muted">
             <tr>
               {['Name', 'Role', 'Email', 'Mobile', 'Status', ''].map((h) => (
                 <th key={h} className="px-3 py-2.5 font-semibold">

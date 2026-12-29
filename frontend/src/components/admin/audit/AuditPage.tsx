@@ -78,7 +78,7 @@ export function AuditPage() {
         {data && data.entries.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-left text-sm" data-testid="audit-table">
-              <thead className="border-b border-line text-xs uppercase tracking-wide text-ink-muted">
+              <thead className="border-b border-line text-xs text-ink-muted">
                 <tr>
                   {['When (IST)', 'Staff', 'Action', 'Company', 'Reason'].map((h) => (
                     <th key={h} className="px-3 py-2.5 font-semibold">

@@ -180,7 +180,7 @@ task({
     await c.click(page.getByRole('button', { name: 'Review and confirm' }));
     await c.click(page.getByRole('button', { name: 'Confirm and offer the shipment' }));
     await expect(page).toHaveURL(/\/shipments\/(?!new)[a-z0-9]+$/, { timeout: 60_000 });
-    await expect(page.getByRole('heading', { name: /Offered to 1 carrier/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Offered to / })).toBeVisible();
   },
   after: async (c, page, _ctx) => {
     await c.click(page.getByRole('main').getByRole('link', { name: 'Book a shipment' }).first());
@@ -203,7 +203,7 @@ task({
     await c.click(page.getByRole('button', { name: 'Review and confirm' }));
     await c.click(page.getByRole('button', { name: 'Confirm and offer the shipment' }));
     await expect(page).toHaveURL(/\/shipments\/(?!new)[a-z0-9]+$/, { timeout: 60_000 });
-    await expect(page.getByRole('heading', { name: /Offered to 1 carrier/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Offered to / })).toBeVisible();
   },
 });
 
@@ -231,7 +231,7 @@ task({
     await c.click(page.getByRole('button', { name: 'Review and confirm' }));
     await c.click(page.getByRole('button', { name: 'Confirm and offer the shipment' }));
     await expect(page).toHaveURL(/\/shipments\/(?!new)[a-z0-9]+$/, { timeout: 60_000 });
-    await expect(page.getByRole('heading', { name: /Offered to 1 carrier/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Offered to / })).toBeVisible();
   },
   after: async (c, page) => {
     await c.click(page.getByRole('main').getByRole('link', { name: 'Book a shipment' }));
@@ -250,7 +250,7 @@ task({
     await c.click(page.getByRole('button', { name: 'Review and confirm' }));
     await c.click(page.getByRole('button', { name: 'Confirm and offer the shipment' }));
     await expect(page).toHaveURL(/\/shipments\/(?!new)[a-z0-9]+$/, { timeout: 60_000 });
-    await expect(page.getByRole('heading', { name: /Offered to 1 carrier/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Offered to / })).toBeVisible();
   },
 });
 

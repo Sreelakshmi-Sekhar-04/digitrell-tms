@@ -29,7 +29,7 @@ const capacity = (t: TruckTypeRow) => {
   return `${tonnes((lo ?? hi)!)} to ${tonnes((hi ?? lo)!)}`;
 };
 const Head = ({ cols }: { cols: string[] }) => (
-  <thead className="border-b border-line text-xs uppercase tracking-wide text-ink-muted">
+  <thead className="border-b border-line text-xs text-ink-muted">
     <tr>
       {cols.map((h) => (
         <th key={h} className="px-3 py-2.5 font-semibold">

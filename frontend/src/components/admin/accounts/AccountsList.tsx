@@ -99,7 +99,7 @@ export function AccountsList() {
           <EmptyState title="No companies match">Change the filters, or onboard a new company.</EmptyState>
         ) : (
           <table className="w-full min-w-[820px] text-left text-sm" data-testid="accounts-table">
-            <thead className="border-b border-line text-xs uppercase tracking-wide text-ink-muted">
+            <thead className="border-b border-line text-xs text-ink-muted">
               <tr>
                 {['Company', 'Type', 'State', 'Setup', 'Users', 'Fleet', 'Shipments this month', 'Last activity'].map((h) => (
                   <th key={h} className="px-4 py-3 font-semibold">

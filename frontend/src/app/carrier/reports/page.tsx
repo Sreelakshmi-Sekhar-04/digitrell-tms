@@ -1,5 +1,6 @@
 'use client';
 
+import { FilterSelect } from '@/components/ui/Toolbar';
 import { useState } from 'react';
 import { download } from '@/lib/api';
 import { useApi } from '@/hooks/useApi';
@@ -143,19 +144,11 @@ export default function CarrierReportsPage() {
         subtitle={r ? `${r.period.label} · all lanes` : 'Billing, margin per lane and your shipper scorecard.'}
         actions={
           <>
-            <label className="sr-only" htmlFor="period">
-              Period
-            </label>
-            <select
-              id="period"
-              value={period}
-              onChange={(e) => setPeriod(e.target.value)}
-              className="min-h-[36px] rounded-btn border border-line-strong bg-surface px-3 text-sm touch:min-h-[44px]"
-            >
-              <option value="month">This month</option>
-              <option value="last-month">Last month</option>
-              <option value="quarter">This quarter</option>
-            </select>
+            <FilterSelect label="Period" value={period} onChange={setPeriod} defaultValue="month" options={[
+              { value: 'month', label: 'This month' },
+              { value: 'last-month', label: 'Last month' },
+              { value: 'quarter', label: 'This quarter' },
+            ]} />
             <Button variant="secondary" onClick={exportCsv} loading={exporting} disabled={!r}>
               Export (CSV)
             </Button>
