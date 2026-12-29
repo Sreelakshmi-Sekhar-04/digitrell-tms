@@ -1,8 +1,8 @@
 import { prisma } from '../../lib/prisma';
 import { DAY_MS, IST_OFFSET_MS } from '../../constants/time.constants';
+import { AT_RISK_HOURS, HOUR_MS, LATE_ARRIVAL_REASON, reportedLate, STALE_TRACKING_HOURS } from '../insights/trip-health';
 import { requirementOf } from '../eway/eway.rules';
 import { invoiceStates } from '../eway/eway.payload';
-import { AT_RISK_HOURS, HOUR_MS, STALE_TRACKING_HOURS } from '../insights/trip-health';
 
 /*
  * "What needs attention today": the single place that decides which live shipments are in transit, arriving
@@ -79,12 +79,23 @@ export function pickupDueAt(t: Pick<LiveTrip, 'reportingAt' | 'pickupDate'>): nu
   return Date.parse(`${t.pickupDate.toISOString().slice(0, 10)}T00:00:00+05:30`) + DAY_MS;
 }
 
+/** Why a shipment is delayed or at risk on time, as screens say it; null = it is neither. Same tests as classify(). */
+export function deliveryReason(t: { status: string; promisedEta: Date | null; eta: Date | null }, now = Date.now()): string | null {
+  if (t.status !== 'IN_TRANSIT' && t.status !== 'ON_HOLD') return null;
+  const due = (t.promisedEta ?? t.eta)?.getTime();
+  if (due == null) return null;
+  if (due < now) return 'past the expected delivery time';
+  if (reportedLate(t, now)) return LATE_ARRIVAL_REASON;
+  return t.status === 'IN_TRANSIT' && due - now <= AT_RISK_HOURS * HOUR_MS ? 'within 6 hours of the expected delivery time' : null;
+}
+
 /**
  * Classify live trips. Definitions (all "now" = request time, days in India time):
  *  - due: promised ETA, else the current ETA (same as the health rule).
  *  - inTransit: status IN_TRANSIT (ON_HOLD is not moving).
  *  - delayed: not DELIVERED and now is past due. Missing tracking is NOT a delay.
- *  - atRisk: IN_TRANSIT, not delayed, due within AT_RISK_HOURS (the ETA part of the health rule).
+ *  - atRisk: not delayed, and either IN_TRANSIT and due within AT_RISK_HOURS, or on the road (IN_TRANSIT or ON_HOLD) with
+ *    a reported arrival after the promised time (the ETA parts of the health rule). riskReason says which.
  *  - movingAsExpected: inTransit and neither delayed nor at risk.
  *  - arrivingToday: not DELIVERED and due falls on today's India date.
  *  - podPending: status DELIVERED and a non-void POD file is uploaded (the carrier's UPLOAD_POD row, inverted).
@@ -99,11 +110,12 @@ export function pickupDueAt(t: Pick<LiveTrip, 'reportingAt' | 'pickupDate'>): nu
  */
 export function classify(t: LiveTrip, now = Date.now(), limits: Map<string, number> = new Map()) {
   const { start, end } = istDayBounds(now);
-  const due = (t.promisedEta ?? t.eta)?.getTime() ?? null;
+  // Every booking has a delivery time: only a truck on the road can be late or arriving.
+  const due = ['IN_TRANSIT', 'ON_HOLD'].includes(t.status) ? ((t.promisedEta ?? t.eta)?.getTime() ?? null) : null;
   const notDelivered = t.status !== 'DELIVERED';
   const inTransit = t.status === 'IN_TRANSIT';
   const delayed = notDelivered && due != null && due < now;
-  const atRisk = inTransit && !delayed && due != null && due - now <= AT_RISK_HOURS * HOUR_MS;
+  const atRisk = reportedLate(t, now) || (inTransit && !delayed && due != null && due - now <= AT_RISK_HOURS * HOUR_MS);
   const arrivingToday = notDelivered && due != null && due >= start.getTime() && due < end.getTime();
   const pickupDue = pickupDueAt(t);
   const pods = t.documents.filter((d) => d.kind === 'POD');
@@ -147,6 +159,7 @@ export function classify(t: LiveTrip, now = Date.now(), limits: Map<string, numb
     inTransit,
     delayed,
     atRisk,
+    riskReason: deliveryReason(t, now),
     movingAsExpected: inTransit && !delayed && !atRisk,
     arrivingToday,
     podPending: t.status === 'DELIVERED' && podUploadedAt != null,

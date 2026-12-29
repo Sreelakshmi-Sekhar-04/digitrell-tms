@@ -1,7 +1,7 @@
 import { PartyBlock } from '@/components/trips/PartyBlock';
 import { Card } from '@/components/ui/Card';
 import { rupees } from '@/utils/format.utils';
-import { dateShort, timeIST } from '@/utils/date.utils';
+import { dateShort, dateTimeIST, timeIST } from '@/utils/date.utils';
 import type { TripDetail } from '@/types/trip.types';
 import { materialLrLine } from '@/utils/booking.utils';
 import { consignmentLine } from '@/utils/lr.utils';
@@ -20,6 +20,21 @@ export function TripDetailsCard({ trip }: { trip: TripDetail }) {
             <dt className="text-ink-muted">Reporting time</dt>
             <dd>
               {dateShort(trip.reportingAt)}, {timeIST(trip.reportingAt)}
+            </dd>
+          </>
+        )}
+        {trip.expectedDeliveryAt && (
+          <>
+            <dt className="text-ink-muted">Expected delivery</dt>
+            <dd data-testid="expected-delivery">{dateTimeIST(trip.expectedDeliveryAt)}</dd>
+          </>
+        )}
+        {trip.eta && (
+          <>
+            <dt className="text-ink-muted">Latest arrival reported</dt>
+            <dd data-testid="reported-arrival">
+              {dateTimeIST(trip.eta)}
+              {trip.reasons?.carrier && <span className="block text-ink-muted">{trip.reasons.carrier.text}</span>}
             </dd>
           </>
         )}

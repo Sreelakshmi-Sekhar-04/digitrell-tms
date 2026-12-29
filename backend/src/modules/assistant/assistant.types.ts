@@ -22,9 +22,11 @@ export interface ActionSelect {
   key: 'carriers';
   label: string;
   min: 1;
-  options: { id: string; name: string; detail: string; note?: string; warn?: boolean; selected: boolean }[];
+  /** Exactly one may be chosen (a contract enquiry goes to one carrier). */
+  single?: boolean;
+  options: { id: string; name: string; detail: string; left?: string; note?: string; warn?: boolean; selected: boolean }[];
   /** What the carriers asked have in common: a free truck and driver that day. `truck` only when the user named it; `leftOut` counts usual carriers with none free. */
-  free?: { truck: string | null; leftOut: number };
+  free?: { truck: string | null; leftOut: number; leftOutNames?: string[]; fullNames?: string[] };
 }
 
 /** One-tap change of how the booking card sources carriers (Contract or Broadcast); the server re-prepares the card. */
@@ -64,6 +66,10 @@ export interface ToolContext {
   trips?: Map<string, string>;
   /** The conversation this turn belongs to (actions are stored against it). */
   conversationId?: string;
+  /** The shipment whose chat the message or tap came from. */
+  chatTrip?: { id: string; number: string };
+  /** It came from the General chat: it is kept there, not moved to a shipment it names. */
+  general?: boolean;
   /** Files attached to this message, in the order sent. */
   attachments?: AttachmentRef[];
   /** Set by a prepare_<kind> tool: the card to show the user. */

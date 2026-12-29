@@ -493,7 +493,7 @@ test.describe('Smart booking: five fields, suggestions and edits (API)', () => {
     const lakshmi = await asUser(request, USERS.demoHead);
     const body = await chat(lakshmi, bookMsg());
     const lines = lineMap(body.action!);
-    expect(lines['Carrier search']).toMatch(/^Contract: first carrier to accept/);
+    expect(lines['Carrier search']).toMatch(/^Contract: offered to .+ only, at its contract rate/);
     const asked = carriersOf(body);
     expect(asked.length).toBeGreaterThan(1);
     for (const o of asked) expect(JSON.stringify(o)).toMatch(/₹[\d,]+.*contract rate/);
@@ -570,7 +570,7 @@ test.describe('Smart booking: five fields, suggestions and edits (API)', () => {
   test('chat edits prepare the card again: "make it broadcast", "use 32ft", "200 bags"; the old card can no longer be confirmed', async ({ request }) => {
     const lakshmi = await asUser(request, USERS.demoHead);
     const first = await chat(lakshmi, bookMsg());
-    expect(lineMap(card(first))['Carrier search']).toMatch(/^Contract: first carrier to accept/);
+    expect(lineMap(card(first))['Carrier search']).toMatch(/^Contract: offered to .+ only, at its contract rate/);
 
     const broadcast = await chat(lakshmi, bookMsg({ sourcingMode: 'broadcast' }), first.conversationId);
     expect(broadcast.action, broadcast.reply).toBeTruthy();

@@ -11,6 +11,7 @@ import { dateShort, timeIST } from '@/utils/date.utils';
 import type { TripSummary } from '@/types/trip.types';
 import { Button } from '@/components/ui/Button';
 import { TripStatusChip } from '@/components/ui/Chip';
+import { riskText } from '@/utils/trip.utils';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
 import { Tabs } from '@/components/ui/Tabs';
 import { DataTable, td } from '@/components/masters/Table';
@@ -270,6 +271,11 @@ function TripsInner() {
                     <td className={td}>{t.carrier ?? <span className="text-ink-muted">Not yet</span>}</td>
                     <td className={td}>
                       <TripStatusChip status={t.status} />
+                      {t.riskReason && (
+                        <div className="mt-1 max-w-[180px] text-xs text-ink-muted" data-testid="risk-reason">
+                          {riskText(t.riskReason)}
+                        </div>
+                      )}
                     </td>
                     <td className={`${td} text-ink-muted`}>{t.nextStep}</td>
                     <td className={`${td} tabular whitespace-nowrap text-right font-semibold`}>

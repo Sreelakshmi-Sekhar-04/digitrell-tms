@@ -4,7 +4,7 @@ import { toCarrierView, type CarrierRow } from './carrier.mapper';
 
 /** Reads the shipper's own details for a carrier; every field optional. */
 export function readDetails(v: Validator, body: Record<string, unknown>, partial: boolean) {
-  const out: Record<string, string | null | boolean> = {};
+  const out: Record<string, string | number | null | boolean> = {};
   const take = (key: string, value: () => string | null) => {
     if (!partial || v.has(key)) out[key] = value();
   };
@@ -26,6 +26,14 @@ export function readDetails(v: Validator, body: Record<string, unknown>, partial
   take('notes', () => v.text('notes', 'notes', { max: 300 }));
   take('freightPoNumber', () => v.text('freightPoNumber', 'the freight PO number', { max: 40 }));
   take('internalNote', () => v.text('internalNote', 'the internal note', { max: 300 }));
+  // Most shipments per calendar month across all routes; empty = no limit.
+  if (!partial || v.has('monthlyShipmentLimit')) {
+    const raw = body.monthlyShipmentLimit;
+    out.monthlyShipmentLimit =
+      raw == null || String(raw).trim() === ''
+        ? null
+        : v.int('monthlyShipmentLimit', 'whole shipments per month', 1, 100000);
+  }
   if (!partial || v.has('priority')) {
     const p = String(body.priority ?? 'NORMAL');
     if (!(CARRIER_PRIORITIES as readonly string[]).includes(p))

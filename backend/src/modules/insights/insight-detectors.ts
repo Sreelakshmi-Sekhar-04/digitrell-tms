@@ -90,7 +90,7 @@ export async function detectShipperInsights(shipperId: string): Promise<Signal[]
       target: 'shipments',
       draft: {
         title: `${plural(o.atRisk, 'shipment is', 'shipments are')} at risk of arriving late`,
-        whatHappened: `${plural(o.atRisk, 'shipment')} in transit ${o.atRisk === 1 ? 'is' : 'are'} within 6 hours of the promised ETA or ${o.atRisk === 1 ? 'has' : 'have'} had no location update for 12 hours or more.`,
+        whatHappened: `${plural(o.atRisk, 'shipment')} in transit ${o.atRisk === 1 ? 'is' : 'are'} within 6 hours of the promised ETA, ${o.atRisk === 1 ? 'reports' : 'report'} an arrival after it, or ${o.atRisk === 1 ? 'has' : 'have'} had no location update for 12 hours or more.`,
         whyItMatters: 'Acting before the ETA passes gives time to warn the receiver or arrange a fix.',
         rootCause:
           silent > 0 && risky.length > 0

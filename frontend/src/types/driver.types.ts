@@ -45,6 +45,9 @@ export interface DriverTrip {
   pickupDate: string | null;
   reportingAt: string | null;
   pickupEta: string | null;
+  /** The delivery time the shipper gave at booking (read only). */
+  expectedDeliveryAt: string | null;
+  /** Latest arrival the carrier or driver reported. */
   eta: string | null;
   material: string | null;
   materials: { name: string; quantity: number | null; unit: string | null }[];
@@ -54,6 +57,8 @@ export interface DriverTrip {
   truckNumber: string | null;
   lrNumber: string | null;
   ewayBillNumber: string | null;
+  /** The POD photo was uploaded (by the driver or the carrier). */
+  podUploaded?: boolean;
   steps: { reachedPickup: boolean; reachedDrop: boolean };
   /** The consignee's delivery code while the truck is at the drop: status only, never the code. */
   deliveryCode: DeliveryCodeStatus | null;
@@ -175,4 +180,21 @@ export interface DriverLeaveRow {
   requestedBy: 'DRIVER' | 'CARRIER';
   rejectReason: string | null;
   createdAt: string;
+}
+
+/** GET /driver/calendar?month=: the days the driver's trips hold them (to = last day held; a late on-road trip ends today) and their leave. */
+export interface DriverCalendarTrip {
+  id: string;
+  number: string;
+  route: string;
+  from: string;
+  to: string;
+  delivered: boolean;
+  /** On the road and past its due day. */
+  late: boolean;
+}
+export interface DriverCalendar {
+  month: string;
+  trips: DriverCalendarTrip[];
+  leaves: DriverLeaveRow[];
 }

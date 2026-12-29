@@ -49,10 +49,13 @@ model Company {
   name                   String
   type                   CompanyType
   // Carrier added by a shipper but not yet on DigitRell: INVITED. Otherwise ACTIVE.
+  // SUSPENDED: DigitRell staff paused the account; its users cannot sign in and it is never offered loads.
   status                 String                  @default("ACTIVE")
+  suspendedAt            DateTime?
+  suspendedReason        String?
   phone                  String?
   // Carrier profile (carrier spec C3). PAN and GSTIN are checked for format; verification needs a provider.
-  gstin                  String?
+  gstin                  String?                 @unique
   pan                    String?
   address                String?
   // FCM = carrier charges GST; RCM = shipper pays under reverse charge.
@@ -91,25 +94,28 @@ model Company {
 // A shipper's record of one carrier it works with (carrier master). The carrier company itself is
 // shared across shippers; contact details and notes here belong to this shipper only.
 model ShipperCarrier {
-  shipperId       String
-  shipper         Company  @relation("ShipperCarriers", fields: [shipperId], references: [id])
-  carrierId       String
-  carrier         Company  @relation("CarrierShippers", fields: [carrierId], references: [id])
+  shipperId            String
+  shipper              Company  @relation("ShipperCarriers", fields: [shipperId], references: [id])
+  carrierId            String
+  carrier              Company  @relation("CarrierShippers", fields: [carrierId], references: [id])
   // Shipper-only extras (never sent to the carrier): freight PO, display priority (PREFERRED | NORMAL | BACKUP), internal note.
-  freightPoNumber String?
-  priority        String   @default("NORMAL")
-  internalNote    String?
-  contactName     String?
-  contactPhone    String?
-  email           String?
-  city            String?
-  address         String?
-  gstin           String?
-  pan             String?
-  notes           String?
-  isActive        Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  freightPoNumber      String?
+  priority             String   @default("NORMAL")
+  internalNote         String?
+  // Most shipments this shipper will give the carrier in a calendar month (India time), across all routes.
+  // Null = no limit. Shipper-only, never sent to the carrier.
+  monthlyShipmentLimit Int?
+  contactName          String?
+  contactPhone         String?
+  email                String?
+  city                 String?
+  address              String?
+  gstin                String?
+  pan                  String?
+  notes                String?
+  isActive             Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
   @@id([shipperId, carrierId])
   @@index([carrierId])
@@ -778,13 +784,50 @@ model Approval {
 model AuditLog {
   id        String   @id @default(cuid())
   tripId    String?
-  actor     String // agent name or user id
+  actor     String // agent name, user id or platform (staff) user id
+  // USER | AGENT | PLATFORM. Null on rows written before this field existed.
+  actorType String?
+  // The customer company the entry is about, when known (platform staff writes always set it).
+  companyId String?
   action    String
   reason    String?
   data      Json?
   createdAt DateTime @default(now())
 
   @@index([tripId])
+  @@index([companyId])
+}
+
+// DigitRell's own staff (docs/admin). Separate from User: staff belong to no company and their
+// sessions are never accepted by tenant routes. role: PLATFORM_ADMIN | SUPPORT.
+model PlatformUser {
+  id              String            @id @default(cuid())
+  email           String            @unique
+  name            String
+  role            String            @default("SUPPORT")
+  passwordHash    String?
+  isActive        Boolean           @default(true)
+  inviteToken     String?           @unique
+  inviteExpiresAt DateTime?
+  lastLoginAt     DateTime?
+  failedLogins    Int               @default(0)
+  lockedUntil     DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  sessions        PlatformSession[]
+}
+
+// A staff sign-in. Only the SHA-256 of the token is stored. Ends after 8 hours, or after 30 idle minutes.
+model PlatformSession {
+  id             String       @id @default(cuid())
+  tokenHash      String       @unique
+  platformUserId String
+  platformUser   PlatformUser @relation(fields: [platformUserId], references: [id], onDelete: Cascade)
+  expiresAt      DateTime
+  lastSeenAt     DateTime     @default(now())
+  createdAt      DateTime     @default(now())
+
+  @@index([platformUserId])
 }
 
 // A problem on the road (BRD §4.9): breakdown, accident or delay, with the fix the agent proposes.

@@ -110,7 +110,8 @@ test.describe('Carrier management: drivers', () => {
     await drawer.getByLabel('Licence valid to').fill(day(800));
     await drawer.getByRole('textbox', { name: 'UPI ID for advances' }).fill('first@okaxis');
     await drawer.getByRole('button', { name: 'Save driver' }).click();
-    await expect(drawer).toBeHidden();
+    await page.getByRole('dialog', { name: 'Driver added' }).getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await page.getByRole('button', { name: `Open ${name}` }).click();
     const edit = page.getByRole('dialog', { name });

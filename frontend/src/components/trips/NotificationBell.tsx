@@ -9,8 +9,15 @@ import { dateTimeIST } from '@/utils/date.utils';
 import type { NotificationFeed, NotificationItem } from '@/types/notification.types';
 import { useToast } from '@/components/ui/Toast';
 import { FEED_EVENT, takeFreshOffers } from '@/utils/assistant-offer.carrier';
+import { emitDataChange, isChatOpen, onChatOpen } from '@/lib/dataSync';
 
 const SEEN_KEY = 'dtms:offer-toasts';
+/** How often the feed is read: quickly while someone is looking (quicker with the chat open), rarely in a hidden tab. */
+const POLL_CHAT_MS = 2_000;
+const POLL_VISIBLE_MS = 4_000;
+const POLL_HIDDEN_MS = 30_000;
+const pollDelay = (driver: boolean) =>
+  document.visibilityState !== 'visible' ? POLL_HIDDEN_MS : driver || isChatOpen() ? POLL_CHAT_MS : POLL_VISIBLE_MS;
 
 /** Shipper header bell: unread badge, latest notifications, click opens the shipment and marks it read. */
 export function NotificationBell({ carrier = false, driver = false }: { carrier?: boolean; driver?: boolean }) {
@@ -18,6 +25,8 @@ export function NotificationBell({ carrier = false, driver = false }: { carrier?
   const [feed, setFeed] = useState<NotificationFeed>({ unreadCount: 0, notifications: [] });
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  /** Notification ids this tab has read; null until the first read. */
+  const known = useRef<Set<string> | null>(null);
 
   const toast = useToast();
   const { user } = useAuth();
@@ -26,6 +35,7 @@ export function NotificationBell({ carrier = false, driver = false }: { carrier?
   // Another user in the same tab starts with an empty bell.
   useEffect(() => {
     setFeed({ unreadCount: 0, notifications: [] });
+    known.current = null;
   }, [userId]);
 
   /** Carrier only: a pop-up for each new load offer, once per notification (remembered across page loads). */
@@ -59,6 +69,17 @@ export function NotificationBell({ carrier = false, driver = false }: { carrier?
     window.dispatchEvent(new CustomEvent(FEED_EVENT, { detail: f }));
   };
 
+  // A notification this tab has not seen means the other side (or another user) changed that shipment: say so on the
+  // data bus so open pages and the chat read it again. The first poll only learns what already exists.
+  const announce = (f: NotificationFeed) => {
+    const seen = known.current;
+    known.current = new Set(f.notifications.map((n) => n.id));
+    if (!seen) return;
+    const ids = new Set<string>();
+    for (const n of f.notifications) if (!seen.has(n.id) && n.tripId) ids.add(n.tripId);
+    ids.forEach((id) => emitDataChange({ kind: 'trip', id, source: 'remote', via: 'poll' }));
+  };
+
   const loadRef = useRef<() => void>(() => undefined);
   const load = useCallback(async () => {
     const token = tokenStore.get();
@@ -66,8 +87,9 @@ export function NotificationBell({ carrier = false, driver = false }: { carrier?
     try {
       const f = await api<NotificationFeed>('/notifications');
       if (tokenStore.get() !== token) return; // signed out or another user meanwhile: drop this answer
-      setFeed(f);
+      setFeed((cur) => (JSON.stringify(cur) === JSON.stringify(f) ? cur : f));
       share(f);
+      announce(f);
       if (carrier) alertOffers(f.notifications);
     } catch {
       /* the bell is a convenience; stay quiet */
@@ -76,10 +98,34 @@ export function NotificationBell({ carrier = false, driver = false }: { carrier?
   loadRef.current = load;
 
   useEffect(() => {
-    load();
-    const t = setInterval(load, carrier ? 15_000 : 30_000);
-    return () => clearInterval(t);
-  }, [load, carrier]);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false;
+    let running = false;
+    // One read at a time; the next one is timed from the end of the last, so a slow server is never piled up on.
+    const run = async () => {
+      if (running || stopped) return;
+      running = true;
+      if (timer) clearTimeout(timer);
+      await load();
+      running = false;
+      if (!stopped) timer = setTimeout(run, pollDelay(driver));
+    };
+    void run();
+    // Coming back to the tab, or opening the chat, reads at once.
+    const now = () => {
+      if (document.visibilityState === 'visible') void run();
+    };
+    document.addEventListener('visibilitychange', now);
+    window.addEventListener('focus', now);
+    const offChat = onChatOpen(now);
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      document.removeEventListener('visibilitychange', now);
+      window.removeEventListener('focus', now);
+      offChat();
+    };
+  }, [load, driver]);
 
   useEffect(() => {
     if (!open) return;
@@ -115,12 +161,15 @@ export function NotificationBell({ carrier = false, driver = false }: { carrier?
    * The items that were new keep their highlight until the list closes.
    */
   const openList = async () => {
+    const token = tokenStore.get();
+    if (!token) return;
     let shown: NotificationFeed;
     try {
       shown = await api<NotificationFeed>('/notifications');
     } catch {
       return;
     }
+    if (tokenStore.get() !== token) return; // another user meanwhile: neither show this list nor mark theirs read
     setFeed(shown);
     share(shown); // before they are marked read, or the chat would never tell the ones that just arrived
     if (!shown.unreadCount) return;

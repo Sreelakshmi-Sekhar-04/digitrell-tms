@@ -171,6 +171,24 @@ export function PaymentsToCollect({ amount, invoices, onRoad }: { amount: number
   );
 }
 
+/** The real cause, from the health rule's reasons (backend insights/trip-health.ts). */
+function exceptionSentence(t: CarrierActiveRow): string {
+  const by = t.promisedEta;
+  if (t.health === 'delayed') return by ? `Was due ${when(by)}.` : 'It is past its expected delivery time.';
+  if (t.eta && by && new Date(t.eta) > new Date(by)) return `Now expected ${when(t.eta)}, deliver by ${when(by)}.`;
+  const has = (words: string) => !!t.reasons?.some((r) => r.includes(words));
+  const stale =
+    t.staleHours != null
+      ? `No location update for ${t.staleHours} ${t.staleHours === 1 ? 'hour' : 'hours'}.`
+      : 'No location update yet.';
+  const causes = [
+    has('on hold') && 'On hold after a reported problem.',
+    has('no location update') && stale,
+    has('within 6 hours') && 'Less than 6 hours left to the delivery time.',
+  ].filter(Boolean);
+  return causes.join(' ') || 'Open the shipment to check it.';
+}
+
 /**
  * Shipments that may not arrive on time: this carrier's own running trips the fixed health rule flags as delayed
  * or at risk, worst first, top 5. Status in plain words, one sentence from the row's own times, and the promised
@@ -198,20 +216,11 @@ export function CarrierExceptions({ trips, total }: { trips: CarrierActiveRow[];
         <ul className="divide-y divide-line-faint">
           {rows.map((t) => {
             const late = t.health === 'delayed' || t.pickupMissed;
-            const chip = t.pickupMissed ? 'Pickup missed' : t.health === 'delayed' ? 'Running late' : t.noTracking ? 'No tracking update' : 'May run late';
+            const held = t.status === 'ON_HOLD';
+            const chip = t.pickupMissed ? 'Pickup missed' : t.health === 'delayed' ? 'Running late' : held ? 'On hold' : t.noTracking ? 'No tracking update' : 'May run late';
             const sentence = t.pickupMissed
               ? `Truck ${t.truckNumber ?? ''} was due at pickup ${when(t.pickupDueAt)}.`
-              : t.health === 'delayed'
-                ? t.promisedEta
-                  ? `Was due ${when(t.promisedEta)}.`
-                  : 'It is past its expected delivery time.'
-                : t.noTracking
-                  ? t.staleHours != null
-                    ? `No location update for ${t.staleHours} ${t.staleHours === 1 ? 'hour' : 'hours'}.`
-                    : 'No location update yet.'
-                  : t.eta && t.promisedEta
-                    ? `Now expected ${when(t.eta)}, promised ${when(t.promisedEta)}.`
-                    : 'The latest update puts it close to its promised time.';
+              : exceptionSentence(t);
             return (
               <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 hover:bg-[#F6F9F8]">
                 <Link href={`/carrier/shipments/${t.id}`} className="min-w-0 flex-1 basis-[240px] outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
@@ -231,7 +240,7 @@ export function CarrierExceptions({ trips, total }: { trips: CarrierActiveRow[];
                 </Link>
                 {t.promisedEta && (
                   <span className={`tabular shrink-0 text-[13px] font-semibold ${late ? 'text-tone-danger' : 'text-tone-action'}`}>
-                    Due {when(t.promisedEta)}
+                    Deliver by {when(t.promisedEta)}
                   </span>
                 )}
               </li>

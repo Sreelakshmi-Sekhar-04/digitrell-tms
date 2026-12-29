@@ -281,3 +281,30 @@ export function asksAbout(text: string): boolean {
 }
 
 export const SHIPMENT_NUMBER_RE = /^SH-?\d+$/i;
+
+/** The document a word names. Order matters: "e-way bill" before "bill". */
+const DOC_WORDS: [RegExp, 'LR' | 'POD' | 'INVOICE' | 'EWAY' | 'PHOTO' | null][] = [
+  [/\b(e ?way ?bill|eway ?bill|ewb)\b/, 'EWAY'],
+  [/\b(lr|lorry receipt|consignment note)\b/, 'LR'],
+  [/\b(pod|proof of delivery)\b/, 'POD'],
+  [/\b(delivery photos?|photos?)\b/, 'PHOTO'],
+  [/\b(invoice|invoices|bill)\b/, 'INVOICE'],
+  [/\b(documents?|docs?|papers)\b/, null],
+];
+const DOC_VERB = /^(?:(?:please|pls|can you|could you|i want to|i would like to|i'd like to|let me|i need to|i need|i want|lets|let's) )*(?:show|view|open|download|get|see|print|fetch|give|find|need|want)\b/;
+
+/**
+ * A request for a shipment's document in other words: "show LR for SH-24408", "download POD", "invoice for SH-24408",
+ * "open documents". The document kind (none = all of them) and the shipment number when one is said. Needs a verb
+ * (so "issue LR" and "send invoice", which are actions, are not taken) or a shipment number after "for/of".
+ */
+export function docRequest(text: string): { only: 'LR' | 'POD' | 'INVOICE' | 'EWAY' | 'PHOTO' | null; q?: string } | null {
+  const c = clean(text);
+  if (!c || c.split(' ').length > 10) return null;
+  const hit = DOC_WORDS.find(([re]) => re.test(c));
+  if (!hit) return null;
+  const num = /\bsh-?(\d+)\b/i.exec(text);
+  const named = /\b(?:for|of|on)\b/.test(c) && !!num;
+  if (!DOC_VERB.test(c) && !named) return null;
+  return { only: hit[1], ...(num ? { q: `SH-${num[1]}` } : {}) };
+}

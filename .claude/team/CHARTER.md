@@ -10,7 +10,8 @@ Each agent is a prompt with a role, a scope in this repo and working methods. Th
 
 | The task is about | Start with | Then bring in |
 | --- | --- | --- |
-| A shipper screen or API (booking, quotes, award, trips, POD, claims, invoices, masters, policies, reports) | `meena` | `arun` for tests |
+| A carrier screen or API (loads, quotes, fleet, rates, profile, truck assignment, LR, tracking, billing), or the driver app (driver login, trips, earnings, expenses, leave and calendar) | `kiran` | `arun` for tests; `sam` if visibility changes |
+| The DigitRell staff admin area (onboarding and managing customer companies, staff logins, people search, read-only support views, platform audit and health, central masters) | `neha` (`ravi` plans schema and middleware first) | `sam` (review, required: staff access to customer data); `arun` for tests |
 | A carrier screen or API (loads, quotes, fleet, rates, profile, truck assignment, LR, tracking, billing) | `kiran` | `arun` for tests; `sam` if visibility changes |
 | E-way bills (backend/src/modules/eway, GSP provider, carrier e-way bill screens) | `kiran` (`meena` for shipper goods invoices and booking tax fields) | `ravi` for schema or rules; `sam` for credentials, redaction and visibility; `arun` for tests |
 | The database schema, a migration, the seed, shared contracts, trip status or money rules | `ravi` (plan) | the owning builder (`meena` or `kiran`) to apply it |

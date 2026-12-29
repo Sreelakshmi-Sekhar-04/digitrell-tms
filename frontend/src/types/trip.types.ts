@@ -3,6 +3,10 @@ import type { MaterialLine } from '@/types/booking.types';
 import type { DeliveryCodeStatus, DeliveryPhoto } from '@/types/carrier.types';
 
 export interface TripSummary {
+  /** When the shipper expects the goods; `eta` on the detail is the latest arrival the carrier or driver reported. */
+  expectedDeliveryAt?: string | null;
+  /** Why it is delayed or at risk on time, from the server; null = neither. */
+  riskReason?: string | null;
   id: string;
   number: string;
   status: string;
@@ -63,10 +67,15 @@ export interface QuoteRow {
   transitDays?: number | null;
   note?: string | null;
   overBudget?: boolean;
+  /** This shipper's own on-time rate with the carrier (last 180 days); null = no deliveries with you yet. */
   onTimePct?: number | null;
-  acceptPct?: number | null;
-  /** Recommendation score of an answered quote (server-side). */
-  score?: number | null;
+  /** "80% on time (4 of 5)" or "No history with you yet". */
+  onTimeText?: string;
+  /** Warnings from this shipper's own history with the carrier. */
+  warnings?: string[];
+  /** The server's suggestion among the open quotes (cheapest with no warnings), with a truthful reason. */
+  suggested?: boolean;
+  suggestedReason?: string | null;
 }
 
 /** One reason from a side of the shipment, or the carrier's reported problem. `text` is ready to show. */

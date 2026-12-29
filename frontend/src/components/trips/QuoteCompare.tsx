@@ -26,8 +26,7 @@ export function QuoteCompare({ trip, onChanged }: TripPanelProps) {
   const waiting = trip.quotes.filter((q) => q.status === 'REQUESTED').length;
   const open = quoted.filter((q) => q.status === 'QUOTED');
   const cheapest = open.length ? Math.min(...open.map((q) => q.amount!)) : null;
-  const scored = open.filter((q) => q.score != null);
-  const best = scored.length > 1 ? scored.reduce((a, b) => (b.score! > a.score! ? b : a)) : null;
+  const best = open.find((q) => q.suggested) ?? null;
   const lapsed = (q: QuoteRow) => !!q.validUntil && new Date(q.validUntil).getTime() < Date.now();
 
   const award = async () => {
@@ -84,7 +83,7 @@ export function QuoteCompare({ trip, onChanged }: TripPanelProps) {
     if (best && q.id === best.id)
       tags.push(
         <Chip key="b" tone="success">
-          Best overall
+          Suggested
         </Chip>,
       );
     if (q.status === 'QUOTED' && open.length > 1 && q.amount === cheapest)
@@ -110,9 +109,7 @@ export function QuoteCompare({ trip, onChanged }: TripPanelProps) {
   };
 
   const bestReason = (q: QuoteRow) =>
-    best && q.id === best.id
-      ? `Highest score (${q.score})${q.onTimePct != null ? `, ${q.onTimePct}% on time` : ''}`
-      : null;
+    best && q.id === best.id ? `Suggested: ${q.suggestedReason ?? ''}`.replace(/: $/, '') : null;
 
   const awardButton = (q: QuoteRow) =>
     trip.awardPending?.quoteId === q.id ? (
@@ -159,8 +156,17 @@ export function QuoteCompare({ trip, onChanged }: TripPanelProps) {
       ),
     ],
     ['Transit', q.transitDays ? `${q.transitDays} day${q.transitDays > 1 ? 's' : ''}` : '—'],
-    ['On time', q.onTimePct != null ? `${q.onTimePct}%` : '—'],
-    ['Score', q.score != null ? String(q.score) : '—'],
+    ['On time with you', <span key="ot" data-testid="quote-ontime">{q.onTimeText ?? '—'}</span>],
+    ...(q.warnings?.length
+      ? ([
+          [
+            'Warnings',
+            <span key="w" data-testid="quote-warning" className="font-medium text-attention">
+              {q.warnings.join(' · ')}
+            </span>,
+          ],
+        ] as [string, ReactNode][])
+      : []),
     ['Note', q.note || '—'],
   ];
 

@@ -91,14 +91,14 @@ What the suite covers across phases:
 - **Phase 7:** `CORS_ORIGIN` restricts which web origins may call the API.
 - **Phase 7:** security headers (`nosniff`, `DENY` framing, no referrer); framework banner removed.
 - No password hashes or invite tokens in any response (tested).
-- Integration endpoints need `INTEGRATION_KEY`; test tools are off in production.
+- Integration endpoints are test and demo tools; they are not mounted when `NODE_ENV=production`.
 - **Known limits:**
   - The session token is kept in the browser's local storage, so a cross-site-scripting bug could read it. React escapes output, but an HttpOnly cookie is the stronger option before go-live.
   - Sign-in throttling is per API instance; use a shared store (e.g. Redis) if you run several.
 
 ## 6. Deployment checklist
 
-1. `backend/.env`: `DATABASE_URL`, `CORS_ORIGIN=https://<web app>`, `INTEGRATION_KEY=<long random>`, `NODE_ENV=production`.
+1. `backend/.env`: `DATABASE_URL`, `CORS_ORIGIN=https://<web app>`, `NODE_ENV=production` (required: without it the test tools stay open).
 2. `npx prisma migrate deploy` (never `migrate dev` on shared databases).
 3. Backend: `npm run build && npm start`. Frontend: `NEXT_PUBLIC_API_URL=https://<api>/api npm run build && npm start`.
 4. Create the first company and logistics head (the seed is for development and tests only).

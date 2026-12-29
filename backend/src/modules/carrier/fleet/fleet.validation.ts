@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { LANGUAGES } from '../../../constants/master.constants';
-import { allTruckTypeNames, truckTypeNames } from '../../masters/vehicle-type.service';
+import { truckOptions } from '../../masters/vehicle-type.service';
 import { LICENCE_CLASSES, TRUCK_DOCUMENTS, TRUCK_OWNERSHIP } from '../../../constants/carrier.constants';
 import { checkLicenceNumber, checkTruckNumber } from '../../../utils/carrier.utils';
 import { Validator } from '../../../validation/validator';
@@ -11,6 +11,7 @@ export async function readTruck(
   body: Record<string, unknown>,
   partial: boolean,
   isActiveDriver: (id: string) => Promise<boolean>,
+  currentType?: string,
 ) {
   const v = new Validator(body);
   const req = !partial;
@@ -23,7 +24,7 @@ export async function readTruck(
       else out.number = check.number;
     }
   }
-  if (req || v.has('truckType')) out.truckType = v.oneOf('truckType', 'truck type', partial ? allTruckTypeNames() : truckTypeNames())!;
+  if (req || v.has('truckType')) out.truckType = v.oneOf('truckType', 'truck type', truckOptions(currentType))!; // a switched-off type only if the truck already holds it
   if (req || v.has('ownership')) out.ownership = v.oneOf('ownership', 'ownership (own or attached)', TRUCK_OWNERSHIP)!;
   if (v.has('make')) out.make = v.text('make', 'the make and model', { max: 60 });
   if (v.has('capacityKg')) {

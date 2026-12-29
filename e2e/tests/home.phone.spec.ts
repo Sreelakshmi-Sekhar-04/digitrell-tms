@@ -3,7 +3,7 @@ import { homeOf } from './home.helpers';
 
 // ui-phone project: 390 x 844, touch.
 test.describe('Home on a phone (390 × 844)', () => {
-  test('tiles, exceptions as cards and the AI preview fit the screen with no sideways scroll', async ({ page, request }) => {
+  test('tiles, exceptions as cards and the AI insights rail fit the screen with no sideways scroll', async ({ page, request }) => {
     const home = await homeOf(await asUser(request, USERS.demoHead));
     await loginUi(page, USERS.demoHead);
     const today = page.getByRole('group', { name: 'Today' });
@@ -16,12 +16,12 @@ test.describe('Home on a phone (390 × 844)', () => {
     await expect(exceptions.getByRole('table')).toHaveCount(0);
     await expect(exceptions.getByRole('listitem')).toHaveCount(home.exceptions!.items.length);
     await expect(exceptions.getByRole('link', { name: new RegExp(home.exceptions!.items[0]!.number) })).toBeVisible();
-    await expect(page.getByRole('link', { name: /^View AI Insights/ })).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'AI insights' })).toBeVisible();
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 
-  test('a tile opens its filtered list and the AI preview opens AI insights', async ({ page }) => {
+  test('a tile opens its filtered list and the AI insights rail opens Reports', async ({ page }) => {
     await loginUi(page, USERS.shipperHead);
     await page.getByRole('group', { name: 'Today' }).getByRole('link', { name: /^Delayed \/ at risk/ }).click();
     await expect(page).toHaveURL(/\/shipments\?view=late$/);
@@ -29,8 +29,8 @@ test.describe('Home on a phone (390 × 844)', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 
     await page.goto('/');
-    await page.getByRole('link', { name: /^View AI Insights/ }).click();
-    await expect(page).toHaveURL(/\/ai-insights$/);
+    await page.getByRole('link', { name: /^Full trends in Reports/ }).click();
+    await expect(page).toHaveURL(/\/reports$/);
   });
 
   test('empty Home fits the phone too', async ({ page }) => {

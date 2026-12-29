@@ -56,7 +56,7 @@ export async function detectCarrierInsights(carrierId: string): Promise<Signal[]
       target: 'shipments',
       draft: {
         title: `${plural(o.atRisk, 'trip is', 'trips are')} at risk of arriving late`,
-        whatHappened: `${plural(o.atRisk, 'trip')} ${o.atRisk === 1 ? 'is' : 'are'} within 6 hours of the promised ETA or ${o.atRisk === 1 ? 'has' : 'have'} had no location update for 12 hours or more.`,
+        whatHappened: `${plural(o.atRisk, 'trip')} ${o.atRisk === 1 ? 'is' : 'are'} within 6 hours of the promised ETA, ${o.atRisk === 1 ? 'reports' : 'report'} an arrival after it, or ${o.atRisk === 1 ? 'has' : 'have'} had no location update for 12 hours or more.`,
         whyItMatters: 'Shippers see these as at risk too; an update now protects your on-time record.',
         rootCause:
           silent > 0 && risky.length > 0

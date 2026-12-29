@@ -40,8 +40,8 @@ npm install
 npm run dev               # http://localhost:3000  (NEXT_PUBLIC_API_URL defaults to http://localhost:4000/api)
 ```
 
-Production settings (`backend/.env`): `DATABASE_URL`, `CORS_ORIGIN` (the web app's origin) and
-`INTEGRATION_KEY` (for the integration endpoints). See `docs/shipper/FINAL_REPORT.md` → Deployment.
+Production settings (`backend/.env`): `NODE_ENV=production` (required: it switches off the test tools and
+development defaults), `DATABASE_URL` and `CORS_ORIGIN` (the web app's origin). See `docs/shipper/FINAL_REPORT.md` → Deployment.
 
 ## Demo data
 

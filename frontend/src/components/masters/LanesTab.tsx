@@ -96,7 +96,7 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
   const addCarrier = async () => {
     setNewCarrier((n) => ({ ...n, busy: true, errors: {} }));
     try {
-      const { carrier } = await api<{ carrier: Carrier }>('/carriers', {
+      const { carrier, notice } = await api<{ carrier: Carrier; notice?: string }>('/carriers', {
         method: 'POST',
         json: { name: newCarrier.name, phone: newCarrier.phone },
       });
@@ -106,7 +106,7 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
       toast({
         tone: 'success',
         title: `${carrier.name} added and approved for this lane.`,
-        text: 'It is in your carrier list too; add its rate card there.',
+        text: notice ?? 'It is in your carrier list too; add its rate card there.',
       });
     } catch (err) {
       setNewCarrier((n) => ({ ...n, busy: false, errors: formErrors(err).fields }));
@@ -264,7 +264,9 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
                     />
                     <span className="flex-1 font-medium">{c.name}</span>
                     {!c.isActive && <Chip tone="neutral">Not in use</Chip>}
-                    {c.status === 'INVITED' && <Chip tone="neutral">Invited</Chip>}
+                    {c.status === 'INVITED' && (
+                      <Chip tone="neutral">{c.joinState === 'AWAITING_APPROVAL' ? 'Waiting for approval' : 'Invited'}</Chip>
+                    )}
                   </label>
                 );
               })}

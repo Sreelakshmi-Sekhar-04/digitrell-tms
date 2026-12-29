@@ -54,6 +54,8 @@ async function assign(request: APIRequestContext, d: { truck: { id: string }; dr
 const issueLr = async (request: APIRequestContext, tripId: string) =>
   expect((await (await asUser(request, USERS.carrier)).post(`/carrier/loads/${tripId}/lr`, { ewayBill: '123456789012' })).status()).toBe(200);
 
+const openTripChat = (page: Page, key: string) => page.locator(`[data-testid="driver-chat-row"][data-chat="${key}"]`).getByRole('button').click();
+
 async function signIn(page: Page, typed: string, password = PASSWORD) {
   await page.goto('/driver/login');
   await page.getByRole('textbox', { name: 'Mobile number' }).fill(typed);
@@ -146,15 +148,9 @@ test.describe('Driver app (phone)', () => {
     await expect(page.getByTestId('step-reachedPickup').filter({ visible: true })).toHaveCount(0);
     await expect(page.getByTestId('step-loaded').filter({ visible: true })).toBeVisible();
 
-    // Loaded asks when the driver expects to arrive (the trip has no ETA yet); an empty answer is refused on the form.
+    // Loaded is one tap: no arrival time is asked, the shipper's delivery time is already on the trip.
     await page.getByTestId('step-loaded').filter({ visible: true }).click();
-    await page.getByRole('button', { name: 'Save' }).click();
-    await expect(page.getByText('Enter when you expect to reach the drop.')).toBeVisible();
-    const eta = new Date(Date.now() + 5.5 * 3600_000 + 30 * 3600_000).toISOString().slice(0, 16);
-    await page.getByLabel('When do you expect to reach the drop?').fill(eta);
-    await shot(page, '6-loaded-form');
-    await noSideScroll(page);
-    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByLabel(/expect to reach/)).toHaveCount(0);
     await expect(page.getByTestId('step-said').filter({ visible: true })).toContainText('Loaded');
     await expect(page.getByTestId('step-reachedDrop').filter({ visible: true })).toBeVisible();
     await expect(page.getByTestId('step-problem').filter({ visible: true })).toBeVisible();
@@ -305,6 +301,7 @@ test.describe('Driver app (phone)', () => {
     await signIn(page, d.phone);
     await page.getByTestId('assistant-open').click();
     await expect(page.getByTestId('assistant-panel')).toBeVisible();
+    await openTripChat(page, trip.id);
     const chat = page.getByTestId('driver-chat');
     await expect(chat).toContainText(`${trip.number} assigned: Pune`);
     await expect(chat).toContainText('The LR is ready.');
@@ -325,12 +322,9 @@ test.describe('Driver app (phone)', () => {
     await expect(chat.getByTestId('step-loaded')).toBeVisible();
     await expect(chat.getByTestId('step-reachedPickup')).toHaveCount(0); // earlier choices are gone
     await chat.getByTestId('step-loaded').click();
-    const eta = new Date(Date.now() + 5.5 * 3600_000 + 30 * 3600_000).toISOString().slice(0, 16);
-    await chat.getByLabel('When do you expect to reach the drop?').fill(eta);
+    await expect(chat.getByTestId('step-reachedDrop')).toBeVisible();
     await shot(page, '13-chat-loaded');
     await noSideScroll(page);
-    await chat.getByRole('button', { name: 'Save' }).click();
-    await expect(chat.getByTestId('step-reachedDrop')).toBeVisible();
     expect((await (await (await shipperHead(request)).get(`/trips/${trip.id}`)).json()).trip.status).toBe('IN_TRANSIT');
 
     // View opens the trip screen.
@@ -345,6 +339,7 @@ test.describe('Driver app (phone)', () => {
     await issueLr(request, trip.id);
     await signIn(page, d.phone);
     await page.getByTestId('assistant-open').click();
+    await openTripChat(page, trip.id);
     const chat = page.getByTestId('driver-chat');
     await expect(chat.getByTestId('step-reachedPickup')).toBeVisible();
     await expect(page.getByTestId('assistant-mic')).toBeVisible();
@@ -377,13 +372,19 @@ test.describe('Driver app (phone)', () => {
     await expect(chat.getByTestId('step-loaded')).toBeVisible();
     expect((await (await (await shipperHead(request)).get(`/trips/${trip.id}`)).json()).trip.status).not.toBe('ASSIGNED');
 
-    // A typo of "delivered" opens the same form (needs the trip on the road first).
-    await box.fill('loaded');
+    // A vague word offers the Loaded button and records nothing.
+    for (const vague of ['start', 'left']) {
+      await box.fill(vague);
+      await box.press('Enter');
+      await expect(chat.getByText('Tap Loaded once the goods are on the truck.', { exact: false }).last()).toBeVisible();
+      await expect(chat.getByTestId('step-loaded')).toBeVisible();
+      await expect(chat.getByTestId('step-reachedDrop')).toHaveCount(0);
+    }
+    expect((await (await (await shipperHead(request)).get(`/trips/${trip.id}`)).json()).trip.status).not.toBe('IN_TRANSIT');
+
+    // A clear "loaded" records it at once.
+    await box.fill('loading done');
     await box.press('Enter');
-    await expect(chat.getByLabel('When do you expect to reach the drop?')).toBeVisible();
-    // A delay can only be reported on the road: give the arrival time first.
-    await chat.getByLabel('When do you expect to reach the drop?').fill(new Date(Date.now() + 5.5 * 3600_000 + 30 * 3600_000).toISOString().slice(0, 16));
-    await chat.getByRole('button', { name: 'Save' }).click();
     await expect(chat.getByTestId('step-reachedDrop')).toBeVisible();
     await box.fill('delay');
     await box.press('Enter');
@@ -398,13 +399,11 @@ test.describe('Driver app (phone)', () => {
     await issueLr(request, trip.id);
     await signIn(page, d.phone);
     await page.getByTestId('assistant-open').click();
+    await openTripChat(page, trip.id);
     const chat = page.getByTestId('driver-chat');
     const box = page.getByTestId('assistant-input');
     await chat.getByTestId('step-reachedPickup').click();
     await chat.getByTestId('step-loaded').click();
-    const eta = new Date(Date.now() + 5.5 * 3600_000 + 30 * 3600_000).toISOString().slice(0, 16);
-    await chat.getByLabel('When do you expect to reach the drop?').fill(eta);
-    await chat.getByRole('button', { name: 'Save' }).click();
     await expect(chat.getByTestId('step-reachedDrop')).toBeVisible();
     await box.fill('reached drop');
     await box.press('Enter');
@@ -431,6 +430,7 @@ test.describe('Driver app (phone)', () => {
     await page.getByRole('button', { name: 'Sign out' }).click();
     await signIn(page, empty.phone);
     await page.getByTestId('assistant-open').click();
+    await openTripChat(page, 'general');
     await expect(page.getByTestId('driver-chat')).toContainText('You have no trip right now.');
     await noSideScroll(page);
   });

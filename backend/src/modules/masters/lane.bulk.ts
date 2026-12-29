@@ -36,7 +36,9 @@ export const lanesBulk: BulkSpec<LaneData> = {
       key: 'truckType',
       header: 'Truck type',
       required: true,
-      example: '17ft',
+      get example() {
+        return truckTypeNames()[0] ?? '';
+      },
       help: 'Choose from the list. ANY: the lane covers every truck type.',
       get options() {
         return [ANY_TRUCK, ...truckTypeNames()];

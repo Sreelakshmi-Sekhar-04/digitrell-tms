@@ -66,6 +66,7 @@ export const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string>
   GOODS_INVOICE_UPDATED: () => 'Invoice and tax details updated for the e-way bill',
   EWB_CANCEL_DUE: () => 'Shipment cancelled: the carrier must cancel its e-way bill within 24 hours',
   TRACK_REACHED_PICKUP: () => 'Driver reached pickup',
+  DELIVERY_TIME_SUGGESTED: () => 'Expected delivery time suggested by the system',
   TRACK_LOADED: () => 'Loaded; on the way',
   TRACK_LOCATION: (d) => `Location: ${d.location ?? 'shared'}`,
   TRACK_REACHED_DROP: () => 'Driver reached drop',

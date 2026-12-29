@@ -2,7 +2,7 @@ import type { AssistantAction, Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { audit } from '../../lib/audit';
 import { HttpError, notFound } from '../../errors/http-error';
-import { visibleTripId } from './assistant.trips';
+import { tripLabels, visibleTripId } from './assistant.trips';
 import { ACTION_TTL_MS } from './assistant.constants';
 import { actionFor } from './actions/registry';
 import type {
@@ -65,7 +65,37 @@ export function toActionView(a: AssistantAction): ActionView {
   };
 }
 
-/** Stores a prepared action. A new one in the same conversation cancels the one still waiting. */
+/**
+ * Cancels the cards a new one replaces: those waiting in the same chat (the shipment their message is about, or
+ * General). A shipment's chat goes on across New chat, so its card is looked for in all of the user's own
+ * conversations; General's only in this one. Only one booking card waits at all, so the same load is never booked twice.
+ */
+async function cancelWaiting(db: Prisma.TransactionClient, ctx: ToolContext, conversationId: string, chat: string | null, kind: string) {
+  const waiting = await db.assistantAction.findMany({
+    where: { userId: ctx.user.id, companyId: ctx.companyId, status: 'PENDING' },
+    select: { id: true, kind: true, conversationId: true, message: { select: { tripId: true } } },
+  });
+  const ids = waiting
+    .filter(
+      (w) =>
+        (w.conversationId === conversationId && (!w.message || w.message.tripId === chat)) ||
+        (!!chat && w.message?.tripId === chat) ||
+        (kind === 'CREATE_BOOKING' && w.kind === 'CREATE_BOOKING'),
+    )
+    .map((w) => w.id);
+  if (ids.length) await db.assistantAction.updateMany({ where: { id: { in: ids }, status: 'PENDING' }, data: { status: 'CANCELLED' } });
+}
+
+/** A card about another shipment than the chat it is prepared in says so on its first line. */
+async function withOtherShipmentNote(ctx: ToolContext, prepared: PreparedAction): Promise<SummaryLine[]> {
+  const target = prepared.payload.tripId;
+  const here = ctx.chatTrip;
+  if (!here || typeof target !== 'string' || target === here.id) return prepared.lines;
+  const other = (await tripLabels(ctx.companyId, [target])).get(target);
+  return other ? [{ label: 'Note', value: `This is for ${other.number}, not ${here.number}.` }, ...prepared.lines] : prepared.lines;
+}
+
+/** Stores a prepared action. A new one cancels the one still waiting in the same chat. */
 export async function savePendingAction(
   ctx: ToolContext,
   def: ActionDefinition,
@@ -80,23 +110,22 @@ export async function savePendingAction(
     ...(prepared.args ? { [ARGS_KEY]: prepared.args } : {}),
     ...(prepared.switch ? { [SWITCH_KEY]: prepared.switch } : {}),
   };
-  const [, action] = await prisma.$transaction([
-    prisma.assistantAction.updateMany({
-      where: { conversationId, status: 'PENDING' },
-      data: { status: 'CANCELLED' },
-    }),
-    prisma.assistantAction.create({
+  const lines = await withOtherShipmentNote(ctx, prepared);
+  const chat = ctx.chatTrip?.id ?? (ctx.general || typeof prepared.payload.tripId !== 'string' ? null : prepared.payload.tripId);
+  const action = await prisma.$transaction(async (tx) => {
+    await cancelWaiting(tx, ctx, conversationId, chat, def.kind);
+    return tx.assistantAction.create({
       data: {
         conversationId,
         companyId: ctx.companyId,
         userId: ctx.user.id,
         kind: def.kind,
         payload: payload as Prisma.InputJsonValue,
-        summary: prepared.lines as unknown as Prisma.InputJsonValue,
+        summary: lines as unknown as Prisma.InputJsonValue,
         expiresAt: new Date(Date.now() + ACTION_TTL_MS),
       },
-    }),
-  ]);
+    });
+  });
   return toActionView(action);
 }
 
@@ -120,6 +149,7 @@ function checkSelection(shown: ActionSelect | undefined, raw: unknown): string[]
   if (!ids.length) throw new HttpError(400, 'INVALID_SELECTION', 'Pick at least one carrier');
   const known = new Set(shown.options.map((o) => o.id));
   if (ids.some((x) => !known.has(x))) throw new HttpError(400, 'INVALID_SELECTION', 'That choice was not on the card.');
+  if (shown.single && ids.length > 1) throw new HttpError(400, 'INVALID_SELECTION', 'Choose one carrier.');
   return ids;
 }
 
@@ -179,7 +209,8 @@ export async function confirmAction(ctx: ToolContext, id: string, selection?: un
       await tx.assistantMessage.create({
         data: { conversationId: a.conversationId, role: 'assistant', content: `${out.result.message}.`, tripId },
       });
-      if (tripId && a.messageId) await tx.assistantMessage.updateMany({ where: { id: a.messageId }, data: { tripId } });
+      // A card asked for in a shipment's chat or in General stays there; a Timeline one (a new booking) moves to its shipment.
+      if (tripId && a.messageId) await tx.assistantMessage.updateMany({ where: { id: a.messageId, tripId: null, toolName: null }, data: { tripId } });
       return out;
     });
   } catch (e) {
@@ -226,10 +257,11 @@ export async function switchAction(ctx: ToolContext, id: string, mode: unknown) 
 
   const count = prepared.select?.options.length ?? 0;
   const n = `**${count} ${count === 1 ? 'carrier' : 'carriers'}**`;
+  const one = prepared.select?.options.find((o) => o.selected)?.name ?? 'the recommended carrier';
   const message =
     mode === 'BROADCAST'
       ? `Switched to **Broadcast**: I'll ask ${n} for quotes. Tap **${def.confirmLabel}** when ready.`
-      : `Switched to **contract rates**: I'll offer it to ${n}, first to accept gets it. Tap **${def.confirmLabel}** when ready.`;
+      : `Switched to **contract rates**: I'll offer it to **${one}** only. You can pick another carrier on the card. Tap **${def.confirmLabel}** when ready.`;
   const payload = {
     ...prepared.payload,
     ...(prepared.offerSnapshot ? { [OFFER_KEY]: prepared.offerSnapshot } : {}),
@@ -244,8 +276,10 @@ export async function switchAction(ctx: ToolContext, id: string, mode: unknown) 
       data: { status: 'CANCELLED' },
     });
     if (claimed.count !== 1) throw done();
-    await tx.assistantAction.updateMany({ where: { conversationId: a.conversationId, status: 'PENDING' }, data: { status: 'CANCELLED' } });
-    const msg = await tx.assistantMessage.create({ data: { conversationId: a.conversationId, role: 'assistant', content: message } });
+    // The new card is in the old one's chat.
+    const at = await chatOf(tx, a.messageId);
+    await cancelWaiting(tx, ctx, a.conversationId, at.tripId, a.kind);
+    const msg = await tx.assistantMessage.create({ data: { conversationId: a.conversationId, role: 'assistant', content: message, ...at } });
     return tx.assistantAction.create({
       data: {
         conversationId: a.conversationId,
@@ -263,6 +297,12 @@ export async function switchAction(ctx: ToolContext, id: string, mode: unknown) 
   return { action: toActionView(action), message };
 }
 
+/** The chat a stored message is in: its shipment, or General (marked), or neither. */
+async function chatOf(db: Prisma.TransactionClient, messageId: string | null) {
+  const m = messageId ? await db.assistantMessage.findUnique({ where: { id: messageId }, select: { tripId: true, toolName: true } }) : null;
+  return { tripId: m?.tripId ?? null, toolName: m?.toolName ?? null };
+}
+
 export async function cancelAction(ctx: ToolContext, id: string) {
   const a = await ownAction(ctx, id);
   if (a.status !== 'PENDING') throw done();
@@ -274,6 +314,8 @@ export async function cancelAction(ctx: ToolContext, id: string) {
   await prisma.assistantMessage.create({
     data: {
       conversationId: a.conversationId,
+      // The reply stays in the chat of the card it answers.
+      ...(await chatOf(prisma, a.messageId)),
       role: 'assistant',
       content: `No problem, I've cancelled that${actionFor(a.kind)?.title ? ` (${actionFor(a.kind)!.title.toLowerCase()})` : ''}. Nothing was changed, and I'm here if you'd like to try something else.`,
     },

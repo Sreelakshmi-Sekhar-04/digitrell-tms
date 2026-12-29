@@ -1,0 +1,33 @@
+
+[e2e] Rebuilding test database "tara_ui_test" ...
+[e2e] Test database ready.
+
+
+Running 87 tests using 1 worker
+
+  ✘   1 [ui] › tests\assistant.booking-steps.ui.spec.ts:85:3 › Five steps: Broadcast and Contract › Broadcast: five cards in order, nothing booked before Confirm, the trip has what was chosen (17.7s)
+  ✘   2 [ui] › tests\assistant.booking-steps.ui.spec.ts:152:3 › Five steps: Broadcast and Contract › Contract: clicking it shows no carrier or contract, only the route; the carriers come with the date and only the ticked are offered the load (16.7s)
+  ✘   3 [ui] › tests\assistant.booking-steps.ui.spec.ts:233:3 › Five steps: Broadcast and Contract › no optional field is needed: Broadcast books with only the required answers (16.7s)
+  ✘   4 [ui] › tests\assistant.booking-steps.ui.spec.ts:256:3 › The suggested trucks are what the route offers › they equal GET route-availability for the method and route; they differ by method and by route; a truck not on the route is not offered (17.4s)
+  ✘   5 [ui] › tests\assistant.booking-steps.ui.spec.ts:297:3 › The suggested trucks are what the route offers › truck and body options come from the master, and a truck outside the route is never listed (17.1s)
+  ✘   6 [ui] › tests\assistant.booking-steps.ui.spec.ts:320:3 › Contract carriers follow the route, truck and date › only carriers with a rate for them are listed, equal to lane-info; none is ticked; the date can add a carrier (17.5s)
+  ✘   7 [ui] › tests\assistant.booking-steps.ui.spec.ts:345:3 › Contract carriers follow the route, truck and date › Review offers the load only to the ticked carriers (the card names exactly them) (17.3s)
+  ✘   8 [ui] › tests\assistant.booking-steps.ui.spec.ts:363:3 › No truck for the route › a message with Change route and, only when it reaches someone, a Switch to the other method (16.8s)
+  ✘   9 [ui] › tests\assistant.booking-steps.ui.spec.ts:395:3 › Changing the method, route, truck or date late › the typed details stay; a truck or tick that is no longer valid is cleared and the person is told (17.2s)
+  ✘  10 [ui] › tests\assistant.booking-steps.ui.spec.ts:445:3 › Changing the method, route, truck or date late › a slow answer for the old route never shows, clears or sends anything (17.3s)
+  ✘  11 [ui] › tests\assistant.booking-steps.ui.spec.ts:485:3 › Changing the method, route, truck or date late › a method change whose answer is slow keeps the chosen truck until the answer is in (17.2s)
+  ✘  12 [ui] › tests\assistant.booking-steps.ui.spec.ts:511:3 › The date changes the free trucks, and never blocks › a pickup date on which fewer trucks are free shows a note, and the booking goes on to the review (17.1s)
+  ✘  13 [ui] › tests\assistant.booking-steps.ui.spec.ts:554:3 › Continue with missing or wrong answers › step 1: Continue with no method names it and focuses the first option (16.8s)
+  ✘  14 [ui] › tests\assistant.booking-steps.ui.spec.ts:564:3 › Continue with missing or wrong answers › step 2: each missing address is named, focus goes to the first, and the same address twice is refused at once (16.8s)
+  ✘  15 [ui] › tests\assistant.booking-steps.ui.spec.ts:587:3 › Continue with missing or wrong answers › step 3: Continue with no truck names it and focuses the first card; a tap fixes it (16.7s)
+  ✘  16 [ui] › tests\assistant.booking-steps.ui.spec.ts:599:3 › Continue with missing or wrong answers › step 4: every missing field is named, packages must be whole, weight 0 to 60 t, all correctable; Contract needs a tick (16.7s)
+  ✘  17 [ui] › tests\assistant.booking-steps.ui.spec.ts:661:3 › Going back and editing › Back keeps every answer; Edit details keeps method and ticks; a new drop clears only the truck that is not offered there (16.7s)
+  ✘  18 [ui] › tests\assistant.booking-steps.ui.spec.ts:728:3 › When Confirm or the summary fails › Confirm fails with a 500: a clear message, nothing booked, and Try again books exactly once (17.2s)
+  ✘  19 [ui] › tests\assistant.booking-steps.ui.spec.ts:752:3 › When Confirm or the summary fails › the answer is lost after the server booked: Try again ends with the booked reference and one trip (16.7s)
+  ✘  20 [ui] › tests\assistant.booking-steps.ui.spec.ts:779:3 › When Confirm or the summary fails › a double click on Confirm books once (16.8s)
+  ✘  21 [ui] › tests\assistant.booking-steps.ui.spec.ts:795:3 › When Confirm or the summary fails › preparing the summary fails: every answer is kept and Review booking again works (16.7s)
+  ✘  22 [ui] › tests\assistant.booking-steps.ui.spec.ts:832:3 › Repeat a recent shipment › opens at the method (never picked), keeps the truck only when suggested, asks date, time and quantity (16.9s)
+  ✘  23 [ui] › tests\assistant.booking-steps.ui.spec.ts:888:3 › Repeat a recent shipment › a repeated truck the chosen method does not suggest is dropped, the route is kept, and the person is told (16.9s)
+  ✓  24 [ui] › tests\assistant.fast-booking.ui.spec.ts:119:3 › Fast booking in the assistant › five questions, one at a time; everything else is suggested, then Confirm books it (3.6s)
+  ✓  25 [ui] › tests\assistant.fast-booking.ui.spec.ts:161:3 › Fast booking in the assistant › tapping a past booking of the route goes straight to the card with its material and weight; the original is unchanged (2.5s)
+  ✓  26 [ui] › tests\assistant.fast-booking.ui.spec.ts:197:3 › Fast booking in the assistant › the past trips and the material options are one message; tapping a material continues to the weight (2.2s)

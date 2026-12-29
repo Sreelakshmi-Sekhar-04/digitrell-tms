@@ -1,8 +1,12 @@
+import { Prisma } from '@prisma/client';
 import type { NextFunction, Request, Response } from 'express';
 import { HttpError, notFound } from '../errors/http-error';
+import { redactPath } from '../utils/redact-path';
 
 const INTERNAL = { code: 'INTERNAL', message: 'Something went wrong on our side. Please try again.' };
 const BAD_JSON = { code: 'BAD_JSON', message: 'The request body is not valid JSON.' };
+
+const BAD_URL = { code: 'BAD_URL', message: 'This link is not valid. Check that you copied all of it.' };
 
 /** Any /api path no router handled. */
 export function notFoundHandler(_req: Request, _res: Response, next: NextFunction) {
@@ -21,6 +25,13 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     res.status(400).json({ error: BAD_JSON });
     return;
   }
-  console.error(`[${req.method} ${req.originalUrl}] user=${req.user?.id ?? '-'}`, err);
+  // A path Express cannot decode (a stray %): its error text holds the raw segment, maybe a token. Not logged.
+  if (err instanceof URIError) {
+    res.status(400).json({ error: BAD_URL });
+    return;
+  }
+  // A Prisma validation error prints the query arguments (a token or other input): log its name only.
+  const detail = err instanceof Prisma.PrismaClientValidationError ? err.name : err;
+  console.error(`[${req.method} ${redactPath(req.path)}] user=${req.user?.id ?? '-'}`, detail);
   res.status(500).json({ error: INTERNAL });
 }

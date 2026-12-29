@@ -1,5 +1,7 @@
+import { createHash } from 'crypto';
 import { prisma } from '../../../../lib/prisma';
 import { badRequest } from '../../../../errors/http-error';
+import type { Db } from '../../../trips/trip.tx';
 import { inr } from '../../../../utils/format.utils';
 import { formatTruckNumber } from '../../../../utils/carrier.utils';
 import {
@@ -173,6 +175,17 @@ export const reportProblemAction: ActionDefinition = {
   },
 };
 
+/** The problem, its state and the fix itself: a card is stale once any of the three changes. */
+const problemSignature = (ex: { id: string; status: string; proposal: unknown }) =>
+  `${ex.id}|${ex.status}|${createHash('sha256').update(JSON.stringify(ex.proposal ?? null)).digest('hex')}`;
+
+/** Read through the claiming transaction with the row locked, so what is compared is what the action then acts on. */
+async function staleProblem(id: string, snapshot: string | undefined, db: Db = prisma) {
+  await db.$queryRaw`SELECT id FROM "TripException" WHERE id = ${id} FOR UPDATE`;
+  const ex = await db.tripException.findUnique({ where: { id } });
+  return !ex || problemSignature(ex) !== snapshot;
+}
+
 /** The open problem on a load (the screen's "propose a fix" target), or a 409. */
 function openProblem(trip: Parameters<typeof openException>[0], statuses: string[], message: string) {
   const ex = openException(trip);
@@ -210,13 +223,10 @@ export const proposeFixAction: ActionDefinition = {
     return {
       payload: { tripId: trip.id, number: trip.number, exceptionId: ex.id, fix: f.fix },
       lines: [...loadLines(state), { label: 'Problem', value: `${ex.kind}: ${ex.description}` }, ...f.lines],
-      offerSnapshot: `${ex.id}|${ex.status}`,
+      offerSnapshot: problemSignature(ex),
     };
   },
-  async stale(ctx, payload, snapshot) {
-    const ex = await prisma.tripException.findUnique({ where: { id: String(payload.exceptionId) } });
-    return !ex || `${ex.id}|${ex.status}` !== snapshot;
-  },
+  stale: (_ctx, payload, snapshot, db) => staleProblem(String(payload.exceptionId), snapshot, db),
   async confirm(tx, ctx, payload) {
     needRole(ctx, ROLE.run);
     const after = await proposeCarrierFixTx(
@@ -273,15 +283,12 @@ export const resolveProblemAction: ActionDefinition = {
     ];
     if (newEta) lines.push({ label: 'New ETA', value: istText(newEta) });
     return {
-      payload: { tripId: trip.id, number: trip.number, exceptionId: ex.id, newEta },
+      payload: { tripId: trip.id, number: trip.number, exceptionId: ex.id, newEta, swapped: (p as { fix?: string }).fix === 'SWAP' },
       lines,
-      offerSnapshot: `${ex.id}|${ex.status}`,
+      offerSnapshot: problemSignature(ex),
     };
   },
-  async stale(_ctx, payload, snapshot) {
-    const ex = await prisma.tripException.findUnique({ where: { id: String(payload.exceptionId) } });
-    return !ex || `${ex.id}|${ex.status}` !== snapshot;
-  },
+  stale: (_ctx, payload, snapshot, db) => staleProblem(String(payload.exceptionId), snapshot, db),
   async confirm(tx, ctx, payload) {
     needRole(ctx, ROLE.run);
     const eta = str(payload.newEta);
@@ -290,10 +297,10 @@ export const resolveProblemAction: ActionDefinition = {
     });
     return {
       afterCommit: after,
-      result: resultFor(
-        { id: String(payload.tripId), number: String(payload.number) },
-        `${payload.number} is back on the road`,
-      ),
+      result: {
+        ...resultFor({ id: String(payload.tripId), number: String(payload.number) }, `${payload.number} is back on the road`),
+        ...(payload.swapped ? { swapped: true } : {}),
+      },
     };
   },
 };

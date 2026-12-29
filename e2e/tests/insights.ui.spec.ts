@@ -1,10 +1,12 @@
 import { USERS, asUser, expect, loginUi, test } from './helpers';
-import { book, carrierAccepts, deliveredTrip, integration, refs } from './trips.helpers';
+import { book, carrierAccepts, integration, ownLane, refs, reportAt, setPolicy, tomorrow } from './trips.helpers';
+import { freshShipper, setUpShipper } from './home.helpers';
 
 test.describe('Home dashboard', () => {
-  test('first-time shipper sees the setup checklist with what is done', async ({ page }) => {
-    await loginUi(page, USERS.otherShipper);
-    await expect(page.getByRole('heading', { name: 'Good morning, Meera' }).or(page.getByRole('heading', { name: /Good (afternoon|evening), Meera/ }))).toBeVisible();
+  test('first-time shipper sees the setup checklist with what is done', async ({ page, request }) => {
+    // A company of its own: other specs give the seeded companies shipments.
+    await loginUi(page, await setUpShipper(request));
+    await expect(page.getByRole('heading', { name: /Good (morning|afternoon|evening), Nila/ })).toBeVisible();
     await expect(page.getByText(/^Welcome, .+\. Finish setup, then book a shipment\.$/)).toBeVisible();
     const setup = page.getByRole('heading', { name: 'Set up in five steps' }).locator('..');
     await expect(setup.getByText('Done')).toHaveCount(3); // addresses, lanes, carriers
@@ -13,39 +15,48 @@ test.describe('Home dashboard', () => {
   });
 
   test('decisions can be approved from Home; the live tiles and exceptions are shown', async ({ page, request }) => {
-    const anita = await asUser(request, USERS.shipperHead);
-    const r = await refs(anita);
-    // A decision for the shipper: a delivered trip whose invoice waits for approval.
-    await book(anita, r, { reference: 'HOME-1' });
-    const billed = await deliveredTrip(request, anita, r);
-    await integration.pod(request, billed.number);
-    await integration.invoice(request, billed.number, { number: `INV-H${Date.now() % 100000}`, freight: 43800 });
-    await loginUi(page, USERS.shipperHead);
+    // A company of its own: Home lists only the most urgent rows, so other specs' shipments would hide these approvals.
+    const { user } = freshShipper();
+    const head = await asUser(request, user);
+    await setPolicy(head);
+    const own = await ownLane(head);
+    // Seven decisions: delivered trips whose invoices wait for approval (Home shows five, so "View all" is still there after one is approved).
+    for (let i = 0; i < 7; i++) {
+      const res = await head.post('/bookings', { ...own.booking, pickupDate: tomorrow(), reportingAt: reportAt() });
+      expect(res.status(), await res.text()).toBe(201);
+      const trip = (await res.json()).trip as { number: string };
+      expect((await carrierAccepts(request, trip.number, own.carriers[0].id)).status()).toBe(200);
+      expect((await integration.truck(request, trip.number)).status()).toBe(200);
+      await integration.event(request, trip.number, 'LOADED', { eta: new Date(Date.now() + 86400_000).toISOString() });
+      expect((await integration.delivered(request, trip.number)).status()).toBe(200);
+      await integration.pod(request, trip.number);
+      expect((await integration.invoice(request, trip.number, { number: `INV-H${i}-${Date.now() % 100000}`, freight: own.rates[0] })).ok()).toBe(true);
+    }
+    await loginUi(page, user);
     await expect(page.getByText(/items? (is|are) waiting for you to act\./)).toBeVisible();
     const today = page.getByRole('group', { name: 'Today' });
     for (const tile of ['Quotes to award', 'In transit', 'Delayed / at risk', 'PODs to review']) await expect(today.getByText(tile, { exact: true })).toBeVisible();
     // The month tiles, the month selector and the Active shipments table are gone.
-    for (const gone of ['Shipments booked', 'Freight awarded']) await expect(page.getByText(gone, { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Shipments booked', { exact: true })).toHaveCount(0);
+    // "Freight awarded" is now one line of the rail's month comparison, and nowhere else on Home.
+    const rail = page.getByRole('complementary', { name: 'AI insights' });
+    await expect(rail.getByText('Freight awarded', { exact: true })).toHaveCount(1);
+    await expect(page.getByText('Freight awarded', { exact: true })).toHaveCount(1);
     await expect(page.getByRole('table', { name: 'Active shipments' })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Shipment exceptions' })).toBeVisible();
 
     const decisions = page.getByRole('region', { name: 'Needs your action' });
     const badge = page.getByRole('navigation', { name: 'Main', exact: true }).getByTestId('approvals-badge');
-    const before = Number(await badge.textContent());
+    await expect(badge).toHaveText('7');
     // The list mixes PODs, rate cards and approvals; only an approval row has an Approve button.
     const first = decisions.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Approve' }) }).first();
     // The first line reads "<kind> · <ref>", e.g. "Carrier award · SH-24131" or "Payment · INV-0902".
     const ref = (await first.getByTestId('approval-ref').textContent())!;
     await first.getByRole('button', { name: 'Approve' }).click();
     await expect(page.getByRole('status').filter({ hasText: ref })).toBeVisible();
-    // The badge shows the new count, or disappears when nothing is left.
-    if (before > 1) {
-      await expect(badge).toHaveText(String(before - 1));
-      await decisions.getByRole('link', { name: /^View all \d+ decisions?/ }).click();
-      await expect(page).toHaveURL(/\/approvals$/);
-    } else {
-      await expect(badge).toHaveCount(0);
-    }
+    await expect(badge).toHaveText('6');
+    await decisions.getByRole('link', { name: /^View all \d+ items?/ }).click();
+    await expect(page).toHaveURL(/\/approvals$/);
   });
 
   test('Repeat last shipment fills the booking form', async ({ page }) => {

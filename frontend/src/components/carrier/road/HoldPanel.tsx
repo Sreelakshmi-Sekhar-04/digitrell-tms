@@ -188,6 +188,7 @@ export function HoldPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
             </SelectField>
             <TextField
               label="What will you do"
+              help="The shipper and the driver see this, so leave out amounts."
               required
               value={label}
               error={c.fields.label}

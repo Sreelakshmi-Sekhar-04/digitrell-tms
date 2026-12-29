@@ -83,8 +83,8 @@ remind) · `approvals` (inbox, decide) · `fleet/trucks`, `fleet/drivers`, `rate
 `profile`, `policies` · `reports` · `audit`.
 
 The real carrier endpoints and the existing `integration` endpoints call the **same services**, so the
-shipper's Playwright suites keep passing. Integration endpoints are removed only after phase 8, with
-lead review.
+shipper's Playwright suites keep passing. Decided at the phase 8 lead review (23 Dec 2026): the integration
+endpoints stay as a test and demo tool and are never mounted in production.
 
 ## 6. Phases
 

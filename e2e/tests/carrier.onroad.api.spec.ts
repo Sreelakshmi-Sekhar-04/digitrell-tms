@@ -83,9 +83,9 @@ test.describe('Carrier journey API: the whole load, no integration endpoints', (
     expect(bad.status()).toBe(400);
     expect(await errCode(bad)).toBe('VALIDATION_FAILED');
     await divya.post(`/carrier/loads/${trip.id}/events`, { type: 'REACHED_PICKUP' });
-    const noEta = await divya.post(`/carrier/loads/${trip.id}/events`, { type: 'LOADED' });
-    expect(noEta.status()).toBe(400);
-    expect((await noEta.json()).error.fields.eta).toBeTruthy();
+    const badEta = await divya.post(`/carrier/loads/${trip.id}/events`, { type: 'LOADED', eta: 'soon' });
+    expect(badEta.status()).toBe(400);
+    expect((await badEta.json()).error.fields.eta).toBeTruthy();
     const loc = await divya.post(`/carrier/loads/${trip.id}/events`, { type: 'LOCATION' });
     expect(loc.status()).toBe(400);
     expect((await loc.json()).error.fields.location).toBeTruthy();

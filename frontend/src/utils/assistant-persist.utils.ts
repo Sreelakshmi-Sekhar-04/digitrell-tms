@@ -3,6 +3,7 @@
  * Pure helpers; useAssistantPersist decides when to save and restore. Never holds the token or file contents.
  */
 import type { ChatMessage } from '@/types/assistant.types';
+import { trimPerChat } from '@/utils/assistant-chats.utils';
 
 export const SNAPSHOT_PREFIX = 'assistant.chat.';
 export const SNAPSHOT_VERSION = 1;
@@ -20,17 +21,35 @@ export interface Snapshot {
   unread?: number;
   /** The open conversation of the chat (useAssistantTalk's state), as plain data. */
   talk: unknown;
+  /** The shipment chat left open and each chat's unsent text. */
+  chat?: string | null;
+  drafts?: Record<string, string>;
 }
 
 export const snapshotKey = (userId: string, carrier: boolean) => `${SNAPSHOT_PREFIX}v${SNAPSHOT_VERSION}.${carrier ? 'carrier' : 'shipper'}.${userId}`;
 
+/** A one-time sign-in link is never written to storage: after a refresh the message offers a new one instead. */
+const noLink = (m: ChatMessage): ChatMessage => {
+  if (!m.guide?.invite) return m;
+  const { invite, ...guide } = m.guide;
+  return { ...m, guide: { ...guide, options: [invite.again, ...(guide.options ?? [])] } };
+};
+
 /** Messages as stored: the latest ones, without the files' details. */
-const slim = (messages: ChatMessage[], n: number): ChatMessage[] => messages.slice(-n).map(({ attachments: _a, ...m }) => (void _a, m as ChatMessage));
+const slim = (messages: ChatMessage[], n: number): ChatMessage[] => trimPerChat(messages, n).map(({ attachments: _a, ...m }) => (void _a, noLink(m as ChatMessage)));
+
+/** Set when another tab changed the session: the page left by that reload must not save the old user's chat again. */
+let stopped = false;
+export const stopSnapshots = (): void => {
+  stopped = true;
+};
 
 export function writeSnapshot(key: string, s: Snapshot): void {
+  if (stopped) return;
   try {
     let text = JSON.stringify({ ...s, messages: slim(s.messages, MAX_MESSAGES) });
-    if (text.length > MAX_CHARS) text = JSON.stringify({ ...s, messages: slim(s.messages, 30) });
+    // Still too big: fewer of each chat, down to its newest one.
+    for (const n of [60, 30, 1]) if (text.length > MAX_CHARS) text = JSON.stringify({ ...s, messages: slim(s.messages, n) });
     if (text.length > MAX_CHARS) return;
     window.sessionStorage.setItem(key, text);
   } catch {

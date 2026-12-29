@@ -66,6 +66,7 @@ import {
   asksAbout,
   matchMenu,
   SHIPMENT_NUMBER_RE,
+  docRequest,
   fixTypos,
   wantsRepeat,
   wantsPastShipments,
@@ -141,6 +142,7 @@ const LINE_KEYS: Record<string, string> = {
   Drop: 'drop',
   'Pickup date': 'pickupDate',
   'Reporting at': 'reportingAt',
+  'Expected delivery': 'expectedDeliveryAt',
   Truck: 'truckType',
   'Body type': 'bodyType',
   Material: 'material',
@@ -373,6 +375,13 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
       Q.own = Q.own.filter((k) => !Q.fromCard.includes(k));
       Q.fromCard = [];
       r = await guide.quickBooking(quickValues(Q, T.values), mine);
+    }
+    // A delivery time set on an earlier card can stop fitting a new pickup: the suggestion takes its place, and it is said.
+    if (r.kind === 'refused' && !r.freeDays?.length && r.fields.expectedDeliveryAt && Q.own.includes('expectedDeliveryAt')) {
+      Q.own = Q.own.filter((k) => k !== 'expectedDeliveryAt');
+      T.values = { ...T.values, expectedDeliveryAt: '' };
+      tell({ text: 'Your delivery time no longer fits the new pickup, so the suggested one is on the card.', chips: [] });
+      r = await guide.quickBooking(quickValues(Q, T.values), mine, Q.fromCard);
     }
     if (stale(T, mine) || r.kind === 'stale') return dropSlot(slot);
     if (r.kind === 'refused' && r.freeDays?.length) {
@@ -921,6 +930,9 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
         };
       case 'reportingAt':
         return { key, label: 'Reporting time', kind: 'time', value: val(T, 'reportingAt').slice(11, 16) };
+      case 'expectedDeliveryAt':
+        // The value is empty while the suggestion stands; the card's own line fills the editor then.
+        return { key, label: 'Expected delivery', kind: 'datetime', value: val(T, key), min: val(T, 'reportingAt') || `${istDate(0)}T00:00` };
       case 'truckType': {
         const list = suggestedTrucks(T).map((t) => ({ label: t.truckType, value: t.truckType, hint: t.capacity ?? undefined }));
         return list.length ? { key, label: 'Truck', kind: 'choice', value: val(T, key), options: list } : null;
@@ -962,7 +974,8 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     if (key === 'truckType' && !suggestedTrucks(T).some((t) => t.truckType === next.truckType)) return 'Choose one of the trucks offered on this route.';
     if (key === 'contracts') {
       const ids = contractIds(next);
-      if (!ids.length) return 'Tick at least one carrier to offer it to.';
+      if (!ids.length) return 'Choose the carrier to offer it to.';
+      if (ids.length > 1) return 'Choose one carrier: a contract enquiry goes to one carrier only.';
       if (!ids.every((id) => T.lane.data?.carriers.some((c) => c.id === id))) return 'Choose carriers with a rate for this route, truck and date.';
       return null;
     }
@@ -1027,7 +1040,10 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     return {
       rowFor: (label) => {
         const key = keyOf(label);
-        return key ? editSpec(T, key) : null;
+        const spec = key ? editSpec(T, key) : null;
+        if (spec?.key !== 'expectedDeliveryAt' || spec.value) return spec;
+        const shown = m.action?.lines.find((l) => l.label === label)?.value ?? '';
+        return { ...spec, value: shown.slice(0, 16).replace(' ', 'T') };
       },
       suggested: (label) => {
         const key = keyOf(label);
@@ -1094,7 +1110,9 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     const hits = rows.filter((a) => a.isActive && (a.kind === 'BOTH' || a.kind === side) && `${a.name} ${a.city}`.toLowerCase().includes(q));
     const other = val(T, key === 'pickup' ? 'drop' : 'pickup');
     const usable = hits.filter((a) => label(a) !== other);
-    if (hits.length && !usable.length) return askKey(T, key, `That is already your ${key === 'pickup' ? 'drop' : 'pickup'}.`, slot);
+    // Also when the place typed is the other end but is saved as pickup only or drop only.
+    const isOther = rows.some((a) => label(a) === other && (a.name.toLowerCase().includes(q) || label(a).toLowerCase() === q));
+    if (!usable.length && (hits.length || isOther)) return askKey(T, key, `That is already your ${key === 'pickup' ? 'drop' : 'pickup'}.`, slot);
     for (const a of usable) addPlace(T, label(a), a.kind);
     if (usable.length === 1) {
       dropSlot(slot);
@@ -1639,6 +1657,9 @@ export function useAssistantTalk(chat: Chat, guide: Guide, env: TalkEnv) {
     // "Book a contract shipment", "new broadcast booking": a booking with the way to find a carrier already said.
     if (book && modeWord(t) && /^(?:(?:i want to|i'd like to|please|lets|let's|can you|can i) )?(?:book|create|new|start)\b/i.test(fixTypos(t)) && t.split(/\s+/).length <= 7)
       return { run: { kind: 'book', ...withMode(t) }, said: t };
+    // "Show LR for SH-24408", "download POD", "invoice for SH-1": the shipment's documents, with View and Download.
+    const doc = docRequest(t);
+    if (doc) return { run: { kind: 'docs', ...(doc.q ? { q: doc.q } : last?.tripId ? { id: last.tripId } : {}), ...(doc.only ? { only: doc.only } : {}) }, said: t };
     const hit = matchMenu(t, env.menu);
     if (hit) return { run: hit.intent.kind === 'book' ? { ...hit.intent, ...withMode(t) } : hit.intent, said: t };
     // "Change the pickup" with no booking open: say so, and offer to start one or open the bookings.

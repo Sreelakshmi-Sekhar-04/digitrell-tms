@@ -1,13 +1,13 @@
 import { prisma } from '../../lib/prisma';
 import { Validator } from '../../validation/validator';
 import { type BulkSpec, type Checked, fieldsOf } from '../../lib/bulk';
-import { addToCarrierList } from './carrier.service';
+import { addToCarrierList, carrierIdsNamed, sameMobile } from './carrier.service';
 import { readDetails } from './carrier.validation';
 
 interface CarrierData {
   name: string;
   phone: string;
-  details: Record<string, string | null | boolean>;
+  details: Record<string, string | number | null | boolean>;
 }
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -72,12 +72,7 @@ export const carriersBulk: BulkSpec<CarrierData> = {
     const valid = parsed.flatMap((p) => (p.value ? [p.value] : []));
     const companies = valid.length
       ? await prisma.company.findMany({
-          where: {
-            type: 'CARRIER',
-            OR: [...new Set(valid.map((x) => x.name))].map((n) => ({
-              name: { equals: n, mode: 'insensitive' as const },
-            })),
-          },
+          where: { id: { in: await carrierIdsNamed(prisma, [...new Set(valid.map((x) => x.name))]) } },
           include: { listedBy: { where: { shipperId } } },
         })
       : [];
@@ -109,7 +104,11 @@ export const carriersBulk: BulkSpec<CarrierData> = {
         errors: {},
         key,
         data: p.value,
-        note: nameHit ? 'Already registered: added to your list as is' : undefined,
+        note: !nameHit
+          ? undefined
+          : sameMobile(nameHit.phone, phone)
+            ? 'Already registered: added to your list as is'
+            : `Already on DigitRell: listed with its existing record. The mobile in this file will not change it${p.value.details.contactPhone ? ' and will not be saved' : '; it is kept as their contact mobile'}`,
       };
     });
   },

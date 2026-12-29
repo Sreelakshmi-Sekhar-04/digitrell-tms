@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { API_URL } from '../test-env';
 import { USERS, asUser, apiLogin } from './helpers';
+import { dbJson } from './fleet.helpers';
 import { book, carrierAccepts, integration, ownLane, refs } from './trips.helpers';
 
 type Client = Awaited<ReturnType<typeof asUser>>;
@@ -12,6 +13,8 @@ async function deliveredOn(request: APIRequestContext, client: Client, own: Awai
   await integration.truck(request, trip.number);
   const eta = new Date(Date.now() + (late ? -3600_000 : 86400_000)).toISOString();
   await integration.event(request, trip.number, 'LOADED', { eta });
+  // The shipper's delivery time is what on-time is measured against; a passed one cannot be booked, so set it here.
+  dbJson(`await p.trip.update({ where: { id: '${trip.id}' }, data: { promisedEta: new Date('${eta}') } }); out(1);`);
   await integration.delivered(request, trip.number);
   await integration.pod(request, trip.number);
   return trip;

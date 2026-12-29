@@ -4,7 +4,7 @@ Transport management system for domestic road freight: shippers book trucks and 
 
 ## Team agents
 
-`.claude/agents/` holds 7 specialist agents in 2 departments, each named (`ravi`, `meena`, `kiran`, `tara`, `arun`, `sam`, `leela`).
+`.claude/agents/` holds 8 specialist agents in 2 departments, each named (`ravi`, `meena`, `kiran`, `neha`, `tara`, `arun`, `sam`, `leela`).
 Who they are is in `.claude/team/ROSTER.md`; how they work together is in
 `.claude/team/CHARTER.md`.
 

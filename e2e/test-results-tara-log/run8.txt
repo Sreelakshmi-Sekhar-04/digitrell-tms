@@ -1,0 +1,39 @@
+
+[e2e] Rebuilding test database "tara_ui_test" ...
+Error: Command failed: npx ts-node prisma/seed.ts
+PrismaClientKnownRequestError: 
+Invalid `prisma.user.upsert()` invocation in
+D:\projects\projects\digitrell-tms\backend\prisma\seed.ts:51:22
+
+  48   roles: extra.roles ?? [],
+  49   approvalLimit: extra.approvalLimit != null ? new Prisma.Decimal(extra.approvalLimit) : null,
+  50 };
+→ 51 return prisma.user.upsert(
+The column `User.driverId` does not exist in the current database.
+
+   at ..\..\backend\prisma\seed.ts:51
+
+  49 |     approvalLimit: extra.approvalLimit != null ? new Prisma.Decimal(extra.approvalLimit) : null,
+  50 |   };
+> 51 |   return prisma.user.upsert({ where: { email }, update: data, create: { email, phone: extra.phone, ...data } });
+     |                      ^
+  52 | }
+  53 |
+  54 | async function address(
+    at $n.handleRequestError (D:\projects\projects\digitrell-tms\backend\node_modules\@prisma\client\runtime\library.js:121:7315)
+    at $n.handleAndLogRequestError (D:\projects\projects\digitrell-tms\backend\node_modules\@prisma\client\runtime\library.js:121:6623)
+    at $n.request (D:\projects\projects\digitrell-tms\backend\node_modules\@prisma\client\runtime\library.js:121:6307)
+    at async l (D:\projects\projects\digitrell-tms\backend\node_modules\@prisma\client\runtime\library.js:130:9633)
+    at async main (D:\projects\projects\digitrell-tms\backend\prisma\seed.ts:364:3) {
+  code: 'P2022',
+  clientVersion: '5.22.0',
+  meta: { modelName: 'User', column: 'User.driverId' }
+}
+
+    at D:\projects\projects\digitrell-tms\backend\prisma\seed.ts:51:22
+    at $n.handleRequestError (D:\projects\projects\digitrell-tms\backend\node_modules\@prisma\client\runtime\library.js:121:7315)
+    at $n.handleAndLogRequestError (D:\projects\projects\digitrell-tms\backend\node_modules\@prisma\client\runtime\library.js:121:6623)
+    at $n.request (D:\projects\projects\digitrell-tms\backend\node_modules\@prisma\client\runtime\library.js:121:6307)
+    at async l (D:\projects\projects\digitrell-tms\backend\node_modules\@prisma\client\runtime\library.js:130:9633)
+    at globalSetup (D:\projects\projects\digitrell-tms\e2e\global-setup.ts:19:3)
+

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
@@ -18,7 +18,10 @@ import { prettyDate } from '@/utils/format.utils';
 import type { DriverLeaveRow } from '@/types/driver.types';
 
 /** Ask for leave and see every request with its answer. A request can be taken back while it waits. */
-export function LeaveView() {
+const days = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+const MUTED = new Set(['CANCELLED', 'REJECTED']);
+
+export function LeaveView({ prefill }: { prefill?: { date: string; n: number } | null }) {
   const toast = useToast();
   const { data, loading, error, reload } = useApi<{ leaves: DriverLeaveRow[] }>('/driver/leaves');
   const f = useDriverForm();
@@ -29,7 +32,14 @@ export function LeaveView() {
   const [cancelError, setCancelError] = useState('');
   const [asking, setAsking] = useState(false);
   const lg = useIsLg();
+  const today = istDate();
   const closeSheet = useCallback(() => setAsking(false), []);
+  useEffect(() => {
+    if (!prefill) return;
+    setFrom(prefill.date);
+    setTo(prefill.date);
+    setAsking(true);
+  }, [prefill]);
 
   const send = async () => {
     if (await f.submit(() => requestLeave({ from, to: to || from, reason }))) {
@@ -83,29 +93,49 @@ export function LeaveView() {
           <EmptyState title="No leave yet">Your requests and the answers from your transporter show here.</EmptyState>
         </Card>
       ) : (
-        <ul className="flex flex-col gap-2">
-          {cancelError && <li role="alert" className="text-sm font-semibold text-tone-danger">{cancelError}</li>}
-          {data.leaves.map((l) => {
-            const ui = LEAVE_STATUS_UI[l.status];
-            return (
-              <li key={l.id} data-testid="leave-row" className="rounded-card border border-line bg-white p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[15px] font-bold">
-                    {l.from === l.to ? prettyDate(l.from) : `${prettyDate(l.from)} to ${prettyDate(l.to)}`}
-                  </span>
-                  <Chip tone={ui.tone}>{ui.label}</Chip>
-                </div>
-                {l.reason && <p className="mt-1 break-words text-sm text-ink-soft">{l.reason.replace(/^DEMO leave: /, '')}</p>}
-                {l.status === 'REJECTED' && l.rejectReason && <p className="mt-1 text-sm font-semibold text-tone-danger">Reason: {l.rejectReason}</p>}
-                {l.status === 'PENDING' && (
-                  <Button size="sm" variant="danger" className="mt-2" loading={cancelling} onClick={() => cancel(l.id)}>
-                    Cancel request
-                  </Button>
+        <div className="flex flex-col gap-4">
+          {cancelError && <p role="alert" className="text-sm font-semibold text-tone-danger">{cancelError}</p>}
+          {[
+            { key: 'upcoming', title: 'Upcoming', rows: data.leaves.filter((l) => !MUTED.has(l.status) && l.to >= today) },
+            { key: 'past', title: 'Past', rows: data.leaves.filter((l) => MUTED.has(l.status) || l.to < today) },
+          ].map(({ key, title, rows }) =>
+            rows.length === 0 && key === 'past' ? null : (
+              <section key={key} aria-label={title} data-testid={`leave-${key}`}>
+                <SectionLabel>{title}</SectionLabel>
+                {rows.length === 0 ? (
+                  <p className="rounded-card border border-dashed border-line bg-white p-3 text-sm text-ink-muted">No upcoming leave. Tap Ask for leave when you need days off.</p>
+                ) : (
+                  <ul className="flex flex-col gap-2">
+                    {rows.map((l) => {
+                      const ui = LEAVE_STATUS_UI[l.status];
+                      const n = days(l.from, l.to);
+                      return (
+                        <li key={l.id} data-testid="leave-row" className={`rounded-card border border-line bg-white p-3 ${MUTED.has(l.status) ? 'opacity-75' : ''}`}>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className={`text-[15px] font-bold ${l.status === 'CANCELLED' ? 'text-ink-muted line-through' : ''}`}>
+                                {l.from === l.to ? prettyDate(l.from) : `${prettyDate(l.from)} to ${prettyDate(l.to)}`}
+                              </p>
+                              <p className="text-xs text-ink-muted">{n} {n === 1 ? 'day' : 'days'}</p>
+                            </div>
+                            <Chip tone={ui.tone}>{ui.label}</Chip>
+                          </div>
+                          {l.reason && <p className="mt-1 break-words text-sm text-ink-soft">{l.reason.replace(/^DEMO leave: /, '')}</p>}
+                          {l.status === 'REJECTED' && l.rejectReason && <p className="mt-1 text-sm font-semibold text-tone-danger">Reason: {l.rejectReason}</p>}
+                          {l.status === 'PENDING' && (
+                            <Button size="sm" variant="danger" className="mt-2 min-h-[44px]" loading={cancelling} onClick={() => cancel(l.id)}>
+                              Cancel request
+                            </Button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
                 )}
-              </li>
-            );
-          })}
-        </ul>
+              </section>
+            ),
+          )}
+        </div>
       )}
     </div>
     {lg && (

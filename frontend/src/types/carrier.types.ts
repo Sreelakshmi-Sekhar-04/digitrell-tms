@@ -143,6 +143,8 @@ export interface LoadSummary {
   pickupDate: string | null;
   /** When the truck must be at the plant (read-only for the carrier). */
   reportingAt?: string | null;
+  /** The delivery time the shipper gave at booking (read only). */
+  expectedDeliveryAt: string | null;
   material: string | null;
   /** One line per cargo item; empty on older shipments (use `material`). */
   materials: LoadMaterial[];
@@ -207,6 +209,16 @@ export interface AssignOptions {
   drivers: AssignDriver[];
   suggested: { truckId: string; driverId: string; reason: string } | null;
   noSuggestionReason: string | null;
+  /** The same, structured: null when there is a suggestion. */
+  noSuggestion: NoSuggestion | null;
+}
+
+/** Why no truck and driver can be suggested; `trips` are undelivered trips to finish first. */
+export interface NoSuggestion {
+  message: string;
+  advice: string | null;
+  names: string[];
+  trips: { id: string; number: string }[];
 }
 
 export interface TrackEvent {
@@ -364,6 +376,8 @@ export interface CarrierActiveRow extends LoadSummary {
   /** Truck and driver assigned but the pickup time has passed. */
   pickupMissed: boolean;
   pickupDueAt: string | null;
+  /** Why the health rule flags it (backend insights/trip-health.ts). */
+  reasons?: string[];
   /** At risk only because there was no location update for 12 hours or more. */
   noTracking: boolean;
   staleHours: number | null;
@@ -550,6 +564,7 @@ export interface LoadOffer {
   amount: number | null;
   /** The free truck and driver this company would use (offers only); null when none is free on the date. */
   suggested?: { truckNumber: string; driverName: string; reason: string } | null;
+  noSuggestion?: NoSuggestion | null;
   respondBy: string | null;
   freeTrucks: string[];
   mode: 'CONTRACT' | 'BROADCAST' | 'WATERFALL';
@@ -780,3 +795,9 @@ export interface FleetAvailability {
   trucks: (AvailRow & { number: string; truckType: string; capacityKg: number | null; usualDriver: string | null })[];
   drivers: (AvailRow & { name: string; phone: string; licenceClass: string | null; licenceExpiry: string | null })[];
 }
+
+/** The app login made with a new driver: the one-time link, or why there is none. */
+export type DriverAppLogin = { invitePath: string; phone: string } | { invitePath: null; reason: string };
+
+/** After a driver was changed: the unused app link stopped, or an active login still has the old number. */
+export type DriverAppNotice = { linkStopped: boolean; stillSignsInWith: string | null };

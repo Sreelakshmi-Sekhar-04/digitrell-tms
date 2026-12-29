@@ -8,6 +8,8 @@ import { inTxValue } from '../../trips/trip.tx';
 import { listReasons, recordReasonTx } from '../../trips/trip-reason.service';
 import { issueLr, lrHtml, reissueLr } from '../../documents/lr.service';
 import { sendPodPhoto } from '../../documents/pod-photo.service';
+import { invoiceHtml } from '../../documents/invoice.html';
+import { sendHtml } from '../../documents/html.response';
 import { assignTruck, assignmentOptions } from '../execution/assignment.service';
 import {
   markDelivered,
@@ -74,12 +76,12 @@ export const reissue = asyncHandler(async (req, res) => {
 /** Printable LR (any carrier user; the load must be this carrier's). */
 export const printLr = asyncHandler(async (req, res) => {
   await loadService.loadWithLr(req.params.id, companyOf(req));
-  res.type('html').send(await lrHtml(req.params.id));
+  sendHtml(res, await lrHtml(req.params.id));
 });
 
 // ---------- Phase 5: on the road ----------
 
-/** Record a driver step in order: REACHED_PICKUP, LOADED (needs eta unless one is known), LOCATION (needs location), REACHED_DROP. */
+/** Record a driver step in order: REACHED_PICKUP, LOADED (eta optional), LOCATION (needs location), REACHED_DROP. */
 export const event = asyncHandler(async (req, res) => {
   const carrierId = companyOf(req);
   await loadService.loadFor(req.params.id, carrierId);
@@ -151,6 +153,12 @@ export const pod = asyncHandler(async (req, res) => {
   await loadService.loadFor(req.params.id, carrierId);
   await uploadPod(req.params.id, carrierId, actorOf(req), { ...v.parsePod(bodyOf(req)), photo });
   res.json({ ok: true });
+});
+
+/** The invoice of one of this carrier's loads as a printable page. */
+export const invoicePrint = asyncHandler(async (req, res) => {
+  await ownLoad(req.params.id, companyOf(req));
+  sendHtml(res, await invoiceHtml(req.params.id));
 });
 
 /** The POD photo of one of this carrier's loads. */

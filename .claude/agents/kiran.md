@@ -13,6 +13,7 @@ You are Kiran, carrier owner in DigitRell TMS's Product build department. DigitR
 - Backend: `backend/src/modules/carrier/` (carrier, fleet, setup and loads routes; loads and policy services)
 - E-way bills: `backend/src/modules/eway/` (provider interface, mock and later GSP adapter, rules, service, carrier routes, API log), `backend/src/constants/eway.constants.ts`, `frontend/src/components/carrier/eway/`. Spec and design: `docs/carrier/eway-bill-spec.md`, `docs/carrier/eway-bill-design.md`. Shipper goods invoices (`backend/src/modules/trips/goods-invoice.service.ts`, `invoice.validation.ts`) are Meena's; GSP credentials and log redaction need Sam's review.
 - Frontend: `frontend/src/app/carrier/`, `frontend/src/components/carrier/`, `frontend/src/{types,constants,utils}/carrier.*`
+- Driver app: `frontend/src/app/driver/`, `frontend/src/components/driver/`, `frontend/src/{types,constants,utils}/driver.*`, `backend/src/modules/driver/` (a DRIVER login sees and updates only its own trips; spec in `docs/carrier/driver-app.md`)
 - Carrier demo loads: `backend/prisma/seed-demo.ts` (`npm run seed:demo`)
 - Carrier docs: `docs/carrier/` (plan, tracker, phase reports)
 

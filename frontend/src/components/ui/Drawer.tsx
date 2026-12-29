@@ -14,6 +14,8 @@ interface DrawerProps {
   footer?: ReactNode;
   /** Wider panel for tables (bulk upload). */
   wide?: boolean;
+  /** Label of the close button in the footer ("Done" after a save). */
+  closeLabel?: string;
   children: ReactNode;
 }
 
@@ -21,7 +23,7 @@ interface DrawerProps {
  * Right-hand drawer used for every add/edit form (approved design: "Add truck and invite user").
  * Full width on phones. Esc or Cancel closes it; unsaved changes ask once before closing.
  */
-export function Drawer({ open, title, subtitle, dirty, onClose, onSubmit, footer, wide, children }: DrawerProps) {
+export function Drawer({ open, title, subtitle, dirty, onClose, onSubmit, footer, wide, closeLabel = 'Cancel', children }: DrawerProps) {
   const [confirming, setConfirming] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -108,7 +110,7 @@ export function Drawer({ open, title, subtitle, dirty, onClose, onSubmit, footer
             <div className="flex flex-wrap gap-2.5 border-t border-line bg-[#FAFBFB] px-6 py-4">
               {footer}
               <Button variant="ghost" onClick={requestClose}>
-                Cancel
+                {closeLabel}
               </Button>
             </div>
           )}

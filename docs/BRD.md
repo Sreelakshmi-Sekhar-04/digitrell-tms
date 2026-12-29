@@ -4,7 +4,7 @@ This document sets out the business requirements for DigitRell's light transport
 1. Overview
 A shipper needs goods moved by truck. It sends the request on WhatsApp, by email or from its ERP. Agents ask the shipper's carriers for quotes and compare them. The shipper approves the winner with one tap.
 The winning carrier moves the load with its own truck, or asks its vendors for rates. Agents compare the vendor rates, and the carrier approves one. The truck, driver and documents are then confirmed.
-The driver reports progress on WhatsApp. At delivery, the receiver confirms by code and the driver sends a photo of the signed LR. That photo is the proof of delivery (POD).
+The driver reports progress in the driver app. At delivery, the receiver confirms by code and the driver sends a photo of the signed LR. That photo is the proof of delivery (POD).
 The POD starts the money moving back up the chain. The carrier invoices the shipper and pays the vendor its balance. The shipper pays the carrier. The trip closes.
 At every step that costs money or carries risk, an agent prepares the decision and a person approves it.
 The chain in one line: Shipper → Carrier → Vendor (if hired) → Driver → Consignee, then POD → invoice → payments back the other way.
@@ -80,19 +80,27 @@ Request an advance after loading. See its status.
 Payments
 See the trip rate, advance, deductions and balance. Get payment confirmations.
 3.4 Driver
-Works on WhatsApp only, in their own language. Needs no app and no login.
+Uses the driver app. Signs in with phone number and password, from an invite link the carrier sends. Sees and updates only their own trips. Alerts arrive in the app bell; SMS and WhatsApp alerts are later. Details: docs/carrier/driver-app.md.
 Feature
 Actions
 Trip
-Receive the trip, pickup and drop details, and the LR.
+See the trip, pickup and drop details, and the LR. Acknowledge the assignment.
 Status
-Tap Reached pickup, Loaded, Reached drop. Share location when asked.
+See the expected delivery time the shipper set. Tap Reached pickup, Loaded, Reached drop, Delivered (good and damaged quantity). Only the steps allowed now are shown.
 Problems
-Report a breakdown, accident or delay with one tap and a photo.
+Report a delay, breakdown, accident or other problem with a short description.
 POD
-Send a photo of the signed LR.
+Upload a photo of the signed LR. It always waits for the shipper's review.
+Delivery code
+Resend the receiver's delivery code at drop.
 Expenses
-Send diesel, toll and loading bills as photos with amounts.
+Add diesel, toll and loading bills with a receipt photo and amount. Only expenses the carrier approves count.
+Earnings
+See the allowance earned per trip, settlements and history.
+Leave and schedule
+Ask for leave, which the carrier approves. See assigned trips and leave on a month calendar.
+Profile
+See own details, upload a licence photo, ask to change the UPI ID (the carrier approves it).
 3.5 Consignee
 The receiver of the goods. Needs no login.
 Feature
@@ -108,6 +116,8 @@ Accounts
 Set up customer accounts, number series and message templates.
 Support
 View agent logs and help users. Cannot approve customer decisions.
+Staff area
+DigitRell staff have their own logins, separate from customers. There is no sign-in-as. Support is read-only, and every staff change is logged. Suspending a company ends its sessions and tells shippers with offers waiting on it. Staff never approve, award, accept or pay for a customer. Details: docs/admin/README.md.
 4. Agents
 Each agent has one job. It starts on a trigger, does its steps, stops at an approval gate when one applies, and hands over to the next agent. A coordinator agent keeps the trip status and moves work between agents.
 Every approval request shows the recommendation, the reasons, the alternatives and three choices: Approve, Change, Reject. If nobody answers in time, the agent reminds the next approver. It never commits money because of a timeout.
@@ -173,9 +183,9 @@ Person approves: nothing, unless data is missing.
 Hands over to: tracking agent.
 4.8 Tracking agent
 Starts when: documents are issued.
-1.  Sends the driver the trip on WhatsApp with status buttons.
-2.  Records each status: reached pickup, loaded, reached drop.
-3.  Asks for location at set times and updates the ETA.
+1.  Shows the driver the trip in the driver app, with buttons for the steps allowed now. (SMS or WhatsApp alerts: later.)
+2.  Records each status the driver taps: reached pickup, loaded, reached drop.
+3.  Keeps the shipper’s expected delivery time, set at booking (suggested from the route’s transit days when not given). The driver or carrier never changes it; they report a new arrival time, with a reason, when late. On-time is measured against the shipper’s time.
 4.  Sends ETAs and updates to the shipper and consignee.
 5.  Raises an exception if a status is late or the ETA slips.
 Person approves: nothing.
@@ -191,8 +201,8 @@ Hands over to: tracking agent.
 4.10 POD agent
 Starts when: the truck reaches the drop.
 1.  Sends the consignee a one-time code to confirm quantity and condition.
-2.  Asks the driver for a photo of the signed LR.
-3.  Checks the photo is clear and matches the LR by its QR code.
+2.  Takes the driver's photo of the signed LR from the driver app.
+3.  Checks the photo is clear and matches the LR by its QR code. (Later: today every POD goes to shipper review.)
 4.  Reads quantity and damage remarks, and opens a claim if they differ.
 5.  Tracks the hard copy by courier when the shipper requires it.
 Person approves: claims, and any POD the agent cannot read.
@@ -368,7 +378,18 @@ POD and billing
 Visibility
 • The shipper never sees the vendor's name, rate, advance or the carrier's margin, unless the carrier allows it.
 • The vendor never sees the shipper's price.
-• The driver sees only the route, contacts and documents for the trip.
+• The driver sees only the route, contacts and documents for the trip, and only their own trips.
+Truck and driver availability
+• A trip holds its truck and driver from pickup to its due date.
+• A late trip still on the road shows as busy only through today on calendars and booking, so later days can be offered.
+• Assigning a truck or driver is refused while they are still on any undelivered trip.
+Contract capacity
+• A shipper can set a monthly shipment total per carrier, and a commitment per lane. Whichever runs out first applies.
+• Booking shows "X of Y left this month" for each carrier.
+• Carrier warnings come only from the shipper's own last 180 days: claims, breakdowns or delays, expired or declined offers, late pickup, late delivery and late POD. On-time is shown as a real figure, such as "80% on time (4 of 5)".
+• "Suggested" is the cheapest carrier with no warnings. A carrier with warnings is suggested only if it is at least 15% cheaper.
+Assistant chat
+• Chat and the web app show the same data live. Chat messages are grouped by shipment and by day, and documents can be opened or downloaded in chat.
 Messaging
 • Every message names the trip and the shipper, because one person may work on trips for several companies.
 • Each person has a saved language and channel.
@@ -387,4 +408,4 @@ How long does a quote request stay open?
 Which ERP connector comes first?
 Tally.
 Is continuous tracking needed?
-No. WhatsApp status buttons, location on request and a no-app tracking link. SIM, FASTag and GPS tracking come in v2.
+No. Status buttons in the driver app and a location the driver can share. (A no-app tracking link and WhatsApp buttons: later.) SIM, FASTag and GPS tracking come in v2.

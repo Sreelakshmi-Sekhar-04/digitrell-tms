@@ -86,3 +86,42 @@ test.describe('Fast booking: no carrier free that day', () => {
     expect(trip.reportingAt.slice(11, 16)).toMatch(/^\d{2}:\d{2}$/);
   });
 });
+
+test.describe('Fast booking: too heavy for every truck', () => {
+  test('says the weight is the problem, asks the weight again, and books a lighter load', async ({ page, request }) => {
+    const anita = await asUser(request, USERS.shipperHead);
+    const o = cap(letters());
+    const d = cap(letters());
+    const addr = async (name: string, city: string, kind: string) =>
+      (await (await anita.post('/addresses', { ...LOC, name: `${name} ${uniq()}`, city, line1: 'Test road', kind })).json()).address as { name: string; city: string };
+    const pickup = await addr('Heavy pickup', o, 'PICKUP');
+    const drop = await addr('Heavy drop', d, 'DROP');
+    const carrier = (await (await anita.post('/carriers', { name: `Small Carrier ${uniq()}`, phone: phone() })).json()).carrier as { id: string };
+    const put = await anita.put(`/rate-cards/${carrier.id}`, { lines: [{ origin: o, destination: d, truckType: '32ft MXL', rate: 20000, transitDays: 1 }] });
+    expect([200, 201], await put.text()).toContain(put.status());
+    const truck = addTruck(carrier.id, '32ft MXL', 7000);
+    const driver = addDriver(carrier.id);
+    busyTrip(USERS.shipperHead.email, carrier.id, truck.id, driver.id, IST(30)); // worked with: the limit may be said
+
+    await loginUi(page, USERS.shipperHead);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.getByTestId('assistant-open').click();
+    await panel(page).getByTestId('assistant-chip').filter({ hasText: /^Book a shipment/ }).first().click();
+    await asked(page, 'Pickup from?');
+    await typeIn(page, `${pickup.name}, ${pickup.city}`);
+    await asked(page, 'Drop to?');
+    await typeIn(page, `${drop.name}, ${drop.city}`);
+    await asked(page, 'Material?');
+    await typeIn(page, 'Rice bags');
+    await asked(page, 'Weight?');
+    await typeIn(page, '10 tonnes');
+    await asked(page, 'Pickup time?');
+    await lastReply(page).getByTestId('assistant-picker-ok').click();
+
+    await asked(page, `10 t is too heavy for the trucks available on ${o} → ${d}. Try 7 t or less per truck`);
+    await expect(lastReply(page)).not.toContainText(/try another date|Pickup time/);
+    await expect(summary(page)).toHaveCount(0);
+    await typeIn(page, '5 tonnes');
+    await expect(summary(page)).toBeVisible();
+  });
+});

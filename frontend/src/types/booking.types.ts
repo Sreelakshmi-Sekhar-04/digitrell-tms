@@ -52,6 +52,8 @@ export interface BookingForm {
   pickupDate: string;
   /** When the truck must be at the plant: YYYY-MM-DDTHH:mm (India time). */
   reportingAt: string;
+  /** When the goods should reach the drop, only when the shipper set it: '' = the suggestion, which follows the pickup. */
+  expectedDeliveryAt: string;
   deliveryOrderNo: string;
   truckType: string;
   /** Body type from the master list (Open, Container, Reefer...); '' = not given. */
@@ -134,18 +136,40 @@ export interface ContractCarrier {
   rate: number;
   rateCardLineId: string;
   transitDays: number | null;
+  /** This shipper's own on-time rate with the carrier (last 180 days); null = no deliveries yet. */
   onTimePct: number | null;
-  acceptPct: number | null;
-  score: number;
+  /** "80% on time (4 of 5)" or "No history with you yet". */
+  onTimeText: string;
   recommended: boolean;
   reason: string | null;
   overBudget: boolean;
+  /** The delivery time a booking with this carrier would suggest. */
+  suggestedDeliveryAt?: string;
   /** Room left on its capacity commitment for this lane, vehicle and period; null = no commitment (older servers: absent). */
   capacity?: CarrierCapacity | null;
+  /** This shipper's own record with the carrier: warnings that crossed a threshold; 0 shipments = new carrier. */
+  history?: CarrierHistory | null;
+}
+
+/** Worked out from this shipper's own trips with the carrier only. */
+export interface CarrierHistory {
+  shipments: number;
+  onTime?: { delivered: number; onTime: number; pct: number | null };
+  onTimeText?: string;
+  warnings: { code: string; text: string }[];
 }
 
 /** A contract carrier's capacity commitment as it stands for a booking's pickup day. */
-export interface CarrierCapacity {
+export interface CarrierCapacity extends CapacityLimit {
+  /** Which limit runs out first: the lane and vehicle commitment, or the monthly total for the carrier. */
+  source?: 'ROUTE' | 'TOTAL';
+  /** The shipper's monthly total for the carrier (all routes), when set. */
+  monthly?: CapacityLimit | null;
+  /** The lane and vehicle commitment, when there is one. */
+  route?: CapacityLimit | null;
+}
+
+export interface CapacityLimit {
   unit: 'TRUCKS' | 'SHIPMENTS' | string;
   period: 'DAILY' | 'WEEKLY' | 'MONTHLY' | string;
   from: string;
@@ -157,6 +181,8 @@ export interface CarrierCapacity {
   extra: boolean;
   /** Used up: not offered. */
   full: boolean;
+  /** Monthly total only: offers waiting for the carrier, counted once accepted. */
+  openOffers?: number;
 }
 
 /** An older (waterfall) carrier row, still returned by the preview when no mode is sent. */
@@ -175,6 +201,9 @@ export interface BookingPreview {
   consignment?: Consignment;
   respondHours: number;
   respondBy: string;
+  expectedDeliveryAt?: string;
+  /** The server filled the delivery time in. */
+  deliverySuggested?: boolean;
   budget: number | null;
   warnings: { code: 'OVER_BUDGET'; budget?: number; carriers: string[] }[];
   /** Usual carriers left out because they have no free truck and driver that day. */
@@ -207,7 +236,9 @@ export interface LaneInfo {
     away?: string[];
     full?: { id: string; name: string; capacity: CarrierCapacity }[];
   };
-  broadcast: { count: number; contractCount: number; notJoined: number };
+  broadcast: { count: number; contractCount: number; notJoined: number; suggestedDeliveryAt?: string };
+  /** The delivery time suggested for this route, truck and pickup. */
+  suggestedDeliveryAt?: string | null;
   noContractRate?: boolean;
   /** Every contract carrier on this route is at full capacity for the period. */
   noCapacity?: boolean;
@@ -215,7 +246,7 @@ export interface LaneInfo {
   /** Usual carriers left out: no free truck or driver on the day. */
   leftOut?: number;
   /** Carriers exist for the route but none is free that day: the message and the nearest free days (YYYY-MM-DD). */
-  unavailable?: { message: string; freeDays: string[] } | null;
+  unavailable?: { message: string; freeDays: string[]; field?: 'weightTonnes' } | null;
 }
 /** The trip a confirmed booking returns. */
 export interface BookedTrip {

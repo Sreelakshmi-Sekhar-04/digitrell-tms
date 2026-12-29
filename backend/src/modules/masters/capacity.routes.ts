@@ -11,6 +11,7 @@ export const capacityRouter = Router();
 const logisticsHead = requireRole('LOGISTICS_HEAD');
 
 capacityRouter.get('/', capacityController.list);
+capacityRouter.get('/monthly-totals', capacityController.monthly);
 capacityRouter.post('/', logisticsHead, capacityController.create);
 capacityRouter.put('/:id', logisticsHead, capacityController.update);
 capacityRouter.delete('/:id', logisticsHead, capacityController.remove);

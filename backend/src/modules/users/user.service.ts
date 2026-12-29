@@ -9,7 +9,8 @@ import { INVITE_DAYS } from './user.constants';
 import { toUserView } from './user.mapper';
 import { parseNewUser, parseUserUpdate } from './user.validation';
 
-const newInvite = () => ({
+/** One-time invite link token and expiry; also used by the platform admin to invite a new company's first admin. */
+export const newInvite = () => ({
   inviteToken: newSessionToken(),
   inviteExpiresAt: new Date(Date.now() + INVITE_DAYS * DAY_MS),
 });

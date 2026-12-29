@@ -96,6 +96,33 @@ export function PlacesSection({
   );
 }
 
+/**
+ * The shipper's expected delivery time. Until they type one it shows the suggestion, which follows the pickup.
+ */
+export function DeliveryField({ form, errors, set, suggestion }: SectionProps & { suggestion: string }) {
+  const own = form.expectedDeliveryAt;
+  return (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div>
+        <TextField
+          label="Expected delivery"
+          type="datetime-local"
+          min={form.reportingAt || `${form.pickupDate}T00:00`}
+          value={own || suggestion}
+          onChange={(e) => set('expectedDeliveryAt', e.target.value)}
+          error={errors.expectedDeliveryAt}
+          help={own ? 'When the goods should reach the drop.' : 'Suggested. Change it if the goods are needed sooner or later.'}
+        />
+        {own && (
+          <button type="button" className={`mt-1.5 ${addBtn}`} onClick={() => set('expectedDeliveryAt', '')}>
+            Use the suggested time
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** Pickup date and reporting time, with one-tap days and times. */
 export function TimingSection({ form, errors, set }: SectionProps) {
   return (

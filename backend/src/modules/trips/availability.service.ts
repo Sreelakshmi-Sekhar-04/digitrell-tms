@@ -7,7 +7,9 @@ import { istToday } from '../../utils/date.utils';
 import { DAY_MS } from '../../constants/time.constants';
 import { MAX_DAYS_AHEAD } from './booking.constants';
 import { MAX_WEIGHT_TONNES } from './booking.validation';
-import { dayNum, loadWindow, occupiedSlots, overlaps, type Slot } from '../carrier/fleet/occupancy';
+import { dayNum, occupiedSlots, overlaps, type Slot } from '../carrier/fleet/occupancy';
+import { DEFAULT_TRIP_DAYS } from '../carrier/fleet/fleet.constants';
+import { deliveryAfter, type EndOn } from './delivery-time';
 import { licenceTooLow } from '../carrier/execution/assignment.service';
 import { LEAVE_APPROVED, TRUCK_DOCUMENTS } from '../../constants/carrier.constants';
 import { matchContractLines, type ContractLine } from '../tender/sourcing.service';
@@ -89,7 +91,7 @@ interface FleetTruck {
   /** Earliest expiry date among the five papers, or null when one is missing. */
   papersTo: string | null;
   /** Days this truck is taken by unfinished trips (any shipper's); the trip numbers never leave the server. */
-  taken: { start: number; end: number | null }[];
+  taken: { start: number; end: number }[];
 }
 type Fleets = Map<string, FleetTruck[]>;
 
@@ -97,7 +99,7 @@ type Fleets = Map<string, FleetTruck[]>;
  * Carriers that have accepted a load from this shipper. A trip gets its carrier only when the carrier accepted the offer
  * or its own quote was awarded; a trip cancelled later still counts.
  */
-async function workedWith(shipperId: string, carrierIds: string[]): Promise<string[]> {
+export async function workedWith(shipperId: string, carrierIds: string[]): Promise<string[]> {
   const rows = await prisma.trip.findMany({
     where: { shipperId, carrierId: { in: carrierIds } },
     distinct: ['carrierId'],
@@ -136,6 +138,8 @@ export function fleetOf(
   day: string,
   weightKg: number | null,
   typeMaxKg: Map<string, number>,
+  /** Last day the load holds the truck (IST day number). */
+  endDay: number,
 ): { fleet: FleetState; freeCount: number | null } {
   if (!fleet.length) return { fleet: 'UNKNOWN', freeCount: null };
   const fits = fleet.filter((t) => {
@@ -145,7 +149,7 @@ export function fleetOf(
   });
   if (!fits.length) return { fleet: 'NO_TRUCK', freeCount: 0 };
   // A missing paper date counts as not valid; papers are judged on the pickup day.
-  const win = loadWindow({ pickupDate: new Date(`${day}T00:00:00Z`) });
+  const win = holdWindow(day, endDay);
   const free = fits.filter((t) => !t.taken.some((x) => overlaps(x, win)) && t.papersTo != null && t.papersTo >= day).length;
   return free ? { fleet: 'FREE', freeCount: free } : { fleet: 'NONE_FREE', freeCount: 0 };
 }
@@ -206,16 +210,24 @@ async function loadPool(shipperId: string, carrierIds: string[]): Promise<Pool> 
   };
 }
 
-/** A truck of the type (big enough for the weight) free with valid papers, and a free, licensed driver not on leave. */
-function carrierFreeOn(p: Pool, carrierId: string, type: string, day: string, weightKg: number | null): boolean {
-  const win = loadWindow({ pickupDate: new Date(`${day}T00:00:00Z`) });
+/** The days a load holds a truck and driver: pickup day to its last day, as assignment counts them. */
+const holdWindow = (day: string, endDay: number) => {
+  const start = Date.parse(day) / DAY_MS;
+  return { start, end: Math.max(start, endDay) };
+};
+
+/** Trucks of the type (big enough for the weight) free with valid papers, with a free, licensed driver not on leave. */
+function freeTrucksOn(p: Pool, carrierId: string, type: string, day: string, weightKg: number | null, endDay: number): PoolTruck[] {
+  const win = holdWindow(day, endDay);
+  // A pickup after the delivery day cannot be booked.
+  if (endDay < win.start) return [];
   const trucks = p.trucks.filter((t) => {
     if (t.carrierId !== carrierId || t.type !== type) return false;
     const cap = t.capacityKg ?? p.typeMax.get(type) ?? null;
     if (weightKg != null && cap != null && cap < weightKg) return false;
     return t.papersTo != null && t.papersTo >= day && !p.slots.some((s) => s.truckId === t.id && overlaps(s, win));
   });
-  if (!trucks.length) return false;
+  if (!trucks.length) return [];
   const drivers = p.drivers.filter(
     (d) =>
       d.carrierId === carrierId &&
@@ -225,12 +237,62 @@ function carrierFreeOn(p: Pool, carrierId: string, type: string, day: string, we
       !p.slots.some((s) => s.driverId === d.id && overlaps(s, win)) &&
       !p.leave.some((l) => l.driverId === d.id && l.from <= win.end && l.to >= win.start),
   );
-  return trucks.some((t) => drivers.some((d) => !licenceTooLow(d.licenceClass!, t.type, t.capacityKg)));
+  return trucks.filter((t) => drivers.some((d) => !licenceTooLow(d.licenceClass!, t.type, t.capacityKg)));
+}
+const carrierFreeOn = (p: Pool, carrierId: string, type: string, day: string, weightKg: number | null, endDay: number) =>
+  freeTrucksOn(p, carrierId, type, day, weightKg, endDay).length > 0;
+
+/** One truck type on one day, with the carriers the booking would ask. */
+export interface LoadOption {
+  truckType: string;
+  day: string;
+  carrierIds: string[];
+  end: EndOn;
+}
+
+/** `weightCheck` over one read of these carriers' fleets, for any number of option lists. */
+export async function weightChecker(shipperId: string, carrierIds: string[]) {
+  const pool = await loadPool(shipperId, carrierIds);
+  return (options: LoadOption[], weightTonnes: number) => weightCheck(pool, options, weightTonnes);
+}
+
+/**
+ * Whether the weight is what stops a load. `fits`: some option has a free carrier for it. `anyWeight`: some option has one
+ * with the weight ignored. `limitKg`: the most a free truck takes, only from carriers this shipper has worked with.
+ */
+function weightCheck(pool: Pool, options: LoadOption[], weightTonnes: number) {
+  let fits = false;
+  let anyWeight = false;
+  let limitKg: number | null = null;
+  for (const o of options)
+    for (const id of o.carrierIds) {
+      const endDay = o.end(o.day, id);
+      if (carrierFreeOn(pool, id, o.truckType, o.day, weightTonnes * 1000, endDay)) fits = true;
+      const free = freeTrucksOn(pool, id, o.truckType, o.day, null, endDay);
+      if (free.length) anyWeight = true;
+      if (!pool.usual.has(id)) continue;
+      for (const t of free) {
+        const cap = t.capacityKg ?? pool.typeMax.get(t.type) ?? null;
+        if (cap != null && cap > (limitKg ?? 0)) limitKg = cap;
+      }
+    }
+  return { fits, anyWeight, limitKg };
+}
+
+/**
+ * "10 t is too heavy for the trucks available on Kochi → Kozhikode. Try 7 t or less per truck, or book the load as separate
+ * trucks." `truck`: named when another truck type would take more. No figure when `limitKg` is not known to the shipper.
+ */
+export function tooHeavyText(weight: string, route: string, limitKg: number | null, truck: string | null) {
+  const less = limitKg == null ? 'a lower weight per truck' : `${Math.floor(limitKg / 10) / 100} t or less per truck`;
+  return truck
+    ? `${weight} is too heavy for the ${truck} trucks available on ${route}. Choose another truck type, or try ${less}.`
+    : `${weight} is too heavy for the trucks available on ${route}. Try ${less}, or book the load as separate trucks.`;
 }
 
 export interface FreeCarriers {
-  /** Which of the carriers can take the load on the day. */
-  on: (day: string) => Set<string>;
+  /** Which of the carriers can take the load picked up on the day and held until `end`. */
+  on: (day: string, end: EndOn) => Set<string>;
   /** Carriers this shipper has worked with: the only ones it may hear "left out" for. */
   usual: Set<string>;
 }
@@ -245,15 +307,21 @@ export async function freeCarriers(
   const pool = await loadPool(shipperId, carrierIds);
   const ids = [...new Set(carrierIds)];
   const kg = weightTonnes != null && weightTonnes > 0 ? weightTonnes * 1000 : null;
-  return { on: (day) => new Set(ids.filter((id) => carrierFreeOn(pool, id, truckType, day, kg))), usual: pool.usual };
+  return { on: (day, end) => new Set(ids.filter((id) => carrierFreeOn(pool, id, truckType, day, kg, end(day, id)))), usual: pool.usual };
 }
 
 export const FREE_DAYS_AHEAD = 7;
 export const FREE_DAYS_SHOWN = 3;
 
 /** "No carrier has a free 32ft MXL and driver on Sat 19 Dec. Free on: Sun 20 Dec, Mon 21 Dec." (plain text). */
-export function noFreeMessage(truck: string | null, day: string, freeDays: string[]) {
-  const head = `No carrier has a free ${truck ?? 'truck'} and driver on ${dayLabel(day)}.`;
+export function noFreeMessage(truck: string | null, day: string, freeDays: string[], until?: string) {
+  const what = `No carrier has a free ${truck ?? 'truck'} and driver`;
+  // `until`: the shipper's delivery day, when holding the truck that long is what nobody can do.
+  if (until)
+    return `${what} from ${dayLabel(day)} to ${dayLabel(until)}, your delivery date. ${
+      freeDays.length ? `Free on: ${freeDays.map(dayLabel).join(', ')}.` : 'Choose an earlier delivery date or another pickup date.'
+    }`;
+  const head = `${what} on ${dayLabel(day)}.`;
   return freeDays.length
     ? `${head} Free on: ${freeDays.map(dayLabel).join(', ')}.`
     : `${head} None is free in the next ${FREE_DAYS_AHEAD} days either; try another date.`;
@@ -281,10 +349,11 @@ export async function bookingAvailability(
   truckType: string,
   day: string,
   weightTonnes: number,
+  deliveryAt: Date,
 ) {
   const [fleets, types] = await Promise.all([loadFleets(shipperId, carriers.map((c) => c.id)), typeMaxMap()]);
   const rows = carriers.map((c) => {
-    const f = fleetOf(fleets.get(c.id) ?? [], truckType, day, weightTonnes * 1000, types.max);
+    const f = fleetOf(fleets.get(c.id) ?? [], truckType, day, weightTonnes * 1000, types.max, dayNum(deliveryAt));
     return { id: c.id, name: c.name, fleet: f.fleet, freeCount: f.freeCount };
   });
   const free = rows.reduce((n, r) => n + (r.freeCount ?? 0), 0);
@@ -310,6 +379,8 @@ export interface AvailabilityQuery {
   truckType?: string;
   bodyType?: string;
   weightTonnes?: string;
+  /** "YYYY-MM-DDTHH:mm" India time, when the shipper has set it; else each line's suggestion. */
+  expectedDeliveryAt?: string;
 }
 
 interface TruckRow {
@@ -422,13 +493,16 @@ export async function routeAvailability(companyId: string, q: AvailabilityQuery)
   const fleets = await loadFleets(companyId, allIds);
 
   const nameOf = (id: string) => contract.get(id)?.name ?? lane.get(id)?.name ?? contractCards.get(id)?.carrier.name ?? '';
+  const given = Date.parse(`${q.expectedDeliveryAt}:00+05:30`);
+  const pickupAt = new Date(`${day}T09:00:00+05:30`);
+  const endOf = (transitDays?: number | null) => dayNum(Number.isNaN(given) ? deliveryAfter(pickupAt, transitDays ?? DEFAULT_TRIP_DAYS) : new Date(given));
   const build = (id: string, selected: boolean): CarrierRow => {
     const c = contract.get(id);
     const typeNames = new Set<string>([...(c?.byType.keys() ?? []), ...(mode === 'BROADCAST' ? (lane.get(id)?.types ?? []) : [])]);
     const fleet = fleets.get(id) ?? [];
     const trucks: TruckRow[] = [...typeNames].sort().map((t) => {
       const line = c?.byType.get(t);
-      const f = fleetOf(fleet, t, day, weightKg, types.max);
+      const f = fleetOf(fleet, t, day, weightKg, types.max, endOf(line?.transitDays));
       return {
         truckType: t,
         capacity: types.text.get(t) ?? null,

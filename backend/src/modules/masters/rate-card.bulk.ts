@@ -63,7 +63,9 @@ export const rateCardsBulk: BulkSpec<RateData> = {
       key: 'truckType',
       header: 'Truck type',
       required: true,
-      example: '17ft',
+      get example() {
+        return truckTypeNames()[0] ?? '';
+      },
       help: 'Choose from the list.',
       get options() {
         return truckTypeNames();

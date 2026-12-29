@@ -16,12 +16,9 @@ test.describe('Carrier on the road screens', () => {
     await expect(status(page, 'Reached pickup recorded.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'At pickup' })).toBeVisible();
 
-    const loaded = page.getByRole('button', { name: 'Loaded: start trip' });
-    await loaded.click(); // an ETA is required
-    await expect(page.getByText('Enter the expected arrival at the drop.')).toBeVisible();
-    const eta = new Date(Date.now() + 86400_000 + 5.5 * 3600_000).toISOString().slice(0, 16);
-    await page.getByLabel(/^Expected arrival at drop/).fill(eta);
-    await loaded.click();
+    // Loaded is one tap: the delivery time is the shipper's, so no arrival time is asked.
+    await expect(page.getByLabel(/^Expected arrival/)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Loaded: start trip' }).click();
     await expect(status(page, 'Loaded. The trip is in transit.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'On the road' })).toBeVisible();
 

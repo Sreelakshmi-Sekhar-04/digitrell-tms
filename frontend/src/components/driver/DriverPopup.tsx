@@ -3,8 +3,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Sparkle } from '@/components/dashboard/AiInsightParts';
 import { DriverChat } from '@/components/driver/DriverChat';
-import { Composer } from '@/components/assistant/Composer';
-import { useAssistantVoice } from '@/hooks/useAssistantVoice';
 import { HEAD_BTN_CLASS, TEXT } from '@/constants/assistant.styles';
 
 const FOCUSABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
@@ -13,31 +11,13 @@ const isPhone = () => typeof window !== 'undefined' && window.matchMedia(PHONE).
 
 /**
  * The driver's chat in the same place and look as the shipper and carrier assistant: a round button bottom right that opens
- * a floating window (full screen on a phone). No text box, voice or history: drivers have no AI, only the guided choices.
+ * a floating window (full screen on a phone). Drivers have no AI: only the guided choices and typed or spoken words.
  * Stays mounted while closed, so the chat survives moving between the trip list and a trip.
  */
 export function DriverPopup() {
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
-  const [draft, setDraft] = useState('');
-  const [inbox, setInbox] = useState<{ id: number; text: string } | null>(null);
   const [focusKey, setFocusKey] = useState(0);
-  const [voiceUsed, setVoiceUsed] = useState(false);
-  const seq = useRef(0);
-  const send = useCallback((text: string) => {
-    const t = text.trim();
-    if (!t) return;
-    seq.current += 1;
-    setInbox({ id: seq.current, text: t });
-  }, []);
-  const voice = useAssistantVoice((t) => {
-    setVoiceUsed(true);
-    send(t);
-  });
-  const { cancel: cancelVoice } = voice;
-  useEffect(() => {
-    if (!open) cancelVoice();
-  }, [open, cancelVoice]);
   const openRef = useRef(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const fabRef = useRef<HTMLButtonElement>(null);
@@ -48,13 +28,8 @@ export function DriverPopup() {
   const navigated = useCallback(() => {
     if (isPhone()) setOpen(false);
   }, []);
-  const onNotices = useCallback((n: number) => {
-    if (!openRef.current) setUnread((u) => u + n);
-  }, []);
-
   useEffect(() => {
     if (open) {
-      setUnread(0);
       setFocusKey((k) => k + 1);
     } else if (wasOpen.current) fabRef.current?.focus();
     wasOpen.current = open;
@@ -68,6 +43,26 @@ export function DriverPopup() {
     document.addEventListener('keydown', onDocKey);
     return () => document.removeEventListener('keydown', onDocKey);
   }, [open, close]);
+
+  // Phone: the window follows the visible screen, so the text box stays above the keyboard.
+  useEffect(() => {
+    const view = window.visualViewport;
+    const el = panelRef.current;
+    if (!open || !view || !el || !isPhone()) return;
+    const fit = () => {
+      el.style.height = `${view.height}px`;
+      el.style.top = `${view.offsetTop}px`;
+      el.style.bottom = 'auto';
+    };
+    fit();
+    view.addEventListener('resize', fit);
+    view.addEventListener('scroll', fit);
+    return () => {
+      view.removeEventListener('resize', fit);
+      view.removeEventListener('scroll', fit);
+      el.style.height = el.style.top = el.style.bottom = '';
+    };
+  }, [open]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'Tab' || !isPhone()) return;
@@ -141,35 +136,7 @@ export function DriverPopup() {
           </button>
         </div>
         <div className="relative min-h-0 flex-1">
-          <DriverChat open={open} onNavigate={navigated} onNotices={onNotices} inbox={inbox} />
-        </div>
-        <div className="shrink-0 border-t border-line bg-white px-2.5 py-2">
-          <Composer
-            placeholder='Type an update, e.g. "reached pickup"'
-            secondary
-            value={draft}
-            onChange={setDraft}
-            streaming={false}
-            onSend={() => {
-              if (!draft.trim()) return;
-              send(draft);
-              setDraft('');
-            }}
-            onStop={() => undefined}
-            focusKey={focusKey}
-            attachments={[]}
-            attachProblems={[]}
-            onAttach={() => undefined}
-            onRemoveAttachment={() => undefined}
-            voice={voice}
-            showMic
-            noAttach
-          />
-          {voice.enabled && voice.mode === 'browser' && voiceUsed && (
-            <p className={`mt-1 ${TEXT.meta} text-ink-muted`} data-testid="assistant-voice-privacy">
-              Your browser&apos;s speech service converts your voice to text.
-            </p>
-          )}
+          <DriverChat open={open} focusKey={focusKey} onNavigate={navigated} onUnread={setUnread} onRestore={setOpen} />
         </div>
       </div>
     </>
