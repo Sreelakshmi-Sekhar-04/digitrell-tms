@@ -239,11 +239,13 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     const el = listRef.current?.lastElementChild as HTMLElement | null | undefined;
     if (last?.status === 'streaming' && last.content) streamed.current.add(last.id);
     const grew = chat.messages.length > arrived.current.count;
+    // The person's own message can arrive in the same update as its reply, so look at everything new, not only the last.
+    const answered = last?.role === 'user' || (grew && chat.messages.slice(arrived.current.count).some((m) => m.role === 'user'));
     const justArrived = last?.role === 'assistant' && last.status === 'done' && (arrived.current.id !== last.id || arrived.current.status !== 'done');
     arrived.current = { id: last?.id, status: last?.status, count: chat.messages.length };
     if (!body) return;
-    const own = last?.role === 'user';
-    if (!own && !nearBottom.current) {
+    if (answered) nearBottom.current = true;
+    if (!nearBottom.current) {
       if (grew || justArrived) setNewBelow(true);
       return;
     }
