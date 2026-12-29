@@ -83,7 +83,7 @@ export function AllInsights({
           { id: 'reports', label: 'Reports' },
         ]}
       />
-      <div className="p-4">
+      <div className="p-4" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === 'open' && (
           <div className="flex flex-col gap-3">
             {open.length > 0 && (

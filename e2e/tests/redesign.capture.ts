@@ -12,7 +12,7 @@ import { assignedTrip, deliveredByCarrier, deliveryLinkToken, loadedTrip, readyT
  */
 const OUT = process.env.SHOTS_DIR ?? path.join(__dirname, '..', '..', 'docs', 'design', 'modernization', 'after');
 
-test.use({ allowedConsole: /./ });
+test.use({ allowedConsole: /./, deviceScaleFactor: 2 });
 
 /** `full` takes the whole page; otherwise the first screen, as a user sees it. */
 async function shot(page: Page, name: string, url?: string, full = false) {

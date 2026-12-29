@@ -153,6 +153,7 @@ function TripsInner() {
           value={tab}
           onChange={(id) => setParams({ tab: id === 'all' ? '' : id })}
         />
+        <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         <Toolbar
           className="border-b border-line"
           count={data ? `${data.total} shipment${data.total === 1 ? '' : 's'}` : undefined}
@@ -329,6 +330,7 @@ function TripsInner() {
             </>
           )
         )}
+        </div>
       </Card>
     </div>
   );

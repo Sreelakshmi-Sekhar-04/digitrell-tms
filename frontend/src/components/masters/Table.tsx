@@ -82,7 +82,7 @@ export function DataTable({
   // relative: the screen-reader-only headings are absolute and would otherwise widen the whole page.
   // Below lg the box always scrolls, so the page never widens while the table is still being measured.
   return (
-    <div ref={box} className={wide ? 'relative overflow-x-auto' : 'relative max-lg:overflow-x-auto'}>
+    <div ref={box} tabIndex={wide ? 0 : undefined} className={wide ? 'relative overflow-x-auto' : 'relative max-lg:overflow-x-auto'}>
       <table
         ref={table}
         className={`w-full border-collapse text-sm [&>tbody>tr:hover]:bg-subtle ${cards ? 'dt-cards' : ''} ${cards === 'compact' ? 'dt-compact' : ''}`}

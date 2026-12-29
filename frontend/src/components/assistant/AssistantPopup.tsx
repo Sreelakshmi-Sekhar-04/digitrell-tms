@@ -167,6 +167,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   const arrived = useRef<{ id?: string; status?: string; count: number }>({ count: 0 });
   const streamed = useRef<Set<string>>(new Set());
   const nearBottom = useRef(true);
+  const lastTop = useRef(0);
   const wasOpen = useRef(false);
   const greeted = useRef<number>(-1);
   const seenForms = useRef<Set<string>>(new Set());
@@ -245,6 +246,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     if (justArrived && el && !streamed.current.has(last!.id) && el.offsetHeight > body.clientHeight - 24) {
       const top = el.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 8;
       body.scrollTop = Math.max(0, top);
+      nearBottom.current = false; // stay on the first line until the reader moves
       return;
     }
     toBottom();
@@ -253,7 +255,11 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   const onScroll = () => {
     const b = bodyRef.current;
     if (!b) return;
-    nearBottom.current = b.scrollHeight - b.scrollTop - b.clientHeight < NEAR_BOTTOM;
+    // Only the reader scrolling up stops the follow: a reply growing under them leaves scrollTop as it is.
+    const near = b.scrollHeight - b.scrollTop - b.clientHeight < NEAR_BOTTOM;
+    if (near) nearBottom.current = true;
+    else if (b.scrollTop < lastTop.current) nearBottom.current = false;
+    lastTop.current = b.scrollTop;
     if (nearBottom.current) setNewBelow(false);
   };
 

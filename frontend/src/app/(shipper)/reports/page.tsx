@@ -120,7 +120,7 @@ function SpendByLane({ rows }: { rows: InsightReport['byLane'] }) {
                 <td className={`${td} tabular`}>{r.trips}</td>
                 <td className={`${td} w-[45%] min-w-[180px]`}>
                   <div
-                    className="relative h-4"
+                    role="img" className="relative h-4"
                     title={`${r.lane}: ${rupees(r.spend)} awarded${r.budget ? ` of ${rupees(r.budget)} budget` : ''}`}
                     tabIndex={0}
                     aria-label={`${r.lane}: ${rupees(r.spend)} awarded${r.budget ? ` of ${rupees(r.budget)} budget` : ''}`}

@@ -293,24 +293,20 @@ function Rail({ side }: { side: RailSide }) {
               return (
                 <li
                   key={i.id}
-                  tabIndex={0}
-                  role="button"
-                  aria-label={`${i.title}. Problem and fix`}
                   onClick={() => setSelected(i)}
-                  onKeyDown={(e) => {
-                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-                      e.preventDefault();
-                      setSelected(i);
-                    }
-                  }}
-                  className={`cursor-pointer border-b border-line-faint px-4 py-3 last:border-b-0 hover:bg-subtle focus-visible:-outline-offset-2 ${
+                  className={`cursor-pointer border-b border-line-faint px-4 py-3 last:border-b-0 hover:bg-subtle ${
                     selected?.id === i.id ? 'bg-brand-soft shadow-[inset_3px_0_0_theme(colors.brand.DEFAULT)]' : ''
                   }`}
                 >
                   <span className={`inline-flex h-5 items-center rounded-full px-2 text-2xs font-semibold ${PILL[lvl]}`}>
                     {SEVERITY_UI[i.severity].label}
                   </span>
-                  <h3 className="mb-0.5 mt-1.5 text-sm font-semibold">{i.title}</h3>
+                  <h3 className="mb-0.5 mt-1.5 text-sm font-semibold">
+                    {/* The whole row opens it with a mouse; this button does for the keyboard and screen readers. */}
+                    <button type="button" aria-label={`${i.title}. Problem and fix`} className="text-left">
+                      {i.title}
+                    </button>
+                  </h3>
                   <p className="line-clamp-2 text-xs text-ink-muted" title={i.whatHappened}>
                     {i.whatHappened}
                   </p>

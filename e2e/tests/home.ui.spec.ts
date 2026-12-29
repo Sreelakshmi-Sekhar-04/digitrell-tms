@@ -91,7 +91,7 @@ test.describe('Home: live tiles, exceptions, AI preview', () => {
     const rail = page.getByRole('complementary', { name: 'AI insights' });
     await expect(rail.getByRole('heading', { name: /^AI insights · [1-9]\d* open$/ })).toBeVisible();
     const first = rail.getByRole('button', { name: /\. Problem and fix$/ }).first();
-    const title = (await first.getByRole('heading', { level: 3 }).innerText()).trim();
+    const title = (await first.innerText()).trim();
     await first.click();
     await expect(page.getByRole('dialog')).toContainText(title);
   });

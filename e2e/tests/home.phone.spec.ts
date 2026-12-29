@@ -31,7 +31,7 @@ test.describe('Home on a phone (390 × 844)', () => {
     await page.goto('/');
     const rail = page.getByRole('complementary', { name: 'AI insights' });
     const first = rail.getByRole('button', { name: /\. Problem and fix$/ }).first();
-    const title = (await first.getByRole('heading', { level: 3 }).innerText()).trim();
+    const title = (await first.innerText()).trim();
     await first.click();
     await expect(page.getByRole('dialog')).toContainText(title);
   });
