@@ -144,6 +144,8 @@ test.describe('Carrier guided assistant: workflows by clicks', () => {
     const anita = await asUser(request, USERS.shipperHead);
     const trip = await awardedTrip(request, anita, await refs(anita), { pune: true });
     const f = await freshFleet(request);
+    // Lists show only the first few: make the new driver the new truck's usual one, so it is offered first.
+    expect((await (await asUser(request, USERS.carrier)).patch(`/carrier/trucks/${f.truck.id}`, { usualDriverId: f.driver.id })).status()).toBe(200);
 
     await openAssistant(page, USERS.carrierTraffic);
     await choose(page, 'Assign truck and driver');
@@ -155,7 +157,7 @@ test.describe('Carrier guided assistant: workflows by clicks', () => {
     await choose(page, f.truck.number);
     await expect((await offered(page, new RegExp(f.driver.name))).first()).toContainText('Free');
     // A driver on another shipment is listed but cannot be picked.
-    const busy = lastReply(page).getByTestId('assistant-guide-record').filter({ hasText: 'On trip' });
+    const busy = (await offered(page, /On trip/));
     if (await busy.count()) await expect(busy.first()).toBeDisabled();
     await shot(page, '37-carrier-assign-drivers');
     await choose(page, f.driver.name);

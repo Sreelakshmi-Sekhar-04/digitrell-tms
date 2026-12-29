@@ -9,6 +9,8 @@ import { rupees } from '@/utils/format.utils';
 import type { ApprovalItem } from '@/types/approval.types';
 
 type Result = { ok: boolean; message?: string };
+/** An invoice whose checks failed (the server's reason starts with "Check:"). Approving it overrides the checks. */
+export const hasFailedCheck = (a: ApprovalItem) => a.kind === 'PAYMENT' && !!a.reason?.startsWith('Check:');
 const total = (items: ApprovalItem[]) => items.reduce((sum, a) => sum + a.amount, 0);
 
 /**
@@ -85,6 +87,12 @@ export function BulkApprove({ items, onDone }: { items: ApprovalItem[]; onDone: 
                 <span className="min-w-0">
                   <span className="font-semibold">{a.ref}</span> <span className="text-ink-muted">· {a.kindLabel}</span>
                   <span className="block text-xs text-ink-muted">{a.summary}</span>
+                  {hasFailedCheck(a) && (
+                    <span className="mt-0.5 flex items-start gap-1 text-xs font-semibold text-tone-danger">
+                      <Icon name="alert" size={14} />
+                      {a.reason}
+                    </span>
+                  )}
                   {r && (
                     <span className={`mt-0.5 flex items-start gap-1 text-xs font-semibold ${r.ok ? 'text-tone-success' : 'text-tone-danger'}`}>
                       <Icon name={r.ok ? 'check' : 'alert'} size={14} />

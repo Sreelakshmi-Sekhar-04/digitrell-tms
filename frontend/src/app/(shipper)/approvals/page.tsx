@@ -9,7 +9,7 @@ import { rupees } from '@/utils/format.utils';
 import { ago } from '@/utils/date.utils';
 import { Button, LinkButton } from '@/components/ui/Button';
 import { Banner } from '@/components/ui/Banner';
-import { BulkApprove } from '@/components/trips/BulkApprove';
+import { BulkApprove, hasFailedCheck } from '@/components/trips/BulkApprove';
 import { Chip } from '@/components/ui/Chip';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
@@ -103,6 +103,9 @@ export default function ApprovalsPage() {
 
   const items = res.data?.approvals ?? [];
   const selectable = items.filter((a) => !blocked(a));
+  // "Select all" leaves out invoices with a failed check: those are ticked one by one, on purpose.
+  const clean = selectable.filter((a) => !hasFailedCheck(a));
+  const flagged = selectable.length - clean.length;
   const chosen = selectable.filter((a) => picked.has(a.id));
   const toggle = (id: string) =>
     setPicked((p) => {
@@ -157,18 +160,19 @@ export default function ApprovalsPage() {
                 <input
                   type="checkbox"
                   className={box}
-                  disabled={!selectable.length}
-                  checked={!!selectable.length && chosen.length === selectable.length}
+                  disabled={!clean.length}
+                  checked={!!clean.length && clean.every((a) => picked.has(a.id))}
                   ref={(el) => {
-                    if (el) el.indeterminate = chosen.length > 0 && chosen.length < selectable.length;
+                    if (el) el.indeterminate = chosen.length > 0 && !clean.every((a) => picked.has(a.id));
                   }}
-                  onChange={(e) => setPicked(new Set(e.target.checked ? selectable.map((a) => a.id) : []))}
+                  onChange={(e) => setPicked(new Set(e.target.checked ? [...chosen, ...clean].map((a) => a.id) : []))}
                 />
                 Select all
               </label>
               <span role="status" className="text-xs text-ink-muted">
                 {items.length} waiting
                 {selectable.length < items.length && limit != null ? ` · ${items.length - selectable.length} you can't approve` : ''}
+                {flagged > 0 ? ` · ${flagged} with a failed check, select ${flagged === 1 ? 'it' : 'them'} by hand` : ''}
               </span>
               <div className="ml-auto">
                 <BulkApprove items={chosen} onDone={() => { setPicked(new Set()); refresh(); }} />

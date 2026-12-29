@@ -59,7 +59,10 @@ test.describe('Home dashboard', () => {
     }
   });
 
-  test('Repeat last shipment fills the booking form', async ({ page }) => {
+  test('Repeat last shipment fills the booking form', async ({ page, request }) => {
+    // Its own last shipment (Chennai → Bengaluru, 32ft MXL), whatever ran before.
+    const anita = await asUser(request, USERS.shipperHead);
+    await book(anita, await refs(anita));
     await loginUi(page, USERS.shipperHead);
     await page.getByRole('link', { name: 'Repeat last shipment' }).click();
     await expect(page).toHaveURL(/\/shipments\/new\?repeat=last$/);

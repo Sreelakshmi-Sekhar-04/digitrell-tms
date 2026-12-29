@@ -42,6 +42,33 @@ test.describe('Shipper redesign', () => {
     expect((await (await anita.get(`/trips/${under.id}`)).json()).trip.invoice.status).toBe('APPROVED');
   });
 
+  test('Select all leaves out an invoice with a failed check; ticked by hand, the dialog shows the failed check', async ({ page, request }) => {
+    const anita = await shipperHead(request);
+    await setPolicy(anita);
+    const trip = await awardedTrip(request, anita, await refs(anita));
+    expect((await integration.truck(request, trip.number)).status()).toBe(200);
+    await integration.event(request, trip.number, 'REACHED_PICKUP');
+    await integration.event(request, trip.number, 'LOADED', { eta: new Date(Date.now() + 86400_000).toISOString() });
+    expect((await integration.delivered(request, trip.number, 220, 0)).status()).toBe(200);
+    await integration.pod(request, trip.number);
+    const number = `INV-F${Date.now() % 1e6}`;
+    // More than the awarded rate, so the freight check fails.
+    expect((await integration.invoice(request, trip.number, { number, freight: 99000 })).status()).toBe(200);
+
+    await loginUi(page, USERS.shipperHead, '/approvals');
+    const box = page.getByRole('checkbox', { name: `Select ${number}`, exact: true });
+    await expect(box).toBeEnabled();
+    await expect(page.getByText(/with a failed check, select (it|them) by hand/)).toBeVisible();
+    const all = page.getByRole('checkbox', { name: 'Select all' });
+    if (await all.isEnabled()) await all.check();
+    await expect(box).not.toBeChecked();
+    if (await all.isEnabled()) await all.uncheck();
+    await box.check();
+    await page.getByRole('button', { name: /^Approve 1 selected/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Approve 1 item?' }).getByRole('list', { name: 'Items to approve' })).toContainText(/Check: /);
+    await page.getByRole('button', { name: 'Cancel' }).click();
+  });
+
   test('Repeat this shipment in the row menu fills the form and leaves the method unchosen', async ({ page, request }) => {
     const anita = await shipperHead(request);
     const trip = await bookPune(anita, await refs(anita));

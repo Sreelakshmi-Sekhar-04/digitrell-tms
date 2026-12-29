@@ -56,6 +56,8 @@ export async function acceptNow(id: string, user: Who): Promise<DirectReply> {
   } catch (e) {
     return { content: `Couldn't accept **${l.number}**: ${said(e)}`, guide: { options: [{ label: 'View', intent: { kind: 'cLoad', id } }] } };
   }
+  // On a broadcast, accepting sends a quote at the contract rate; the shipper still has to award it.
+  if (l.offer?.mode === 'BROADCAST') return { content: `Quote sent for **${l.number}**. You'll hear when the shipper decides.`, guide: { options: [{ label: 'View', intent: { kind: 'cLoad', id } }] } };
   const next = assignStep(await getLoad(id), user);
   return next ? { content: `Accepted **${l.number}**\n${next.content}`, guide: next.guide } : { content: `Accepted **${l.number}**`, guide: { options: [{ label: 'View', intent: { kind: 'cLoad', id } }] } };
 }

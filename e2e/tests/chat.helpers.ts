@@ -109,3 +109,76 @@ export async function confirmCard(page: Page) {
   await expect(c.getByTestId('assistant-action-result')).toBeVisible();
   return c;
 }
+
+// ---------- the short booking: pickup, drop, material, weight, time, then the summary card ----------
+
+export const summary = (page: Page) => page.getByTestId('assistant-action-card').last();
+export const line = (page: Page, label: string) => summary(page).locator(`[data-testid="assistant-action-line"][data-label="${label}"]`);
+/** The carriers the card will ask (the checklist under its lines). */
+export const askedCarriers = (page: Page) => summary(page).locator('fieldset');
+export const asked = (page: Page, text: string | RegExp) => expect(lastReply(page)).toContainText(text);
+
+export async function startBooking(page: Page, user: { email: string; password: string }) {
+  await openAssistant(page, user);
+  await choose(page, 'Book a shipment');
+  await asked(page, 'Pickup from?');
+}
+
+export interface Goods {
+  pickup: string;
+  drop: string;
+  material?: string;
+  weight?: string;
+}
+
+/** Answers the five questions and waits for the card. The one date and time input starts at tomorrow 9:00. */
+export async function bookToCard(page: Page, g: Goods) {
+  await choose(page, g.pickup);
+  await asked(page, 'Drop to?');
+  await choose(page, g.drop);
+  await asked(page, 'Material?');
+  await say(page, g.material ?? 'Wheat atta');
+  await asked(page, 'Weight?');
+  await say(page, g.weight ?? '8 tonnes');
+  await asked(page, 'Pickup time?');
+  await lastReply(page).getByTestId('assistant-picker-ok').click();
+  await expect(summary(page)).toHaveAttribute('data-status', 'PENDING');
+}
+
+/** Changes one line of the summary card. */
+export async function changeLine(page: Page, key: string, fill: (editor: Locator) => Promise<unknown>) {
+  await summary(page).locator(`[data-testid="summary-edit"][data-key="${key}"]`).first().click();
+  const editor = summary(page).getByTestId('summary-editor');
+  await expect(editor).toBeVisible();
+  await fill(editor);
+  await editor.getByTestId('summary-save').click();
+}
+
+/** Opens the editor of a detail the card does not show yet (+ Add a detail). */
+export async function addDetail(page: Page, key: string) {
+  await summary(page).getByTestId('summary-add-link').click();
+  await summary(page).getByTestId('summary-add').selectOption(key);
+  const editor = summary(page).getByTestId('summary-editor');
+  await expect(editor).toBeVisible();
+  return editor;
+}
+
+export async function saveDetail(page: Page) {
+  await summary(page).getByTestId('summary-save').click();
+  await expect(summary(page).getByTestId('summary-editor')).toHaveCount(0);
+}
+
+/** Puts the card on the wanted way of finding a carrier (the server picks the first one). */
+export async function useMode(page: Page, mode: 'Contract' | 'Broadcast') {
+  await expect(line(page, 'Carrier search')).toBeVisible();
+  if (!(await line(page, 'Carrier search').innerText()).includes(`${mode}:`)) await summary(page).getByTestId('assistant-switch').click();
+  await expect(line(page, 'Carrier search')).toContainText(`${mode}:`);
+}
+
+/** Confirm on the card; the shipment number it reports. */
+export async function confirmBooking(page: Page) {
+  await summary(page).getByTestId('assistant-action-confirm').click();
+  await expect(summary(page)).toHaveAttribute('data-status', 'CONFIRMED');
+  const text = (await summary(page).getByTestId('assistant-action-result').textContent()) ?? '';
+  return /SH-\d+/.exec(text)![0];
+}

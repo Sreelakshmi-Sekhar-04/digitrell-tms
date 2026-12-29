@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
 import { book, bookPune, refs, tomorrow } from './trips.helpers';
 import { choose, offered, openAssistant as openChat, say } from './chat.helpers';
+import * as chat from './chat.helpers';
 import { LANE_A, chooseMethod, chooseTruck, fillDetails, fillRoute } from './assistant.booking-steps.helpers';
 
 /**
@@ -46,28 +47,6 @@ async function fillAndSubmit(page: Page) {
 
 const card = (page: Page, n: number) => replies(page).nth(n).getByTestId('assistant-action-card');
 
-test.describe('F1: repeat chips', () => {
-  test('the same shipment typed with other capitals or spaces is offered once, with the place capitalised', async ({ page, request }) => {
-    const anita = await asUser(request, USERS.shipperHead);
-    const r = await refs(anita);
-    for (const name of ['steel', 'Steel', '  STEEL ']) {
-      await book(anita, r, { materials: [{ name, packageQty: 5, packageUnit: 'Cartons' }], weightTonnes: 5 });
-    }
-    const { recent } = (await (await anita.get('/assistant/guide/booking-form')).json()) as { recent: { label: string; values: { pickup: string; material: string } }[] };
-    const key = (l: string) => l.replace(/\s+/g, ' ').trim().toLowerCase();
-    const keys = recent.map((x) => key(x.label));
-    expect(new Set(keys).size).toBe(keys.length);
-    expect(recent.filter((x) => /steel/i.test(x.label))).toHaveLength(1);
-    // Place names are capitalised in the label only; the values are what the booking uses.
-    for (const x of recent) for (const place of x.label.split(' · ')[0].split(' → ')) expect(place[0]).toBe(place[0].toUpperCase());
-    expect(recent.every((x) => !!x.values.pickup)).toBe(true);
-    await openAssistant(page);
-    await startBooking(page);
-    const chips = lastReply(page).getByTestId('assistant-guide-recent').getByTestId('assistant-guide-option');
-    expect(await chips.count()).toBeLessThanOrEqual(3);
-  });
-});
-
 test.describe('F2 and F3: prefill and "Already have"', () => {
   test('a retired truck type is left blank and asked; matches ignore case; a weight-unit default is not listed', async ({ page }) => {
     await openAssistant(page, USERS.demoHead);
@@ -111,116 +90,7 @@ test.describe('F2 and F3: prefill and "Already have"', () => {
   });
 });
 
-test.describe('F4: a tall reply is shown from its start', () => {
-  test.use({ viewport: { width: 1280, height: 480 } });
-  test('the booking card is taller than the view: its first line stays in view', async ({ page }) => {
-    await openAssistant(page);
-    await startBooking(page);
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
-    const body = (await page.getByTestId('assistant-body').boundingBox())!;
-    const reply = (await lastReply(page).boundingBox())!;
-    expect(reply.height).toBeGreaterThan(body.height - 24);
-    expect(reply.y).toBeGreaterThanOrEqual(body.y - 2);
-    expect(reply.y).toBeLessThan(body.y + 40);
-  });
-});
-
-test.describe('F7: no past dates or times', () => {
-  test('pickers start today (India), reach 60 days, and a time that has passed cannot be picked', async ({ page }) => {
-    await openAssistant(page);
-    await startBooking(page);
-    await chooseMethod(page, 'Broadcast');
-    await fillRoute(page, LANE_A.pickup, LANE_A.drop);
-    await chooseTruck(page, LANE_A.truck);
-    const today = IST().toISOString().slice(0, 10);
-    const date = field(page, 'pickupDate').locator('input[type="date"]');
-    await expect(date).toHaveAttribute('min', today);
-    await expect(date).toHaveAttribute('max', new Date(IST().getTime() + 60 * 86400_000).toISOString().slice(0, 10));
-    // A past day typed in is not accepted: Review says so and stays on the card.
-    const yesterday = new Date(IST().getTime() - 86400_000).toISOString().slice(0, 10);
-    await date.fill(yesterday);
-    await form(page).getByTestId('assistant-form-submit').click();
-    await expect(field(page, 'pickupDate').getByTestId('assistant-form-error')).toHaveText('Pickup date must be today or within 60 days.');
-    await expect(step(page)).toHaveAttribute('data-step', 'details');
-    for (const t of ['09:00', '12:00', '15:00'])
-      await expect(field(page, 'reportingAt').getByTestId('assistant-form-option').filter({ hasText: t })).toBeDisabled();
-    // Today: each time pill is disabled exactly when that time has passed in India.
-    await tap(page, 'pickupDate', 'Today');
-    const now = IST().toISOString().slice(0, 16);
-    for (const t of ['09:00', '12:00', '15:00']) {
-      const pill = field(page, 'reportingAt').getByTestId('assistant-form-option').filter({ hasText: t });
-      if (`${today}T${t}` < now) await expect(pill).toBeDisabled();
-      else await expect(pill).toBeEnabled();
-    }
-    await expect(field(page, 'reportingAt').locator('input[type="datetime-local"]')).toHaveAttribute('min', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
-    await tap(page, 'pickupDate', 'Tomorrow');
-    for (const t of ['09:00', '12:00', '15:00'])
-      await expect(field(page, 'reportingAt').getByTestId('assistant-form-option').filter({ hasText: t })).toBeEnabled();
-  });
-});
-
 test.describe('F5 and F8: the card, what comes next, and reopened chats', () => {
-  test('a newer card replaces the older; next options follow each state; a reopened chat still works', async ({ page, request }) => {
-    await openAssistant(page);
-    await startBooking(page);
-    await fillAndSubmit(page);
-    const first = card(page, 1);
-    await expect(first).toHaveAttribute('data-status', 'PENDING');
-    // While waiting: Edit details is in the card; the only way on under it is the Main menu, with no wrong wording.
-    await expect(first.getByTestId('assistant-action-edit')).toBeVisible();
-    await expect(lastReply(page).getByTestId('assistant-guide-nav').filter({ hasText: 'Main menu' })).toBeVisible();
-    await expect(lastReply(page).getByText('Change details')).toHaveCount(0);
-
-    // Edit details keeps the answers; submitting again makes a newer card and the old one stops offering Confirm.
-    await first.getByTestId('assistant-action-edit').click();
-    await expect(lastReply(page)).toContainText('Your answers are kept');
-    await expect(lastReply(page)).not.toContainText('from that shipment');
-    await expect(form(page).getByTestId('assistant-form-heading')).toHaveText('What would you like to change?');
-    await form(page).getByTestId('assistant-form-submit').click();
-    const second = lastReply(page).getByTestId('assistant-action-card');
-    await expect(second).toHaveAttribute('data-status', 'PENDING');
-    await expect(first).toHaveAttribute('data-status', 'CANCELLED');
-    await expect(first.getByTestId('assistant-action-confirm')).toHaveCount(0);
-
-    // Cancelled: a sensible next step (edit the details), not a dead end.
-    await second.getByTestId('assistant-action-cancel').click();
-    await expect(second).toHaveAttribute('data-status', 'CANCELLED');
-    await expect(lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'Edit details' })).toBeVisible();
-    await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'Edit details' }).click();
-    await expect(form(page).getByTestId('assistant-form-heading')).toHaveText('What would you like to change?');
-    await form(page).getByTestId('assistant-form-submit').click();
-    const third = lastReply(page).getByTestId('assistant-action-card');
-    await expect(third).toHaveAttribute('data-status', 'PENDING');
-
-    // Confirmed: no Edit details; offer Book another shipment, Track a shipment and Main menu.
-    await third.getByTestId('assistant-action-confirm').click();
-    await expect(third).toHaveAttribute('data-status', 'CONFIRMED');
-    const next = lastReply(page);
-    await expect(next.getByTestId('assistant-guide-option').filter({ hasText: 'Book another shipment' })).toBeVisible();
-    await expect(next.getByTestId('assistant-guide-option').filter({ hasText: 'Track a shipment' })).toBeVisible();
-    await expect(next.getByTestId('assistant-guide-nav').filter({ hasText: 'Main menu' })).toBeVisible();
-    await expect(next.getByText('Edit details')).toHaveCount(0);
-
-    // F8: leave the chat, come back through Past chats: card, link and ways on are all there.
-    await page.getByTestId('assistant-new-chat').click();
-    await page.getByTestId('assistant-history-toggle').click();
-    await page.getByTestId('assistant-conversation').first().click();
-    const reopened = page.getByTestId('assistant-action-card').last();
-    await expect(reopened).toHaveAttribute('data-status', 'CONFIRMED');
-    await expect(reopened.getByTestId('assistant-action-result-link').first()).toHaveAttribute('href', /\/shipments\/[a-z0-9]+$/);
-    // The server's "Booked SH-..." line links the shipment too, and the chat ends with a way on.
-    await expect(page.getByTestId('assistant-trip-link').last()).toHaveAttribute('href', /\/shipments\/[a-z0-9]+$/);
-    const cardMessage = page.getByTestId('assistant-message').filter({ has: reopened });
-    await expect(cardMessage.getByTestId('assistant-guide-option').filter({ hasText: 'Book another shipment' })).toBeVisible();
-    await expect(lastReply(page).getByTestId('assistant-guide-nav').filter({ hasText: 'Main menu' })).toBeVisible();
-    await cardMessage.getByTestId('assistant-guide-option').filter({ hasText: 'Book another shipment' }).click();
-    await expect(form(page)).toBeVisible();
-    // The booking really exists once (the earlier two cards were never confirmed).
-    const anita = await asUser(request, USERS.shipperHead);
-    const list = (await (await anita.get('/trips?days=0')).json()) as { trips: { number: string }[] };
-    expect(list.trips.length).toBeGreaterThan(0);
-  });
-
   test('a reopened chat with a card waiting can still be confirmed', async ({ page, request }) => {
     const anita = await asUser(request, USERS.shipperHead);
     const values = { pickup: '', drop: '' };
@@ -231,7 +101,7 @@ test.describe('F5 and F8: the card, what comes next, and reopened chats', () => 
     const res = await anita.post('/assistant/guide/booking', {
       values: {
         ...values, pickupDate: tomorrow(), reportingAt: `${tomorrow()}T09:00`, truckType: '32ft MXL',
-        material: f.form.fields.find((x) => x.key === 'material')!.options![0], packageQty: '10',
+        material: 'Wheat atta', packageQty: '10',
         packageUnit: f.form.fields.find((x) => x.key === 'packageUnit')!.options![0], weight: '14', weightUnit: 'tonnes', sourcingMode: 'Broadcast',
       },
     });
@@ -368,5 +238,108 @@ test.describe('Carrier desk keeps the same chat rules', () => {
     await expect(page.getByTestId('assistant-message')).toHaveCount(1); // the new chat's greeting only
     await expect(page.getByTestId('assistant-panel')).not.toContainText(trip.number);
     await expect(page.getByTestId('assistant-action-card')).toHaveCount(0);
+  });
+});
+
+// ---------- the same fixes through today's short booking ----------
+
+const toCard = async (page: Page) => {
+  await chat.startBooking(page, USERS.shipperHead);
+  await chat.bookToCard(page, { pickup: LANE_A.pickup, drop: LANE_A.drop, material: 'Wheat atta', weight: '14 tonnes' });
+};
+
+test.describe('F1: past trips of a route', () => {
+  test('the same shipment typed with other capitals or spaces is offered once', async ({ page, request }) => {
+    const anita = await asUser(request, USERS.shipperHead);
+    const r = await refs(anita);
+    for (const name of ['steel', 'Steel', '  STEEL ']) await book(anita, r, { materials: [{ name, packageQty: 5, packageUnit: 'Cartons' }], weightTonnes: 5 });
+    const q = new URLSearchParams({ pickup: LANE_A.pickup, drop: LANE_A.drop });
+    const { recent } = (await (await anita.get(`/assistant/guide/route-templates?${q}`)).json()) as { recent: { values: { material: string; weight: number | string } }[] };
+    expect(recent.filter((x) => x.values.material.trim().toLowerCase() === 'steel')).toHaveLength(1);
+    expect(recent.length).toBeLessThanOrEqual(3);
+    await chat.startBooking(page, USERS.shipperHead);
+    await chat.choose(page, LANE_A.pickup);
+    await chat.choose(page, LANE_A.drop);
+    await chat.asked(page, 'Your past trips on this route:');
+    await expect(await chat.offered(page, /^\s*steel\s*·/i)).toHaveCount(1);
+  });
+});
+
+test.describe('F4: a tall card is shown from its start', () => {
+  test.use({ viewport: { width: 1280, height: 480 } });
+  test('the booking card is taller than the view: its first line stays in view', async ({ page }) => {
+    await toCard(page);
+    const reply = chat.lastReply(page);
+    await expect(reply).toHaveAttribute('data-status', 'done');
+    const body = (await page.getByTestId('assistant-body').boundingBox())!;
+    expect((await reply.boundingBox())!.height).toBeGreaterThan(body.height - 24);
+    await expect.poll(async () => (await reply.boundingBox())!.y - body.y).toBeGreaterThanOrEqual(-2);
+    await expect.poll(async () => (await reply.boundingBox())!.y - body.y).toBeLessThan(40);
+  });
+});
+
+test.describe('F7: no past dates or times', () => {
+  test('the pickup input starts today (India), reaches 60 days, and a past time or day is refused', async ({ page }) => {
+    await chat.startBooking(page, USERS.shipperHead);
+    await chat.choose(page, LANE_A.pickup);
+    await chat.choose(page, LANE_A.drop);
+    await chat.say(page, 'Wheat atta');
+    await chat.say(page, '14 tonnes');
+    const today = IST().toISOString().slice(0, 10);
+    const last = new Date(IST().getTime() + 60 * 86400_000).toISOString().slice(0, 10);
+    const yesterday = new Date(IST().getTime() - 86400_000).toISOString().slice(0, 10);
+    const picker = chat.lastReply(page).getByTestId('assistant-picker');
+    await expect(picker).toHaveAttribute('min', new RegExp(`^${today}`));
+    await expect(picker).toHaveAttribute('max', new RegExp(`^${last}`));
+    await picker.fill(`${yesterday}T09:00`);
+    await chat.lastReply(page).getByTestId('assistant-picker-ok').click();
+    await expect(page.getByTestId('assistant-action-card')).toHaveCount(0);
+    // Refused by the input itself or by the chat; a good day then goes through.
+    await chat.lastReply(page).getByTestId('assistant-picker').fill(`${new Date(IST().getTime() + 86400_000).toISOString().slice(0, 10)}T09:00`);
+    await chat.lastReply(page).getByTestId('assistant-picker-ok').click();
+    await expect(chat.summary(page)).toHaveAttribute('data-status', 'PENDING');
+    // The same rule on the card.
+    const when = chat.summary(page).locator('[data-testid="summary-edit"][data-key="pickupDate"]').first();
+    await when.click();
+    const input = chat.summary(page).getByTestId('summary-editor').locator('input[type="datetime-local"]');
+    await expect(input).toHaveAttribute('min', `${today}T00:00`);
+    await expect(input).toHaveAttribute('max', `${last}T23:59`);
+    await input.fill(`${yesterday}T09:00`);
+    await chat.summary(page).getByTestId('summary-save').click();
+    await expect(chat.summary(page).getByTestId('summary-error')).toBeVisible();
+    await expect(chat.summary(page).getByTestId('summary-editor')).toBeVisible();
+    // Midnight today has already passed in India.
+    await input.fill(`${today}T00:00`);
+    await chat.summary(page).getByTestId('summary-save').click();
+    await expect(chat.summary(page).getByTestId('summary-error')).toBeVisible();
+    await expect(chat.summary(page).getByTestId('summary-editor')).toBeVisible();
+  });
+});
+
+test.describe('F5 and F8: the card, what comes next, and reopened chats', () => {
+  test('a changed booking leaves one live card; next options follow each state; a reopened chat still works', async ({ page }) => {
+    await toCard(page);
+    const card = chat.summary(page);
+    await expect(card.getByTestId('assistant-action-edit')).toBeVisible();
+    await expect(page.getByTestId('assistant-menu')).toBeVisible();
+    await expect(chat.lastReply(page).getByText('Change details')).toHaveCount(0);
+    await chat.changeLine(page, 'weight', (e) => e.getByLabel('Weight', { exact: true }).fill('15'));
+    await expect(chat.line(page, 'Weight')).toContainText('15 t');
+    await expect(page.getByTestId('assistant-action-confirm')).toHaveCount(1);
+
+    await chat.confirmBooking(page);
+    for (const name of ['Book another shipment', 'Track a shipment']) await expect(page.getByTestId('assistant-chip').filter({ hasText: name }).last()).toBeVisible();
+    await expect(chat.lastReply(page).getByText('Edit details')).toHaveCount(0);
+
+    await page.getByTestId('assistant-new-chat').click();
+    await page.getByTestId('assistant-history-toggle').click();
+    await page.getByTestId('assistant-conversation').first().click();
+    const reopened = page.getByTestId('assistant-action-card').last();
+    await expect(reopened).toHaveAttribute('data-status', 'CONFIRMED');
+    await expect(reopened.getByTestId('assistant-action-result-link').first()).toHaveAttribute('href', /\/shipments\/[a-z0-9]+$/);
+    await expect(page.getByTestId('assistant-trip-link').last()).toHaveAttribute('href', /\/shipments\/[a-z0-9]+$/);
+    const again = page.getByTestId('assistant-message').filter({ has: reopened }).getByTestId('assistant-chip').filter({ hasText: 'Book another shipment' });
+    await again.click();
+    await chat.asked(page, 'Pickup from?');
   });
 });

@@ -3,6 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError, tokenStore } from '@/lib/api';
 import { loginBody } from '@/utils/auth.utils';
+import { LOADS_URL_KEY } from '@/utils/carrier.utils';
+import { SHIPMENTS_LIST_KEY } from '@/utils/list-return.utils';
 import type { SessionUser } from '@/types/auth.types';
 
 type Status = 'loading' | 'signed-in' | 'signed-out';
@@ -57,6 +59,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       /* the session is dropped locally either way */
     }
     tokenStore.clear();
+    // The remembered lists hold search text; the next person on this tab must not see it.
+    try {
+      sessionStorage.removeItem(SHIPMENTS_LIST_KEY);
+      sessionStorage.removeItem(LOADS_URL_KEY);
+    } catch {
+      /* no storage, nothing kept */
+    }
     setUser(null);
     setStatus('signed-out');
   }, []);
