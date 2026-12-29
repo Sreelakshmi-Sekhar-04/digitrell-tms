@@ -1,4 +1,4 @@
-/* Fonts are self-hosted by next/font (see app/layout.tsx): no runtime call to Google. */
+/* Fonts are stored in the app (see fonts.css): no call to Google. */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
