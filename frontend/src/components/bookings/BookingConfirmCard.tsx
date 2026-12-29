@@ -49,7 +49,7 @@ function WhoItGoesTo({ preview, ticked }: { preview: BookingPreview; ticked: boo
               </li>
             ))}
           </ul>
-          {ticked && <span className="block text-sm text-ink-muted">Ticked for you: the only carrier on contract that can take this load.</span>}
+          {ticked && <span className="block text-sm text-ink-muted">Chosen for you: the only carrier on contract that can take this load.</span>}
         </dd>
       </>
     );

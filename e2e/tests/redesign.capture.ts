@@ -67,6 +67,8 @@ test('shipper screens', async ({ page }) => {
   await page.getByTestId('assistant-open').click();
   await page.waitForTimeout(800);
   await shot(page, 's30-assistant');
+  await page.getByRole('radio', { name: 'By shipment' }).or(page.getByRole('button', { name: 'By shipment' })).or(page.getByRole('tab', { name: 'By shipment' })).first().click();
+  await shot(page, 's31-assistant-shipments');
   await page.getByRole('button', { name: 'Close assistant' }).click();
   await page.setViewportSize(PHONE);
   for (const [n, u] of [['home', '/'], ['shipments', '/shipments?days=all'], ['approvals', '/approvals'], ['new-booking', '/shipments/new'], ['masters', '/masters'], ['reports', '/reports']] as const) await shot(page, `p-s-${n}`, u);
@@ -99,6 +101,7 @@ test('carrier screens', async ({ page, request }) => {
   await shot(page, 'c05-availability', '/carrier/fleet/availability');
   await shot(page, 'c06-policies', '/carrier/policies', true);
   await shot(page, 'c07-reports', '/carrier/reports');
+  await shot(page, 'c08-activity', '/carrier/reports/activity');
   for (const [n, t] of [['offer', offer], ['won', won], ['assigned', assigned], ['ready', ready], ['road', road], ['delivered', delivered]] as const)
     await shot(page, `c10-detail-${n}`, `/carrier/shipments/${t.id}`, true);
   await page.setViewportSize(PHONE);
@@ -127,4 +130,20 @@ test('carrier screens', async ({ page, request }) => {
   await shot(page, 'd1-trips', undefined, true);
   await shot(page, 'd2-trip', `/driver/trips/${trip.id}`, true);
   for (const n of ['earnings', 'expenses', 'leave', 'profile']) await shot(page, `d3-${n}`, `/driver/${n}`, true);
+});
+
+test('staff console', async ({ page }) => {
+  test.setTimeout(200_000);
+  await shot(page, 'x00-admin-login', '/admin/login');
+  await page.getByRole('textbox', { name: 'DigitRell email' }).fill('admin@digitrell.test');
+  await page.getByRole('textbox', { name: 'Password', exact: true }).fill('Platform@1234');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByTestId('admin-staff-name')).toBeVisible();
+  for (const n of ['accounts', 'accounts/new', 'people', 'masters', 'audit', 'health', 'staff']) await shot(page, `x01-admin-${n.replace('/', '-')}`, `/admin/${n}`);
+  await page.goto('/admin/accounts');
+  await page.getByTestId('account-row').first().getByRole('link').first().click();
+  await expect(page).toHaveURL(/\/admin\/accounts\/(?!new)/);
+  await shot(page, 'x02-admin-account');
+  await page.setViewportSize(PHONE);
+  await shot(page, 'p-x-accounts', '/admin/accounts');
 });

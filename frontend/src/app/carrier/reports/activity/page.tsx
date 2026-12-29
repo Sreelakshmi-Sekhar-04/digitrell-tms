@@ -30,7 +30,7 @@ interface Res {
   note: string | null;
 }
 
-const sel = 'min-h-[40px] rounded-btn border border-line-strong bg-white px-3 text-sm';
+const sel = 'min-h-[36px] touch:min-h-[44px] rounded-btn border border-line-strong bg-surface px-3 text-sm';
 
 export default function CarrierActivityPage() {
   const toast = useToast();
@@ -51,7 +51,7 @@ export default function CarrierActivityPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <nav aria-label="Breadcrumb" className="text-[13px]">
+      <nav aria-label="Breadcrumb" className="text-sm">
         <Link href="/carrier/reports" className="font-semibold text-brand-dark hover:underline">
           ← Reports
         </Link>
@@ -102,7 +102,7 @@ export default function CarrierActivityPage() {
           </select>
         </div>
         {res.data?.note && (
-          <p role="status" className="border-b border-line px-4 py-2 text-[13px] text-tone-action">
+          <p role="status" className="border-b border-line px-4 py-2 text-sm text-tone-action">
             {res.data.note}
           </p>
         )}
@@ -152,7 +152,7 @@ export default function CarrierActivityPage() {
                 </tr>
               ))}
             </DataTable>
-            <div className="flex items-center justify-between px-4 py-3 text-[13px] text-ink-muted">
+            <div className="flex items-center justify-between px-4 py-3 text-sm text-ink-muted">
               <span>
                 {res.data.total} entr{res.data.total === 1 ? 'y' : 'ies'}
                 {pages > 1 ? ` · page ${page} of ${pages}` : ''}

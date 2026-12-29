@@ -19,7 +19,7 @@ export function InviteLink({ invite, who }: { invite: InviteResult; who: string 
         Development only: send this one-time link to {who}. It works once and expires in 7 days.
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <code data-testid="invite-link" className="min-w-0 flex-1 break-all rounded-md bg-white px-2 py-1.5 text-xs">
+        <code data-testid="invite-link" className="min-w-0 flex-1 break-all rounded-md bg-surface px-2 py-1.5 text-xs">
           {invite.inviteUrl}
         </code>
         <Button

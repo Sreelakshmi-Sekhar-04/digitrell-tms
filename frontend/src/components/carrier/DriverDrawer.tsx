@@ -135,7 +135,7 @@ export function DriverDrawer({
         onSubmit={(e) => e.preventDefault()}
         closeLabel="Done"
       >
-        <div className="rounded-xl bg-brand-soft p-3.5 text-sm" data-testid="driver-added">
+        <div className="rounded-card bg-brand-soft p-3.5 text-sm" data-testid="driver-added">
           {appLogin.invitePath !== null ? (
             <>
               <strong>Driver app sign-in</strong>
@@ -167,7 +167,7 @@ export function DriverDrawer({
         closeLabel="Done"
       >
         <FormError message={d.formError} />
-        <div className="rounded-xl bg-tone-action-bg p-3.5 text-sm text-[#6B2E08]" data-testid="driver-app-changed">
+        <div className="rounded-card bg-tone-action-bg p-3.5 text-sm text-tone-action-ink" data-testid="driver-app-changed">
           {notice.linkStopped && (
             <p role="status">
               <strong>The old app link no longer works.</strong>{' '}
@@ -456,7 +456,7 @@ function InviteLink({ url, intro, phone }: { url: string; intro: string; phone: 
   const toast = useToast();
   return (
     <div className="mt-2.5 flex flex-col gap-2.5">
-      <p className="text-[13px] text-ink-muted">
+      <p className="text-sm text-ink-muted">
         {intro}It works once and expires in 7 days. The driver signs in with {prettyPhone(phone)}.
       </p>
       <TextField

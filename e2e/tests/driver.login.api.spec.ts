@@ -1,10 +1,10 @@
-import { execSync, spawn } from 'child_process';
+import { execFileSync, spawn } from 'child_process';
 import path from 'path';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { API_URL, testDatabaseUrl } from '../test-env';
 import { USERS, asUser } from './helpers';
 import { awardedTrip, refs, setPolicy, shipperHead } from './trips.helpers';
-import { deliveryCode, freshFleet } from './lr.helpers';
+import { deliveryCode, freshFleet, recordEwayBill } from './lr.helpers';
 
 type N = { kind: string; tripId: string | null; title: string; body?: string | null };
 const rnd = (n: number) => String(Math.floor(Math.random() * 10 ** n)).padStart(n, '0');
@@ -14,7 +14,7 @@ const notices = async (c: { get(p: string): Promise<{ json(): Promise<any> }> },
   ((await (await c.get('/notifications')).json()).notifications as N[]).filter((n) => n.tripId === tripId);
 /** Runs a few lines against the test database with the Prisma client (the audit log has no API a carrier can read). */
 const db = (code: string) =>
-  execSync(`node -e "const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{${code}})().finally(()=>p.$disconnect())"`, {
+  execFileSync(process.execPath, ['-e', `const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{${code}})().finally(()=>p.$disconnect())`], {
     cwd: path.join(__dirname, '..', '..', 'backend'),
     env: { ...process.env, DATABASE_URL: testDatabaseUrl() },
     stdio: 'pipe',
@@ -331,8 +331,9 @@ test.describe('Driver logins (API)', () => {
     expect((await d.post(`${base}/events`, { type: 'REACHED_PICKUP' })).status()).toBe(409);
     expect((await vijay.post(`/carrier/loads/${trip.id}/lr`, { ewayBill: '123456789012' })).status()).toBe(200);
     expect(kinds(await notices(d, trip.id))).toContain('LR_ISSUED');
+    const ewb = await recordEwayBill(request, trip.id);
     const ready = (await (await d.get(base)).json()).trip;
-    expect(ready).toMatchObject({ ewayBillNumber: '123456789012', allowed: { reachedPickup: true, loaded: false } });
+    expect(ready).toMatchObject({ ewayBillNumber: ewb, allowed: { reachedPickup: true, loaded: false } });
     expect(ready.lrNumber).toBeTruthy();
 
     expect((await d.post(`${base}/events`, { type: 'LOADED', eta: eta() })).status()).toBe(409); // pickup first

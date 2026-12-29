@@ -95,7 +95,7 @@ export function DriverPopup() {
         {unread > 0 && (
           <>
             <span aria-hidden="true" className="absolute inset-0 -z-10 rounded-full bg-brand/40 motion-safe:animate-ping" />
-            <span data-testid="assistant-unread" className="absolute -right-1 -top-1 min-w-[22px] rounded-full border-2 border-white bg-tone-danger px-1 text-center text-[12px] font-bold leading-[18px] text-white">
+            <span data-testid="assistant-unread" className="absolute -right-1 -top-1 min-w-[22px] rounded-full border-2 border-white bg-tone-danger px-1 text-center text-xs font-bold leading-[18px] text-white">
               {unread > 9 ? '9+' : unread}
             </span>
           </>

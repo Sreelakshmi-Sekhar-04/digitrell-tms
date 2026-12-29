@@ -82,18 +82,18 @@ test.describe('Carrier redesign', () => {
     expect(await numbers()).toEqual([...sorted].reverse());
   });
 
-  test('an ETA quick pick fills the field and the trip starts with it', async ({ page, request }) => {
+  test('an ETA quick pick fills the field of a location update', async ({ page, request }) => {
     const anita = await shipperHead(request);
     const trip = await readyTrip(request, anita, await refs(anita));
     const divya = await asUser(request, USERS.carrierTraffic);
     expect((await divya.post(`/carrier/loads/${trip.id}/events`, { type: 'REACHED_PICKUP' })).status()).toBe(200);
     await loginUi(page, USERS.carrierTraffic, `/carrier/shipments/${trip.id}`);
-    const eta = page.getByLabel(/^Expected arrival at drop/);
-    await expect(eta).toHaveValue('');
-    await page.getByRole('group', { name: 'Quick arrival times' }).getByRole('button', { name: 'Tomorrow 09:00' }).click();
-    await expect(eta).toHaveValue(/T09:00$/);
     await page.getByRole('button', { name: 'Loaded: start trip' }).click();
     await expect(page.getByRole('heading', { name: 'On the road' })).toBeVisible({ timeout: 60_000 });
+    const eta = page.getByLabel(/^New ETA at drop/);
+    await expect(eta).toHaveValue('');
+    await page.getByRole('group', { name: 'Quick ETA' }).getByRole('button', { name: 'Tomorrow 09:00' }).click();
+    await expect(eta).toHaveValue(/T09:00$/);
   });
 
   test('on a phone the cards show number, lane, status and action without sideways scroll', async ({ page, request }) => {
@@ -124,12 +124,6 @@ test.describe('Carrier redesign', () => {
     // Close has the focus, so a stray Enter records nothing.
     await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
     await dialog.getByRole('button', { name: 'Reached pickup' }).click();
-    // Loading still needs its arrival time: the server refuses it empty.
-    await dialog.getByRole('button', { name: 'Loaded: start trip' }).click();
-    await expect(dialog.getByRole('alert').first()).toBeVisible();
-    expect((await stepOf(request, trip.id)).panel).toBe('ready');
-    await dialog.getByRole('button', { name: 'Tomorrow 09:00' }).click();
-    // The refused try is the one expected console error.
     await dialog.getByRole('button', { name: 'Loaded: start trip' }).click();
     await expect(dialog).toHaveCount(0);
     expect((await stepOf(request, trip.id)).panel).toBe('transit');

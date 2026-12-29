@@ -110,7 +110,7 @@ export function AccountsList() {
             </thead>
             <tbody>
               {rows.map((c) => (
-                <tr key={c.id} className="border-b border-line last:border-0 hover:bg-[#F6F8F7]" data-testid="account-row">
+                <tr key={c.id} className="border-b border-line last:border-0 hover:bg-subtle" data-testid="account-row">
                   <td className="px-4 py-3">
                     <Link href={`/admin/accounts/${c.id}`} className="font-semibold text-brand-dark hover:underline">
                       {c.name}

@@ -18,7 +18,7 @@ test.describe('Trip execution on the trip page', () => {
     await expect(page.locator('[aria-current="step"]')).toContainText('Truck and documents');
     const docs = page.getByRole('heading', { name: 'Documents' }).locator('..');
     await expect(docs).toContainText(/E-way bill \d+/);
-    await expect(docs.getByText(/^Valid to /)).toBeVisible();
+    await expect(docs.getByText(/^Valid till \d{1,2} \w{3}/)).toBeVisible();
     await expect(docs.getByText('Issued')).toBeVisible();
 
     await integration.event(request, trip.number, 'LOADED', { eta: new Date(Date.now() + 86400_000).toISOString() });
@@ -33,7 +33,12 @@ test.describe('Trip execution on the trip page', () => {
     const anita = await asUser(request, USERS.shipperHead);
     const r = await refs(anita);
     await setPolicy(anita);
-    const trip = await deliveredTrip(request, anita, r, 2);
+    // 10 packages booked: 8 arrive good and 2 damaged.
+    const trip = await awardedTrip(request, anita, r);
+    await integration.truck(request, trip.number);
+    await integration.event(request, trip.number, 'REACHED_PICKUP');
+    await integration.event(request, trip.number, 'LOADED', { eta: new Date(Date.now() + 86400_000).toISOString() });
+    expect((await integration.delivered(request, trip.number, 8, 2)).status()).toBe(200);
     await integration.pod(request, trip.number, { remarks: '2 ctn damaged' });
     await loginUi(page, USERS.shipperHead, `/shipments/${trip.id}`);
     await expect(page.getByRole('heading', { name: 'Delivered · POD needs a look' })).toBeVisible();

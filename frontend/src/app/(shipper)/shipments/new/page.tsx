@@ -309,7 +309,7 @@ export default function NewBookingPage() {
       setErrors((e) => ({ ...e, carrierIds: '' }));
     } else if (autoStale) {
       setForm((f) => ({ ...f, carrierIds: [], autoCarrierId: '' }));
-      setNotes((n) => ({ ...n, carriers: 'More than one carrier can take this load now, so none is ticked for you. Tick who to offer it to.' }));
+      setNotes((n) => ({ ...n, carriers: 'More than one carrier can take this load now, so none is chosen for you. Choose who to offer it to.' }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tickOnly, autoStale]);

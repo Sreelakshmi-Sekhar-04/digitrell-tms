@@ -183,7 +183,7 @@ test.describe('Shipper redesign', () => {
     await expect(field(page, 'Pickup')).toHaveValue('');
   });
 
-  test('the only contracted carrier is ticked with the reason; several are never ticked', async ({ page, request }) => {
+  test('the only contracted carrier is chosen with the reason; one of several never is', async ({ page, request }) => {
     const anita = await shipperHead(request);
     const one = await ownLane(anita, 1);
     const places = (await (await anita.get('/addresses')).json()).addresses as { id: string; name: string; city: string }[];
@@ -193,17 +193,14 @@ test.describe('Shipper redesign', () => {
     await chooseMethod(page, 'Contract');
     await chooseRoute(page, label(one.booking.pickupAddressId), label(one.booking.dropAddressId));
     await pickTruck(page, '19ft');
-    const box = page.getByTestId('finalize-carrier').getByRole('checkbox');
+    const box = page.getByTestId('finalize-carrier').getByRole('radio');
     await expect(box).toHaveCount(1);
     await expect(box).toBeChecked();
     await expect(page.getByTestId('auto-ticked')).toContainText('the only carrier on contract');
-    await box.uncheck(); // and it stays unticked
-    await expect(page.getByTestId('auto-ticked')).toHaveCount(0);
-    await expect(box).not.toBeChecked();
 
     await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
     await pickTruck(page, '32ft MXL');
     await expect(page.getByTestId('finalize-carrier').nth(1)).toBeVisible();
-    await expect(page.getByTestId('finalize-carrier').getByRole('checkbox', { checked: true })).toHaveCount(0);
+    await expect(page.getByTestId('finalize-carrier').getByRole('radio', { checked: true })).toHaveCount(0);
   });
 });

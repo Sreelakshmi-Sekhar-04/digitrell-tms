@@ -217,7 +217,7 @@ export function DriverChat({ open, focusKey, onNavigate, onUnread, onRestore }: 
         )}
       </div>
       {openKey && (
-        <div className="shrink-0 border-t border-line bg-white px-2.5 py-2">
+        <div className="shrink-0 border-t border-line bg-surface px-2.5 py-2">
           <Composer
             key={openKey}
             placeholder='Type an update, e.g. "reached pickup"'

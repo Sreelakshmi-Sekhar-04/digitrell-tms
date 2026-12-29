@@ -11,6 +11,7 @@ test.describe('Carrier quote form on a phone (390 × 844)', () => {
       await loginUi(page, USERS.carrierTraffic, `/carrier/shipments/${trip.id}`);
       await page.getByLabel(/^Your rate/).fill('18000');
       await page.getByLabel(/^Truck type offered/).selectOption('32ft SXL');
+      await page.getByRole('button', { name: 'More terms (optional)' }).click();
       await page.getByLabel(/^Transit days/).fill('2');
       await page.getByLabel(/^Note to the shipper/).fill('Truck ready tomorrow morning');
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);

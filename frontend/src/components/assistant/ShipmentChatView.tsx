@@ -13,7 +13,7 @@ export function ShipmentChatHeader({ group, onBack, onDocs }: { group: MessageGr
   const { general, meta } = group;
   const status = meta.status ? TRIP_STATUS_UI[meta.status] : null;
   return (
-    <div data-testid="assistant-chat-header" className="flex min-h-[44px] shrink-0 items-center gap-1.5 border-b border-line bg-white px-1.5 py-1">
+    <div data-testid="assistant-chat-header" className="flex min-h-[44px] shrink-0 items-center gap-1.5 border-b border-line bg-surface px-1.5 py-1">
       <button
         type="button"
         onClick={onBack}
@@ -26,7 +26,7 @@ export function ShipmentChatHeader({ group, onBack, onDocs }: { group: MessageGr
         </svg>
       </button>
       <div className="min-w-0 flex-1">
-        <h3 className="truncate text-[13px] leading-snug text-ink">
+        <h3 className="truncate text-sm leading-snug text-ink">
           <span className="font-bold">{chatTitle(group)}</span>
           {meta.route && <span className="font-normal text-ink-soft"> · {meta.route}</span>}
         </h3>

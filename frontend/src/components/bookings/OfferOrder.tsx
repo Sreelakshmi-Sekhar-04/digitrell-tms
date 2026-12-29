@@ -20,7 +20,7 @@ const WINDOWS = ['2', '4', '8', '12', '24', '48'];
 
 /** A ticked contract that has no rate for the chosen truck type, route and day: the booking cannot go ahead with it. */
 export function noRateMessage(name: string, truckType: string) {
-  return `${name} has no contract rate for ${truckType} on this route and date. Untick it, or choose another truck type.`;
+  return `${name} has no contract rate for ${truckType} on this route and date. Choose another truck type.`;
 }
 
 const PERIOD_WORD: Record<string, string> = { DAILY: 'today', WEEKLY: 'this week', MONTHLY: 'this month' };
@@ -30,8 +30,8 @@ const unitWord = (unit: string, n: number) =>
 /** A ticked contract carrier whose capacity commitment for the period is used up: it is not offered. */
 export function capacityFullMessage(name: string, c: CarrierCapacity) {
   if (c.source === 'TOTAL')
-    return `${name} has used its monthly shipment limit (${c.allocated} of ${c.committed} shipments). Untick it, or choose another carrier.`;
-  return `${name} has used its capacity commitment for ${PERIOD_WORD[c.period] ?? 'this period'} (${c.allocated} of ${c.committed} ${unitWord(c.unit, c.committed)}). Untick it, or choose another carrier.`;
+    return `${name} has used its monthly shipment limit (${c.allocated} of ${c.committed} shipments). Choose another carrier.`;
+  return `${name} has used its capacity commitment for ${PERIOD_WORD[c.period] ?? 'this period'} (${c.allocated} of ${c.committed} ${unitWord(c.unit, c.committed)}). Choose another carrier.`;
 }
 
 /** "3 of 5 trucks left this week" for a contract carrier with a commitment. */
@@ -182,7 +182,7 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
     <fieldset className="rounded-card bg-brand-soft px-4 py-3.5 text-sm">
       <legend className="sr-only">Carriers on contract for this route</legend>
       <p className="mb-2 text-sm font-semibold text-ink-soft">
-        Tick the carriers to offer this shipment to, at their contract rate for {route} on this date
+        Choose the carrier to offer this shipment to, at its contract rate for {route} on this date
       </p>
       {carriers.length === 0 && info?.noCapacity && (
         <p role="status" data-testid="no-capacity" className="mb-2 text-sm text-ink-muted">
@@ -273,7 +273,7 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
                   )}
                   {ticked && form.autoCarrierId === id && carriers.length === 1 && (
                     <span data-testid="auto-ticked" className="text-xs text-ink-muted">
-                      Ticked for you: the only carrier on contract that can take this load. Untick to leave it out.
+                      Chosen for you: the only carrier on contract that can take this load.
                     </span>
                   )}
                   {c?.history && c.history.warnings.length > 0 && (

@@ -33,8 +33,8 @@ export default function StaffInvitePage() {
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-10">
-      <section className="w-full max-w-[420px] rounded-card border border-line bg-white p-6 sm:p-7">
-        <h1 className="text-[22px] font-bold">Join DigitRell admin</h1>
+      <section className="w-full max-w-[420px] rounded-card border border-line bg-surface p-6 sm:p-7">
+        <h1 className="text-xl font-semibold">Join DigitRell admin</h1>
         {done ? (
           <div className="mt-4 flex flex-col gap-3">
             <p className="text-sm">Your password is set. You can sign in now.</p>
