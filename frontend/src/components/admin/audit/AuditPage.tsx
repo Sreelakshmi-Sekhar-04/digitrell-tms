@@ -76,7 +76,7 @@ export function AuditPage() {
         {!data && !error && <Skeleton lines={5} />}
         {data && data.entries.length === 0 && <EmptyState title="Nothing matches">Try a wider date range or fewer filters.</EmptyState>}
         {data && data.entries.length > 0 && (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="group" aria-label="Audit entries">
             <table className="w-full min-w-[760px] text-left text-sm" data-testid="audit-table">
               <thead className="border-b border-line text-xs text-ink-muted">
                 <tr>

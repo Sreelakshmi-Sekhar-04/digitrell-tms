@@ -20,11 +20,11 @@ const notKnown = <span className="text-ink-muted">Not known</span>;
 
 function Kpi({ label, value, note, warn }: { label: string; value: string; note: string; warn?: boolean }) {
   return (
-    <div role="group" className="bg-surface p-4" data-testid="report-kpi" aria-label={label}>
+    <section className="bg-surface p-4" data-testid="report-kpi" aria-label={label}>
       <div className="text-sm text-ink-muted">{label}</div>
       <div className="tabular mt-1.5 text-2xl font-semibold">{value}</div>
       <div className={`mt-1 text-xs ${warn ? 'text-tone-action' : 'text-ink-muted'}`}>{note}</div>
-    </div>
+    </section>
   );
 }
 
