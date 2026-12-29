@@ -15,7 +15,7 @@ export const dayLabel = (iso: string) => {
 export function NoFreeDays({ message, days, onPick }: { message: string; days: string[]; onPick: (day: string) => void }) {
   const head = message.split(' Free on:')[0]!;
   return (
-    <div role="alert" data-testid="no-free-carrier" className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm text-[#7A1616]">
+    <div role="alert" data-testid="no-free-carrier" className="rounded-card border border-tone-danger-line bg-tone-danger-bg px-4 py-3 text-sm text-tone-danger-ink">
       <strong>{head}</strong>
       {days.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-2">

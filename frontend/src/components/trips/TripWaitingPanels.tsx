@@ -6,7 +6,7 @@ import type { TripDetail } from '@/types/trip.types';
 export function AwardedPanel({ trip }: { trip: TripDetail }) {
   const won = trip.quotes.find((q) => q.isWinner);
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <h2 className="text-lg font-semibold">
         {won?.isContract === false || trip.sourcingMode === 'BROADCAST'
           ? `Awarded to ${trip.carrier} at ${rupees(trip.amount)}`
@@ -23,7 +23,7 @@ export function AwardedPanel({ trip }: { trip: TripDetail }) {
 
 export function WaitingForLr({ trip }: { trip: TripDetail }) {
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <h2 className="text-lg font-semibold">Truck assigned · carrier to issue the LR</h2>
       <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
         {trip.carrier} has assigned {trip.truck?.number ?? 'a truck'}

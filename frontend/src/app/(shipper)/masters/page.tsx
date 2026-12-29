@@ -38,7 +38,7 @@ function MastersInner() {
   const bulk = canAdd ? MASTER_BULK[tab] : undefined;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Master data"
         subtitle={
@@ -59,7 +59,7 @@ function MastersInner() {
           ) : undefined
         }
       />
-      <Card className="overflow-hidden">
+      <Card>
         <Tabs label="Master data" tabs={MASTER_TABS} value={tab} onChange={go} />
         <div key={reload} role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
           {tab === 'carriers' && (

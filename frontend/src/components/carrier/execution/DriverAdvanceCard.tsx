@@ -1,12 +1,12 @@
 'use client';
 
+import { Banner } from '@/components/ui/Banner';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
 import { formErrors, useApi } from '@/hooks/useApi';
 import { dateTimeIST } from '@/utils/date.utils';
 import { rupees } from '@/utils/format.utils';
-import { ERR_BOX } from '@/constants/carrier.constants';
 import type { AdvanceMode, AdvancePurpose, AdvanceRow, TripMoney } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
 import { Card, Skeleton } from '@/components/ui/Card';
@@ -34,8 +34,8 @@ const STATUS_UI: Record<string, { label: string; tone: Tone }> = {
 function Stat({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
     <div className="min-w-0">
-      <div className="text-[12px] font-semibold text-ink-muted">{label}</div>
-      <div className={`break-words ${strong ? 'text-[19px] font-bold' : 'text-[15px] font-semibold'}`}>{value}</div>
+      <div className="text-xs font-semibold text-ink-muted">{label}</div>
+      <div className={`break-words ${strong ? 'text-lg font-semibold' : 'text-base font-semibold'}`}>{value}</div>
     </div>
   );
 }
@@ -84,11 +84,11 @@ function RowAction({ a, onDone }: { a: AdvanceRow; onDone: () => void }) {
       </Button>
     );
   return (
-    <form onSubmit={submit} noValidate className="mt-2 flex w-full flex-col gap-3 rounded-xl bg-canvas p-3">
+    <form onSubmit={submit} noValidate className="mt-2 flex w-full flex-col gap-3 rounded-card bg-canvas p-3">
       {error && !Object.keys(errors).length && (
-        <p role="alert" className={ERR_BOX}>
-          {error}
-        </p>
+        <Banner tone="danger" className="mb-3">
+{error}
+</Banner>
       )}
       <TextField
         label={reversing ? 'Why are you reversing it' : 'Why are you cancelling it'}
@@ -138,27 +138,27 @@ function AdvanceItem({ a, reversed, onDone }: { a: AdvanceRow; reversed: boolean
     <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3" data-testid="advance-row">
       <div className="min-w-0 flex-1 basis-56">
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`text-[15px] font-semibold ${isReversal ? 'text-tone-danger' : ''}`}>
+          <span className={`text-base font-semibold ${isReversal ? 'text-tone-danger' : ''}`}>
             {isReversal ? '−' : ''}
             {rupees(a.amount)}
           </span>
           {isReversal ? <Chip tone="billing">Reversal</Chip> : <Chip tone={ui.tone}>{ui.label}</Chip>}
           {reversed && <Chip tone="neutral">Reversed</Chip>}
         </div>
-        <div className="mt-1 break-words text-[13px] text-ink-muted">
+        <div className="mt-1 break-words text-sm text-ink-muted">
           {PURPOSE_LABEL[a.purpose] ?? a.purpose} · {a.mode === 'UPI' ? `UPI${a.upiIdUsed ? ` to ${a.upiIdUsed}` : ''}` : 'Cash'}
           {a.reference ? ` · Ref ${a.reference}` : ''}
         </div>
-        <div className="break-words text-[13px] text-ink-muted">
+        <div className="break-words text-sm text-ink-muted">
           {a.createdBy ? `By ${a.createdBy}` : ''}
           {a.approvedBy ? ` · Approved by ${a.approvedBy}` : ''} · {dateTimeIST(a.paidAt ?? a.createdAt)}
         </div>
-        {a.note && <div className="break-words text-[13px] text-ink-soft">{a.note}</div>}
+        {a.note && <div className="break-words text-sm text-ink-soft">{a.note}</div>}
         {a.status === 'REJECTED' && a.rejectReason && (
-          <div className="break-words text-[13px] text-tone-danger">Rejected: {a.rejectReason}</div>
+          <div className="break-words text-sm text-tone-danger">Rejected: {a.rejectReason}</div>
         )}
         {a.status === 'CANCELLED' && a.cancelReason && (
-          <div className="break-words text-[13px] text-ink-muted">Cancelled: {a.cancelReason}</div>
+          <div className="break-words text-sm text-ink-muted">Cancelled: {a.cancelReason}</div>
         )}
       </div>
       <RowAction a={a} onDone={onDone} />
@@ -183,8 +183,8 @@ export function DriverAdvanceCard({ tripId }: { tripId: string }) {
   if (res.loading && !res.data) return <Skeleton lines={4} />;
   if (res.error || !res.data)
     return (
-      <Card className="p-5">
-        <h2 className="text-[17px] font-semibold">Trip money</h2>
+      <Card className="p-4">
+        <h2 className="text-lg font-semibold">Trip money</h2>
         <p role="alert" className="mt-2 text-sm text-ink-muted">
           {res.error ?? 'Could not load trip money.'}
         </p>
@@ -247,8 +247,8 @@ export function DriverAdvanceCard({ tripId }: { tripId: string }) {
     <Card className="p-4 sm:p-5" data-testid="driver-advance-card">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-[17px] font-semibold">Trip money</h2>
-          <p className="text-[13px] text-ink-muted">Private to your company. The shipper never sees this.</p>
+          <h2 className="text-lg font-semibold">Trip money</h2>
+          <p className="text-sm text-ink-muted">Private to your company. The shipper never sees this.</p>
         </div>
         {m.canGive && !open && <Button onClick={() => setOpen(true)}>Give advance</Button>}
       </div>
@@ -264,20 +264,20 @@ export function DriverAdvanceCard({ tripId }: { tripId: string }) {
         {m.margin != null && <Stat label="Margin (invoice − expenses)" value={rupees(m.margin)} />}
       </div>
 
-      {!m.canGive && m.reasonCannotGive && <p className="mt-3 text-[13px] text-ink-muted">{m.reasonCannotGive}</p>}
+      {!m.canGive && m.reasonCannotGive && <p className="mt-3 text-sm text-ink-muted">{m.reasonCannotGive}</p>}
 
       {open && m.canGive && (
-        <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-4 rounded-xl border border-line-faint p-4">
-          <h3 className="text-[15px] font-semibold">Give advance to {m.driver?.name}</h3>
+        <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-4 rounded-card border border-line-faint p-4">
+          <h3 className="text-base font-semibold">Give advance to {m.driver?.name}</h3>
           {error && !Object.keys(errors).length && (
-            <p role="alert" className={ERR_BOX}>
-              {error}
-            </p>
+            <Banner tone="danger" className="mb-3">
+{error}
+</Banner>
           )}
           {error && Object.keys(errors).length > 0 && errors.amount == null && errors.reference == null && (
-            <p role="alert" className={ERR_BOX}>
-              {error}
-            </p>
+            <Banner tone="danger" className="mb-3">
+{error}
+</Banner>
           )}
           <TextField
             label="Amount (₹)"
@@ -308,12 +308,12 @@ export function DriverAdvanceCard({ tripId }: { tripId: string }) {
             error={errors.mode}
           />
           {chosen === 'UPI' && upiOk ? (
-            <p className="text-[13px] text-ink-soft">
+            <p className="text-sm text-ink-soft">
               Pay to the driver&apos;s verified UPI ID: <span className="break-all font-semibold">{m.driver?.upiId}</span>
             </p>
           ) : (
             !upiOk && (
-              <p className="text-[13px] text-ink-muted">
+              <p className="text-sm text-ink-muted">
                 Driver has no verified UPI — use Cash or{' '}
                 <Link href="/carrier/fleet" className="font-semibold text-brand-dark underline">
                   verify in Fleet
@@ -332,7 +332,7 @@ export function DriverAdvanceCard({ tripId }: { tripId: string }) {
           />
           <TextField label="Note" optional value={note} onChange={(e) => setNote(e.target.value)} error={errors.note} />
           {needsApproval && (
-            <p role="status" className="rounded-xl border border-line-strong bg-tone-action-bg px-4 py-3 text-sm font-semibold text-tone-action">
+            <p role="status" className="rounded-card border border-line-strong bg-tone-action-bg px-4 py-3 text-sm font-semibold text-tone-action">
               Needs approval by Owner/Accounts. Advances on this shipment would pass {rupees(m.approvalAbove)}, so it stays
               &quot;waiting for approval&quot; until they approve it.
             </p>
@@ -354,7 +354,7 @@ export function DriverAdvanceCard({ tripId }: { tripId: string }) {
         </form>
       )}
 
-      <h3 className="mt-5 text-[15px] font-semibold">Advances</h3>
+      <h3 className="mt-5 text-base font-semibold">Advances</h3>
       {m.advances.length === 0 ? (
         <p className="mt-1 text-sm text-ink-muted">No advances on this shipment yet.</p>
       ) : (

@@ -1,5 +1,6 @@
 'use client';
 
+import { Banner } from '@/components/ui/Banner';
 import { useEffect, useState, type FormEvent } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
@@ -14,7 +15,8 @@ import { Drawer } from '@/components/ui/Drawer';
 import { TextField } from '@/components/ui/Field';
 import { LocationField } from '@/components/carrier/road/LocationField';
 import { useToast } from '@/components/ui/Toast';
-import { DataTable, td } from '@/components/masters/Table';
+import { DataTable, nowrap, td, useTableView } from '@/components/masters/Table';
+import { MasterToolbar, NoMatch } from '@/components/masters/MasterToolbar';
 import { CarrierStatusChip } from '@/components/masters/CarrierStatusChip';
 import type { Carrier, CarrierForm } from '@/types/master.types';
 
@@ -62,6 +64,15 @@ export function CarriersTab({
     if (addSignal > 0 && canManage) open('new');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addSignal]);
+
+  const everyCarrier = list.data?.carriers ?? [];
+  const view = useTableView(
+    typeFilter === 'all' ? everyCarrier : everyCarrier.filter((c) => (c.relationship === 'CONTRACT') === (typeFilter === 'contract')),
+    {
+      search: (c) => [c.name, c.city, c.gstin, c.contactName, c.contactPhone, c.phone].filter(Boolean).join(' '),
+      sorts: { name: (c) => c.name, city: (c) => c.city, lanes: (c) => c.approvedLanes },
+    },
+  );
 
   const set = <K extends keyof CarrierForm>(k: K, v: CarrierForm[K]) => {
     setForm((f) => ({ ...f, [k]: v }));
@@ -147,23 +158,25 @@ export function CarriersTab({
   return (
     <>
       {all.length > 0 && (
-        <div role="group" aria-label="Filter by carrier type" className="flex flex-wrap gap-1.5 px-4 pt-4">
-          {TYPE_FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              aria-pressed={typeFilter === f.id}
-              onClick={() => setType(f.id)}
-              className={`h-9 rounded-full border px-3 text-[12.5px] font-semibold ${
-                typeFilter === f.id
-                  ? 'border-brand bg-brand text-white'
-                  : 'border-line-strong bg-white text-ink-soft hover:border-brand'
-              }`}
-            >
-              {f.label} ({counts[f.id]})
-            </button>
-          ))}
-        </div>
+        <MasterToolbar noun="carriers" view={view} total={rows.length}>
+          <div role="group" aria-label="Filter by carrier type" className="flex flex-wrap gap-1">
+            {TYPE_FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={typeFilter === f.id}
+                onClick={() => setType(f.id)}
+                className={`min-h-[30px] rounded-btn border px-2.5 text-xs font-semibold touch:min-h-[44px] ${
+                  typeFilter === f.id
+                    ? 'border-brand bg-brand-tint text-brand-dark'
+                    : 'border-line-strong bg-surface text-ink-soft hover:bg-hover'
+                }`}
+              >
+                {f.label} ({counts[f.id]})
+              </button>
+            ))}
+          </div>
+        </MasterToolbar>
       )}
       {all.length > 0 && rows.length === 0 ? (
         <EmptyState title={typeFilter === 'contract' ? 'No contract carriers' : 'No non-contract carriers'}>
@@ -181,22 +194,36 @@ export function CarriersTab({
       ) : (
         <DataTable
           label="Carriers"
-          headers={['Carrier', 'Type', 'Contact', 'City', 'GSTIN', 'Lanes', 'Rate card', 'Status', '']}
+          cards
+          sort={view.sort}
+          dir={view.dir}
+          onSort={view.onSort}
+          headers={[
+            { label: 'Carrier', sort: 'name' },
+            'Type',
+            'Contact',
+            { label: 'City', sort: 'city' },
+            'GSTIN',
+            { label: 'Lanes', sort: 'lanes' },
+            'Rate card',
+            'Status',
+            { label: 'Actions', srOnly: true },
+          ]}
         >
-          {rows.map((c) => (
+          {view.rows.map((c) => (
             <tr key={c.id} className={c.isActive ? '' : 'text-ink-muted'}>
               <td className={td}>
                 <span className="block font-semibold">{c.name}</span>
                 <span className="block text-xs text-ink-muted">Owner {prettyPhone(c.phone)}</span>
               </td>
-              <td className={td}>
+              <td data-label="Type" className={td}>
                 {c.relationship === 'CONTRACT' ? (
                   <Chip tone="progress">Contract</Chip>
                 ) : (
                   <Chip tone="neutral">Non-contract{c.contractEnded ? ' · contract ended' : ''}</Chip>
                 )}
               </td>
-              <td className={td}>
+              <td data-label="Contact" className={td}>
                 {c.contactName || c.contactPhone ? (
                   <>
                     <span className="block">{c.contactName ?? '—'}</span>
@@ -208,14 +235,14 @@ export function CarriersTab({
                   <span className="text-ink-muted">—</span>
                 )}
               </td>
-              <td className={td}>{c.city ?? <span className="text-ink-muted">—</span>}</td>
-              <td className={`${td} tabular text-[13px]`}>{c.gstin ?? <span className="text-ink-muted">—</span>}</td>
-              <td className={`${td} tabular`}>{c.approvedLanes}</td>
-              <td className={td}>
+              <td data-label="City" className={td}>{c.city ?? <span className="text-ink-muted">—</span>}</td>
+              <td data-label="GSTIN" className={`${td} ${nowrap} tabular`}>{c.gstin ?? <span className="text-ink-muted">—</span>}</td>
+              <td data-label="Lanes" className={`${td} tabular`}>{c.approvedLanes}</td>
+              <td data-label="Rate card" className={td}>
                 <button
                   type="button"
                   onClick={() => onOpenRateCard(c.id)}
-                  className="text-left font-semibold text-brand underline-offset-2 hover:underline"
+                  className="inline-flex min-h-[30px] items-center whitespace-nowrap text-left font-semibold text-brand-dark underline-offset-2 hover:underline touch:min-h-[44px]"
                   aria-label={`Rate card for ${c.name}`}
                 >
                   {c.rateCard
@@ -232,7 +259,7 @@ export function CarriersTab({
                   </span>
                 )}
               </td>
-              <td className={td}>
+              <td data-label="Status" className={td}>
                 <CarrierStatusChip c={c} />
               </td>
               <td className={`${td} text-right`}>
@@ -246,6 +273,7 @@ export function CarriersTab({
           ))}
         </DataTable>
       )}
+      {rows.length > 0 && view.rows.length === 0 && <NoMatch noun="carriers" q={view.q} />}
 
       <Drawer
         open={editing !== null}
@@ -265,12 +293,7 @@ export function CarriersTab({
         }
       >
         {formError && (
-          <p
-            role="alert"
-            className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]"
-          >
-            {formError}
-          </p>
+          <Banner tone="danger">{formError}</Banner>
         )}
         <TextField
           label="Carrier company name"
@@ -383,7 +406,7 @@ export function CarriersTab({
         />
         {editing !== 'new' && (
           <div>
-            <label className="flex min-h-[44px] items-center gap-3 text-sm">
+            <label className="flex min-h-[36px] touch:min-h-[44px] items-center gap-3 text-sm">
               <input
                 type="checkbox"
                 checked={form.isActive}
@@ -392,7 +415,7 @@ export function CarriersTab({
               />
               <span>
                 <strong>Carrier in use</strong>
-                <span className="block text-[13px] text-ink-muted">
+                <span className="block text-sm text-ink-muted">
                   Untick to stop approving them on lanes. Past shipments are kept.
                 </span>
               </span>

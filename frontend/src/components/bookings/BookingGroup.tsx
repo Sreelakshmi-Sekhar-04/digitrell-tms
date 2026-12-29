@@ -23,16 +23,16 @@ export function BookingGroup({
         {step !== undefined && (
           <span
             aria-hidden="true"
-            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-tint text-[12px] font-bold text-brand-dark"
+            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-tint text-xs font-bold text-brand-dark"
           >
             {step}
           </span>
         )}
         <div>
-          <h2 id={id} className="text-[15px] font-bold text-ink">
+          <h2 id={id} className="text-lg font-semibold text-ink">
             {title}
           </h2>
-          {hint && <p className="text-[12.5px] text-ink-muted">{hint}</p>}
+          {hint && <p className="text-xs text-ink-muted">{hint}</p>}
         </div>
       </header>
       {children}

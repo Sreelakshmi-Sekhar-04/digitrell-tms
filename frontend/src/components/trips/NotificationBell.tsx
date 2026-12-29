@@ -159,7 +159,7 @@ export function NotificationBell({ carrier = false, driver = false }: { carrier?
         {feed.unreadCount > 0 && (
           <span
             data-testid="notif-badge"
-            className="absolute right-0 top-0 min-w-[16px] rounded-full border-2 border-white bg-tone-danger px-1 text-center text-[10px] font-bold leading-3 text-white"
+            className="absolute right-0 top-0 min-w-[16px] rounded-full border-2 border-white bg-tone-danger px-1 text-center text-2xs font-bold leading-3 text-white"
           >
             {feed.unreadCount > 99 ? '99+' : feed.unreadCount}
           </span>

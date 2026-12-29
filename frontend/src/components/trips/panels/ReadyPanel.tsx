@@ -20,7 +20,7 @@ function LrActions({ trip }: TripPanelProps) {
 
 export function ReadyPanel({ trip, onChanged }: TripPanelProps) {
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <h2 className="text-lg font-semibold">Truck confirmed · reporting for pickup</h2>
       <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <div>
@@ -30,7 +30,10 @@ export function ReadyPanel({ trip, onChanged }: TripPanelProps) {
         <div>
           <dt className="text-xs text-ink-muted">Driver</dt>
           <dd className="font-semibold">
-            {trip.truck?.driverName} · {prettyPhone(trip.truck?.driverPhone)}
+            {trip.truck?.driverName} ·{' '}
+            <a href={`tel:${trip.truck?.driverPhone ?? ''}`} className="inline-flex items-center text-brand-dark hover:underline touch:min-h-[44px]">
+              {prettyPhone(trip.truck?.driverPhone)}
+            </a>
           </dd>
         </div>
         <div>

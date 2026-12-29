@@ -33,13 +33,13 @@ export function InvoiceTaxCard({ trip }: { trip: TripDetail }) {
   const from = stateOf(data.pickupGstin);
   const to = stateOf(data.dropGstin);
   return (
-    <Card className="p-5" data-testid="invoice-tax-card">
-      <h2 className="mb-3 text-base font-semibold">Invoice and tax details</h2>
+    <Card className="p-4" data-testid="invoice-tax-card">
+      <h2 className="mb-3 text-lg font-semibold">Invoice and tax details</h2>
       <div className="flex flex-col gap-3 text-sm">
         {data.invoices.map((i) => {
           const gaps = missing(i);
           return (
-            <div key={i.id} className="rounded-xl border border-line p-3">
+            <div key={i.id} className="rounded-card border border-line p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="break-all font-semibold">Invoice {i.number}</span>
                 {i.locked ? (
@@ -55,12 +55,13 @@ export function InvoiceTaxCard({ trip }: { trip: TripDetail }) {
                 {i.materials.length ? ` · ${i.materials.length} line${i.materials.length > 1 ? 's' : ''}` : ''}
               </p>
               {gaps.length > 0 && !i.locked && (
-                <p className="mt-1 text-xs text-[#6B2E08]">Still needed: {gaps.join(', ')}.</p>
+                <p className="mt-1 text-xs text-tone-action-ink">Still needed: {gaps.join(', ')}.</p>
               )}
               {awarded && data.editable && (
                 <div className="mt-2.5">
                   <Button
                     type="button"
+                    size="sm"
                     variant="secondary"
                     disabled={i.locked}
                     onClick={() => setEditing(i)}

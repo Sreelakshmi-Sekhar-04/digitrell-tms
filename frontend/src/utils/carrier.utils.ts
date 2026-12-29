@@ -10,6 +10,7 @@ import type {
   DocState,
   Driver,
   DriverForm,
+  LoadSummary,
   PolicyForm,
   ProfileForm,
   RateCard,
@@ -198,3 +199,43 @@ export const truckToForm = (t: Truck): TruckForm => {
     pucExpiry: doc('pucExpiry'),
   };
 };
+
+/** The shipments list the carrier last looked at (tab and search), so a record's breadcrumb goes back to it. */
+export const LOADS_URL_KEY = 'carrier.loads.url';
+export function lastLoadsUrl(): string {
+  if (typeof window === 'undefined') return '/carrier/shipments';
+  const url = window.sessionStorage.getItem(LOADS_URL_KEY);
+  return url?.startsWith('/carrier/shipments') ? url : '/carrier/shipments';
+}
+
+/**
+ * The next thing this user can do on a shipment in the list, or null when it waits on someone else or the user's
+ * role cannot do it. Same role rules as the panels on the shipment page.
+ */
+export function loadAction(l: LoadSummary, user: SessionUser | null): string | null {
+  const runs = hasRole(user, 'OWNER', 'TRAFFIC_MANAGER');
+  const bills = hasRole(user, 'OWNER', 'ACCOUNTS');
+  if (l.group === 'closed' || l.group === 'waiting') return null;
+  // A claim the shipper raised comes first: the trip cannot be billed until it is answered.
+  if ((l.panel === 'delivered' || l.panel === 'unbilled') && /claim/i.test(l.nextStep)) return runs ? 'Answer claim' : null;
+  switch (l.panel) {
+    case 'offer':
+      return runs ? (l.amount == null ? 'Quote' : 'Reply') : null;
+    case 'won':
+      return runs ? 'Assign truck' : null;
+    case 'assigned':
+      return runs ? 'Issue LR' : null;
+    case 'ready':
+    case 'transit':
+    case 'hold':
+      return runs ? 'Update trip' : null;
+    case 'delivered':
+      return runs && l.group === 'action' ? 'Upload POD' : null;
+    case 'unbilled':
+      return bills ? 'Create invoice' : null;
+    case 'invoiced':
+      return bills && l.group === 'action' ? 'Correct invoice' : null;
+    default:
+      return null;
+  }
+}

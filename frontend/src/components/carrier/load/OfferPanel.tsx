@@ -11,6 +11,7 @@ import type { LoadDetail } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Card } from '@/components/ui/Card';
+import { Banner } from '@/components/ui/Banner';
 import { TextField } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
 import { Kpi } from '@/components/carrier/load/Kpi';
@@ -83,10 +84,10 @@ export function OfferPanel({ load, onDone }: { load: LoadDetail; onDone: () => v
     });
 
   return (
-    <Card className="p-5">
-      <div className="mb-3.5 flex flex-wrap items-start justify-between gap-3">
+    <Card className="p-4">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold">{title}</h2>
+          <h2 className="text-lg font-semibold">{title}</h2>
           <p className="mt-1 text-sm text-ink-muted">{intro}</p>
         </div>
         <Chip tone={sent ? 'progress' : 'action'}>
@@ -94,7 +95,7 @@ export function OfferPanel({ load, onDone }: { load: LoadDetail; onDone: () => v
         </Chip>
       </div>
       {!quoting && (
-        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="mb-4 grid grid-cols-1 divide-y divide-line rounded-btn border border-line bg-subtle sm:grid-cols-3 sm:divide-x sm:divide-y-0">
           <Kpi
             label="Contract rate"
             value={o.amount != null ? rupees(o.amount) : 'Not set'}
@@ -113,12 +114,9 @@ export function OfferPanel({ load, onDone }: { load: LoadDetail; onDone: () => v
         </div>
       )}
       {formError && (
-        <p
-          role="alert"
-          className="mb-3 rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]"
-        >
+        <Banner tone="danger" className="mb-3">
           {formError}
-        </p>
+        </Banner>
       )}
       {!canAnswer ? (
         <p className="text-sm text-ink-muted">Only the owner or traffic manager can answer quote requests.</p>
@@ -156,7 +154,7 @@ export function OfferPanel({ load, onDone }: { load: LoadDetail; onDone: () => v
         />
       ) : quoting && countered && !requoting ? (
         <div className="flex flex-wrap items-center gap-3">
-          <div className="w-full rounded-xl bg-brand-soft px-4 py-3 text-sm" role="status">
+          <div className="w-full rounded-card bg-brand-soft px-4 py-3 text-sm" role="status">
             <p className="font-semibold">
               Your counter offer: <span className="tabular">{rupees(o.myQuote?.amount)}</span>
               {countered.additionalCharges
@@ -210,7 +208,7 @@ export function OfferPanel({ load, onDone }: { load: LoadDetail; onDone: () => v
               Accept {rupees(o.amount)}
             </Button>
           )}
-          <Button variant="secondary" onClick={() => setPassing(true)}>
+          <Button variant="ghost" onClick={() => setPassing(true)}>
             Pass on this quote request
           </Button>
           {o.amount != null && (

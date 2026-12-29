@@ -46,7 +46,7 @@ export default defineConfig({
           command: `npx next dev -p ${WEB_PORT}`,
           cwd: '../frontend',
           url: `http://localhost:${WEB_PORT}/login`,
-          env: { NEXT_PUBLIC_API_URL: `http://localhost:${API_PORT}/api`, NEXT_DIST_DIR: '.next-e2e' },
+          env: { NEXT_PUBLIC_API_URL: `http://localhost:${API_PORT}/api`, NEXT_DIST_DIR: process.env.E2E_DIST_DIR ?? '.next-e2e' },
           reuseExistingServer: false,
           timeout: 180_000,
         }]),

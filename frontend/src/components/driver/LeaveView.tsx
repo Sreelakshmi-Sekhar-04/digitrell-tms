@@ -88,9 +88,9 @@ export function LeaveView() {
           {data.leaves.map((l) => {
             const ui = LEAVE_STATUS_UI[l.status];
             return (
-              <li key={l.id} data-testid="leave-row" className="rounded-card border border-line bg-white p-3">
+              <li key={l.id} data-testid="leave-row" className="rounded-card border border-line bg-surface p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[15px] font-bold">
+                  <span className="text-base font-semibold">
                     {l.from === l.to ? prettyDate(l.from) : `${prettyDate(l.from)} to ${prettyDate(l.to)}`}
                   </span>
                   <Chip tone={ui.tone}>{ui.label}</Chip>

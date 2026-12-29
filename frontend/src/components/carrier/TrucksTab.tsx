@@ -9,7 +9,8 @@ import type { Truck } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { EmptyState, Skeleton } from '@/components/ui/Card';
-import { DataTable, td } from '@/components/masters/Table';
+import { DataTable, nowrap, num, td, useTableView } from '@/components/masters/Table';
+import { ListTools, NoMatch } from '@/components/carrier/ListTools';
 import { TruckDrawer } from '@/components/carrier/TruckDrawer';
 
 export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSignal: number }) {
@@ -24,10 +25,21 @@ export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSig
     if (addSignal > 0) setTarget('new');
   }, [addSignal]);
 
+  const table = useTableView(list.data?.trucks ?? [], {
+    search: (t) => `${t.number} ${t.number.replace(/\s/g, '')} ${t.make ?? ''} ${truckLabel(t.truckType)} ${TRUCK_STATUS_UI[t.status].label}`,
+    sorts: {
+      number: (t) => t.number,
+      type: (t) => truckLabel(t.truckType),
+      capacity: (t) => t.capacityKg,
+      expiry: (t) => t.nextExpiry?.date,
+      status: (t) => TRUCK_STATUS_UI[t.status].label,
+    },
+  });
+
 
   if (list.loading && !list.data)
     return (
-      <div className="p-5">
+      <div className="p-4">
         <Skeleton />
       </div>
     );
@@ -44,27 +56,32 @@ export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSig
         {list.error}
       </EmptyState>
     );
-  const rows = list.data?.trucks ?? [];
-  const blocked = rows.filter((t) => t.status === 'BLOCKED').length;
+  const all = list.data?.trucks ?? [];
+  const rows = table.rows;
+  const blocked = all.filter((t) => t.status === 'BLOCKED').length;
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-3">
-        <p className="text-[13px] text-ink-muted" data-testid="truck-summary">
-          {list.data?.counts.total ?? 0} trucks · {list.data?.counts.ready ?? 0} can take a shipment
-          {blocked ? ` · ${blocked} blocked by documents` : ''}
-        </p>
-        <label className="flex min-h-[36px] items-center gap-2 text-[13px] text-ink-muted">
-          <input
-            type="checkbox"
-            checked={showInactive}
-            onChange={(e) => setShowInactive(e.target.checked)}
-            className="h-4 w-4 accent-brand"
-          />
-          Show deactivated
-        </label>
-      </div>
-      {rows.length === 0 ? (
+      <ListTools
+        label="Search trucks"
+        placeholder="Search number or type"
+        q={table.q}
+        onSearch={table.setQ}
+        showInactive={showInactive}
+        onShowInactive={setShowInactive}
+        count={
+          <>
+            <span data-testid="truck-summary">
+              {list.data?.counts.total ?? 0} trucks · {list.data?.counts.ready ?? 0} can take a shipment
+              {blocked ? ` · ${blocked} blocked by documents` : ''}
+            </span>
+            {table.q && ` · ${rows.length} shown`}
+          </>
+        }
+      />
+      {all.length > 0 && rows.length === 0 ? (
+        <NoMatch q={table.q} />
+      ) : all.length === 0 ? (
         <EmptyState
           title="No trucks yet"
           action={canManage ? <Button onClick={() => setTarget('new')}>Add a truck</Button> : undefined}
@@ -74,40 +91,47 @@ export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSig
       ) : (
         <DataTable
           label="Trucks"
-          headers={['Truck no.', 'Type', 'Capacity', 'Insurance', 'Fitness', 'Next expiry', 'Status', '']}
+          cards
+          sort={table.sort}
+          dir={table.dir}
+          onSort={table.onSort}
+          headers={[
+            { label: 'Truck no.', sort: 'number' },
+            { label: 'Type', sort: 'type' },
+            { label: 'Capacity', sort: 'capacity', align: 'right' },
+            'Insurance',
+            'Fitness',
+            { label: 'Next expiry', sort: 'expiry' },
+            { label: 'Status', sort: 'status' },
+            { label: 'Edit', srOnly: true },
+          ]}
         >
           {rows.map((t) => {
             const doc = (k: string) => t.docs.find((x) => x.key === k)!;
             const docCell = (k: string) => {
               const x = doc(k);
-              return (
-                <span
-                  className={x.state === 'EXPIRED' || x.state === 'EXPIRING' ? 'font-semibold text-tone-action' : ''}
-                >
-                  {x.state === 'MISSING'
-                    ? 'Missing'
-                    : `${x.state === 'EXPIRED' ? 'Expired' : 'Valid to'} ${prettyDate(x.expiry)}`}
-                </span>
-              );
+              const tone = x.state === 'EXPIRED' || x.state === 'MISSING' ? 'font-semibold text-tone-danger' : x.state === 'EXPIRING' ? 'font-semibold text-tone-action' : '';
+              const word = x.state === 'EXPIRED' ? 'Expired' : x.state === 'EXPIRING' ? 'Expiring' : 'Valid to';
+              return <span className={tone}>{x.state === 'MISSING' ? 'Missing' : `${word} ${prettyDate(x.expiry)}`}</span>;
             };
             const ui = TRUCK_STATUS_UI[t.status];
             return (
               <tr key={t.id} className={t.isActive ? '' : 'text-ink-muted'}>
                 <td className={td}>
-                  <div className="whitespace-nowrap font-semibold tabular">{t.number}</div>
+                  <div className={`${nowrap} font-semibold tabular`}>{t.number}</div>
                   <div className="text-xs text-ink-muted">{t.make || '—'}</div>
                 </td>
-                <td className={`${td} whitespace-nowrap`}>{truckLabel(t.truckType)}</td>
-                <td className={`${td} whitespace-nowrap tabular`}>{t.capacityKg ? `${t.capacityKg / 1000} t` : '—'}</td>
-                <td className={`${td} whitespace-nowrap`}>{docCell('insuranceExpiry')}</td>
-                <td className={`${td} whitespace-nowrap`}>{docCell('fitnessExpiry')}</td>
-                <td className={`${td} whitespace-nowrap`}>
+                <td className={`${td} ${nowrap}`} data-label="Type">{truckLabel(t.truckType)}</td>
+                <td className={`${td} ${num}`} data-label="Capacity">{t.capacityKg ? `${t.capacityKg / 1000} t` : '—'}</td>
+                <td className={`${td} ${nowrap}`} data-label="Insurance">{docCell('insuranceExpiry')}</td>
+                <td className={`${td} ${nowrap}`} data-label="Fitness">{docCell('fitnessExpiry')}</td>
+                <td className={td} data-label="Next expiry">
                   {t.nextExpiry ? `${t.nextExpiry.label} · ${prettyDate(t.nextExpiry.date)}` : '—'}
                 </td>
                 <td className={td}>
                   <Chip tone={ui.tone}>{ui.label}</Chip>
-                  <div className="mt-1 text-xs text-ink-muted" data-testid="truck-papers">
-                    &#128206; {t.docs.filter((x) => x.file).length} of {t.docs.length} papers uploaded
+                  <div className="mt-1 whitespace-nowrap text-xs text-ink-muted" data-testid="truck-papers">
+                    {t.docs.filter((x) => x.file).length} of {t.docs.length} papers uploaded
                   </div>
                   {(t.status === 'BLOCKED' || t.status === 'EXPIRING' || t.status === 'ON_TRIP') && (
                     <div className="mt-1 text-xs text-ink-muted">{t.note}</div>

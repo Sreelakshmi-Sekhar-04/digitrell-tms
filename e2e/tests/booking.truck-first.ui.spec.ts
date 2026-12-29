@@ -3,21 +3,7 @@ import { USERS, asUser, expect, loginUi, test, uniq } from './helpers';
 import { giveFleet } from './fleet.helpers';
 import { awardedTrip, book, refs, shipperHead } from './trips.helpers';
 import { apiSuggested, dayIn, ownRoute, world, type Suggested } from './assistant.booking-steps.helpers';
-import {
-  carrierRow,
-  carrierRows,
-  chooseMethod,
-  chooseRoute,
-  field,
-  fillChennaiBooking,
-  fillDetails,
-  openBooking,
-  pickTruck,
-  shot,
-  suggestedTrucks,
-  tickContract,
-  truckSuggestion,
-} from './booking.form.helpers';
+import { carrierRow, carrierRows, chooseMethod, chooseRoute, field, fillChennaiBooking, fillDetails, openBooking, pickTruck, shot, suggestedTrucks, tickContract, truckSuggestion, pickPlace } from './booking.form.helpers';
 
 /**
  * Book a shipment page: 1 method, 2 route, 3 the suggested trucks for that method and route, 4 details with the date and
@@ -81,11 +67,11 @@ test.describe('Book a shipment: method, route, suggested trucks, details', () =>
     await expect(truckSuggestion(page, '19ft')).toContainText('from ₹25,000');
     await expect(page.getByTestId('finalize-carrier')).toHaveCount(0); // the carriers wait for the truck
 
-    await field(page, 'Delivery').selectOption({ label: w.toOther });
+    await pickPlace(page, 'Delivery', w.toOther);
     await expectSuggested(page, contractO);
     await expect(truckSuggestion(page, '19ft')).toHaveCount(0);
 
-    await field(page, 'Delivery').selectOption({ label: w.to });
+    await pickPlace(page, 'Delivery', w.to);
     await expectSuggested(page, contractD);
     await broadcast(page).check();
     await expectSuggested(page, broadcastD);
@@ -236,7 +222,7 @@ test.describe('No truck for the route', () => {
     await none.getByRole('button', { name: 'Change route' }).click();
     await expect(field(page, 'Pickup')).toBeFocused();
 
-    await field(page, 'Delivery').selectOption({ label: w.label(w.otherDrop) });
+    await pickPlace(page, 'Delivery', w.label(w.otherDrop));
     const sw = none.getByRole('button', { name: 'Switch to Broadcast (1 carrier)' });
     await expect(sw).toBeVisible();
     await expect(contract(page)).toBeChecked(); // never switched by itself
@@ -269,7 +255,7 @@ test.describe('Changing the method, route or truck late', () => {
     await expect(carrierRow(page, w.c.name).getByRole('checkbox')).toBeChecked();
 
     // Another route where 19ft is not offered: the truck is cleared and the person is told; the details stay.
-    await field(page, 'Delivery').selectOption({ label: w.toOther });
+    await pickPlace(page, 'Delivery', w.toOther);
     await expect(page.getByTestId('truck-note')).toContainText('19ft is not available for contract on this route, so it was cleared. Choose a truck type.');
     await expectSuggested(page, await apiSuggested(w.anita, 'CONTRACT', w.pickup.id, w.otherDrop.id));
     await expect(page.getByTestId('truck-suggestion').getByRole('radio', { checked: true })).toHaveCount(0);
@@ -302,7 +288,7 @@ test.describe('Changing the method, route or truck late', () => {
     await tickContract(page, w.b.name);
     // The new route has no 19ft: its carrier list (empty for 19ft) arrives first, the trucks later.
     const lane = page.waitForResponse((r) => r.url().includes('/bookings/lane-info') && r.url().includes(w.otherDrop.id));
-    await field(page, 'Delivery').selectOption({ label: w.toOther });
+    await pickPlace(page, 'Delivery', w.toOther);
     await (await lane).finished();
     release();
     await expect(page.getByTestId('truck-note')).toContainText('19ft is not available');
@@ -334,7 +320,7 @@ test.describe('Changing the method, route or truck late', () => {
     await expect(page.getByTestId('truck-suggestion')).toHaveCount(0);
     await expect.poll(() => asked).toBe(true); // the page waits a moment before it asks
     // While it is pending the person changes the route: the trucks for the new route show and one is chosen.
-    await field(page, 'Delivery').selectOption({ label: w.toOther });
+    await pickPlace(page, 'Delivery', w.toOther);
     await expectSuggested(page, await apiSuggested(w.anita, 'CONTRACT', w.pickup.id, w.otherDrop.id));
     await pickTruck(page, '32ft MXL');
     await fillDetails(page, '10');

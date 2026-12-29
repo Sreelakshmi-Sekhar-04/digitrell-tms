@@ -16,7 +16,7 @@ const SECTIONS: { group: DriverGroup; title: string }[] = [
 
 export function TripRow({ t, active, current }: { t: DriverTripRow; active?: boolean; current?: boolean }) {
   const when = t.reportingAt ? `Report ${dateTimeIST(t.reportingAt)}` : t.pickupDate ? `Pickup ${dateShort(t.pickupDate)}` : '';
-  const look = active ? 'border-brand bg-brand-tint' : current ? 'border-brand bg-brand-soft ring-1 ring-brand' : 'border-line bg-white hover:border-brand';
+  const look = active ? 'border-brand bg-brand-tint' : current ? 'border-brand bg-brand-soft ring-1 ring-brand' : 'border-line bg-surface hover:border-brand';
   return (
     <li>
       <Link
@@ -26,7 +26,7 @@ export function TripRow({ t, active, current }: { t: DriverTripRow; active?: boo
         className={`block min-h-[44px] rounded-card border p-3.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${look}`}
       >
         <span className="flex items-center justify-between gap-2">
-          <span className="font-display text-[15px] font-bold">{t.number}</span>
+          <span className="text-base font-semibold">{t.number}</span>
           <TripStatusChip status={t.status} />
         </span>
         <span className="mt-1.5 block break-words text-base font-semibold">
@@ -70,7 +70,7 @@ export function TripList({ trips, loading, error, onRetry, activeId }: { trips: 
         if (rows.length === 0) return null;
         return (
           <section key={group} aria-labelledby={`g-${group}`} data-testid={`group-${group}`}>
-            <h2 id={`g-${group}`} className="mb-2 text-[13px] font-bold uppercase tracking-wide text-ink-muted">
+            <h2 id={`g-${group}`} className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-muted">
               {title}
             </h2>
             <ul className="flex flex-col gap-2">

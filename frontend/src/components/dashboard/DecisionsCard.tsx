@@ -51,8 +51,8 @@ export function DecisionGroup({
         className="flex min-h-[36px] w-full items-center gap-2.5 text-left"
       >
         <IconTile name={icon} tint={tint} box={30} size={16} />
-        <span className="text-[15px] font-semibold">{title}</span>
-        <span className="rounded-full bg-tone-action-bg px-2 py-0.5 text-[12px] font-semibold text-tone-action">
+        <span className="text-lg font-semibold">{title}</span>
+        <span className="rounded-full bg-tone-action-bg px-2 py-0.5 text-xs font-semibold text-tone-action">
           {count}
         </span>
         <svg
@@ -88,20 +88,20 @@ export function DecisionsCard({ d, role, limit, busy, onApprove }: Props) {
   const empty = d.approvals.length === 0 && !cards.length && !d.month.podsPending;
 
   return (
-    <section aria-labelledby="decisions-title" className="rounded-card border border-line bg-white">
+    <section aria-labelledby="decisions-title" className="rounded-card border border-line bg-surface">
       <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3.5">
-        <h2 id="decisions-title" className="text-[17px] font-semibold">
+        <h2 id="decisions-title" className="text-lg font-semibold">
           Needs your decision
         </h2>
         {d.approvalsCount > 0 && (
-          <Link href="/approvals" className="text-[13.5px] font-semibold text-brand-dark hover:underline">
+          <Link href="/approvals" className="text-sm font-semibold text-brand-dark hover:underline">
             See all ({d.approvalsCount})
           </Link>
         )}
       </div>
 
       {empty && (
-        <p className="px-4 py-5 text-[13.5px] text-ink-muted">
+        <p className="px-4 py-5 text-sm text-ink-muted">
           <span className="font-semibold text-ink">Nothing waiting for you.</span> New approvals arrive here.
         </p>
       )}

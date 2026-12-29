@@ -184,6 +184,6 @@ test.describe('Trips list', () => {
     await page.getByRole('tab', { name: /^Needs action/ }).click();
     await page.getByRole('row', { name: new RegExp(trip.number) }).click();
     await expect(page).toHaveURL(new RegExp(`/shipments/${trip.id}$`));
-    await expect(page.getByRole('link', { name: '← Shipments' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Shipments' })).toBeVisible();
   });
 });

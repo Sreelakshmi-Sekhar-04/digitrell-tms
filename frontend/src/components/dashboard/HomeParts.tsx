@@ -7,8 +7,8 @@ export function SectionError({ title, onRetry }: { title: string; onRetry: () =>
   return (
     <Card className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
       <div>
-        <h2 className="text-[16px] font-semibold">{title}</h2>
-        <p className="text-[13px] text-ink-muted">Couldn&apos;t load this section.</p>
+        <h2 className="text-lg font-semibold">{title}</h2>
+        <p className="text-sm text-ink-muted">Couldn&apos;t load this section.</p>
       </div>
       <Button size="sm" variant="secondary" onClick={onRetry}>
         Try again
@@ -21,8 +21,8 @@ export function SectionError({ title, onRetry }: { title: string; onRetry: () =>
 export function SectionSkeleton({ title, lines = 3 }: { title: string; lines?: number }) {
   return (
     <Card className="overflow-hidden">
-      <div className="flex min-h-[52px] items-center border-b border-line px-4 py-3">
-        <h2 className="text-[16px] font-semibold">{title}</h2>
+      <div className="flex items-center border-b border-line px-4 py-3">
+        <h2 className="text-lg font-semibold">{title}</h2>
       </div>
       <div className="px-4 py-3">
         <Skeleton lines={lines} />
@@ -48,18 +48,18 @@ export function SectionCard({
   children: ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className="flex h-full min-w-0 flex-col rounded-card border border-line bg-white">
-      <div className="flex min-h-[52px] items-center justify-between gap-3 border-b border-line px-4 py-3">
+    <section aria-labelledby={id} className="flex min-w-0 shrink-0 flex-col rounded-card border border-line bg-surface shadow-card">
+      <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-          <h2 id={id} className="text-[16px] font-semibold">
+          <h2 id={id} className="text-lg font-semibold">
             {title}
           </h2>
-          {subtitle && <span className="text-[12.5px] text-ink-muted">{subtitle}</span>}
+          {subtitle && <span className="text-xs text-ink-muted">{subtitle}</span>}
         </div>
         {link}
       </div>
       {children}
-      {footer && <div className="mt-auto flex min-h-[48px] items-center border-t border-line px-4">{footer}</div>}
+      {footer && <div className="mt-auto flex items-center border-t border-line px-4 py-1">{footer}</div>}
     </section>
   );
 }
@@ -71,9 +71,9 @@ export function PriorityPill({ priority }: { priority: 'urgent' | 'high' | 'norm
       ? 'bg-tone-danger-bg text-tone-danger'
       : priority === 'high'
         ? 'bg-tone-action-bg text-tone-action'
-        : 'bg-[#EEF2F1] text-ink-muted';
+        : 'bg-tone-neutral-bg text-tone-neutral';
   return (
-    <span className={`inline-flex h-5 items-center rounded-full px-2 text-[11px] font-semibold ${cls}`}>
+    <span className={`inline-flex h-5 items-center rounded-full px-2 text-2xs font-semibold ${cls}`}>
       {priority === 'urgent' ? 'Urgent' : priority === 'high' ? 'High' : 'Normal'}
     </span>
   );

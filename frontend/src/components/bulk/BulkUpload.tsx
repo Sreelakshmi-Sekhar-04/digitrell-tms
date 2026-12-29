@@ -1,5 +1,6 @@
 'use client';
 
+import { Banner } from '@/components/ui/Banner';
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from 'react';
 import { ApiError, download, downloadPost, upload } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
@@ -71,7 +72,7 @@ function RowsTable({ rows, columns }: { rows: BulkRow[]; columns: string[] }) {
           <td className={td}>
             <Chip tone={STATUS_UI[r.status].tone}>{STATUS_UI[r.status].label}</Chip>
           </td>
-          <td className={`${td} min-w-[220px] text-[13px]`}>
+          <td className={`${td} min-w-[220px] text-sm`}>
             {r.errors.length ? (
               r.errors.map((e, i) => (
                 <div key={i} className="text-tone-danger">
@@ -242,12 +243,9 @@ export function BulkUpload({ open, onClose, base, title, noun, columns, onImport
       />
 
       {error && (
-        <div
-          role="alert"
-          className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm text-[#7A1616]"
-        >
+        <Banner tone="danger">
           <strong>{error}</strong>
-        </div>
+        </Banner>
       )}
 
       {stage === 'pick' && (
@@ -259,11 +257,11 @@ export function BulkUpload({ open, onClose, base, title, noun, columns, onImport
             </p>
             <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="font-semibold">Download template:</span>
-              <button type="button" onClick={() => template('xlsx')} className="font-semibold text-brand underline">
+              <button type="button" onClick={() => template('xlsx')} className="font-semibold text-brand-dark underline touch:min-h-[44px]">
                 Excel
               </button>
               <span aria-hidden="true">·</span>
-              <button type="button" onClick={() => template('csv')} className="font-semibold text-brand underline">
+              <button type="button" onClick={() => template('csv')} className="font-semibold text-brand-dark underline touch:min-h-[44px]">
                 CSV
               </button>
             </p>
@@ -275,15 +273,15 @@ export function BulkUpload({ open, onClose, base, title, noun, columns, onImport
             }}
             onDragLeave={() => setDragging(false)}
             onDrop={onDrop}
-            className={`flex flex-col items-center gap-2 rounded-xl border-2 border-dashed px-4 py-10 text-center ${dragging ? 'border-brand bg-brand-soft' : 'border-line-strong'}`}
+            className={`flex flex-col items-center gap-2 rounded-card border-2 border-dashed px-4 py-10 text-center ${dragging ? 'border-brand bg-brand-soft' : 'border-line-strong'}`}
           >
             <label
               htmlFor="bulk-file"
-              className="inline-flex min-h-[44px] cursor-pointer items-center rounded-btn bg-brand px-[18px] text-sm font-semibold text-white"
+              className="inline-flex min-h-[36px] touch:min-h-[44px] cursor-pointer items-center rounded-btn bg-brand px-[18px] text-sm font-semibold text-white"
             >
               Choose a file
             </label>
-            <p className="text-[13px] text-ink-muted" role="status">
+            <p className="text-sm text-ink-muted" role="status">
               {busy === 'check'
                 ? 'Checking your file...'
                 : 'or drop an Excel (.xlsx) or CSV file here. Up to 500 rows.'}
@@ -311,7 +309,7 @@ export function BulkUpload({ open, onClose, base, title, noun, columns, onImport
             )}
           </div>
           {invalid.length > 0 && (
-            <label className="flex min-h-[44px] items-center gap-2 text-sm">
+            <label className="flex min-h-[36px] touch:min-h-[44px] items-center gap-2 text-sm">
               <input
                 type="checkbox"
                 checked={onlyBad}
@@ -321,7 +319,7 @@ export function BulkUpload({ open, onClose, base, title, noun, columns, onImport
               Only rows that need fixing
             </label>
           )}
-          <div className="rounded-xl border border-line">
+          <div className="rounded-card border border-line">
             <RowsTable rows={shown} columns={columns} />
           </div>
         </>
@@ -341,7 +339,7 @@ export function BulkUpload({ open, onClose, base, title, noun, columns, onImport
           {result.rows.some(bad) && (
             <>
               <h3 className="text-sm font-semibold">Rows not imported</h3>
-              <div className="rounded-xl border border-line">
+              <div className="rounded-card border border-line">
                 <RowsTable rows={result.rows.filter(bad)} columns={columns} />
               </div>
             </>

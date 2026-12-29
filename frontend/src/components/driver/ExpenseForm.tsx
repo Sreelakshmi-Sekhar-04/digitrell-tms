@@ -74,7 +74,7 @@ export function ExpenseForm({ tripId, trips, onAdded }: { tripId?: string; trips
       </div>
       <TextField label="Note" optional value={note} onChange={(e) => setNote(e.target.value)} error={f.fields.note} maxLength={200} />
       <div>
-        <span className="mb-1.5 block text-[13px] font-semibold text-ink-soft">Receipt photo</span>
+        <span className="mb-1.5 block text-sm font-semibold text-ink-soft">Receipt photo</span>
         <input ref={camera} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => pick(e.target.files)} data-testid="receipt-camera" tabIndex={-1} />
         <input ref={gallery} type="file" accept={POD_ACCEPT} className="sr-only" onChange={(e) => pick(e.target.files)} data-testid="receipt-file" tabIndex={-1} />
         <div className="flex flex-wrap gap-2">

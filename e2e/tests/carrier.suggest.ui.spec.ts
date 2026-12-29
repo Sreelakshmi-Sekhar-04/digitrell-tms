@@ -1,4 +1,5 @@
 import { USERS, asUser, expect, loginUi, test, uniq } from './helpers';
+import { combo, pickCombo } from './combo.helpers';
 import { bookPune, refs, shipperHead } from './trips.helpers';
 
 const day = (n: number) => {
@@ -53,13 +54,13 @@ test.describe('Carrier: new load alert and suggested truck and driver', () => {
     await page.goto(`/carrier/shipments/${trip.id}`);
     await page.getByRole('button', { name: /^Accept/ }).click();
     await expect(page.getByRole('heading', { name: /^You won this shipment/ })).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByLabel(/^Truck/)).toHaveValue(t.id);
-    await expect(page.getByLabel(/^Driver( \*)?$/)).toHaveValue(usual.id);
+    await expect(combo(page, 'Truck')).toHaveAttribute('data-value', t.id);
+    await expect(combo(page, 'Driver')).toHaveAttribute('data-value', usual.id);
     await expect(page.getByTestId('assign-suggestion')).toContainText(`Suggested: Free 32ft SXL`);
     await expect(page.getByTestId('assign-suggestion')).toContainText(usual.name);
 
     // Still editable: pick the other driver, and the suggestion is offered back.
-    await page.getByLabel(/^Driver( \*)?$/).selectOption(other.id);
+    await pickCombo(page, 'Driver', other.id);
     await expect(page.getByTestId('assign-use-suggestion')).toBeVisible();
     await page.getByRole('button', { name: 'Assign truck and driver' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Truck and driver assigned.' })).toBeVisible();

@@ -25,17 +25,17 @@ export function Stat({
 }) {
   const noteClass = tone === 'good' ? 'text-tone-success' : tone === 'warn' ? 'text-tone-action' : 'text-ink-muted';
   return (
-    <div className={`h-full rounded-xl border border-line bg-white ${large ? 'px-5 py-4' : 'px-3.5 py-3'}`}>
+    <div className={`h-full rounded-card border border-line bg-surface ${large ? 'px-5 py-4' : 'px-3.5 py-3'}`}>
       <div className="flex items-center gap-2">
         {icon && <IconTile name={icon} tint={tint} box={large ? 34 : 26} size={large ? 18 : 15} />}
         <div
-          className={`min-w-0 leading-tight text-ink-muted ${large ? 'text-[13.5px] font-medium' : 'text-[12.5px]'}`}
+          className={`min-w-0 leading-tight text-ink-muted ${large ? 'text-sm font-medium' : 'text-xs'}`}
         >
           {label}
         </div>
       </div>
       <div
-        className={`tabular font-display font-bold leading-tight ${large ? 'mt-3 text-[28px]' : 'mt-1.5 text-[20px]'}`}
+        className={`tabular font-display font-bold leading-tight ${large ? 'mt-3 text-2xl' : 'mt-1.5 text-xl'}`}
       >
         {value}
       </div>
@@ -76,7 +76,7 @@ export function SectionHead({
         {title}
       </h2>
       {href && linkLabel && (
-        <Link href={href} className="text-[13px] font-semibold text-brand-dark hover:underline">
+        <Link href={href} className="text-sm font-semibold text-brand-dark hover:underline">
           {linkLabel}
         </Link>
       )}
@@ -87,7 +87,7 @@ export function SectionHead({
 /** Slim empty state: one small muted row in a card. */
 export function ClearRow({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="rounded-card border border-line bg-white px-4 py-3 text-[13px] text-ink-muted">
+    <div className="rounded-card border border-line bg-surface px-4 py-3 text-sm text-ink-muted">
       <span className="font-semibold text-ink">{title}</span> — {children}
     </div>
   );

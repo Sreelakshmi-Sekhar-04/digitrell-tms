@@ -25,7 +25,7 @@ interface FormProps {
 }
 
 const AREA =
-  'w-full rounded-btn border border-line-strong bg-white px-3 py-2 text-sm text-ink focus:border-brand focus:outline focus:outline-2 focus:outline-offset-1 focus:outline-brand';
+  'w-full rounded-btn border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline focus:outline-2 focus:outline-offset-1 focus:outline-brand';
 
 /** The small forms behind the steps that need an answer: expected arrival, delivered quantities, a problem, the POD file. */
 export function StepForm({ trip, step, initialKind, done, cancel }: FormProps) {
@@ -105,10 +105,10 @@ export function StepForm({ trip, step, initialKind, done, cancel }: FormProps) {
   };
 
   return (
-    <form onSubmit={submit} noValidate data-testid={`step-form-${step}`} className="flex flex-col gap-3 rounded-card border border-line bg-white p-3">
-      <h3 className="text-sm font-bold">{STEP_LABELS[step]}</h3>
+    <form onSubmit={submit} noValidate data-testid={`step-form-${step}`} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-3">
+      <h3 className="text-sm font-semibold">{STEP_LABELS[step]}</h3>
       {error && (
-        <p role="alert" className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-3 py-2 text-sm font-semibold text-[#7A1616]">
+        <p role="alert" className="rounded-card border border-tone-danger-line bg-tone-danger-bg px-3 py-2 text-sm font-semibold text-tone-danger-ink">
           {error}
         </p>
       )}
@@ -143,7 +143,7 @@ export function StepForm({ trip, step, initialKind, done, cancel }: FormProps) {
             ))}
           </SelectField>
           <div>
-            <label htmlFor={reasonId} className="mb-1.5 block text-[13px] font-semibold text-ink-soft">
+            <label htmlFor={reasonId} className="mb-1.5 block text-sm font-semibold text-ink-soft">
               Reason <span className="font-normal text-ink-muted">(shown to the shipper)</span>
             </label>
             <textarea
@@ -170,7 +170,7 @@ export function StepForm({ trip, step, initialKind, done, cancel }: FormProps) {
       {step === 'pod' && (
         <>
           <div>
-            <label htmlFor={`${reasonId}-pod`} className="mb-1.5 block text-[13px] font-semibold text-ink-soft">
+            <label htmlFor={`${reasonId}-pod`} className="mb-1.5 block text-sm font-semibold text-ink-soft">
               POD photo or PDF <span aria-hidden="true" className="text-attention">*</span>
             </label>
             <input
@@ -181,7 +181,7 @@ export function StepForm({ trip, step, initialKind, done, cancel }: FormProps) {
               data-testid="pod-file"
               aria-describedby={`${reasonId}-podh`}
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="block w-full min-h-[44px] text-sm file:mr-3 file:min-h-[44px] file:rounded-btn file:border file:border-line-strong file:bg-white file:px-3 file:font-semibold file:text-brand-dark"
+              className="block w-full min-h-[44px] text-sm file:mr-3 file:min-h-[44px] file:rounded-btn file:border file:border-line-strong file:bg-surface file:px-3 file:font-semibold file:text-brand-dark"
             />
             <p id={`${reasonId}-podh`} className={`mt-1 text-xs ${fields.photo ? 'font-semibold text-tone-danger' : 'text-ink-muted'}`} role={fields.photo ? 'alert' : undefined}>
               {fields.photo || 'JPG, PNG, WebP or PDF, up to 5 MB. On a phone you can take the photo now.'}
@@ -208,6 +208,8 @@ interface StepsProps {
   onDone: (said: string) => void;
   /** The chat's look: same tap choices as the assistant. */
   chat?: boolean;
+  /** Something else on the screen is the next step (Acknowledge): no primary button here. */
+  quiet?: boolean;
   onError?: Result;
   /** Typed or spoken: do this step as if its choice was tapped (once, when shown). Same checks as a tap. */
   request?: { step: DriverStep; kind?: ProblemKind };
@@ -219,7 +221,7 @@ const DIRECT: Partial<Record<DriverStep, { type: 'REACHED_PICKUP' | 'REACHED_DRO
 };
 
 /** Only the updates the API allows right now. Reached pickup/drop send at once; the rest ask what they need. */
-export function TripSteps({ trip, onDone, chat = false, request }: StepsProps) {
+export function TripSteps({ trip, onDone, chat = false, quiet = false, request }: StepsProps) {
   const { busy, run } = useOneAtATime();
   const [open, setOpen] = useState<DriverStep | null>(null);
   const [error, setError] = useState('');
@@ -260,7 +262,7 @@ export function TripSteps({ trip, onDone, chat = false, request }: StepsProps) {
   return (
     <div className="flex flex-col gap-2.5">
       {error && (
-        <p role="alert" className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-3 py-2 text-sm font-semibold text-[#7A1616]">
+        <p role="alert" className="rounded-card border border-tone-danger-line bg-tone-danger-bg px-3 py-2 text-sm font-semibold text-tone-danger-ink">
           {error}
         </p>
       )}
@@ -285,11 +287,11 @@ export function TripSteps({ trip, onDone, chat = false, request }: StepsProps) {
             ) : (
               <Button
                 key={s}
-                variant={s === steps[0] && s !== 'problem' ? 'primary' : 'secondary'}
+                variant={s === 'problem' ? 'ghost' : s === steps[0] && !quiet ? 'primary' : 'secondary'}
                 disabled={busy}
                 onClick={() => tap(s)}
                 data-testid={`step-${s}`}
-                className="w-full"
+                className="min-h-[48px] w-full !text-base"
               >
                 {STEP_LABELS[s]}
               </Button>

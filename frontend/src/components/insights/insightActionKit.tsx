@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import type { CarrierIntelligence, InsightItem, ShipperIntelligence } from '@/types/intelligence.types';
 
 export const rowBtn =
-  'inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-btn border border-line-strong bg-white px-3 text-[13px] font-semibold hover:bg-brand-soft';
+  'inline-flex min-h-[36px] touch:min-h-[44px] items-center justify-center whitespace-nowrap rounded-btn border border-line-strong bg-surface px-3 text-sm font-semibold hover:bg-brand-soft';
 
 export interface Ctx {
   /** Runs a change: shows a toast, reloads the page data and tells the shell approvals changed. */
@@ -38,17 +38,17 @@ export function Confirm({
     <div
       role="group"
       aria-label="Confirm"
-      className="mt-2 flex flex-col gap-2 rounded-lg bg-tone-action-bg px-3 py-2.5 text-[13px]"
+      className="mt-2 flex flex-col gap-2 rounded-btn bg-tone-action-bg px-3 py-2.5 text-sm"
     >
-      <p className="font-semibold text-[#6B2E08]">{text}</p>
+      <p className="font-semibold text-tone-action-ink">{text}</p>
       {reason && (
         <label className="flex flex-col gap-1">
-          <span className="text-[12.5px] font-medium">{reason.label}</span>
+          <span className="text-xs font-medium">{reason.label}</span>
           <input
             value={r}
             maxLength={200}
             onChange={(e) => setR(e.target.value)}
-            className="h-11 rounded-btn border border-line-strong bg-white px-3 text-sm"
+            className="h-11 rounded-btn border border-line-strong bg-surface px-3 text-sm"
           />
         </label>
       )}
@@ -80,17 +80,17 @@ export function ItemRow({
   done?: boolean;
 }) {
   return (
-    <li className={`rounded-[10px] border px-3 py-2.5 ${done ? 'border-[#C5E6CF] bg-tone-success-bg' : 'border-line bg-white'}`}>
+    <li className={`rounded-[10px] border px-3 py-2.5 ${done ? 'border-[#C5E6CF] bg-tone-success-bg' : 'border-line bg-surface'}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span
           aria-hidden="true"
-          className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2 text-[12px] text-white ${done ? 'border-tone-success bg-tone-success' : 'border-line-strong'}`}
+          className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2 text-xs text-white ${done ? 'border-tone-success bg-tone-success' : 'border-line-strong'}`}
         >
           {done ? '✓' : ''}
         </span>
         <div className="mr-auto min-w-0 flex-1 basis-[200px]">
-          <p className="text-[13.5px] font-semibold">{title}</p>
-          {sub && <p className="text-[12.5px] text-ink-muted">{done ? 'Done in this session' : sub}</p>}
+          <p className="text-sm font-semibold">{title}</p>
+          {sub && <p className="text-xs text-ink-muted">{done ? 'Done in this session' : sub}</p>}
         </div>
         <div className="flex flex-wrap gap-2">{actions}</div>
       </div>
@@ -104,7 +104,7 @@ export const List = ({ label, children }: { label: string; children: ReactNode }
     {children}
   </ul>
 );
-export const Note = ({ children }: { children: ReactNode }) => <p className="text-[13px] text-ink-muted">{children}</p>;
+export const Note = ({ children }: { children: ReactNode }) => <p className="text-sm text-ink-muted">{children}</p>;
 
 /**
  * What an action step receives. Each insight code maps to a list of steps in the registry of its side

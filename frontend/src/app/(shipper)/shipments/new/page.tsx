@@ -22,7 +22,10 @@ import { BookingConfirmCard } from '@/components/bookings/BookingConfirmCard';
 import { RecentBookings } from '@/components/bookings/RecentBookings';
 import { NO_CONTRACT_CARRIERS, NO_TRUCKS, capacityFullMessage, noRateMessage } from '@/components/bookings/OfferOrder';
 import { BulkUpload } from '@/components/bulk/BulkUpload';
-import { Button } from '@/components/ui/Button';
+import { Button, LinkButton } from '@/components/ui/Button';
+import { Banner } from '@/components/ui/Banner';
+import { BookingSummary } from '@/components/bookings/BookingSummary';
+import type { TripDetail } from '@/types/trip.types';
 import { LocationDrawer } from '@/components/masters/LocationDrawer';
 import type { Address } from '@/types/master.types';
 import { UsualPicks } from '@/components/bookings/UsualPicks';
@@ -56,6 +59,7 @@ export default function NewBookingPage() {
   const recent = useApi<{ recent: RecentBooking[] }>('/bookings/recent');
   const habits = useApi<BookingHabitsData>('/bookings/suggestions');
   const [filledFrom, setFilledFrom] = useState<string | null>(null);
+  const [repeatProblem, setRepeatProblem] = useState('');
   const { form, setForm, restoredMore } = useBookingDraft();
   const [showMore, setShowMore] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -432,6 +436,49 @@ export default function NewBookingPage() {
     setFormError(null);
   };
 
+  // The list's and the record's "Repeat this shipment" open this page with ?repeat=<trip id>.
+  const repeatOne = async (id: string) => {
+    const gone = 'That shipment could not be repeated: it is no longer available or its saved locations were removed. Pick a recent one, or fill in the form.';
+    try {
+      const list = await api<{ recent: RecentBooking[] }>('/bookings/recent?limit=30');
+      let found = list.recent.find((r) => r.id === id);
+      if (!found) {
+        // Not the newest of its kind: the record itself has what a repeat copies.
+        const { trip } = await api<{ trip: TripDetail }>(`/trips/${id}`);
+        const { pickup: from, drop: to, truckType } = trip;
+        if (from && to && truckType && byId(from.id) && byId(to.id))
+          found = {
+            id: trip.id,
+            number: trip.number,
+            pickupAddressId: from.id,
+            dropAddressId: to.id,
+            lane: `${from.city} → ${to.city}`,
+            pickupName: from.name,
+            dropName: to.name,
+            truckType,
+            bodyType: trip.bodyType,
+            material: trip.material ?? '',
+            materials: trip.materials,
+            oversized: trip.oversized,
+            weightTonnes: trip.weightTonnes,
+            lastBooked: trip.createdAt,
+          };
+      }
+      if (found) repeat(found);
+      else setRepeatProblem(gone);
+    } catch {
+      setRepeatProblem(gone);
+    }
+  };
+  const repeatedById = useRef(false);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('repeat');
+    if (!addresses.data || repeatedById.current || !id || id === 'last') return;
+    repeatedById.current = true;
+    void repeatOne(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addresses.data]);
+
   // Home's "Repeat last shipment" opens this page with ?repeat=last: fill the form from the latest shipment once.
   const repeatedFromLink = useRef(false);
   useEffect(() => {
@@ -471,7 +518,7 @@ export default function NewBookingPage() {
 
   if (!pickups.length || !drops.length) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         <PageHeader title="Book a shipment" />
         <Card>
           <EmptyState
@@ -499,7 +546,7 @@ export default function NewBookingPage() {
   const drop = byId(form.dropAddressId);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Book a shipment"
         subtitle={
@@ -524,15 +571,13 @@ export default function NewBookingPage() {
         columns={['pickup', 'drop', 'pickupDate']}
         onImported={() => recent.reload()}
         doneAction={
-          <Link
-            href="/shipments"
-            className="inline-flex min-h-[44px] items-center rounded-btn border border-line-strong bg-white px-[18px] text-sm font-semibold text-ink hover:bg-brand-tint"
-          >
+          <LinkButton href="/shipments" variant="secondary">
             Go to Shipments
-          </Link>
+          </LinkButton>
         }
       />
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
+      {repeatProblem && <Banner tone="action">{repeatProblem}</Banner>}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         {preview && pickup && drop ? (
           <BookingConfirmCard
             form={form}
@@ -583,7 +628,8 @@ export default function NewBookingPage() {
             }}
           />
         )}
-        <aside className="flex flex-col gap-4">
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-[72px] lg:max-h-[calc(100dvh-88px)] lg:overflow-y-auto">
+          {!preview && <BookingSummary form={form} pickup={pickup} drop={drop} />}
           <RecentBookings recent={recent.data?.recent} onRepeat={repeat} filledFrom={filledFrom} />
           <UsualPicks habits={habits.data} onRoute={fillRoute} onGoods={fillGoods} />
         </aside>

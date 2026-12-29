@@ -1,3 +1,4 @@
+import { pickPlace } from './booking.form.helpers';
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test, uniq } from './helpers';
 import { book, refs } from './trips.helpers';
@@ -185,8 +186,8 @@ test.describe('Book a shipment page', () => {
     await page.getByRole('radio', { name: /^Broadcast/ }).check();
     await expect(page.getByTestId('booking-group').locator('h2')).toHaveText(['How would you like to book your shipment?', 'Route']);
 
-    await pageField(page, 'Pickup').selectOption({ label: 'Sriperumbudur Plant, Chennai' });
-    await pageField(page, 'Delivery').selectOption({ label: 'Kompally DC, Hyderabad' });
+    await pickPlace(page, 'Pickup', 'Sriperumbudur Plant, Chennai');
+    await pickPlace(page, 'Delivery', 'Kompally DC, Hyderabad');
     await expect(page.getByTestId('booking-group').locator('h2')).toHaveText(['How would you like to book your shipment?', 'Route', 'Truck type']);
     await page.locator('[data-testid="truck-suggestion"][data-truck="32ft SXL"]').click();
     await page.getByTestId('booking-day-pick').filter({ hasText: 'Tomorrow' }).click();

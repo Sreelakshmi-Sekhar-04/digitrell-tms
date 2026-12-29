@@ -1,3 +1,4 @@
+import { Banner } from '@/components/ui/Banner';
 import { useState } from 'react';
 import { useAuth } from '@/lib/auth';
 import { rupees } from '@/utils/format.utils';
@@ -53,7 +54,7 @@ export function OnHoldPanel({ trip, onChanged }: TripPanelProps) {
   if (ex?.kind === 'REFUSED') return <RefusedPanel trip={trip} onChanged={onChanged} />;
 
   return (
-    <Card className="border-[#E9B8B8] p-5">
+    <Card className="border-tone-danger-line p-4">
       <div className="flex flex-wrap justify-between gap-3">
         <h2 className="text-lg font-semibold">
           {ex ? `${ex.kind[0]}${ex.kind.slice(1).toLowerCase()} reported` : 'On hold'}
@@ -66,9 +67,9 @@ export function OnHoldPanel({ trip, onChanged }: TripPanelProps) {
         </p>
       )}
       {p ? (
-        <div className="mt-4 rounded-xl border-2 border-brand p-3.5">
+        <div className="mt-4 rounded-card border-2 border-brand p-3.5">
           <div className="font-bold">Proposed fix: {p.label}</div>
-          <div className="mt-1 text-[13px] text-ink-muted">
+          <div className="mt-1 text-sm text-ink-muted">
             {p.newEta ? `New ETA ${dateTimeIST(p.newEta)} · ` : ''}
             {p.extraCost
               ? `extra ${rupees(p.extraCost)}, ${p.payer === 'SHIPPER' ? 'billed to you' : 'carrier pays'}`
@@ -82,9 +83,9 @@ export function OnHoldPanel({ trip, onChanged }: TripPanelProps) {
       {ex?.status === 'AWAITING_SHIPPER' && (
         <>
           {blocked && (
-            <p className="mt-3 rounded-xl bg-tone-progress-bg px-4 py-3 text-sm text-[#0B3F60]">
+            <Banner tone="info" className="mt-3">
               {blocked} It is in Approvals for someone who can.
-            </p>
+            </Banner>
           )}
           <div className="mt-4 flex flex-wrap gap-2.5">
             <Button disabled={!!blocked} loading={busy === 'approve'} onClick={() => decide(true)}>
@@ -97,7 +98,7 @@ export function OnHoldPanel({ trip, onChanged }: TripPanelProps) {
             )}
           </div>
           {rejecting && (
-            <div className="mt-3 flex flex-col gap-3 rounded-xl bg-brand-soft p-4">
+            <div className="mt-3 flex flex-col gap-3 rounded-card bg-brand-soft p-4">
               <TextField
                 label="Why"
                 required

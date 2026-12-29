@@ -15,9 +15,9 @@ export function PageTitle({ children, subtitle }: { children: ReactNode; subtitl
 /** A number with its label: the summary tiles on Earnings and Expenses. */
 export function StatTile({ label, value, tone = '', hint }: { label: string; value: string; tone?: string; hint?: string }) {
   return (
-    <div className="min-w-0 rounded-card border border-line bg-white p-3 lg:p-4">
+    <div className="min-w-0 rounded-card border border-line bg-surface p-3 lg:p-4">
       <div className="text-xs font-semibold text-ink-muted">{label}</div>
-      <div className={`mt-0.5 truncate font-display text-[20px] font-bold lg:text-[26px] ${tone}`}>{value}</div>
+      <div className={`mt-0.5 truncate text-xl font-bold lg:text-2xl ${tone}`}>{value}</div>
       {hint && <div className="mt-0.5 text-xs text-ink-muted">{hint}</div>}
     </div>
   );
@@ -25,18 +25,18 @@ export function StatTile({ label, value, tone = '', hint }: { label: string; val
 
 /** Small heading above a block. */
 export const SectionLabel = ({ children, id }: { children: ReactNode; id?: string }) => (
-  <h2 id={id} className="mb-2 text-[13px] font-bold uppercase tracking-wide text-ink-muted">
+  <h2 id={id} className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-muted">
     {children}
   </h2>
 );
 
-export const TH = 'px-3 py-2.5 text-left text-xs font-bold uppercase tracking-wide text-ink-muted';
+export const TH = 'px-3 py-2.5 text-left text-xs font-medium text-ink-muted';
 export const TD = 'px-3 py-3 align-middle text-sm';
 
 /** Table frame shared by Earnings, Settlements, History and Expenses on tablet and laptop. */
 export function DataTable({ label, head, right = [], children }: { label: string; head: string[]; right?: number[]; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-card border border-line bg-white">
+    <div className="overflow-x-auto rounded-card border border-line bg-surface">
       <table className="w-full min-w-[560px] border-collapse">
         <caption className="sr-only">{label}</caption>
         <thead className="border-b border-line bg-brand-soft">
@@ -78,10 +78,10 @@ export function BottomSheet({ open, title, onClose, children }: { open: boolean;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center">
       <div className="absolute inset-0 bg-[rgba(23,33,43,.4)]" onClick={onClose} aria-hidden="true" />
-      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="sheet-title" className="relative flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-2xl bg-white shadow-float">
+      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="sheet-title" className="relative flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-2xl bg-surface shadow-float">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-          <h2 id="sheet-title" className="text-lg font-bold">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-lg text-ink-muted hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+          <h2 id="sheet-title" className="text-lg font-semibold">{title}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-btn text-ink-muted hover:bg-brand-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>

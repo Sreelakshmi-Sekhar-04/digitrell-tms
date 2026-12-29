@@ -81,10 +81,10 @@ export function ChartCard({
   legend?: ReactNode;
 }) {
   return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-card border border-line bg-white p-4">
+    <section className="flex min-w-0 flex-col gap-3 rounded-card border border-line bg-surface p-4">
       <div className="flex flex-wrap items-center gap-2">
         <Ico name={icon} size={16} className="text-brand" />
-        <h2 className="text-[14px] font-semibold">{title}</h2>
+        <h2 className="text-base font-semibold">{title}</h2>
         {legend && <span className="ml-auto">{legend}</span>}
       </div>
       {children}
@@ -93,7 +93,7 @@ export function ChartCard({
 }
 
 const Empty = ({ children }: { children: ReactNode }) => (
-  <p className="py-6 text-center text-[13px] text-ink-muted">{children}</p>
+  <p className="py-6 text-center text-sm text-ink-muted">{children}</p>
 );
 
 /** Screen-reader copy of a chart's figures. */
@@ -120,9 +120,9 @@ type Cmp = { current: number | null; previous: number | null };
 /** "▲ +12% vs last month" (or "+4 pp" for percentages). Arrow and sign carry the direction; colour the good or bad. */
 function DeltaLine({ cmp, pct, better = 'up', vs }: { cmp: Cmp; pct?: boolean; better?: 'up' | 'down'; vs: string }) {
   const { current: c, previous: p } = cmp;
-  if (c == null || p == null) return <span className="text-[11.5px] text-ink-muted">No earlier figure</span>;
+  if (c == null || p == null) return <span className="text-xs text-ink-muted">No earlier figure</span>;
   const diff = c - p;
-  if (diff === 0) return <span className="text-[11.5px] text-ink-muted">No change vs {vs}</span>;
+  if (diff === 0) return <span className="text-xs text-ink-muted">No change vs {vs}</span>;
   const text = pct
     ? `${diff > 0 ? '+' : '−'}${Math.abs(Math.round(diff * 10) / 10)} pp`
     : p === 0
@@ -130,7 +130,7 @@ function DeltaLine({ cmp, pct, better = 'up', vs }: { cmp: Cmp; pct?: boolean; b
       : `${diff > 0 ? '+' : '−'}${Math.abs(Math.round((diff / p) * 100))}%`;
   const good = diff > 0 === (better === 'up');
   return (
-    <span className={`text-[11.5px] font-semibold ${good ? 'text-tone-success' : 'text-tone-danger'}`}>
+    <span className={`text-xs font-semibold ${good ? 'text-tone-success' : 'text-tone-danger'}`}>
       <span aria-hidden="true">{diff > 0 ? '▲' : '▼'} </span>
       <span className="sr-only">{diff > 0 ? 'Up ' : 'Down '}</span>
       {text} <span className="font-normal text-ink-muted">vs {vs}</span>
@@ -189,13 +189,13 @@ export function KpiCard({
   note?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-[100px] min-w-0 items-center justify-between gap-2 rounded-card border border-line bg-white px-3.5 py-3">
+    <div className="flex min-h-[100px] min-w-0 items-center justify-between gap-2 rounded-card border border-line bg-surface px-3.5 py-3">
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex items-center gap-2">
           <IconTile name={icon} tint={tint} box={30} size={16} />
-          <span className="truncate text-[12.5px] font-medium text-ink-muted">{label}</span>
+          <span className="truncate text-xs font-medium text-ink-muted">{label}</span>
         </div>
-        <span className="tabular font-display text-[24px] font-bold leading-none">{value}</span>
+        <span className="tabular font-display text-2xl font-bold leading-none">{value}</span>
         {cmp ? <DeltaLine cmp={cmp} pct={pct} better={better} vs={vs} /> : note}
       </div>
       {spark && <Spark data={spark} tone={sparkTone} label={`${label} trend`} />}
@@ -442,7 +442,7 @@ export function Donut({
           {unit}
         </text>
       </svg>
-      <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[12.5px]">
+      <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-xs">
         {parts.map((p) => (
           <li key={p.label} className="flex items-center gap-2">
             <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: p.color }} />
@@ -473,7 +473,7 @@ export function HBarList({
   return (
     <ul aria-label={caption} className="m-0 flex list-none flex-col gap-3 p-0">
       {rows.map((r) => (
-        <li key={r.label} className="grid grid-cols-[minmax(0,112px)_1fr_auto] items-center gap-2.5 text-[12.5px]">
+        <li key={r.label} className="grid grid-cols-[minmax(0,112px)_1fr_auto] items-center gap-2.5 text-xs">
           <span className="truncate text-ink-soft" title={r.label}>
             {r.label}
           </span>
@@ -494,10 +494,10 @@ export function HBarList({
 export function MiniTable({ caption, head, rows }: { caption: string; head: string[]; rows: string[][] }) {
   if (!rows.length) return <Empty>Nothing to show for this period.</Empty>;
   return (
-    <table className="w-full text-[12.5px]">
+    <table className="w-full text-xs">
       <caption className="sr-only">{caption}</caption>
       <thead>
-        <tr className="text-left text-[11.5px] text-ink-muted">
+        <tr className="text-left text-xs text-ink-muted">
           {head.map((h, i) => (
             <th key={h} scope="col" className={`pb-2 font-medium ${i ? 'text-right' : ''}`}>
               {h}

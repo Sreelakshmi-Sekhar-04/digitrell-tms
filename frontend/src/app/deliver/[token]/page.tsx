@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
+import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
@@ -71,35 +72,35 @@ export default function DeliveryLinkPage({ params }: { params: { token: string }
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-10">
-      <div className="w-full max-w-[520px]">
-        <div className="mb-6 flex items-center gap-3">
+    <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-6 touch:[&_input:not([type=file])]:min-h-[48px]">
+      <div className="w-full max-w-[440px]">
+        <div className="mb-4 flex items-center justify-center gap-2.5">
           <span
             aria-hidden="true"
-            className="flex h-10 w-10 items-center justify-center rounded-btn bg-brand font-display text-lg font-bold text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-btn bg-brand text-sm font-semibold text-white"
           >
             D
           </span>
-          <div className="font-display text-lg font-bold">DigitRell TMS</div>
+          <div className="text-sm font-semibold">DigitRell TMS</div>
         </div>
-        <section className="rounded-card border border-line bg-white p-6 sm:p-7">
+        <section className="rounded-card border border-line bg-surface p-5 shadow-card sm:p-6">
           {done ? (
             <>
-              <h1 className="text-[22px] font-bold">Thank you, receipt confirmed</h1>
+              <h1 className="text-xl font-[650]">Thank you, receipt confirmed</h1>
               <p className="mt-2 text-sm text-ink-muted">
                 Shipment {info?.number} is marked delivered. Please sign the driver&apos;s LR copy with the same counts.
               </p>
             </>
           ) : loadError ? (
             <>
-              <h1 className="text-[22px] font-bold">This link doesn&apos;t work any more</h1>
+              <h1 className="text-xl font-[650]">This link doesn&apos;t work any more</h1>
               <p className="mt-2 text-sm text-ink-muted">{loadError}</p>
             </>
           ) : !info ? (
             <Skeleton />
           ) : (
             <>
-              <h1 className="text-[22px] font-bold">Confirm receipt of {info.number}</h1>
+              <h1 className="text-xl font-[650]">Confirm receipt of {info.number}</h1>
               <p className="mt-2 text-sm text-ink-muted">
                 From {info.shipper}
                 {info.carrier ? `, carried by ${info.carrier}` : ''}
@@ -108,7 +109,7 @@ export default function DeliveryLinkPage({ params }: { params: { token: string }
                 {info.receiver ? ` Delivery to ${info.receiver.name}, ${info.receiver.city}.` : ''}
               </p>
               {info.materials.length > 0 && (
-                <ul className="mt-3 rounded-xl bg-[#F7F8FA] p-3 text-sm">
+                <ul className="mt-3 rounded-card bg-subtle p-3 text-sm">
                   {info.materials.map((m, i) => (
                     <li key={i}>
                       {m.name}: {m.packageQty} {m.packageUnit.toLowerCase()}
@@ -121,9 +122,9 @@ export default function DeliveryLinkPage({ params }: { params: { token: string }
                 did not receive.
               </p>
               {formError && (
-                <p role="alert" className="mt-3 rounded-xl bg-tone-danger-bg px-4 py-2.5 text-sm text-tone-danger">
+                <Banner tone="danger" className="mt-3">
                   {formError}
-                </p>
+                </Banner>
               )}
               <div className="mt-4 grid grid-cols-3 gap-3">
                 <TextField
@@ -168,7 +169,7 @@ export default function DeliveryLinkPage({ params }: { params: { token: string }
                 />
                 <PhotoPicker label="Photos" photos={photos} onChange={setPhotos} testId="consignee-photos" />
               </div>
-              <Button className="mt-4 w-full" loading={busy} onClick={submit}>
+              <Button className="mt-4 min-h-[48px] w-full !text-base" loading={busy} onClick={submit}>
                 Confirm receipt
               </Button>
               <p className="mt-3 text-xs text-ink-muted">

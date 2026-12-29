@@ -28,7 +28,7 @@ export function ExpenseList({ expenses, showTrip, onChanged, table }: { expenses
   };
   if (!expenses.length)
     return (
-      <div className="rounded-card border border-dashed border-line-strong bg-white px-4 py-8 text-center">
+      <div className="rounded-card border border-dashed border-line-strong bg-surface px-4 py-8 text-center">
         <p className="font-semibold">No expenses yet</p>
         <p className="mt-1 text-sm text-ink-muted">Diesel, toll, food and repairs you pay on the road go here with a photo of the receipt.</p>
       </div>
@@ -43,7 +43,7 @@ export function ExpenseList({ expenses, showTrip, onChanged, table }: { expenses
             return (
               <tr key={e.id} data-testid="expense-row">
                 <td className={`${TD} whitespace-nowrap text-ink-muted`}>{dateShort(e.createdAt)}</td>
-                <td className={`${TD} whitespace-nowrap font-display font-bold`}>{e.tripNumber ?? '—'}</td>
+                <td className={`${TD} whitespace-nowrap font-bold`}>{e.tripNumber ?? '—'}</td>
                 <td className={TD}>
                   <div className="font-semibold">{EXPENSE_TYPE_LABEL[e.type] ?? e.type}</div>
                   {e.note && <div className="max-w-[220px] break-words text-xs text-ink-muted">{e.note}</div>}
@@ -74,9 +74,9 @@ export function ExpenseList({ expenses, showTrip, onChanged, table }: { expenses
       {expenses.map((e) => {
         const ui = EXPENSE_STATUS_UI[e.status];
         return (
-          <li key={e.id} data-testid="expense-row" className="rounded-card border border-line bg-white p-3">
+          <li key={e.id} data-testid="expense-row" className="rounded-card border border-line bg-surface p-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[15px] font-bold">
+              <span className="text-base font-semibold">
                 {EXPENSE_TYPE_LABEL[e.type] ?? e.type} · {rupees(e.amount)}
               </span>
               <Chip tone={ui.tone}>{ui.label}</Chip>

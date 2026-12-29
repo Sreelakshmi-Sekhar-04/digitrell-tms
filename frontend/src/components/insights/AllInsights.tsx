@@ -95,10 +95,10 @@ export function AllInsights({
                       type="button"
                       aria-pressed={sev === f.id}
                       onClick={() => setSev(f.id)}
-                      className={`relative h-9 rounded-full border px-3 text-[12.5px] after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] font-semibold ${
+                      className={`relative h-9 rounded-full border px-3 text-xs after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] font-semibold ${
                         sev === f.id
                           ? 'border-brand bg-brand text-white'
-                          : 'border-line-strong bg-white text-ink-soft hover:border-brand'
+                          : 'border-line-strong bg-surface text-ink-soft hover:border-brand'
                       }`}
                     >
                       {f.label} <span className={sev === f.id ? 'text-white/80' : 'text-ink-muted'}>{count(f.id)}</span>
@@ -106,12 +106,12 @@ export function AllInsights({
                   ))}
                 </div>
                 {categories.length > 1 && (
-                  <label className="flex items-center gap-1.5 text-[12.5px] text-ink-muted">
+                  <label className="flex items-center gap-1.5 text-xs text-ink-muted">
                     Category
                     <select
                       value={category}
                       onChange={(e) => setCategory(e.target.value)}
-                      className="h-9 rounded-btn border border-line-strong bg-white px-2 text-[13px] font-semibold text-ink"
+                      className="h-9 rounded-btn border border-line-strong bg-surface px-2 text-sm font-semibold text-ink"
                     >
                       <option value="all">All categories</option>
                       {categories.map((c) => (
@@ -143,7 +143,7 @@ export function AllInsights({
               <p className="text-sm text-ink-muted">No insights match these filters.</p>
             )}
             {shown.length > 0 && (
-              <ul className="m-0 list-none overflow-hidden rounded-card border border-line bg-white p-0">
+              <ul className="m-0 list-none overflow-hidden rounded-card border border-line bg-surface p-0">
                 {shown.map((i) => (
                   <InsightCard
                     key={i.id}
@@ -157,7 +157,7 @@ export function AllInsights({
               </ul>
             )}
             {feed.data && !feed.data.enabled && open.length > 0 && (
-              <p className="text-[12px] text-ink-muted">
+              <p className="text-xs text-ink-muted">
                 AI wording is off for this workspace, so standard wording is shown.
               </p>
             )}
@@ -166,7 +166,7 @@ export function AllInsights({
 
         {tab === 'history' && (
           <div className="flex flex-col gap-3">
-            <p className="text-[13px] text-ink-muted">
+            <p className="text-sm text-ink-muted">
               Every insight found so far, with when it was first seen, updated and resolved.
             </p>
             <div>
@@ -175,7 +175,7 @@ export function AllInsights({
             {!history.data && history.loading && <Skeleton lines={3} />}
             {!history.data && history.error && <p className="text-sm text-ink-muted">History could not be loaded.</p>}
             {history.data && history.data.insights.length === 0 && (
-              <p className="py-2 text-[13px] text-ink-muted">Nothing here yet.</p>
+              <p className="py-2 text-sm text-ink-muted">Nothing here yet.</p>
             )}
             {history.data && history.data.insights.length > 0 && (
               <HistoryTable items={history.data.insights} onAcknowledge={onAcknowledge} busyId={busyId} />
@@ -259,14 +259,14 @@ function ReportsPane({
                   type="button"
                   aria-current={on ? 'true' : undefined}
                   onClick={() => setSelected(q.id)}
-                  className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-lg border-l-4 px-3 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${
+                  className={`flex min-h-[36px] touch:min-h-[44px] w-full items-center gap-2.5 rounded-btn border-l-4 px-3 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${
                     on ? 'border-brand bg-brand-tint' : 'border-transparent hover:bg-canvas'
                   }`}
                 >
                   <Sparkle size={16} />
                   <span className="min-w-0">
-                    <span className="block text-[13.5px] font-semibold leading-tight">{q.label}</span>
-                    <span className="block text-[12px] text-ink-muted">
+                    <span className="block text-sm font-semibold leading-tight">{q.label}</span>
+                    <span className="block text-xs text-ink-muted">
                       {at ? `Generated ${when(at)}` : 'Not generated'}
                     </span>
                   </span>
@@ -307,11 +307,11 @@ function ReportDetail({
   const rest = a?.facts.slice(8) ?? [];
   const idle = status === 'idle';
   return (
-    <section aria-label={q.label} className="flex flex-col gap-4 rounded-card border border-line bg-white p-4">
+    <section aria-label={q.label} className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4">
       <div className="flex flex-wrap items-center gap-3">
         <div className="mr-auto min-w-0">
-          <h3 className="text-[16px] font-semibold">{q.label}</h3>
-          {data?.generatedAt && <p className="text-[12px] text-ink-muted">Generated {when(data.generatedAt)}</p>}
+          <h3 className="text-lg font-semibold">{q.label}</h3>
+          {data?.generatedAt && <p className="text-xs text-ink-muted">Generated {when(data.generatedAt)}</p>}
         </div>
         {!(idle && !data) && (
           <Button size="sm" variant="secondary" onClick={onRun} loading={status === 'loading'}>
@@ -326,11 +326,11 @@ function ReportDetail({
       </div>
 
       {idle && (
-        <div className="flex flex-col items-center gap-3 rounded-lg bg-canvas px-4 py-10 text-center">
+        <div className="flex flex-col items-center gap-3 rounded-btn bg-canvas px-4 py-10 text-center">
           <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-brand-tint">
             <Sparkle size={20} />
           </span>
-          <p className="max-w-[44ch] text-[13.5px] text-ink-muted">
+          <p className="max-w-[44ch] text-sm text-ink-muted">
             Write the {q.label} report: the key figures, a short summary and the points that need attention.
           </p>
           <Button onClick={onRun}>Generate</Button>
@@ -338,7 +338,7 @@ function ReportDetail({
       )}
       {status === 'loading' && <Skeleton lines={5} />}
       {status === 'error' && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-canvas px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-btn bg-canvas px-4 py-3">
           <p className="text-sm text-ink-muted">{data?.error ?? "Couldn't write this report right now. Try again."}</p>
           <Button size="sm" variant="secondary" onClick={onRun}>
             Try again
@@ -353,20 +353,20 @@ function ReportDetail({
           {tiles.length > 0 && (
             <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
               {tiles.map((t, n) => (
-                <div key={n} className="rounded-lg border border-line-faint bg-canvas px-3 py-2.5">
-                  <div className="text-[12px] leading-snug text-ink-muted">{humanizeLabel(t.label)}</div>
-                  <div className="tabular mt-0.5 break-words text-[16px] font-bold">{t.value}</div>
+                <div key={n} className="rounded-btn border border-line-faint bg-canvas px-3 py-2.5">
+                  <div className="text-xs leading-snug text-ink-muted">{humanizeLabel(t.label)}</div>
+                  <div className="tabular mt-0.5 break-words text-lg font-bold">{t.value}</div>
                 </div>
               ))}
             </div>
           )}
           <div className="max-w-[70ch]">
-            <h4 className="text-[13px] font-semibold">Summary</h4>
+            <h4 className="text-sm font-semibold">Summary</h4>
             <p className="mt-1 text-sm leading-relaxed">{a.answer}</p>
           </div>
           {a.points.length > 0 && (
             <div className="max-w-[70ch]">
-              <h4 className="text-[13px] font-semibold">Key points</h4>
+              <h4 className="text-sm font-semibold">Key points</h4>
               <ul className="mt-1 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-soft">
                 {a.points.map((p, n) => (
                   <li key={n}>{p}</li>
@@ -375,8 +375,8 @@ function ReportDetail({
             </div>
           )}
           {rest.length > 0 && (
-            <details className="rounded-lg bg-canvas px-3 py-2">
-              <summary className="cursor-pointer text-[13px] font-semibold text-ink-soft">More figures</summary>
+            <details className="rounded-btn bg-canvas px-3 py-2">
+              <summary className="cursor-pointer text-sm font-semibold text-ink-soft">More figures</summary>
               <div className="mt-1">
                 <FiguresTable facts={rest} />
               </div>
@@ -384,7 +384,7 @@ function ReportDetail({
           )}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
             <TargetLink target={a.action.target} label={a.action.label} targetHref={targetHref} />
-            <span className="text-[12px] text-ink-muted">Written by AI from DigitRell figures</span>
+            <span className="text-xs text-ink-muted">Written by AI from DigitRell figures</span>
           </div>
         </>
       )}

@@ -17,11 +17,11 @@ const MEANING: Record<St, string> = {
   INACTIVE: 'Not in service',
 };
 const CELL: Record<St, string> = {
-  FREE: 'bg-white text-ink-muted border-line',
-  BUSY: 'bg-tone-danger-bg text-[#7A1616] border-[#E9B8B8] font-semibold',
-  BLOCKED: 'bg-[#FFF4DB] text-[#6B4A00] border-[#F2D3A8] font-semibold',
-  LEAVE: 'bg-[repeating-linear-gradient(135deg,#EEF0F0,#EEF0F0_5px,#E2E6E6_5px,#E2E6E6_10px)] text-[#46524F] border-line opacity-70',
-  INACTIVE: 'bg-[#EEF0F0] text-[#46524F] border-line opacity-70',
+  FREE: 'bg-surface text-ink-muted border-line',
+  BUSY: 'bg-tone-danger-bg text-tone-danger-ink border-tone-danger-line font-semibold',
+  BLOCKED: 'bg-tone-action-bg text-tone-action-ink border-tone-action-line font-semibold',
+  LEAVE: 'bg-[repeating-linear-gradient(135deg,#EEF0F0,#EEF0F0_5px,#E2E6E6_5px,#E2E6E6_10px)] text-ink-muted border-line opacity-70',
+  INACTIVE: 'bg-hover text-ink-muted border-line opacity-70',
 };
 const disabled = (s: St) => s === 'LEAVE' || s === 'INACTIVE';
 const COLS = 'grid grid-cols-[164px_repeat(7,minmax(76px,1fr))] sm:grid-cols-[230px_repeat(7,minmax(72px,1fr))]';
@@ -42,7 +42,7 @@ export function Legend() {
     <ul aria-label="Colour key" data-testid="avail-legend" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted sm:justify-end">
       {(['BUSY', 'FREE', 'BLOCKED', 'LEAVE'] as const).map((k) => (
         <li key={k} className="flex items-center gap-1.5" title={MEANING[k]}>
-          <span aria-hidden className={`inline-flex h-4 w-4 items-center justify-center rounded border text-[10px] ${CELL[k]}`}>{k === 'BLOCKED' ? '⚠' : ''}</span>
+          <span aria-hidden className={`inline-flex h-4 w-4 items-center justify-center rounded border text-2xs ${CELL[k]}`}>{k === 'BLOCKED' ? '⚠' : ''}</span>
           <span className="font-semibold text-ink">{LABEL[k]}</span>
           <span className="hidden lg:inline">{MEANING[k].toLowerCase()}</span>
         </li>
@@ -60,12 +60,12 @@ export function Tiles({ statuses, counts, selected, onToggle, onAll, total }: {
   onAll: () => void;
   total: number;
 }) {
-  const base = 'flex min-h-[56px] flex-col items-start justify-center rounded-card border px-3 py-1.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand';
+  const base = 'inline-flex min-h-[32px] items-center gap-1.5 whitespace-nowrap rounded-btn border px-2.5 text-xs touch:min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand';
   const on = 'border-brand bg-brand-tint ring-1 ring-brand';
   return (
-    <div role="group" aria-label="Status" className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-      <button type="button" aria-pressed={selected.length === 0} onClick={onAll} data-testid="avail-status-all" className={`${base} ${selected.length === 0 ? on : 'border-line bg-white'}`}>
-        <span className="text-lg font-bold leading-none text-ink">{total}</span>
+    <div role="group" aria-label="Status" className="flex flex-wrap gap-1.5">
+      <button type="button" aria-pressed={selected.length === 0} onClick={onAll} data-testid="avail-status-all" className={`${base} ${selected.length === 0 ? on : 'border-line bg-surface'}`}>
+        <span className="text-lg font-semibold leading-none text-ink">{total}</span>
         <span className="text-xs font-semibold text-ink-muted">All</span>
       </button>
       {statuses.map((st) => (
@@ -75,9 +75,9 @@ export function Tiles({ statuses, counts, selected, onToggle, onAll, total }: {
           aria-pressed={selected.includes(st)}
           onClick={() => onToggle(st)}
           data-testid={`avail-status-${st}`}
-          className={`${base} ${selected.includes(st) ? on : 'border-line bg-white'}`}
+          className={`${base} ${selected.includes(st) ? on : 'border-line bg-surface'}`}
         >
-          <span className={`text-lg font-bold leading-none ${st === 'BUSY' ? 'text-[#7A1616]' : st === 'BLOCKED' ? 'text-[#6B4A00]' : 'text-ink'}`}>{counts[st] ?? 0}</span>
+          <span className={`text-lg font-semibold leading-none ${st === 'BUSY' ? 'text-tone-danger-ink' : st === 'BLOCKED' ? 'text-tone-action-ink' : 'text-ink'}`}>{counts[st] ?? 0}</span>
           <span className="text-xs font-semibold text-ink-muted">{st === 'BLOCKED' ? '⚠ ' : ''}{LABEL[st]}</span>
         </button>
       ))}
@@ -86,7 +86,7 @@ export function Tiles({ statuses, counts, selected, onToggle, onAll, total }: {
 }
 
 function Cell({ c, who }: { c: AvailCell; who: string }) {
-  const cls = `flex h-11 w-full items-center justify-center rounded-md border px-1 text-center text-[11.5px] leading-tight ${CELL[c.status]}`;
+  const cls = `flex h-9 w-full items-center justify-center rounded-md border px-1 text-center text-2xs leading-tight touch:h-11 ${CELL[c.status]}`;
   const title = `${dayName(c.date)}: ${c.note}`;
   if (c.status === 'BUSY' && c.tripId) {
     return (
@@ -111,20 +111,22 @@ function Cell({ c, who }: { c: AvailCell; who: string }) {
 
 function Row({ title, sub, row }: { title: string; sub: string; row: AvailRow }) {
   const off = disabled(row.status);
-  const bg = off ? 'bg-[#F6F7F7]' : 'bg-white';
+  const bg = off ? 'bg-subtle' : 'bg-surface';
   return (
     <li className={`${COLS} border-b border-line-faint last:border-0 ${bg} ${off ? 'text-ink-muted' : ''}`} data-testid="avail-row" data-status={row.status} aria-disabled={off ? true : undefined}>
-      <div className={`sticky left-0 z-10 flex min-w-0 flex-col justify-center gap-0.5 border-r border-line-faint px-3 py-2.5 ${bg}`}>
-        <span className="truncate text-sm font-semibold text-ink">{title}</span>
-        <span className="truncate text-xs text-ink-muted">{sub}</span>
-        <span data-testid="avail-status" data-status={row.status} title={row.note} className="mt-0.5 w-fit">
-          <Chip tone={TONE[row.status]}>{row.status === 'BLOCKED' ? '⚠ ' : ''}{LABEL[row.status]}</Chip>
+      <div className={`sticky left-0 z-10 flex min-w-0 flex-col justify-center gap-0.5 border-r border-line-faint px-3 py-1.5 ${bg}`}>
+        <span className="flex flex-wrap items-center gap-x-2">
+          <span className="whitespace-nowrap text-sm font-semibold text-ink">{title}</span>
+          <span data-testid="avail-status" data-status={row.status} title={row.note} className="w-fit">
+            <Chip tone={TONE[row.status]}>{row.status === 'BLOCKED' ? '⚠ ' : ''}{LABEL[row.status]}</Chip>
+          </span>
         </span>
-        {(row.status !== 'FREE' || row.note.startsWith('Free until')) && <span className="line-clamp-2 text-[11px] leading-snug text-ink-muted">{row.note}</span>}
+        <span className="truncate text-xs text-ink-muted" title={sub}>{sub}</span>
+        {(row.status !== 'FREE' || row.note.startsWith('Free until')) && <span className="line-clamp-2 text-2xs text-ink-muted">{row.note}</span>}
       </div>
       <ul className="contents" aria-label={`Next days for ${title}`} data-testid="avail-strip">
         {row.cells.map((c) => (
-          <li key={c.date} className="flex items-center p-1">
+          <li key={c.date} className="flex items-center p-0.5">
             <Cell c={c} who={title} />
           </li>
         ))}
@@ -152,7 +154,7 @@ export function AvailabilityGrid({ days, rows, today, chosen, empty }: {
             return (
               <div key={iso} className={`px-1 py-1.5 text-center ${isChosen ? 'bg-brand text-white' : iso === today ? 'bg-brand-tint text-brand-dark' : 'text-ink-muted'}`}>
                 <div className="font-semibold">{p.wd}</div>
-                <div className="text-[11px]">{p.dm}{iso === today ? ' · today' : ''}</div>
+                <div className="text-2xs">{p.dm}{iso === today ? ' · today' : ''}</div>
               </div>
             );
           })}

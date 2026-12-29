@@ -31,7 +31,7 @@ export function HistoryView() {
         <DataTable label="Delivered trips, last 90 days" head={['Trip', 'Route', 'Delivered', 'Pay', 'Status']} right={[3]}>
           {data.trips.map((t) => (
             <tr key={t.tripId}>
-              <td className={TD}><Link href={tripHref(t.tripId)} className="whitespace-nowrap font-display font-bold text-brand-dark hover:underline">{t.number}</Link></td>
+              <td className={TD}><Link href={tripHref(t.tripId)} className="whitespace-nowrap font-bold text-brand-dark hover:underline">{t.number}</Link></td>
               <td className={`${TD} font-semibold`}>{t.pickupCity ?? '—'} → {t.dropCity ?? '—'}</td>
               <td className={`${TD} text-ink-muted`}>{t.deliveredAt ? dateShort(t.deliveredAt) : ''}</td>
               <td className={`${TD} text-right font-semibold`}>{rupees(t.allowance)}</td>
@@ -43,9 +43,9 @@ export function HistoryView() {
         <ul className="flex flex-col gap-2">
           {data.trips.map((t) => (
             <li key={t.tripId}>
-              <Link href={tripHref(t.tripId)} className="block rounded-card border border-line bg-white p-3 hover:border-brand">
+              <Link href={tripHref(t.tripId)} className="block rounded-card border border-line bg-surface p-3 hover:border-brand">
                 <span className="flex items-center justify-between gap-2">
-                  <span className="font-display text-[15px] font-bold">{t.number}</span>
+                  <span className="text-base font-semibold">{t.number}</span>
                   <Chip tone={t.paid ? 'success' : 'action'}>{t.paid ? 'Paid' : 'Pending'}</Chip>
                 </span>
                 <span className="block text-sm font-semibold">

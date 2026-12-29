@@ -139,7 +139,7 @@ export function DriverDrawer({
         <FormError message={d.formError} />
 
         {cur && canInviteApp && cur.isActive && (
-          <div className="rounded-xl bg-brand-soft p-3.5 text-sm" data-testid="driver-app-box">
+          <div className="rounded-card bg-brand-soft p-3.5 text-sm" data-testid="driver-app-box">
             <div className="flex flex-wrap items-center gap-2">
               <strong>Driver app</strong>
               <span data-testid="driver-login-state">
@@ -148,7 +148,7 @@ export function DriverDrawer({
             </div>
             {link ? (
               <div className="mt-2.5 flex flex-col gap-2.5">
-                <p className="text-[13px] text-ink-muted">
+                <p className="text-sm text-ink-muted">
                   {link.reset ? 'Send this link so the driver can set a new password. ' : 'Send this link on WhatsApp. '}
                   It works once and expires in 7 days. The driver signs in with {prettyPhone(cur.phone)}.
                 </p>
@@ -199,7 +199,7 @@ export function DriverDrawer({
         {cur?.upi.pending && (
           <div
             role="status"
-            className="rounded-xl border border-[#F2D3A8] bg-tone-action-bg px-4 py-3 text-sm text-[#6B2E08]"
+            className="rounded-card border border-tone-action-line bg-tone-action-bg px-4 py-3 text-sm text-tone-action-ink"
           >
             <strong>UPI change waiting for a second person.</strong> {cur.upi.pending.byName} asked to change{' '}
             {cur.upi.id} to <strong>{cur.upi.pending.upiId}</strong>.
@@ -234,9 +234,9 @@ export function DriverDrawer({
         )}
 
         {cur?.upi.id && !cur.upi.verified && !cur.upi.pending && canVerifyUpi && (
-          <div className="rounded-xl bg-brand-soft p-3.5 text-sm">
+          <div className="rounded-card bg-brand-soft p-3.5 text-sm">
             <strong>Verify {cur.upi.id} before the first advance.</strong>
-            <p className="mb-2.5 mt-1 text-[13px] text-ink-muted">
+            <p className="mb-2.5 mt-1 text-sm text-ink-muted">
               Send ₹1 to this UPI ID from your bank app and enter the UPI reference here. Payments to the driver from
               the app come once a payment provider is connected.
             </p>
@@ -261,7 +261,8 @@ export function DriverDrawer({
           </div>
         )}
 
-        <fieldset disabled={!canManage} className="flex flex-col gap-[18px]">
+        <fieldset disabled={!canManage} className="flex flex-col gap-3">
+          <h3 className="text-xs font-semibold text-ink-muted">Contact</h3>
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <TextField
               label="Name"
@@ -281,6 +282,7 @@ export function DriverDrawer({
               help="Shipment details and status buttons go here."
             />
           </div>
+          <h3 className="mt-1 border-t border-line pt-3 text-xs font-semibold text-ink-muted">Licence</h3>
           <TextField
             label="Licence number"
             required
@@ -321,6 +323,7 @@ export function DriverDrawer({
               )}
             </div>
           </div>
+          <h3 className="mt-1 border-t border-line pt-3 text-xs font-semibold text-ink-muted">Messages and payments</h3>
           <SelectField
             label="Message language"
             value={d.form.language}

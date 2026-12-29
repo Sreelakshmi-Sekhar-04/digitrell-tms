@@ -154,7 +154,7 @@ export function ComboField({
           ref={list}
           id={listId}
           role="listbox"
-          aria-label={label}
+          aria-label={`${label} options`}
           hidden={!open}
           onMouseDown={(e) => e.preventDefault()}
           className="absolute left-0 right-0 top-full z-40 mt-1 max-h-64 overflow-y-auto rounded-card border border-line bg-surface p-1 shadow-float"

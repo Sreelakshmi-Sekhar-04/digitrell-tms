@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/Button';
 import { prettyPhone } from '@/utils/format.utils';
 import { locationMissing } from '@/utils/master.utils';
 import type { Address } from '@/types/master.types';
@@ -21,18 +22,18 @@ export function LocationParty({
   const contact = [a.contactName, a.contactPhone ? prettyPhone(a.contactPhone) : null].filter(Boolean).join(' · ');
   return (
     <div
-      className="mt-2 rounded-lg border border-line bg-[#FAFBFB] px-3 py-2 text-xs leading-relaxed"
+      className="mt-1.5 rounded-btn bg-subtle px-3 py-2 text-xs"
       aria-label={`${role} details`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <span className="text-ink-muted">{role}: </span>
-          <span className="text-[13px] font-semibold">{a.consigneeName ?? '—'}</span>
+          <span className="text-sm font-semibold">{a.consigneeName ?? '—'}</span>
           {a.gstin && <span className="tabular text-ink-muted"> · GSTIN {a.gstin}</span>}
         </div>
-        <button type="button" className="shrink-0 font-semibold text-brand-dark underline" onClick={onEdit}>
+        <Button size="sm" variant="ghost" className="-my-1.5 -mr-2 shrink-0" onClick={onEdit}>
           {missing.length ? 'Complete' : 'Edit'}
-        </button>
+        </Button>
       </div>
       <div className="text-ink-soft">
         {a.line1}, {place}

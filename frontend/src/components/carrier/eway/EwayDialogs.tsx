@@ -1,9 +1,9 @@
 'use client';
 
+import { Banner } from '@/components/ui/Banner';
 import { useState, type ReactNode } from 'react';
 import { ewbErrorText, useEwbCall } from '@/hooks/useEwbCall';
 import { dateTimeIST } from '@/utils/date.utils';
-import { ERR_BOX } from '@/constants/carrier.constants';
 import { EWB_CANCEL_REASONS, EWB_EXTEND_REASONS, EWB_VEHICLE_REASONS } from '@/constants/eway.constants';
 import type { EwbBill } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
@@ -50,9 +50,9 @@ function Frame({
       }
     >
       {error && (
-        <p role="alert" className={`${ERR_BOX} !mb-0`}>
-          {ewbErrorText(error)}
-        </p>
+        <Banner tone="danger">
+{ewbErrorText(error)}
+</Banner>
       )}
       <div className="flex flex-col gap-3">{children}</div>
     </Dialog>
@@ -196,7 +196,7 @@ export function CancelEwbDialog({
         goods are verified on the road.
       </p>
       {bill.cancelNote && (
-        <p role="note" className="rounded-lg bg-tone-action-bg px-3 py-2 text-sm font-semibold text-[#6B2E08]">
+        <p role="note" className="rounded-btn bg-tone-action-bg px-3 py-2 text-sm font-semibold text-tone-action-ink">
           {bill.cancelNote}
         </p>
       )}
@@ -337,7 +337,7 @@ export function ConsolidateDialog({
       <fieldset className="flex flex-col gap-1">
         <legend className="mb-1 text-sm text-ink-muted">Choose two or more active bills on the same vehicle.</legend>
         {bills.map((b) => (
-          <label key={b.id} className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg border border-line-faint px-3 text-sm">
+          <label key={b.id} className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-btn border border-line-faint px-3 text-sm">
             <input type="checkbox" className="h-4 w-4" checked={picked.includes(b.id)} onChange={() => toggle(b.id)} />
             <span className="min-w-0 break-all">
               <span className="font-semibold">{b.number}</span> · {b.vehicleNo}
@@ -347,12 +347,12 @@ export function ConsolidateDialog({
         ))}
       </fieldset>
       {mixed && (
-        <p role="alert" className="text-sm font-semibold text-[#7A1616]">
+        <p role="alert" className="text-sm font-semibold text-tone-danger-ink">
           These bills are on different vehicles. Choose bills on one vehicle.
         </p>
       )}
       {f.ewbIds && (
-        <p role="alert" className="text-sm font-semibold text-[#7A1616]">
+        <p role="alert" className="text-sm font-semibold text-tone-danger-ink">
           {f.ewbIds}
         </p>
       )}

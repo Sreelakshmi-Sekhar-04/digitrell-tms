@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { formErrors, useApi } from '@/hooks/useApi';
+import { SettingsSection } from '@/components/carrier/SettingsSection';
+import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
@@ -62,13 +64,9 @@ export function LrSeriesCard({ canManage }: { canManage: boolean }) {
   };
 
   return (
-    <section id="lr-series" className="mx-4 mb-5 flex flex-col gap-3.5 rounded-xl border border-line p-4 sm:mx-5">
-      <h2 className="text-base font-bold">LR series</h2>
-      {!series && (
-        <p role="status" className="rounded-xl bg-tone-action-bg px-4 py-3 text-sm text-[#6B2E08]">
-          Set your LR series before issuing an LR.
-        </p>
-      )}
+    <div id="lr-series" className="scroll-mt-20 border-t border-line">
+    <SettingsSection title="LR series" description="Your lorry receipt numbering and the terms printed on every LR.">
+      {!series && <Banner tone="action">Set your LR series before issuing an LR.</Banner>}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         <TextField
           label="Prefix"
@@ -101,11 +99,11 @@ export function LrSeriesCard({ canManage }: { canManage: boolean }) {
         />
       </div>
       {locked && (
-        <p className="text-[13px] text-ink-muted">
+        <p className="text-sm text-ink-muted">
           LRs have been issued, so the series is locked. Numbers are never reused.
         </p>
       )}
-      <label className="flex flex-col gap-1.5 text-[13px]">
+      <label className="flex flex-col gap-1.5 text-sm">
         <span className="font-semibold text-ink-soft">
           Terms of carriage <span className="font-normal text-ink-muted">(printed on every LR, one per line)</span>
         </span>
@@ -119,13 +117,13 @@ export function LrSeriesCard({ canManage }: { canManage: boolean }) {
             setErrors({});
           }}
           aria-invalid={errors.terms ? true : undefined}
-          className={`rounded-btn border bg-white px-3 py-2 text-sm disabled:bg-[#F1F4F3] disabled:text-ink-muted ${errors.terms ? 'border-[#B91C1C]' : 'border-line-strong'}`}
+          className={`rounded-btn border bg-surface px-3 py-2 text-sm disabled:bg-hover disabled:text-ink-muted ${errors.terms ? 'border-tone-danger' : 'border-line-strong'}`}
         />
-        {errors.terms && <span className="text-[12.5px] text-[#B91C1C]">{errors.terms}</span>}
+        {errors.terms && <span className="text-xs text-tone-danger">{errors.terms}</span>}
         {series && canManage && terms.trim() !== series.defaultTerms.trim() && (
           <button
             type="button"
-            className="self-start text-[13px] font-semibold text-brand underline"
+            className="self-start text-sm font-semibold text-brand underline"
             onClick={() => setTerms(series.defaultTerms)}
           >
             Use the standard terms
@@ -139,8 +137,9 @@ export function LrSeriesCard({ canManage }: { canManage: boolean }) {
           </Button>
         </div>
       ) : (
-        <p className="text-[13px] text-ink-muted">Only the owner can change the LR series.</p>
+        <p className="text-sm text-ink-muted">Only the owner can change the LR series.</p>
       )}
-    </section>
+    </SettingsSection>
+    </div>
   );
 }

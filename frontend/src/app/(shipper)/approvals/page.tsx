@@ -2,23 +2,23 @@
 
 import Link from 'next/link';
 import { Fragment, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useApi } from '@/hooks/useApi';
 import { rupees } from '@/utils/format.utils';
 import { ago } from '@/utils/date.utils';
-import { Button } from '@/components/ui/Button';
+import { Button, LinkButton } from '@/components/ui/Button';
+import { Banner } from '@/components/ui/Banner';
+import { BulkApprove } from '@/components/trips/BulkApprove';
 import { Chip } from '@/components/ui/Chip';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
-import { DataTable, td } from '@/components/masters/Table';
+import { DataTable, nowrap, num, td } from '@/components/masters/Table';
 import type { ApprovalItem } from '@/types/approval.types';
 
 export default function ApprovalsPage() {
   const { user } = useAuth();
-  const router = useRouter();
   const toast = useToast();
   const res = useApi<{ approvals: ApprovalItem[] }>('/approvals');
   const [busy, setBusy] = useState<string | null>(null);
@@ -26,6 +26,19 @@ export default function ApprovalsPage() {
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState('');
   const limit = user?.approvalLimit ?? null;
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+
+  // A claim is approved by the Head – Logistics (no amount limit); everything else by approval limit.
+  const isHead = user?.role === 'LOGISTICS_HEAD';
+  const blocked = (a: ApprovalItem) => (a.kind === 'CLAIM' ? !isHead : limit == null || a.amount > limit);
+  const why = (a: ApprovalItem) =>
+    !blocked(a)
+      ? undefined
+      : a.kind === 'CLAIM'
+        ? 'Only the Head – Logistics approves claims'
+        : limit == null
+          ? "Your role can't approve"
+          : `Above your limit of ${rupees(limit)}`;
 
   const refresh = () => {
     res.reload();
@@ -89,18 +102,28 @@ export default function ApprovalsPage() {
   };
 
   const items = res.data?.approvals ?? [];
+  const selectable = items.filter((a) => !blocked(a));
+  const chosen = selectable.filter((a) => picked.has(a.id));
+  const toggle = (id: string) =>
+    setPicked((p) => {
+      const next = new Set(p);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const box = 'h-4 w-4 accent-brand disabled:cursor-not-allowed disabled:opacity-40';
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Approvals"
         subtitle="Carriers that accepted a shipment at your contract rate, invoices to pay and fixes that cost money. Nothing is awarded or paid until you approve."
       />
       {limit == null && (
-        <p className="rounded-xl bg-tone-progress-bg px-4 py-3 text-sm text-[#0B3F60]">
+        <Banner tone="info">
           Your role can see approvals but not decide them. Your logistics head and approvers decide them here.
-        </p>
+        </Banner>
       )}
-      <Card className="overflow-hidden">
+      <Card>
         {res.loading && !res.data ? (
           <div className="p-5">
             <Skeleton />
@@ -117,67 +140,109 @@ export default function ApprovalsPage() {
             {res.error}
           </EmptyState>
         ) : items.length === 0 ? (
-          <EmptyState title="You're all caught up">
+          <EmptyState
+            title="You're all caught up"
+            action={
+              <LinkButton href="/shipments" variant="secondary">
+                See shipments
+              </LinkButton>
+            }
+          >
             When a carrier accepts a shipment at its contract rate, it waits here for your approval.
           </EmptyState>
         ) : (
-          <DataTable
-            label="Approvals"
-            headers={['Type', 'Shipment', 'Recommendation and reason', 'Amount', 'Waiting', 'Decision']}
-          >
-            {items.map((a) => {
-              // A claim is approved by the Head – Logistics (no amount limit); everything else by approval limit.
-              const isHead = user?.role === 'LOGISTICS_HEAD';
-              const overLimit = a.kind === 'CLAIM' ? !isHead : limit == null || a.amount > limit;
-              return (
+          <>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-3 py-2">
+              <label className="inline-flex min-h-[30px] items-center gap-2 text-sm font-medium touch:min-h-[44px]">
+                <input
+                  type="checkbox"
+                  className={box}
+                  disabled={!selectable.length}
+                  checked={!!selectable.length && chosen.length === selectable.length}
+                  ref={(el) => {
+                    if (el) el.indeterminate = chosen.length > 0 && chosen.length < selectable.length;
+                  }}
+                  onChange={(e) => setPicked(new Set(e.target.checked ? selectable.map((a) => a.id) : []))}
+                />
+                Select all
+              </label>
+              <span role="status" className="text-xs text-ink-muted">
+                {items.length} waiting
+                {selectable.length < items.length && limit != null ? ` · ${items.length - selectable.length} you can't approve` : ''}
+              </span>
+              <div className="ml-auto">
+                <BulkApprove items={chosen} onDone={() => { setPicked(new Set()); refresh(); }} />
+              </div>
+            </div>
+            <DataTable
+              label="Approvals"
+              cards
+              headers={[
+                { label: 'Select', srOnly: true, width: 36 },
+                'Type',
+                'Shipment',
+                'Recommendation and reason',
+                { label: 'Amount', align: 'right' },
+                'Waiting',
+                { label: 'Decision', align: 'right' },
+              ]}
+            >
+              {items.map((a) => (
                 <Fragment key={a.id}>
                   <tr>
                     <td className={td}>
+                      <label className="inline-flex items-center gap-2 touch:min-h-[44px]" title={why(a)}>
+                        <input
+                          type="checkbox"
+                          className={box}
+                          aria-label={`Select ${a.ref}`}
+                          disabled={blocked(a)}
+                          checked={!blocked(a) && picked.has(a.id)}
+                          onChange={() => toggle(a.id)}
+                        />
+                      </label>
+                    </td>
+                    <td data-label="Type" className={`${td} ${nowrap}`}>
                       <Chip
                         tone={
-                          a.kind === 'PAYMENT' || a.kind === 'CLAIM'
-                            ? 'billing'
-                            : a.kind === 'EXCEPTION'
-                              ? 'danger'
-                              : 'action'
+                          a.kind === 'PAYMENT' || a.kind === 'CLAIM' ? 'billing' : a.kind === 'EXCEPTION' ? 'danger' : 'action'
                         }
                       >
                         {a.kindLabel}
                       </Chip>
                     </td>
-                    <td className={`${td} font-semibold`}>
-                      <Link href={`/shipments/${a.tripId}`} className="hover:underline">
+                    <td data-label="Shipment" className={`${td} ${nowrap} font-semibold`}>
+                      <Link href={`/shipments/${a.tripId}`} className="inline-flex items-center hover:text-brand-dark hover:underline touch:min-h-[44px]">
                         {a.ref}
                       </Link>
                     </td>
-                    <td className={td}>
-                      <div className="font-semibold">{a.summary}</div>
-                      <div className="text-[13px] text-ink-muted">{a.reason}</div>
+                    <td className={`${td} md:w-full`}>
+                      <div>
+                        <div className="font-medium">{a.summary}</div>
+                        <div className="text-xs text-ink-muted">{a.reason}</div>
+                      </div>
                     </td>
-                    <td className={`${td} tabular whitespace-nowrap text-right font-bold`}>{rupees(a.amount)}</td>
-                    <td className={`${td} whitespace-nowrap text-ink-muted`}>{ago(a.createdAt)}</td>
-                    <td className={`${td} text-right`}>
+                    <td data-label="Amount" className={`${td} ${num} font-semibold`}>
+                      {rupees(a.amount)}
+                    </td>
+                    <td data-label="Waiting" className={`${td} ${nowrap} text-ink-muted`}>
+                      {ago(a.createdAt)}
+                    </td>
+                    <td className={`${td} ${nowrap} text-right`}>
                       <div className="inline-flex gap-1.5">
                         <Button
                           size="sm"
+                          variant="secondary"
                           onClick={() => approve(a)}
                           loading={busy === a.id}
-                          disabled={overLimit}
-                          title={
-                            overLimit
-                              ? a.kind === 'CLAIM'
-                                ? 'Only the Head – Logistics approves claims'
-                                : limit == null
-                                  ? "Your role can't approve"
-                                  : `Above your limit of ${rupees(limit)}`
-                              : undefined
-                          }
+                          disabled={blocked(a)}
+                          title={why(a)}
                         >
                           Approve
                         </Button>
-                        <Button size="sm" variant="secondary" onClick={() => router.push(`/shipments/${a.tripId}`)}>
-                          Change
-                        </Button>
+                        <LinkButton href={`/shipments/${a.tripId}`} size="sm" variant="ghost">
+                          Open
+                        </LinkButton>
                         <Button
                           size="sm"
                           variant="danger"
@@ -195,9 +260,9 @@ export default function ApprovalsPage() {
                   </tr>
                   {rejecting === a.id && (
                     <tr>
-                      <td colSpan={6} className="border-b border-line-faint bg-brand-soft px-3.5 py-3">
-                        <div className="flex flex-wrap items-end gap-2.5">
-                          <div className="min-w-[260px] flex-1">
+                      <td colSpan={7} className="border-b border-line-faint bg-brand-soft px-3 py-3">
+                        <div className="flex w-full flex-wrap items-end gap-2 text-left">
+                          <div className="min-w-[240px] flex-1">
                             <TextField
                               label={
                                 a.kind === 'CLAIM'
@@ -215,19 +280,13 @@ export default function ApprovalsPage() {
                                 setReasonError('');
                               }}
                               error={reasonError}
-                              placeholder={
-                                a.kind === 'PAYMENT' ? 'e.g. Detention not agreed' : 'e.g. All quotes above budget'
-                              }
+                              placeholder={a.kind === 'PAYMENT' ? 'e.g. Detention not agreed' : 'e.g. All quotes above budget'}
                             />
                           </div>
-                          <Button size="sm" variant="danger" onClick={() => reject(a)} loading={busy === a.id}>
-                            {a.kind === 'PAYMENT'
-                              ? 'Send query'
-                              : a.kind === 'EXCEPTION'
-                                ? 'Reject fix'
-                                : 'Reject and ask again'}
+                          <Button variant="danger" onClick={() => reject(a)} loading={busy === a.id}>
+                            {a.kind === 'PAYMENT' ? 'Send query' : a.kind === 'EXCEPTION' ? 'Reject fix' : 'Reject and ask again'}
                           </Button>
-                          <Button size="sm" variant="ghost" onClick={() => setRejecting(null)}>
+                          <Button variant="ghost" onClick={() => setRejecting(null)}>
                             Cancel
                           </Button>
                         </div>
@@ -235,9 +294,9 @@ export default function ApprovalsPage() {
                     </tr>
                   )}
                 </Fragment>
-              );
-            })}
-          </DataTable>
+              ))}
+            </DataTable>
+          </>
         )}
       </Card>
     </div>

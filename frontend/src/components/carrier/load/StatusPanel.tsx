@@ -47,10 +47,10 @@ export function StatusPanel({ load, ewb = null, onDone }: { load: LoadDetail; ew
       );
     case 'won':
       return (
-        <Card className="p-5">
+        <Card className="p-4">
           <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-lg font-bold">You won this shipment · {amt(x?.awardedAmount)}</h2>
+              <h2 className="text-lg font-semibold">You won this shipment · {amt(x?.awardedAmount)}</h2>
               <p className="mt-1 text-sm text-ink-muted">
                 Next: assign a truck and driver. Only {load.truckType} trucks with valid documents, and free drivers
                 whose licence covers the truck, are listed.

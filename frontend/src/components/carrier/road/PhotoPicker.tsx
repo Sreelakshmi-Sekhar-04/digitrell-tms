@@ -63,7 +63,7 @@ export function PhotoPicker({
       )}
       <p className="mt-1 text-xs text-ink-muted">JPG, PNG or WebP, up to 5 MB each.</p>
       {error && (
-        <p role="alert" className="mt-1 text-xs font-semibold text-[#7A1616]">
+        <p role="alert" className="mt-1 text-xs font-semibold text-tone-danger-ink">
           {error}
         </p>
       )}

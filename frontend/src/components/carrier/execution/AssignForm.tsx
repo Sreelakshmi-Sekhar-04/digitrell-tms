@@ -5,16 +5,18 @@ import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formErrors } from '@/hooks/useApi';
 import { useToast } from '@/components/ui/Toast';
-import { prettyPhone } from '@/utils/format.utils';
 import Link from 'next/link';
 import { hasRole, licenceCovers } from '@/utils/carrier.utils';
-import { ERR_BOX, TRUCK_STATUS_UI } from '@/constants/carrier.constants';
+import { TRUCK_STATUS_UI } from '@/constants/carrier.constants';
 import type { AssignDriver, AssignTruck, LoadDetail } from '@/types/carrier.types';
 import { TruckDrawer } from '@/components/carrier/TruckDrawer';
 import { DriverDrawer } from '@/components/carrier/DriverDrawer';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
-import { SelectField, TextField } from '@/components/ui/Field';
+import { TextField } from '@/components/ui/Field';
+import { ComboField } from '@/components/ui/ComboField';
+import { Banner } from '@/components/ui/Banner';
+import { PhoneLink } from '@/components/carrier/PhoneLink';
 
 /** Won / Truck assigned: pick truck and driver. Compliance blocks need an owner override with a reason. */
 export function AssignForm({ load, onDone, changing }: { load: LoadDetail; onDone: () => void; changing?: boolean }) {
@@ -168,18 +170,18 @@ export function AssignForm({ load, onDone, changing }: { load: LoadDetail; onDon
   return (
     <div>
       {error && (
-        <p role="alert" className={ERR_BOX}>
+        <Banner tone="danger" className="mb-3">
           {error}
-        </p>
+        </Banner>
       )}
       {notice && (
         <p
           role="status"
           data-testid="assign-notice"
-          className={`mb-3 rounded-xl border px-4 py-2.5 text-sm ${
+          className={`mb-3 rounded-card border px-3 py-2 text-sm ${
             notice.tone === 'ok'
-              ? 'border-[#B7DDB9] bg-tone-success-bg text-[#1B5E20]'
-              : 'border-[#F2D3A8] bg-tone-action-bg text-[#6B2E08]'
+              ? 'border-tone-success-line bg-tone-success-bg text-tone-success-ink'
+              : 'border-tone-action-line bg-tone-action-bg text-tone-action-ink'
           }`}
         >
           {notice.text}
@@ -202,12 +204,18 @@ export function AssignForm({ load, onDone, changing }: { load: LoadDetail; onDon
         />
       )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <SelectField
+        <ComboField
           label="Truck"
           required
           value={truckId}
           error={fields.truckId}
-          onChange={(e) => pickTruck(e.target.value)}
+          onChange={(v) => pickTruck(v)}
+          placeholder={readyTrucks.length ? 'Select a truck' : 'No truck available'}
+          options={readyTrucks.map((t) => ({
+            value: t.id,
+            label: `${t.number} · ${t.truckType}`,
+            hint: t.status === 'EXPIRING' || t.status === 'ON_TRIP' || t.status === 'BLOCKED' ? t.note : 'All documents valid',
+          }))}
           help={
             <FleetLinks
               canCreate={canCreate}
@@ -217,26 +225,22 @@ export function AssignForm({ load, onDone, changing }: { load: LoadDetail; onDon
               href="/carrier/fleet?tab=trucks"
             />
           }
-        >
-          <option value="">
-            {readyTrucks.length ? 'Select a truck' : 'No truck available'}
-          </option>
-          {readyTrucks.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.number} · {t.truckType}
-              {t.status === 'EXPIRING' ? ` · ${t.note}` : ''}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField
+        />
+        <ComboField
           label="Driver"
           required
           value={driverId}
           error={fields.driverId}
-          onChange={(e) => {
-            setDriverId(e.target.value);
+          onChange={(v) => {
+            setDriverId(v);
             setBlockedMsg('');
           }}
+          placeholder={readyDrivers.length ? 'Select a driver' : 'No driver available'}
+          options={readyDrivers.map((d) => ({
+            value: d.id,
+            label: `${d.name} · ${d.licenceClass ?? 'no licence'}`,
+            hint: d.status === 'FREE' ? 'Free' : d.note,
+          }))}
           help={
             <FleetLinks
               canCreate={canCreate}
@@ -246,27 +250,23 @@ export function AssignForm({ load, onDone, changing }: { load: LoadDetail; onDon
               href="/carrier/fleet?tab=drivers"
             />
           }
-        >
-          <option value="">
-            {readyDrivers.length ? 'Select a driver' : 'No driver available'}
-          </option>
-          {readyDrivers.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name} · {d.licenceClass ?? 'no licence'}
-            </option>
-          ))}
-        </SelectField>
-        <div className="text-sm">
-          <div className="text-xs text-ink-muted">Driver phone</div>
-          <div className="mt-1 font-semibold">{driver ? prettyPhone(driver.phone) : '—'}</div>
+        />
+      </div>
+      {(driver || truck) && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-btn bg-subtle px-3 py-2 text-xs text-ink-muted">
+          {driver && (
+            <span className="inline-flex items-center gap-1.5">
+              Driver phone <PhoneLink phone={driver.phone} />
+            </span>
+          )}
           {truck && (
-            <div className="mt-1 text-xs text-ink-muted">
-              <Chip tone={TRUCK_STATUS_UI[truck.status].tone}>{TRUCK_STATUS_UI[truck.status].label}</Chip>{' '}
+            <span className="inline-flex flex-wrap items-center gap-1.5">
+              <Chip tone={TRUCK_STATUS_UI[truck.status].tone}>{TRUCK_STATUS_UI[truck.status].label}</Chip>
               {truck.status === 'READY' ? 'All documents valid' : truck.note}
-            </div>
+            </span>
           )}
         </div>
-      </div>
+      )}
       {!x.truckId &&
         (opts.suggested ? (
           truckId === opts.suggested.truckId && driverId === opts.suggested.driverId ? (
@@ -300,7 +300,7 @@ export function AssignForm({ load, onDone, changing }: { load: LoadDetail; onDon
       {issue && (
         <div
           role="alert"
-          className="mt-3 rounded-xl border border-[#E9B8B8] bg-tone-danger-bg p-3 text-sm text-[#7A1616]"
+          className="mt-3 rounded-card border border-tone-danger-line bg-tone-danger-bg p-3 text-sm text-tone-danger-ink"
         >
           <div className="font-semibold">{issue}</div>
           {isOwner ? (
@@ -370,7 +370,7 @@ function FleetLinks({
   return (
     <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
       {canCreate && (
-        <button type="button" onClick={onAdd} className="font-semibold text-brand underline-offset-2 hover:underline">
+        <button type="button" onClick={onAdd} className="font-semibold text-brand-dark underline-offset-2 hover:underline touch:min-h-[44px]">
           {addLabel}
         </button>
       )}
@@ -384,7 +384,7 @@ function FleetLinks({
 /** Nothing to pick: say why, and give the traffic manager the way forward. */
 function EmptyPick({ text, canCreate, label, onAdd }: { text: string; canCreate: boolean; label: string; onAdd: () => void }) {
   return (
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-brand-soft p-3 text-sm">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-brand-soft p-3 text-sm">
       <span>
         {text}
         {!canCreate && <span className="text-ink-muted"> Ask your traffic manager to add one.</span>}

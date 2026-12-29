@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import { useApi } from '@/hooks/useApi';
 import { useToast } from '@/components/ui/Toast';
+import { LinkButton } from '@/components/ui/Button';
 import { InsightDrawer } from '@/components/insights/InsightDrawer';
 import { SEVERITY_UI } from '@/components/insights/InsightFeedParts';
 import { compactRupees } from '@/components/insights/InsightCharts';
@@ -93,12 +94,12 @@ function Spark({ data, bad, label }: { data: (number | null)[]; bad?: boolean; l
 function Delta({ cur, prev, pp, better = 'up' }: { cur: number | null; prev: number | null; pp?: boolean; better?: 'up' | 'down' }) {
   if (cur == null || prev == null) return null;
   const diff = cur - prev;
-  if (diff === 0) return <span className="text-[11px] text-ink-muted">no change</span>;
+  if (diff === 0) return <span className="text-2xs text-ink-muted">no change</span>;
   const up = diff > 0;
   const good = better === 'up' ? up : !up;
   const text = pp ? `${Math.abs(Math.round(diff * 10) / 10)} pp` : prev === 0 ? 'new' : `${Math.abs(Math.round((diff / prev) * 100))}%`;
   return (
-    <span className={`text-[11px] font-semibold ${good ? 'text-tone-success' : 'text-tone-danger'}`}>
+    <span className={`text-2xs font-semibold ${good ? 'text-tone-success' : 'text-tone-danger'}`}>
       {up ? '▲' : '▼'} {text}
     </span>
   );
@@ -167,22 +168,22 @@ function shipperRows(d: ShipperIntelligence): MonthRow[] {
 
 function MonthCompare({ rows, reportsHref }: { rows: MonthRow[]; reportsHref: string }) {
   return (
-    <div className="shrink-0 rounded-card border border-line bg-white px-3.5 py-3">
-      <h3 className="mb-2 text-[13px] font-semibold">
+    <div className="shrink-0 rounded-card border border-line bg-surface px-4 py-3 shadow-card">
+      <h3 className="mb-2 text-sm font-semibold">
         This month <span className="font-normal text-ink-muted">vs last month</span>
       </h3>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {rows.map((r) => (
           <li key={r.label} className="flex items-center justify-between gap-2.5">
             <div>
-              <div className="text-[11px] text-ink-muted">{r.label}</div>
-              <span className="text-[14px] font-bold">{r.value}</span> {r.delta}
+              <div className="text-2xs text-ink-muted">{r.label}</div>
+              <span className="tabular text-base font-semibold">{r.value}</span> {r.delta}
             </div>
             <Spark data={r.spark} bad={r.bad} label={`${r.label} by month`} />
           </li>
         ))}
       </ul>
-      <Link href={reportsHref} className="mt-2.5 inline-flex min-h-[32px] items-center text-[12.5px] font-semibold text-brand-dark hover:underline">
+      <Link href={reportsHref} className="mt-2 inline-flex min-h-[30px] items-center text-xs font-semibold text-brand-dark hover:underline touch:min-h-[44px]">
         Full trends in Reports <span aria-hidden="true">&nbsp;→</span>
       </Link>
     </div>
@@ -252,14 +253,14 @@ function Rail({ side }: { side: RailSide }) {
     body = <SectionError title="AI insights" onRetry={feed.reload} />;
   } else {
     body = (
-      <section aria-labelledby="ai-rail-title" className="flex min-h-0 flex-col rounded-card border border-line bg-white">
-        <div className="shrink-0 rounded-t-card border-b border-line-faint bg-gradient-to-r from-[#F4F1FE] to-white px-3.5 py-3">
-          <h2 id="ai-rail-title" className="flex items-center gap-2 text-[15px] font-semibold">
+      <section aria-labelledby="ai-rail-title" className="flex min-h-0 flex-col rounded-card border border-line bg-surface shadow-card">
+        <div className="shrink-0 border-b border-line px-4 py-2.5">
+          <h2 id="ai-rail-title" className="flex items-center gap-2 text-lg font-semibold">
             <Sparkle size={16} />
-            AI insights <span className="font-normal text-ink-muted">· {open.length} open</span>
+            AI insights <span className="text-xs font-normal text-ink-muted">· {open.length} open</span>
           </h2>
-          <p className="mt-1 text-[12px] text-ink-muted">{cfg.blurb}</p>
-          <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Filter by severity">
+          <p className="text-xs text-ink-muted">{cfg.blurb}</p>
+          <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label="Filter by severity">
             {FILTERS.map((f) => (
               <button
                 key={f}
@@ -269,8 +270,8 @@ function Rail({ side }: { side: RailSide }) {
                   setFilter(f);
                   listRef.current?.scrollTo({ top: 0 });
                 }}
-                className={`min-h-[32px] rounded-full border px-2.5 text-[12px] font-semibold ${
-                  filter === f ? 'border-brand bg-brand-soft text-brand' : 'border-line bg-white text-ink-muted hover:border-line-strong'
+                className={`min-h-[30px] rounded-btn px-2 text-xs font-semibold touch:min-h-[44px] ${
+                  filter === f ? 'bg-brand-tint text-brand-dark' : 'text-ink-muted hover:bg-hover hover:text-ink'
                 }`}
               >
                 {f} {counts[f]}
@@ -280,7 +281,7 @@ function Rail({ side }: { side: RailSide }) {
         </div>
 
         {list.length === 0 ? (
-          <p className="px-4 py-6 text-center text-[13px] text-ink-muted">
+          <p className="px-4 py-4 text-sm text-ink-muted">
             <span className="font-semibold text-tone-success">All clear.</span>{' '}
             {filter === 'All' ? 'No open insights right now.' : `No ${filter.toLowerCase()} insights open.`}
           </p>
@@ -302,28 +303,24 @@ function Rail({ side }: { side: RailSide }) {
                       setSelected(i);
                     }
                   }}
-                  className={`cursor-pointer border-b border-line-faint px-3.5 py-3 outline-offset-[-2px] last:border-b-0 hover:bg-brand-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${
+                  className={`cursor-pointer border-b border-line-faint px-4 py-3 last:border-b-0 hover:bg-subtle focus-visible:-outline-offset-2 ${
                     selected?.id === i.id ? 'bg-brand-soft shadow-[inset_3px_0_0_#0E6B7A]' : ''
                   }`}
                 >
-                  <span className={`inline-flex h-5 items-center rounded-full px-2 text-[11px] font-bold ${PILL[lvl]}`}>
+                  <span className={`inline-flex h-5 items-center rounded-full px-2 text-2xs font-semibold ${PILL[lvl]}`}>
                     {SEVERITY_UI[i.severity].label}
                   </span>
-                  <h3 className="mb-0.5 mt-1.5 text-[13.5px] font-semibold leading-snug">{i.title}</h3>
-                  <p className="line-clamp-1 text-[12px] text-ink-muted" title={i.whatHappened}>
+                  <h3 className="mb-0.5 mt-1.5 text-sm font-semibold">{i.title}</h3>
+                  <p className="line-clamp-2 text-xs text-ink-muted" title={i.whatHappened}>
                     {i.whatHappened}
                   </p>
                   <div className="mt-2 flex items-center gap-2">
                     {href && (
-                      <Link
-                        href={href}
-                        onClick={(e) => e.stopPropagation()}
-                        className="inline-flex min-h-[32px] items-center rounded-lg bg-brand px-2.5 text-[12px] font-semibold text-white hover:bg-brand-dark"
-                      >
+                      <LinkButton href={href} size="sm" variant="secondary" onClick={(e) => e.stopPropagation()}>
                         {TARGET_LABEL[i.target] ?? 'Open'}
-                      </Link>
+                      </LinkButton>
                     )}
-                    <span className="ml-auto text-[12px] font-semibold text-brand-dark">Problem &amp; fix →</span>
+                    <span className="ml-auto text-xs font-semibold text-brand-dark">Problem &amp; fix →</span>
                   </div>
                 </li>
               );

@@ -1,5 +1,6 @@
 'use client';
 
+import { Banner } from '@/components/ui/Banner';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
 import { formErrors } from '@/hooks/useApi';
@@ -121,12 +122,7 @@ export function LocationDrawer({ editing, defaults, onClose, onSaved, allowDeact
       }
     >
       {formError && (
-        <p
-          role="alert"
-          className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]"
-        >
-          {formError}
-        </p>
+        <Banner tone="danger">{formError}</Banner>
       )}
       <LocationField
         label="Location name"

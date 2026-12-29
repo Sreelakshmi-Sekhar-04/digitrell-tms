@@ -1,9 +1,10 @@
 'use client';
 
+import { Banner } from '@/components/ui/Banner';
 import { useState } from 'react';
 import { useCall } from '@/hooks/useCall';
 import { useCanRun } from '@/hooks/useCanRun';
-import { CLAIM_STATUS_LABELS, CLAIM_STATUS_TONES, ERR_BOX } from '@/constants/carrier.constants';
+import { CLAIM_STATUS_LABELS, CLAIM_STATUS_TONES } from '@/constants/carrier.constants';
 import { rupees } from '@/utils/format.utils';
 import type { LoadDetail } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
@@ -20,15 +21,15 @@ export function ClaimsList({ load, onDone }: { load: LoadDetail; onDone: () => v
   if (!claims.length) return null;
   return (
     <div className="mt-4" data-testid="claims">
-      <h3 className="mb-2 text-sm font-bold">Claims from the shipper</h3>
+      <h3 className="mb-2 text-sm font-semibold">Claims from the shipper</h3>
       {c.error && (
-        <p role="alert" className={ERR_BOX}>
-          {c.error}
-        </p>
+        <Banner tone="danger" className="mb-3">
+{c.error}
+</Banner>
       )}
       <ul className="flex flex-col gap-3">
         {claims.map((cl) => (
-          <li key={cl.id} className="rounded-xl border border-line-faint p-3 text-sm">
+          <li key={cl.id} className="rounded-card border border-line-faint p-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-semibold">
                 {cl.number} · {cl.kind === 'DAMAGE' ? 'Damage' : 'Shortage'} · {cl.qty} units · {rupees(cl.amount)}

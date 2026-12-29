@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ApiError, api } from '@/lib/api';
@@ -18,7 +17,7 @@ const DRIVER_STATUSES: St[] = ['FREE', 'BUSY', 'LEAVE', 'BLOCKED', 'INACTIVE'];
 const FILTER_KEYS = ['ts', 'tt', 'tc', 'tq', 'ds', 'dl', 'dx', 'dq'] as const;
 /** A date-time-local value for now plus some days, in India time. */
 const quick = (days: number) => (days === 0 ? nowIstLocal() : `${istDate(days)}T09:00`);
-const field = 'min-h-[44px] rounded-btn border border-line-strong bg-white px-3 text-sm text-ink';
+const field = 'min-h-[36px] touch:min-h-[44px] rounded-btn border border-line-strong bg-surface px-2.5 text-sm text-ink';
 
 /** The filters of one tab, kept in the URL: status chips (several at once), the selects, a search box. */
 function Filters({ tab, drivers, trucks, get, set }: {
@@ -32,7 +31,7 @@ function Filters({ tab, drivers, trucks, get, set }: {
   const types = [...new Set(trucks.map((t) => t.truckType))].sort();
   const classes = [...new Set(drivers.map((d) => d.licenceClass).filter((c): c is string => !!c))].sort();
   return (
-    <div className="flex flex-col gap-3" data-testid={`avail-filters-${tab}`}>
+    <div className="min-w-0 flex-1" data-testid={`avail-filters-${tab}`}>
       <div className="flex flex-wrap items-end gap-3">
         {tab === 'trucks' ? (
           <>
@@ -61,7 +60,7 @@ function Filters({ tab, drivers, trucks, get, set }: {
                 ))}
               </select>
             </label>
-            <label className="flex min-h-[44px] items-center gap-2 text-sm">
+            <label className="flex min-h-[36px] items-center gap-2 text-sm touch:min-h-[44px]">
               <input type="checkbox" checked={get('dx') === '1'} onChange={(e) => set('dx', e.target.checked ? '1' : '')} data-testid="avail-expiring" />
               Licence expires within 30 days
             </label>
@@ -177,17 +176,13 @@ function AvailabilityView() {
   for (const r of (tab === 'trucks' ? d?.trucks : d?.drivers) ?? []) tally[r.status] = (tally[r.status] ?? 0) + 1;
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-3">
       <PageHeader
+        back={{ href: '/carrier/fleet', label: 'Carrier management' }}
         title="Truck and driver availability"
         subtitle="Pick a date and time (India time) to see who is free, and the next seven days at a glance."
-        actions={
-          <Link href="/carrier/fleet" className="text-sm font-semibold text-brand-dark hover:underline">
-            ← Carrier management
-          </Link>
-        }
       />
-      <Card className="flex flex-wrap items-end gap-3 p-4">
+      <Card className="flex flex-wrap items-end gap-2 px-3 py-2.5">
         <label className="flex flex-col gap-1 text-xs text-ink-muted">
           Date and time
           <input
@@ -195,10 +190,10 @@ function AvailabilityView() {
             value={at}
             onChange={(e) => setAt(e.target.value)}
             data-testid="avail-at"
-            className="min-h-[44px] rounded-btn border border-line-strong px-3 text-sm text-ink"
+            className={field}
           />
         </label>
-        <div role="group" aria-label="Quick dates" className="flex flex-wrap gap-2">
+        <div role="group" aria-label="Quick dates" className="flex flex-wrap gap-1.5">
           {([['Today', 0], ['Tomorrow', 1], ['Next week', 7]] as const).map(([label, n]) => (
             <Button key={label} type="button" variant="secondary" onClick={() => setAt(quick(n))} data-testid={`avail-quick-${n}`}>
               {label}
@@ -225,7 +220,7 @@ function AvailabilityView() {
               ]}
             />
             <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-              <div className="flex flex-col gap-3 border-b border-line px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5">
                 <Tiles
                   statuses={tab === 'trucks' ? TRUCK_STATUSES : DRIVER_STATUSES}
                   counts={tally}
@@ -236,7 +231,7 @@ function AvailabilityView() {
                 />
                 <Legend />
               </div>
-              <div className="border-b border-line px-4 py-3">
+              <div className="flex flex-wrap items-end justify-between gap-2 border-b border-line px-3 py-2.5">
                 {wide ? (
                   <Filters tab={tab} drivers={d.drivers} trucks={d.trucks} get={get} set={set} />
                 ) : (
@@ -244,7 +239,7 @@ function AvailabilityView() {
                     Filters{active ? ` (${active})` : ''}
                   </Button>
                 )}
-                <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
+                <div className="flex min-h-[36px] flex-wrap items-center gap-3 text-xs text-ink-muted">
                   <span data-testid="avail-showing" className="font-semibold">
                     Showing {shown.length} of {total} {noun}s
                   </span>

@@ -31,7 +31,7 @@ export function Delta({
   small?: boolean;
 }) {
   const { current: c, previous: p } = cmp;
-  const sz = small ? 'text-[11.5px]' : 'text-xs';
+  const sz = small ? 'text-xs' : 'text-xs';
   if (c == null || p == null) return <span className={`${sz} text-ink-muted`}>No earlier figure to compare</span>;
   const diff = c - p;
   if (diff === 0) return <span className={`${sz} text-ink-muted`}>Same as {vs}</span>;
@@ -141,30 +141,30 @@ export function Kpi({
 }) {
   const v = cmp ? cmp.current : value;
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 rounded-card border border-line bg-white px-3.5 py-2.5">
-      <span className="flex items-center gap-1 text-[12px] font-medium text-ink-muted">
+    <div className="flex min-w-0 flex-col gap-0.5 rounded-card border border-line bg-surface px-3.5 py-2.5">
+      <span className="flex items-center gap-1 text-xs font-medium text-ink-muted">
         <span className="truncate">{label}</span>
         {hint && (
           <span
             tabIndex={0}
-            className="group relative inline-flex h-4 w-4 shrink-0 cursor-help items-center justify-center rounded-full border border-line-strong text-[10px] font-bold text-ink-muted outline-none focus-visible:border-brand"
+            className="group relative inline-flex h-4 w-4 shrink-0 cursor-help items-center justify-center rounded-full border border-line-strong text-2xs font-bold text-ink-muted outline-none focus-visible:border-brand"
           >
             <span aria-hidden="true">i</span>
             <span className="sr-only">How this is calculated: {hint}</span>
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute left-1/2 top-full z-20 mt-1.5 hidden w-60 -translate-x-1/2 rounded-md bg-ink px-2.5 py-2 text-[11.5px] font-normal leading-snug text-white shadow-float group-hover:block group-focus:block"
+              className="pointer-events-none absolute left-1/2 top-full z-20 mt-1.5 hidden w-60 -translate-x-1/2 rounded-md bg-ink px-2.5 py-2 text-xs font-normal leading-snug text-white shadow-float group-hover:block group-focus:block"
             >
               {hint}
             </span>
           </span>
         )}
       </span>
-      <span className="tabular font-display text-[21px] font-bold leading-tight">{fmt(v, f)}</span>
+      <span className="tabular font-display text-xl font-bold leading-tight">{fmt(v, f)}</span>
       {cmp ? (
         <Delta cmp={cmp} f={f} better={better} small />
       ) : (
-        note && <span className="text-[11.5px] leading-snug text-ink-muted">{note}</span>
+        note && <span className="text-xs leading-snug text-ink-muted">{note}</span>
       )}
       {sparkline && v != null && (
         <div className="mt-auto pt-1.5">
@@ -190,11 +190,11 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section className={`flex min-w-0 flex-col rounded-card border border-line bg-white ${className}`}>
+    <section className={`flex min-w-0 flex-col rounded-card border border-line bg-surface ${className}`}>
       <div className="flex flex-wrap items-start justify-between gap-2 px-3.5 pb-1 pt-3">
         <div className="min-w-0">
-          <h3 className="text-[15px] font-semibold">{title}</h3>
-          {subtitle && <p className="mt-0.5 text-[12px] text-ink-muted">{subtitle}</p>}
+          <h3 className="text-lg font-semibold">{title}</h3>
+          {subtitle && <p className="mt-0.5 text-xs text-ink-muted">{subtitle}</p>}
         </div>
         {action}
       </div>
@@ -207,14 +207,14 @@ export function Panel({
 export function Figure({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3 border-b border-line-faint py-2 last:border-0">
-      <span className="text-[13px] text-ink-muted">{label}</span>
+      <span className="text-sm text-ink-muted">{label}</span>
       <div className="tabular text-right text-sm font-semibold">{children}</div>
     </div>
   );
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="py-3 text-[13px] text-ink-muted">{children}</p>;
+  return <p className="py-3 text-sm text-ink-muted">{children}</p>;
 }
 
 /** Plain, scrollable table. `right` marks numeric columns. */
@@ -231,10 +231,10 @@ export function DataTable({
 }) {
   return (
     <div className="-mx-3.5 overflow-x-auto">
-      <table className="w-full min-w-[420px] text-[13px]">
+      <table className="w-full min-w-[420px] text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>
-          <tr className="text-left text-[12px] text-ink-muted">
+          <tr className="text-left text-xs text-ink-muted">
             {head.map((h, i) => (
               <th key={h} scope="col" className={`px-3.5 pb-1.5 font-medium ${right.includes(i) ? 'text-right' : ''}`}>
                 {h}
@@ -287,7 +287,7 @@ function ChartTable({
 }
 
 const Tip = ({ label, value }: { label: string; value: string }) => (
-  <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-[11.5px] font-semibold text-white shadow-float group-hover:block group-focus:block">
+  <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs font-semibold text-white shadow-float group-hover:block group-focus:block">
     {label}: {value}
   </span>
 );
@@ -323,7 +323,7 @@ export function Bars({
       </div>
       <div aria-hidden="true" className="mt-1.5 flex gap-1.5">
         {data.map((d) => (
-          <span key={d.label} className="flex-1 truncate text-center text-[10.5px] text-ink-muted">
+          <span key={d.label} className="flex-1 truncate text-center text-2xs text-ink-muted">
             {d.label}
           </span>
         ))}
@@ -372,7 +372,7 @@ export function Line({ caption, data }: { caption: string; data: { label: string
             className="absolute inset-x-0 border-t border-dashed border-line-faint"
             style={{ top: `${100 - g}%` }}
           >
-            <span className="absolute -left-7 -top-2 w-6 text-right text-[10px] text-ink-muted">{g}%</span>
+            <span className="absolute -left-7 -top-2 w-6 text-right text-2xs text-ink-muted">{g}%</span>
           </div>
         ))}
         <svg
@@ -401,18 +401,18 @@ export function Line({ caption, data }: { caption: string; data: { label: string
               <Tip label={d.label} value={`${d.value}%`} />
               <span className="absolute left-1/2 top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-brand group-hover:scale-125 group-focus-visible:scale-125" />
               {i === lastIdx && (
-                <span className="absolute bottom-full left-1/2 mb-0.5 -translate-x-1/2 text-[11px] font-bold text-brand-dark group-hover:hidden group-focus:hidden">
+                <span className="absolute bottom-full left-1/2 mb-0.5 -translate-x-1/2 text-2xs font-bold text-brand-dark group-hover:hidden group-focus:hidden">
                   {d.value}%
                 </span>
               )}
             </div>
           ),
         )}
-        <span className="absolute -left-7 -top-2 w-6 text-right text-[10px] text-ink-muted">100%</span>
+        <span className="absolute -left-7 -top-2 w-6 text-right text-2xs text-ink-muted">100%</span>
       </div>
       <div aria-hidden="true" className="ml-7 mt-1.5 flex">
         {data.map((d) => (
-          <span key={d.label} className="flex-1 truncate text-center text-[10.5px] text-ink-muted">
+          <span key={d.label} className="flex-1 truncate text-center text-2xs text-ink-muted">
             {d.label}
           </span>
         ))}
@@ -458,9 +458,9 @@ export function HBars({
           const pct = ((r.value ?? 0) / scale) * 100;
           return (
             <li key={r.label} className="min-w-0">
-              <div className="flex items-baseline justify-between gap-3 text-[13px]">
+              <div className="flex items-baseline justify-between gap-3 text-sm">
                 <span className="min-w-0 truncate font-medium">{r.label}</span>
-                <span className={`tabular shrink-0 text-[12.5px] ${over ? 'font-semibold text-tone-danger' : 'text-ink-soft'}`}>
+                <span className={`tabular shrink-0 text-xs ${over ? 'font-semibold text-tone-danger' : 'text-ink-soft'}`}>
                   {r.right}
                   {over && <span className="sr-only"> (over {limitWord})</span>}
                 </span>
@@ -478,7 +478,7 @@ export function HBars({
                 )}
               </div>
               {(r.note || over) && (
-                <p className="mt-0.5 text-[11.5px] text-ink-muted">
+                <p className="mt-0.5 text-xs text-ink-muted">
                   {over ? `Over ${limitWord}` : ''}
                   {over && r.note ? ' · ' : ''}
                   {r.note}
@@ -501,18 +501,18 @@ export function MiniStats({
   return (
     <dl className="grid grid-cols-2 gap-2">
       {items.map((s) => (
-        <div key={s.label} className="min-w-0 rounded-lg bg-canvas px-2.5 py-2">
-          <dt className="truncate text-[11.5px] text-ink-muted" title={s.label}>
+        <div key={s.label} className="min-w-0 rounded-btn bg-canvas px-2.5 py-2">
+          <dt className="truncate text-xs text-ink-muted" title={s.label}>
             {s.label}
           </dt>
           <dd
-            className={`tabular m-0 text-[17px] font-bold leading-tight ${
+            className={`tabular m-0 text-lg font-bold leading-tight ${
               s.tone === 'danger' ? 'text-tone-danger' : s.tone === 'action' ? 'text-tone-action' : ''
             }`}
           >
             {s.value}
           </dd>
-          {s.sub && <dd className="m-0 text-[11.5px] leading-snug text-ink-muted">{s.sub}</dd>}
+          {s.sub && <dd className="m-0 text-xs leading-snug text-ink-muted">{s.sub}</dd>}
         </div>
       ))}
     </dl>
@@ -534,7 +534,7 @@ export function Split({ parts }: { parts: { label: string; value: number; note: 
       </div>
       <ul className="flex flex-col gap-1.5">
         {parts.map((p) => (
-          <li key={p.label} className="flex items-center gap-2 text-[13px]">
+          <li key={p.label} className="flex items-center gap-2 text-sm">
             <span className={`h-2.5 w-2.5 shrink-0 rounded-sm ${p.cls}`} aria-hidden="true" />
             <span className="flex-1">{p.label}</span>
             <span className="tabular font-semibold">{rupees(p.value)}</span>
@@ -563,7 +563,7 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="inline-flex overflow-hidden rounded-btn border border-line-strong bg-white"
+      className="inline-flex overflow-hidden rounded-btn border border-line-strong bg-surface"
     >
       {options.map((o) => (
         <button
@@ -572,7 +572,7 @@ export function Segmented<T extends string>({
           role="radio"
           aria-checked={value === o.id}
           onClick={() => onChange(o.id)}
-          className={`min-h-[44px] border-r border-line-strong px-3 text-[13px] font-semibold last:border-r-0 ${
+          className={`min-h-[36px] touch:min-h-[44px] border-r border-line-strong px-3 text-sm font-semibold last:border-r-0 ${
             value === o.id ? 'bg-brand text-white' : 'text-ink-soft hover:bg-brand-soft'
           }`}
         >

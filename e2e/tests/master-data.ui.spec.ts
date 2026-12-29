@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { NAV, USERS, asUser, expect, loginUi, test, uniq, LOC } from './helpers';
 import { carrierAccepts, reportAt } from './trips.helpers';
+import { pickPlace } from './booking.form.helpers';
 
 /** A field by its visible label, ignoring the "*" / "(optional)" suffix. */
 const field = (scope: Page | ReturnType<Page['getByRole']>, label: string) =>
@@ -132,8 +133,8 @@ test('master data to booking: carrier → rate card → lane → booking asks th
   await page.getByRole('link', { name: '+ Book a shipment' }).click();
   await page.getByRole('button', { name: 'Clear' }).click();
   await page.getByRole('radio', { name: /^Broadcast/ }).check();
-  await field(page, 'Pickup').selectOption({ label: `${pickup.name}, Madurai` });
-  await field(page, 'Delivery').selectOption({ label: `${drop.name}, ${dropCity}` });
+  await pickPlace(page, 'Pickup', `${pickup.name}, Madurai`);
+  await pickPlace(page, 'Delivery', `${drop.name}, ${dropCity}`);
   await page.locator('[data-testid="truck-suggestion"][data-truck="17ft"]').click();
   await field(page, 'Total weight (declared)').fill('6');
   await field(page, 'Reporting time').fill(reportAt());

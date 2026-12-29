@@ -204,8 +204,8 @@ export function TruckDrawer({
         />
       </div>
 
-      <fieldset className="rounded-xl border border-line p-3.5">
-        <legend className="px-1 text-[13px] font-semibold text-ink-soft">Documents</legend>
+      <fieldset className="rounded-card border border-line p-3.5">
+        <legend className="px-1 text-sm font-semibold text-ink-soft">Documents</legend>
         <p className="mb-3 text-xs text-ink-muted">Enter the expiry dates and upload a photo or PDF of each paper.</p>
         <PapersUpload
           picks={picks}

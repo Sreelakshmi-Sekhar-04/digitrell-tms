@@ -36,7 +36,7 @@ export function SettlementsView() {
         <DataTable label="Settlements" head={['Trip', 'Route', 'State', 'Pay', 'Advances', 'Expenses', 'Balance', 'Status']} right={[3, 4, 5, 6]}>
           {data.settlements.map((s) => (
             <tr key={s.id}>
-              <td className={TD}><Link href={tripHref(s.tripId)} className="whitespace-nowrap font-display font-bold text-brand-dark hover:underline">{s.number}</Link></td>
+              <td className={TD}><Link href={tripHref(s.tripId)} className="whitespace-nowrap font-bold text-brand-dark hover:underline">{s.number}</Link></td>
               <td className={`${TD} font-semibold`}>{s.route}</td>
               <td className={`${TD} text-ink-muted`}>{stateLine(s)}</td>
               <td className={`${TD} text-right font-semibold`}>{rupees(s.allowance)}</td>
@@ -52,9 +52,9 @@ export function SettlementsView() {
   return (
     <ul className="flex flex-col gap-2" data-testid="settlements">
       {data.settlements.map((s) => (
-        <li key={s.id} className="rounded-card border border-line bg-white p-3">
+        <li key={s.id} className="rounded-card border border-line bg-surface p-3">
           <div className="flex items-center justify-between gap-2">
-            <Link href={tripHref(s.tripId)} className="font-display text-[15px] font-bold text-brand-dark">
+            <Link href={tripHref(s.tripId)} className="text-base font-semibold text-brand-dark">
               {s.number}
             </Link>
             <Chip tone={s.status === 'SETTLED' ? 'success' : 'action'}>{s.status === 'SETTLED' ? 'Settled' : 'Open'}</Chip>
@@ -64,7 +64,7 @@ export function SettlementsView() {
           <p className="mt-1 text-sm">
             Pay {rupees(s.allowance)} · Advances {rupees(s.advances)} · Expenses {rupees(s.approvedExpenses)}
           </p>
-          <p className="text-sm font-bold">{balanceText(s.balance, rupees)}</p>
+          <p className="text-sm font-semibold">{balanceText(s.balance, rupees)}</p>
         </li>
       ))}
     </ul>

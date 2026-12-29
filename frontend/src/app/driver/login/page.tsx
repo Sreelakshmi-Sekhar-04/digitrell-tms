@@ -93,7 +93,7 @@ function DriverLoginForm() {
             type="button"
             onClick={() => setShowPw((s) => !s)}
             aria-pressed={showPw}
-            className="min-h-[44px] rounded-lg px-3 text-xs font-semibold text-brand-dark hover:bg-brand-tint"
+            className="min-h-[44px] rounded-btn px-3 text-xs font-semibold text-brand-dark hover:bg-brand-tint"
           >
             {showPw ? 'Hide' : 'Show'}
           </button>

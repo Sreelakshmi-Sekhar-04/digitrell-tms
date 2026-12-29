@@ -1,21 +1,22 @@
 import { PartyBlock } from '@/components/trips/PartyBlock';
 import { useVehicleTypes } from '@/hooks/useVehicleTypes';
-import { prettyPhone, rupees, tonnes } from '@/utils/format.utils';
+import { rupees, tonnes } from '@/utils/format.utils';
 import { dateShort, timeIST } from '@/utils/date.utils';
 import type { LoadDetail } from '@/types/carrier.types';
 import { materialLrLine } from '@/utils/booking.utils';
 import { consignmentLine } from '@/utils/lr.utils';
 import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
+import { PhoneLink } from '@/components/carrier/PhoneLink';
 
 /** Pickup, drop, date, load and freight facts of a load. */
 export function LoadDetailsCard({ load: l }: { load: LoadDetail }) {
   const { truckLabel } = useVehicleTypes();
   const x = l.execution;
   return (
-    <Card className="p-5">
-      <h2 className="mb-3 text-base font-bold">Details</h2>
-      <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 text-sm">
+    <Card className="p-4">
+      <h2 className="mb-3 text-base font-semibold">Details</h2>
+      <dl className="grid grid-cols-[92px_minmax(0,1fr)] gap-x-3 break-words gap-y-2 text-sm">
         <dt className="text-ink-muted">{l.pickup?.party ? 'Consignor' : 'Pickup'}</dt>
         <dd>{l.pickup ? <PartyBlock place={l.pickup} party={l.pickup.party} /> : '—'}</dd>
         <dt className="text-ink-muted">{l.drop?.party ? 'Consignee' : 'Delivery'}</dt>
@@ -88,7 +89,9 @@ export function LoadDetailsCard({ load: l }: { load: LoadDetail }) {
         {x?.receiverContact && (
           <>
             <dt className="text-ink-muted">Receiver</dt>
-            <dd>{prettyPhone(x.receiverContact)}</dd>
+            <dd>
+              <PhoneLink phone={x.receiverContact} />
+            </dd>
           </>
         )}
       </dl>

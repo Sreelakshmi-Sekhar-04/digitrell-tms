@@ -1,22 +1,25 @@
 'use client';
 
 import Link from 'next/link';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useApi } from '@/hooks/useApi';
-import { rupees } from '@/utils/format.utils';
-import { tonnes } from '@/utils/format.utils';
+import { useAuth } from '@/lib/auth';
+import { rupees, tonnes } from '@/utils/format.utils';
 import { dateShort } from '@/utils/date.utils';
+import { LOADS_URL_KEY, loadAction } from '@/utils/carrier.utils';
 import type { LoadSummary, LoadsTabId } from '@/types/carrier.types';
 import { LOADS_TABS } from '@/constants/carrier.constants';
-import { Button } from '@/components/ui/Button';
+import { Button, LinkButton } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
 import { Tabs } from '@/components/ui/Tabs';
-import { DataTable, td } from '@/components/masters/Table';
+import { SearchInput, Toolbar } from '@/components/ui/Toolbar';
+import { DataTable, nowrap, num, td, useTableView } from '@/components/masters/Table';
 
-/** Loads (design: carrier "Loads"): load offers and won trips, needs-action first. */
+/** Shipments: quote requests and won trips, needs-action first. Each row shows its own next action. */
 function LoadsInner() {
+  const { user } = useAuth();
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -27,58 +30,74 @@ function LoadsInner() {
     `/carrier/loads?group=${tab}&q=${encodeURIComponent(q)}`,
   );
 
-  const go = (next: { tab?: LoadsTabId; q?: string }) => {
+  const url = (next: { tab?: LoadsTabId; q?: string }) => {
     const p = new URLSearchParams(params.toString());
     if (next.tab) p.set('tab', next.tab);
     if (next.q !== undefined) next.q ? p.set('q', next.q) : p.delete('q');
-    router.replace(`${pathname}?${p.toString()}`, { scroll: false });
+    const qs = p.toString();
+    return qs ? `${pathname}?${qs}` : pathname;
   };
+  const go = (next: { tab?: LoadsTabId; q?: string }) => router.replace(url(next), { scroll: false });
+  useEffect(() => {
+    window.sessionStorage.setItem(LOADS_URL_KEY, url({}));
+  }, [params, pathname]); // url() reads only these
+
   // Search updates the URL after a short pause. Opening a load cancels a pending update, so the
-  // delayed replace can't pull you back to the list.
+  // delayed replace can't pull you back to the list; the typed search is still remembered for the way back.
   const searchTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
     searchTimer.current = window.setTimeout(() => search !== q && go({ q: search }), 300);
     return () => window.clearTimeout(searchTimer.current);
   }, [search]);
-  const cancelPendingSearch = () => window.clearTimeout(searchTimer.current);
+  const leaving = () => {
+    window.clearTimeout(searchTimer.current);
+    window.sessionStorage.setItem(LOADS_URL_KEY, url({ q: search }));
+  };
+  const openRow = (e: MouseEvent, href: string) => {
+    if ((e.target as HTMLElement).closest('a, button') || window.getSelection()?.toString()) return;
+    leaving();
+    router.push(href);
+  };
 
   const counts = list.data?.counts;
-  const rows = list.data?.loads ?? [];
+  const table = useTableView(list.data?.loads ?? [], {
+    sorts: {
+      number: (l) => l.number,
+      lane: (l) => `${l.origin} ${l.destination}`,
+      pickup: (l) => l.pickupDate,
+      status: (l) => l.label,
+      amount: (l) => l.amount,
+    },
+  });
+  const rows = table.rows;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Shipments"
         subtitle="Quote requests from your shippers at their contract rate, and the shipments you won."
       />
-      <Card className="overflow-hidden">
+      <Card>
         <Tabs
           label="Shipments"
           tabs={LOADS_TABS.map((t) => ({ ...t, count: counts?.[t.id] }))}
           value={tab}
           onChange={(id) => go({ tab: id })}
         />
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-3">
-          <div className="w-full max-w-xs">
-            <label htmlFor="load-search" className="sr-only">
-              Search shipments
-            </label>
-            <input
-              id="load-search"
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search load, shipper or city"
-              className="min-h-[40px] w-full rounded-btn border border-line-strong bg-white px-3 text-sm focus:border-brand focus:outline focus:outline-2 focus:outline-brand"
-            />
-          </div>
-          <span className="text-[13px] text-ink-muted" data-testid="load-count">
-            {rows.length} shown
-          </span>
-        </div>
-        <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="pt-2">
+        <Toolbar
+          active={!!search}
+          onClear={() => {
+            setSearch('');
+            go({ q: '' });
+          }}
+          count={<span data-testid="load-count">{rows.length} shown</span>}
+          className="border-b border-line"
+        >
+          <SearchInput label="Search shipments" value={search} onChange={setSearch} placeholder="Search load, shipper or city" />
+        </Toolbar>
+        <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
           {list.loading && !list.data ? (
-            <div className="p-5">
+            <div className="p-4">
               <Skeleton />
             </div>
           ) : list.error ? (
@@ -101,38 +120,65 @@ function LoadsInner() {
           ) : (
             <DataTable
               label="Shipments"
-              headers={['Shipment', 'Lane', 'Shipper', 'Truck and cargo', 'Pickup', 'Status', 'Next step', 'Amount']}
+              cards
+              sort={table.sort}
+              dir={table.dir}
+              onSort={table.onSort}
+              headers={[
+                { label: 'Shipment', sort: 'number' },
+                { label: 'Lane', sort: 'lane' },
+                'Truck and cargo',
+                { label: 'Pickup', sort: 'pickup' },
+                { label: 'Status', sort: 'status' },
+                'Next step',
+                { label: 'Amount', sort: 'amount', align: 'right' },
+                { label: 'Action', srOnly: true },
+              ]}
             >
-              {rows.map((l) => (
-                <tr key={l.id} className="hover:bg-[#FAFBFB]">
-                  <td className={td}>
-                    <Link
-                      href={`/carrier/shipments/${l.id}`}
-                      onClick={cancelPendingSearch}
-                      className="font-semibold text-brand-dark underline-offset-2 hover:underline"
-                    >
-                      {l.number}
-                    </Link>
-                  </td>
-                  <td className={`${td} whitespace-nowrap font-semibold`}>
-                    {l.origin} → {l.destination}
-                  </td>
-                  <td className={td}>{l.shipper}</td>
-                  <td className={`${td} whitespace-nowrap`}>
-                    {l.truckType}
-                    <div className="text-xs text-ink-muted">
-                      {tonnes(l.weightTonnes)} · {l.material}
-                      {l.oversized && <span className="font-semibold text-tone-action"> · Oversized</span>}
-                    </div>
-                  </td>
-                  <td className={`${td} whitespace-nowrap`}>{dateShort(l.pickupDate)}</td>
-                  <td className={td}>
-                    <Chip tone={l.tone}>{l.label}</Chip>
-                  </td>
-                  <td className={td}>{l.nextStep}</td>
-                  <td className={`${td} whitespace-nowrap tabular`}>{l.amount != null ? rupees(l.amount) : '—'}</td>
-                </tr>
-              ))}
+              {rows.map((l) => {
+                const href = `/carrier/shipments/${l.id}`;
+                const action = loadAction(l, user);
+                return (
+                  <tr key={l.id} data-testid="load-row" onClick={(e) => openRow(e, href)} className="cursor-pointer">
+                    <td className={td}>
+                      <span className="min-w-0 max-md:flex max-md:w-full max-md:flex-wrap max-md:items-center max-md:justify-between max-md:gap-x-3">
+                        <Link href={href} onClick={leaving} className={`${nowrap} font-semibold text-brand-dark underline-offset-2 hover:underline`}>
+                          {l.number}
+                        </Link>
+                        <span className="block text-xs text-ink-muted">{l.shipper}</span>
+                      </span>
+                    </td>
+                    <td className={`${td} font-semibold`}>
+                      {l.origin} → {l.destination}
+                    </td>
+                    <td className={td}>
+                      <span className="whitespace-nowrap max-md:hidden">{l.truckType}</span>
+                      <div className="text-xs text-ink-muted">
+                        <span className="md:hidden">{l.truckType} · </span>
+                        {tonnes(l.weightTonnes)} · {l.material}
+                        {l.oversized && <span className="font-semibold text-tone-action"> · Oversized</span>}
+                      </div>
+                    </td>
+                    <td className={`${td} ${nowrap}`} data-label="Pickup">
+                      {dateShort(l.pickupDate)}
+                    </td>
+                    <td className={td}>
+                      <Chip tone={l.tone}>{l.label}</Chip>
+                    </td>
+                    <td className={`${td} font-medium`}>{l.nextStep}</td>
+                    <td className={`${td} ${num} font-semibold`} data-label="Amount">
+                      {l.amount != null ? rupees(l.amount) : '—'}
+                    </td>
+                    <td className={`${td} ${nowrap} md:text-right`}>
+                      {action && (
+                        <LinkButton size="sm" variant="secondary" href={href} onClick={leaving} className="max-md:w-full">
+                          {action}
+                        </LinkButton>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </DataTable>
           )}
         </div>

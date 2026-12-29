@@ -10,8 +10,8 @@ export function ClaimsCard({ trip, onChanged }: TripPanelProps) {
   const { busy, run } = useTripAction(onChanged);
   if (!trip.claims.length) return null;
   return (
-    <Card className="p-5">
-      <h2 className="mb-3 text-base font-semibold">Claims</h2>
+    <Card className="p-4">
+      <h2 className="mb-3 text-lg font-semibold">Claims</h2>
       <div className="flex flex-col gap-2.5 text-sm">
         {trip.claims.map((c) => (
           <div
@@ -22,7 +22,7 @@ export function ClaimsCard({ trip, onChanged }: TripPanelProps) {
               <div className="font-semibold">
                 {c.number} · {c.qty} × {rupees(c.unitValue)} = {rupees(c.amount)}
               </div>
-              <div className="text-[13px] text-ink-muted">
+              <div className="text-sm text-ink-muted">
                 {c.description}
                 {c.carrierNote ? ` · Carrier: “${c.carrierNote}”` : ''}
               </div>

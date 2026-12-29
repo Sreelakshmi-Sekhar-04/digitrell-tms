@@ -70,7 +70,7 @@ export function PapersUpload({
           setDrag(false);
           add(e.dataTransfer.files);
         }}
-        className={`flex flex-wrap items-center gap-3 rounded-xl border border-dashed px-3 py-3 text-xs text-ink-muted ${drag ? 'border-brand' : 'border-line'}`}
+        className={`flex flex-wrap items-center gap-3 rounded-card border border-dashed px-3 py-3 text-xs text-ink-muted ${drag ? 'border-brand' : 'border-line'}`}
       >
         <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => input.current?.click()}>
           Upload papers
@@ -78,7 +78,7 @@ export function PapersUpload({
         <span>Choose several photos or PDFs at once, or drop them here. JPG, PNG, WebP or PDF, up to 5 MB each.</span>
       </div>
       {fileError && (
-        <p role="alert" className="mt-1 text-xs font-semibold text-[#7A1616]">
+        <p role="alert" className="mt-1 text-xs font-semibold text-tone-danger-ink">
           {fileError}
         </p>
       )}
@@ -94,7 +94,7 @@ export function PapersUpload({
                 value={p.paper}
                 disabled={busy}
                 onChange={(e) => onChange(picks.map((x) => (x.id === p.id ? { ...x, paper: e.target.value } : x)))}
-                className="min-h-[32px] rounded-lg border border-line bg-white px-2 text-xs"
+                className="min-h-[32px] rounded-btn border border-line bg-surface px-2 text-xs"
               >
                 <option value="">Which paper?</option>
                 {PAPERS.map((x) => (
@@ -118,7 +118,7 @@ export function PapersUpload({
         </ul>
       )}
       {problem && (
-        <p role="alert" className="mt-1 text-xs font-semibold text-[#7A1616]">
+        <p role="alert" className="mt-1 text-xs font-semibold text-tone-danger-ink">
           {problem}
         </p>
       )}

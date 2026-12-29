@@ -1,14 +1,14 @@
 'use client';
 
-import Link from 'next/link';
 import { Suspense, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { hasRole } from '@/utils/carrier.utils';
 import { FLEET_TABS } from '@/constants/carrier.constants';
 import type { FleetTabId } from '@/types/carrier.types';
-import { Button } from '@/components/ui/Button';
+import { Button, LinkButton } from '@/components/ui/Button';
 import { Card, PageHeader } from '@/components/ui/Card';
+import { Icon } from '@/components/ui/Icon';
 import { Tabs } from '@/components/ui/Tabs';
 import { TrucksTab } from '@/components/carrier/TrucksTab';
 import { DriversTab } from '@/components/carrier/DriversTab';
@@ -37,7 +37,7 @@ function FleetInner() {
   const who = tab === 'trucks' || tab === 'drivers' ? 'traffic manager' : 'owner';
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Carrier management"
         subtitle={
@@ -47,18 +47,15 @@ function FleetInner() {
         }
         actions={
           <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href="/carrier/fleet/availability"
-              data-testid="fleet-availability-link"
-              className="inline-flex min-h-[44px] items-center rounded-btn border border-line-strong px-4 text-sm font-semibold text-brand-dark hover:bg-brand-tint"
-            >
+            <LinkButton href="/carrier/fleet/availability" data-testid="fleet-availability-link" variant="secondary">
+              <Icon name="calendar" size={15} />
               Availability by date
-            </Link>
+            </LinkButton>
             {def.add && canEdit[tab] && <Button onClick={() => setAddSignal((n) => n + 1)}>+ Add {def.add}</Button>}
           </div>
         }
       />
-      <Card className="overflow-hidden">
+      <Card>
         <Tabs
           label="Carrier management"
           tabs={FLEET_TABS}

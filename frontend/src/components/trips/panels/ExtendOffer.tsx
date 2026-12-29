@@ -35,7 +35,7 @@ export function ExtendOffer({ trip, onChanged }: TripPanelProps) {
         id="extend-hours"
         value={hours}
         onChange={(e) => setHours(e.target.value)}
-        className="min-h-[36px] rounded-lg border border-line-strong bg-white px-2 text-[13px]"
+        className="min-h-[30px] rounded-btn border border-line-strong bg-surface px-2 text-sm touch:min-h-[44px]"
       >
         {['1', '2', '4', '8', '24'].map((h) => (
           <option key={h} value={h}>

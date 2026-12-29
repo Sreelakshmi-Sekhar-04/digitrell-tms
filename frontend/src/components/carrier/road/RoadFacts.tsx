@@ -1,32 +1,25 @@
-import { prettyPhone } from '@/utils/format.utils';
 import { dateTimeIST } from '@/utils/date.utils';
 import type { LoadDetail } from '@/types/carrier.types';
+import { Fact, FactList } from '@/components/ui/FactList';
+import { PhoneLink } from '@/components/carrier/PhoneLink';
 
-/** ETA, last location, truck and driver of a trip on the road. */
+/** ETA, last location, truck and driver of a trip on the road: one fact strip. */
 export function RoadFacts({ load }: { load: LoadDetail }) {
   const x = load.execution!;
   return (
-    <div className="grid grid-cols-2 gap-3 text-sm">
-      <div>
-        <div className="text-xs text-ink-muted">ETA at drop</div>
-        <div className="text-lg font-bold">{x.eta ? dateTimeIST(x.eta) : '—'}</div>
-      </div>
-      <div>
-        <div className="text-xs text-ink-muted">Last update</div>
-        <div className="font-semibold">{x.lastLocation ?? 'No location yet'}</div>
-        {x.lastUpdateAt && <div className="text-xs text-ink-muted">{dateTimeIST(x.lastUpdateAt)}</div>}
-      </div>
-      <div>
-        <div className="text-xs text-ink-muted">Truck</div>
-        <div className="font-semibold">{x.truckNumber ?? '—'}</div>
-      </div>
-      <div>
-        <div className="text-xs text-ink-muted">Driver</div>
-        <div className="font-semibold">
-          {x.driverName ?? '—'}
-          {x.driverPhone ? ` · ${prettyPhone(x.driverPhone)}` : ''}
-        </div>
-      </div>
-    </div>
+    <FactList columns={2} className="rounded-btn bg-subtle p-3 sm:!grid-cols-4">
+      <Fact label="ETA at drop">
+        <span className="text-base font-semibold">{x.eta ? dateTimeIST(x.eta) : '—'}</span>
+      </Fact>
+      <Fact label="Last update">
+        {x.lastLocation ?? 'No location yet'}
+        {x.lastUpdateAt && <span className="block text-xs font-normal text-ink-muted">{dateTimeIST(x.lastUpdateAt)}</span>}
+      </Fact>
+      <Fact label="Truck">{x.truckNumber ?? '—'}</Fact>
+      <Fact label="Driver">
+        {x.driverName ?? '—'}
+        {x.driverPhone && <PhoneLink phone={x.driverPhone} className="block text-xs" />}
+      </Fact>
+    </FactList>
   );
 }

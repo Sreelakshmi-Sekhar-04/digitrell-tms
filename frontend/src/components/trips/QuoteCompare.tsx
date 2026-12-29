@@ -167,7 +167,7 @@ export function QuoteCompare({ trip, onChanged }: TripPanelProps) {
   const closed = !!trip.quotesClosedAt || (trip.quoteDeadline ? !remaining(trip.quoteDeadline) : false);
 
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <h2 className="text-lg font-semibold">
         {quoted.length ? `${quoted.length} quote${quoted.length > 1 ? 's' : ''} received` : 'Waiting for quotes'}
       </h2>
@@ -183,7 +183,7 @@ export function QuoteCompare({ trip, onChanged }: TripPanelProps) {
       </p>
 
       {trip.awardPending && (
-        <p className="mt-3 rounded-lg bg-brand-soft px-3 py-2 text-sm font-semibold" role="status">
+        <p className="mt-3 rounded-btn bg-brand-soft px-3 py-2 text-sm font-semibold" role="status">
           Award pending approval{trip.awardPending.carrier ? `: ${trip.awardPending.carrier}` : ''}
           {trip.awardPending.amount != null ? ` at ${rupees(trip.awardPending.amount)}` : ''}. The shipment stays open
           until it is decided.
@@ -191,7 +191,7 @@ export function QuoteCompare({ trip, onChanged }: TripPanelProps) {
       )}
 
       {quoted.length === 0 ? (
-        <div className="mt-4 rounded-xl border border-line">
+        <div className="mt-4 rounded-card border border-line">
           <EmptyState title="No quotes">
             {closed
               ? 'No carrier has sent a price.'
@@ -205,7 +205,7 @@ export function QuoteCompare({ trip, onChanged }: TripPanelProps) {
             {quoted.map((q) => (
               <li
                 key={q.id}
-                className={`rounded-xl border p-4 ${q.status === 'AWARDED' ? 'border-brand bg-brand-soft' : 'border-line'}`}
+                className={`rounded-card border p-4 ${q.status === 'AWARDED' ? 'border-brand bg-brand-soft' : 'border-line'}`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
@@ -231,7 +231,7 @@ export function QuoteCompare({ trip, onChanged }: TripPanelProps) {
             ))}
           </ul>
 
-          <div className="mt-4 hidden overflow-x-auto rounded-xl border border-line lg:block">
+          <div className="mt-4 hidden overflow-x-auto rounded-card border border-line lg:block">
             <table className="w-full border-collapse text-sm" aria-label="Quotes">
               <thead>
                 <tr>
@@ -251,7 +251,7 @@ export function QuoteCompare({ trip, onChanged }: TripPanelProps) {
                     <th
                       key={h || i}
                       scope="col"
-                      className={`whitespace-nowrap border-b border-line bg-[#FAFBFB] px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-ink-muted ${h === 'Price' ? 'text-right' : 'text-left'}`}
+                      className={`whitespace-nowrap border-b border-line bg-subtle px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-ink-muted ${h === 'Price' ? 'text-right' : 'text-left'}`}
                     >
                       {h || <span className="sr-only">Action</span>}
                     </th>

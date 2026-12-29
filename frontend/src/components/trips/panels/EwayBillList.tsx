@@ -1,3 +1,4 @@
+import { Banner } from '@/components/ui/Banner';
 import { useApi } from '@/hooks/useApi';
 import { EWB_SOURCE_LABEL, EWB_STATUS_UI } from '@/constants/eway.constants';
 import { dateTimeIST } from '@/utils/date.utils';
@@ -57,9 +58,9 @@ export function EwayBillList({ tripId, pending }: { tripId: string; pending: str
         );
       })}
       {(res.data?.dataRequests.length ?? 0) > 0 && (
-        <p role="status" className="mt-2 rounded-lg bg-tone-action-bg px-3 py-2 text-xs font-semibold text-[#6B2E08]">
+        <Banner tone="action" className="mt-2">
           The carrier asked for invoice or tax details. Fill them in under Invoice and tax details.
-        </p>
+        </Banner>
       )}
     </div>
   );

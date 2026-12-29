@@ -1,3 +1,4 @@
+import { Banner } from '@/components/ui/Banner';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { RadioCards, toRupeeInput } from '@/components/ui/Choice';
 import { LANGUAGE_LABELS, ROLE_OPTIONS } from '@/constants/master.constants';
@@ -24,12 +25,7 @@ export function UserFormFields({ form, errors, formError, set, isNew, editingSel
   return (
     <>
       {formError && (
-        <p
-          role="alert"
-          className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]"
-        >
-          {formError}
-        </p>
+        <Banner tone="danger">{formError}</Banner>
       )}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         <TextField
@@ -74,7 +70,7 @@ export function UserFormFields({ form, errors, formError, set, isNew, editingSel
         error={errors.role}
       />
       {needsLimit && (
-        <div className="rounded-xl bg-brand-soft p-3.5">
+        <div className="rounded-card bg-brand-soft p-3.5">
           <TextField
             label="Can approve up to (₹ per decision)"
             required
@@ -97,7 +93,7 @@ export function UserFormFields({ form, errors, formError, set, isNew, editingSel
         </SelectField>
       </div>
       {isNew && (
-        <div className="rounded-xl border border-dashed border-line-strong px-3.5 py-3 text-[13px] leading-relaxed">
+        <div className="rounded-card border border-dashed border-line-strong px-3.5 py-3 text-sm leading-relaxed">
           <strong>Preview of the invite</strong>
           <br />
           <span className="text-ink-muted">

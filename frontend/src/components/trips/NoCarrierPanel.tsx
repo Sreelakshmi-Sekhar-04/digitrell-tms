@@ -1,3 +1,4 @@
+import { Banner } from '@/components/ui/Banner';
 import Link from 'next/link';
 import { useState } from 'react';
 import { api, ApiError } from '@/lib/api';
@@ -17,7 +18,7 @@ export function NoCarrierPanel({ trip, onChanged }: TripPanelProps) {
   if (trip.sourcingMode) {
     const contract = trip.sourcingMode === 'CONTRACT';
     return (
-      <Card className="border-[#E9C9A0] p-5">
+      <Card className="border-tone-action-line p-4">
         <h2 className="text-lg font-semibold">{contract ? 'No carrier accepted' : 'No quotes received'}</h2>
         <p className="mt-1.5 text-sm text-ink-muted">
           {contract
@@ -31,7 +32,7 @@ export function NoCarrierPanel({ trip, onChanged }: TripPanelProps) {
         </p>
         <OfferList trip={trip} />
         <BroadcastNow trip={trip} onChanged={onChanged} />
-        <p className="mt-3 text-[13px] text-ink-muted">To cancel, use Cancel shipment above.</p>
+        <p className="mt-3 text-sm text-ink-muted">To cancel, use Cancel shipment above.</p>
       </Card>
     );
   }
@@ -50,7 +51,7 @@ export function NoCarrierPanel({ trip, onChanged }: TripPanelProps) {
     }
   };
   return (
-    <Card className="border-[#E9C9A0] p-5">
+    <Card className="border-tone-action-line p-4">
       <h2 className="text-lg font-semibold">No carrier accepted</h2>
       <p className="mt-1.5 text-sm text-ink-muted">
         Every carrier on contract for this lane passed or didn&apos;t answer in time. Send the offers again from the
@@ -62,15 +63,15 @@ export function NoCarrierPanel({ trip, onChanged }: TripPanelProps) {
       </p>
       <OfferList trip={trip} />
       {error && (
-        <p role="alert" className="mt-3 text-sm font-semibold text-tone-danger">
+        <Banner tone="danger" className="mt-3">
           {error}
-        </p>
+        </Banner>
       )}
       <div className="mt-4 flex flex-wrap gap-2.5">
         <Button onClick={sendAgain} loading={busy}>
           Send again
         </Button>
-        <span className="self-center text-[13px] text-ink-muted">To cancel, use Cancel shipment above.</span>
+        <span className="self-center text-sm text-ink-muted">To cancel, use Cancel shipment above.</span>
       </div>
     </Card>
   );

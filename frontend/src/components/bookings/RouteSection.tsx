@@ -1,4 +1,5 @@
-import { SelectField, TextField } from '@/components/ui/Field';
+import { ComboField } from '@/components/ui/ComboField';
+import { TextField } from '@/components/ui/Field';
 import { LocationParty } from '@/components/bookings/LocationParty';
 import { istDate, nowIstLocal } from '@/utils/date.utils';
 import { QuickPicks } from '@/components/bookings/QuickPicks';
@@ -31,8 +32,6 @@ export interface LocationActions {
   onEditLocation: (a: Address) => void;
 }
 
-const addBtn = 'text-[13px] font-semibold text-brand-dark underline';
-
 /**
  * Pickup and delivery only, from saved locations, each with its company (consignor / consignee), GSTIN, address
  * and contact shown once chosen. The availability for the route shows as soon as both are chosen.
@@ -51,46 +50,32 @@ export function PlacesSection({
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div>
-        <SelectField
+        <ComboField
           id={PICKUP_ID}
           label="Pickup"
           required
+          placeholder="Choose pickup location"
           value={form.pickupAddressId}
-          onChange={(e) => set('pickupAddressId', e.target.value)}
+          onChange={(v) => set('pickupAddressId', v)}
+          options={pickups.map((a) => ({ value: a.id, label: `${a.name}, ${a.city}` }))}
           error={errors.pickupAddressId}
-        >
-          <option value="">Choose pickup location</option>
-          {pickups.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}, {a.city}
-            </option>
-          ))}
-        </SelectField>
+          footerAction={{ label: '+ New pickup location', onClick: () => onAddLocation('PICKUP') }}
+        />
         {pickup && <LocationParty location={pickup} role="Consignor" onEdit={() => onEditLocation(pickup)} />}
-        <button type="button" className={`mt-1.5 ${addBtn}`} onClick={() => onAddLocation('PICKUP')}>
-            + New pickup location
-          </button>
       </div>
       <div>
-        <SelectField
+        <ComboField
           id={DROP_ID}
           label="Delivery"
           required
+          placeholder="Choose delivery location"
           value={form.dropAddressId}
-          onChange={(e) => set('dropAddressId', e.target.value)}
+          onChange={(v) => set('dropAddressId', v)}
+          options={drops.map((a) => ({ value: a.id, label: `${a.name}, ${a.city}` }))}
           error={errors.dropAddressId}
-        >
-          <option value="">Choose delivery location</option>
-          {drops.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}, {a.city}
-            </option>
-          ))}
-        </SelectField>
+          footerAction={{ label: '+ New consignee / delivery location', onClick: () => onAddLocation('DROP') }}
+        />
         {drop && <LocationParty location={drop} role="Consignee" onEdit={() => onEditLocation(drop)} />}
-        <button type="button" className={`mt-1.5 ${addBtn}`} onClick={() => onAddLocation('DROP')}>
-            + New consignee / delivery location
-          </button>
       </div>
     </div>
   );

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
-import { SelectField } from '@/components/ui/Field';
+import { SelectField, TextAreaField } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
 import { REASON_NOTE_MAX, SHIPPER_REASON_OPTIONS } from '@/constants/trip-reason.constants';
 
@@ -46,7 +46,7 @@ export function ReasonForm({
   };
 
   return (
-    <form onSubmit={submit} noValidate className="mt-2 flex flex-col gap-3 rounded-lg bg-brand-soft px-3 py-3">
+    <form onSubmit={submit} noValidate className="mt-2 flex flex-col gap-3 rounded-btn bg-brand-soft px-3 py-3">
       <SelectField label="Reason" value={category} onChange={(e) => setCategory(e.target.value)} error={errors.category} required>
         <option value="">Select a reason</option>
         {SHIPPER_REASON_OPTIONS.map((o) => (
@@ -55,22 +55,15 @@ export function ReasonForm({
           </option>
         ))}
       </SelectField>
-      <label className="flex flex-col gap-1 text-[13px]">
-        <span className="font-medium">
-          Note {category === 'OTHER' ? '(required)' : '(optional)'}
-        </span>
-        <textarea
-          value={note}
-          maxLength={REASON_NOTE_MAX}
-          rows={2}
-          onChange={(e) => setNote(e.target.value)}
-          aria-invalid={errors.note ? true : undefined}
-          className={`rounded-btn border bg-white px-3 py-2 text-sm ${errors.note ? 'border-[#B91C1C]' : 'border-line-strong'}`}
-        />
-        <span className={errors.note ? 'text-[12.5px] text-[#B91C1C]' : 'text-[12px] text-ink-muted'}>
-          {errors.note ?? `${note.length}/${REASON_NOTE_MAX}`}
-        </span>
-      </label>
+      <TextAreaField
+        label={`Note ${category === 'OTHER' ? '(required)' : '(optional)'}`}
+        value={note}
+        maxLength={REASON_NOTE_MAX}
+        rows={2}
+        onChange={(e) => setNote(e.target.value)}
+        error={errors.note}
+        help={`${note.length}/${REASON_NOTE_MAX}`}
+      />
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" loading={busy} disabled={!category}>
           Add reason

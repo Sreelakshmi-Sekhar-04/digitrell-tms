@@ -8,7 +8,7 @@ export function PodAcceptedPanel({ trip, onChanged }: TripPanelProps) {
   const { busy, run } = useTripAction(onChanged);
   const needsHard = trip.pod.rule !== 'DIGITAL' && !trip.pod.hardCopy;
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <h2 className="text-lg font-semibold">POD accepted</h2>
       <p className="mt-1.5 text-sm text-ink-muted">
         Your rule: {POD_RULE_LABEL[trip.pod.rule]}.{' '}

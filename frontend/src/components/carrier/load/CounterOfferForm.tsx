@@ -1,10 +1,10 @@
 'use client';
 
+import { Banner } from '@/components/ui/Banner';
 import { useState } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { formErrors } from '@/hooks/useApi';
 import { rupees } from '@/utils/format.utils';
-import { ERR_BOX } from '@/constants/carrier.constants';
 import { fromRupeeInput, toRupeeInput } from '@/components/ui/Choice';
 import type { LoadDetail } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
@@ -82,9 +82,9 @@ export function CounterOfferForm({
         other quotes.
       </p>
       {formError && (
-        <p role="alert" className={ERR_BOX}>
-          {formError}
-        </p>
+        <Banner tone="danger" className="mb-3">
+{formError}
+</Banner>
       )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <TextField

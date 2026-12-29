@@ -58,12 +58,14 @@ function DecideRow({ url, summary, extra, onDone, approveLabel = 'Approve', allo
   };
 
   return (
-    <li className="rounded-card border border-line bg-white p-3" data-testid="driver-request">
+    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3" data-testid="driver-request">
+      <div className="min-w-0 flex-1 basis-64">
       <div className="text-sm">{summary}</div>
       {extra && <div className="mt-1 text-sm">{extra}</div>}
       {error && <p role="alert" className="mt-1 text-sm font-semibold text-tone-danger">{error}</p>}
+      </div>
       {rejecting ? (
-        <div className="mt-2 flex flex-col gap-2">
+        <div className="flex w-full max-w-md flex-col gap-2">
           <TextField label="Why are you rejecting it?" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
           <div className="flex gap-2">
             <Button variant="danger" loading={busy} onClick={() => decide(false)}>Reject</Button>
@@ -71,13 +73,13 @@ function DecideRow({ url, summary, extra, onDone, approveLabel = 'Approve', allo
           </div>
         </div>
       ) : (
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
           {needForce ? (
-            <Button loading={busy} onClick={() => decide(true, true)}>Approve anyway</Button>
+            <Button size="sm" variant="secondary" loading={busy} onClick={() => decide(true, true)}>Approve anyway</Button>
           ) : (
-            <Button loading={busy} onClick={() => decide(true)}>{approveLabel}</Button>
+            <Button size="sm" variant="secondary" loading={busy} onClick={() => decide(true)}>{approveLabel}</Button>
           )}
-          <Button variant="secondary" disabled={busy} onClick={() => setRejecting(true)}>Reject</Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setRejecting(true)}>Reject</Button>
         </div>
       )}
     </li>
@@ -92,12 +94,12 @@ export function DriverRequests() {
   const leaves = leave.data?.leaves ?? [];
   if (!expenses.length && !leaves.length) return null;
   return (
-    <Card className="p-4" data-testid="driver-requests">
-      <h2 className="mb-3 text-[15px] font-bold">From your drivers</h2>
+    <Card data-testid="driver-requests">
+      <h2 className="px-4 pt-3 text-base font-semibold">From your drivers</h2>
       {expenses.length > 0 && (
         <>
-          <h3 className="mb-2 text-[13px] font-bold uppercase tracking-wide text-ink-muted">Expenses to approve</h3>
-          <ul className="mb-4 flex flex-col gap-2">
+          <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-muted">Expenses to approve</h3>
+          <ul className="divide-y divide-line-faint">
             {expenses.map((e) => (
               <DecideRow
                 key={e.id}
@@ -118,8 +120,8 @@ export function DriverRequests() {
       )}
       {leaves.length > 0 && (
         <>
-          <h3 className="mb-2 text-[13px] font-bold uppercase tracking-wide text-ink-muted">Leave requests</h3>
-          <ul className="flex flex-col gap-2">
+          <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-muted">Leave requests</h3>
+          <ul className="divide-y divide-line-faint">
             {leaves.map((l) => (
               <DecideRow
                 key={l.id}

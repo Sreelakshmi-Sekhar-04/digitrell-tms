@@ -94,13 +94,13 @@ export function DriverPopup() {
         aria-controls="driver-popup"
         aria-label={unread ? `Open trip chat, ${unread} unread ${unread === 1 ? 'notice' : 'notices'}` : 'Open trip chat'}
         data-testid="assistant-open"
-        className={`fixed bottom-20 right-4 z-40 h-14 w-14 items-center justify-center rounded-full bg-brand text-white shadow-[0_10px_30px_-4px_rgba(15,118,110,0.65),0_4px_10px_rgba(0,0,0,0.18)] transition hover:scale-105 hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand md:bottom-24 md:right-6 ${open ? 'hidden' : 'flex'}`}
+        className={`fixed bottom-[68px] right-3 z-40 h-12 w-12 items-center justify-center rounded-full bg-brand text-white shadow-float transition-colors hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:bottom-6 lg:right-6 ${open ? 'hidden' : 'flex'}`}
       >
-        <Sparkle size={24} className="text-white" />
+        <Sparkle size={20} className="text-white" />
         {unread > 0 && (
           <>
             <span aria-hidden="true" className="absolute inset-0 -z-10 rounded-full bg-brand/40 motion-safe:animate-ping" />
-            <span data-testid="assistant-unread" className="absolute -right-1 -top-1 min-w-[22px] rounded-full border-2 border-white bg-tone-danger px-1 text-center text-[12px] font-bold leading-[18px] text-white">
+            <span data-testid="assistant-unread" className="absolute -right-1 -top-1 min-w-[22px] rounded-full border-2 border-white bg-tone-danger px-1 text-center text-xs font-bold leading-[18px] text-white">
               {unread > 9 ? '9+' : unread}
             </span>
           </>
@@ -122,7 +122,7 @@ export function DriverPopup() {
         }
       >
         <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-brand-dark bg-brand-dark px-2 text-white">
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15">
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface/15">
             <Sparkle size={16} className="text-white" />
           </span>
           <div className="mr-auto min-w-0">
@@ -143,7 +143,7 @@ export function DriverPopup() {
         <div className="relative min-h-0 flex-1">
           <DriverChat open={open} onNavigate={navigated} onNotices={onNotices} inbox={inbox} />
         </div>
-        <div className="shrink-0 border-t border-line bg-white px-2.5 py-2">
+        <div className="shrink-0 border-t border-line bg-surface px-2.5 py-2">
           <Composer
             placeholder='Type an update, e.g. "reached pickup"'
             secondary

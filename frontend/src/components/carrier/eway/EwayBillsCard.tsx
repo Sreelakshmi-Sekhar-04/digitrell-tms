@@ -64,14 +64,14 @@ export function EwayBillsCard({
 
   if (loading && !ewb)
     return (
-      <Card id="ewb-card" className="p-5">
+      <Card id="ewb-card" className="p-4">
         <Skeleton lines={3} />
       </Card>
     );
   if (error || !ewb)
     return (
-      <Card id="ewb-card" className="p-5">
-        <h2 className="text-base font-bold">E-way bills</h2>
+      <Card id="ewb-card" className="p-4">
+        <h2 className="text-base font-semibold">E-way bills</h2>
         <p className="mt-1 text-sm text-ink-muted">{error ?? 'E-way bills could not be loaded.'}</p>
       </Card>
     );
@@ -99,13 +99,13 @@ export function EwayBillsCard({
             <Chip tone={tone}>{EWB_STATUS_LABEL[b.status] ?? b.status}</Chip>
           </span>
         </div>
-        <dl className="grid grid-cols-1 gap-x-4 gap-y-0.5 text-[13px] text-ink-muted sm:grid-cols-2">
+        <dl className="grid grid-cols-1 gap-x-4 gap-y-0.5 text-sm text-ink-muted sm:grid-cols-2">
           <div>Generated: {b.generatedAt ? dateTimeIST(b.generatedAt) : '—'}</div>
           <div>Valid till: {b.validUntil ? dateTimeIST(b.validUntil) : 'Starts when a vehicle is added'}</div>
           <div>Vehicle: {b.vehicleNo ?? 'Not added'}</div>
           <div>Source: {EWB_SOURCE_LABEL[b.source] ?? b.source}</div>
         </dl>
-        {b.status === 'CANCELLED' && b.cancelRemark && <p className="text-[13px] text-ink-muted">Cancelled: {b.cancelRemark}</p>}
+        {b.status === 'CANCELLED' && b.cancelRemark && <p className="text-sm text-ink-muted">Cancelled: {b.cancelRemark}</p>}
         {b.number && b.status !== 'PENDING' && (
           <div className="mt-1 flex flex-wrap gap-2">
             {b.status === 'ACTIVE' && can && b.canExtend && (
@@ -139,10 +139,10 @@ export function EwayBillsCard({
   };
 
   return (
-    <Card id="ewb-card" className="p-5" aria-labelledby="ewb-title">
+    <Card id="ewb-card" className="p-4" aria-labelledby="ewb-title">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id="ewb-title" className="text-base font-bold">
+          <h2 id="ewb-title" className="text-base font-semibold">
             E-way bills
           </h2>
           <p className="text-sm text-ink-muted">
@@ -157,7 +157,7 @@ export function EwayBillsCard({
       </div>
 
       {mismatched.length > 0 && can && (
-        <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-tone-action-bg px-3 py-2.5 text-sm font-semibold text-[#6B2E08]">
+        <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-card bg-tone-action-bg px-3 py-2.5 text-sm font-semibold text-tone-action-ink">
           <span>
             {mismatched.length} e-way bill{mismatched.length > 1 ? 's are' : ' is'} not on {actions.truckNumber ?? 'the assigned truck'}.
           </span>
@@ -167,7 +167,7 @@ export function EwayBillsCard({
         </div>
       )}
       {actions.override && (
-        <p className="mb-3 rounded-xl bg-tone-neutral-bg px-3 py-2 text-sm">
+        <p className="mb-3 rounded-card bg-tone-neutral-bg px-3 py-2 text-sm">
           The owner issued the LR without a required e-way bill: {actions.override.reason}
         </p>
       )}
@@ -177,15 +177,15 @@ export function EwayBillsCard({
         const bills = ewb.ewayBills.filter((b) => b.invoiceId === r.invoiceId && r.invoiceId);
         const blocking = bills.some((b) => b.status === 'ACTIVE' || b.status === 'PENDING');
         return (
-          <section key={r.invoiceId ?? 'none'} aria-label={inv ? `Invoice ${inv.number}` : 'No invoice'} className="mb-4 rounded-xl border border-line-faint p-3.5 last:mb-0">
+          <section key={r.invoiceId ?? 'none'} aria-label={inv ? `Invoice ${inv.number}` : 'No invoice'} className="mb-4 rounded-card border border-line-faint p-3.5 last:mb-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold">
+              <h3 className="text-sm font-semibold">
                 {inv ? `Invoice ${inv.number}` : 'No invoice entered'}
                 {inv?.value != null && <span className="font-normal text-ink-muted"> · {rupees(inv.value)}</span>}
               </h3>
               <Requirement r={r} />
             </div>
-            <p className="mt-1 text-[13px] text-ink-muted">
+            <p className="mt-1 text-sm text-ink-muted">
               {r.reason} {r.required != null && r.limit ? `Limit ${rupees(r.limit)}.` : ''}
             </p>
             {bills.length > 0 && <ul className="mt-2">{bills.map((b) => <Bill key={b.id} b={b} />)}</ul>}
@@ -210,15 +210,15 @@ export function EwayBillsCard({
       })}
 
       {loose.length > 0 && (
-        <section aria-label="Other e-way bills" className="mt-4 rounded-xl border border-line-faint p-3.5">
-          <h3 className="text-sm font-bold">Other e-way bills</h3>
+        <section aria-label="Other e-way bills" className="mt-4 rounded-card border border-line-faint p-3.5">
+          <h3 className="text-sm font-semibold">Other e-way bills</h3>
           <ul className="mt-1">{loose.map((b) => <Bill key={b.id} b={b} />)}</ul>
         </section>
       )}
 
       {ewb.consolidated.length > 0 && (
-        <section aria-label="Consolidated e-way bills" className="mt-4 rounded-xl border border-line-faint p-3.5">
-          <h3 className="text-sm font-bold">Consolidated e-way bills</h3>
+        <section aria-label="Consolidated e-way bills" className="mt-4 rounded-card border border-line-faint p-3.5">
+          <h3 className="text-sm font-semibold">Consolidated e-way bills</h3>
           <ul className="mt-1">
             {ewb.consolidated.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line-faint py-2 text-sm first:border-t-0">

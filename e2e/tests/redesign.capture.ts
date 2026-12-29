@@ -1,8 +1,9 @@
 import path from 'path';
 import type { Page } from '@playwright/test';
-import { USERS, expect, loginUi, test } from './helpers';
+import { API_URL } from '../test-env';
+import { USERS, asUser, expect, loginUi, test } from './helpers';
 import { awardedTrip, bookPuneMode, refs, setPolicy, shipperHead } from './trips.helpers';
-import { assignedTrip, deliveredByCarrier, deliveryLinkToken, loadedTrip, readyTrip } from './lr.helpers';
+import { assignedTrip, deliveredByCarrier, deliveryLinkToken, loadedTrip, readyTrip, freshFleet } from './lr.helpers';
 
 /**
  * Every screen of the web app, for the before/after comparison of the UI modernization
@@ -102,7 +103,28 @@ test('carrier screens', async ({ page, request }) => {
     await shot(page, `c10-detail-${n}`, `/carrier/shipments/${t.id}`, true);
   await page.setViewportSize(PHONE);
   for (const [n, u] of [['home', '/carrier'], ['shipments', '/carrier/shipments'], ['fleet', '/carrier/fleet'], ['detail', `/carrier/shipments/${road.id}`]] as const) await shot(page, `p-c-${n}`, u);
-  const link = await deliveryLinkToken(request, road.id).catch(() => null);
-  if (link) await shot(page, 'p-consignee-deliver', `/deliver/${link}`);
+  // A truck at the drop, so the consignee has a live link.
+  const atDrop = await loadedTrip(request, anita, r);
+  await (await asUser(request, USERS.carrierTraffic)).post(`/carrier/loads/${atDrop.id}/events`, { type: 'REACHED_DROP' });
+  await shot(page, 'p-consignee-deliver', `/deliver/${await deliveryLinkToken(request, atDrop.id)}`);
   await shot(page, 'p-driver-login', '/driver/login');
+
+  // The driver app: a fresh driver with an assigned trip, signed in through the invite link.
+  const vijay = await asUser(request, USERS.carrier);
+  const trip = await awardedTrip(request, anita, r, { pune: true });
+  const f = await freshFleet(request);
+  const inv = await (await vijay.post(`/carrier/drivers/${f.driver.id}/invite`)).json();
+  const password = 'Driver@1234';
+  await request.post(`${API_URL}/invites/${String(inv.invitePath).split('/').pop()}`, { data: { password } });
+  await vijay.post(`/carrier/loads/${trip.id}/assign`, { truckId: f.truck.id, driverId: f.driver.id });
+  await page.context().clearCookies();
+  await page.evaluate(() => { window.localStorage.clear(); window.sessionStorage.clear(); });
+  await page.goto('/driver/login');
+  await page.getByRole('textbox', { name: 'Mobile number' }).fill(inv.phone);
+  await page.getByRole('textbox', { name: 'Password', exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByTestId('driver-trip').first()).toBeVisible();
+  await shot(page, 'd1-trips', undefined, true);
+  await shot(page, 'd2-trip', `/driver/trips/${trip.id}`, true);
+  for (const n of ['earnings', 'expenses', 'leave', 'profile']) await shot(page, `d3-${n}`, `/driver/${n}`, true);
 });

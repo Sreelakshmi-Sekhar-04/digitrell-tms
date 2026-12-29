@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
 import { useToast } from '@/components/ui/Toast';
 import { ago } from '@/utils/date.utils';
 import { Chip, type Tone } from '@/components/ui/Chip';
@@ -73,9 +74,6 @@ function sentence(type: HomeExceptionType, r: HomeExceptionRow): string {
   }
 }
 
-const rowBtn =
-  'inline-flex min-h-[36px] items-center justify-center rounded-lg border border-line-strong bg-white px-3 text-[12.5px] font-semibold text-ink hover:bg-[#F1F5F4]';
-
 /**
  * Shipments that may not arrive on time: status in plain words, one sentence on what is wrong, and on the right
  * the urgency (red when late, amber when not yet late). "Remind carrier" uses the existing remind endpoint and is
@@ -108,15 +106,15 @@ export function ExceptionsCard({ data }: { data: NonNullable<HomeData['exception
       subtitle="Shipments that may not arrive on time"
       footer={
         data.total > 0 ? (
-          <Link href="/shipments?view=exceptions" className="inline-flex min-h-[44px] items-center gap-1 text-[13.5px] font-semibold text-brand-dark hover:underline">
+          <Link href="/shipments?view=exceptions" className="inline-flex min-h-[32px] items-center gap-1 text-sm font-semibold text-brand-dark hover:underline touch:min-h-[44px]">
             View all ({data.total})
-            <span aria-hidden="true">→</span>
+            <Icon name="arrow-right" size={14} />
           </Link>
         ) : undefined
       }
     >
       {data.items.length === 0 ? (
-        <p className="px-4 py-5 text-[13.5px] text-ink-muted">
+        <p className="px-4 py-3 text-sm text-ink-muted">
           All shipments are progressing without reported exceptions.
         </p>
       ) : (
@@ -124,51 +122,59 @@ export function ExceptionsCard({ data }: { data: NonNullable<HomeData['exception
           {data.items.slice(0, 5).map((r) => {
             const isLate = r.types.includes('DELAYED') || r.types.includes('MISSED_PICKUP');
             const canRemind = r.types.includes('NO_TRUCK_DRIVER') && !!r.carrier;
+            const reason = r.carrierReason
+              ? `${r.carrierReason.source === 'PROBLEM' ? '' : 'Carrier: '}${r.carrierReason.text}${r.carrierReason.eta ? ` · new ETA ${etaTime(r.carrierReason.eta)}` : ''} · ${ago(r.carrierReason.createdAt)} ago`
+              : 'No reason from the carrier yet';
+            const detail = `${r.types.map((t) => sentence(t, r)).join(' ')} ${reason}`;
             return (
-              <li key={r.tripId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 hover:bg-[#F6F9F8]">
-                <Link href={`/shipments/${r.tripId}`} className="min-w-0 flex-1 basis-[240px] outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+              <li key={r.tripId} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 hover:bg-subtle sm:flex-nowrap">
+                <Link href={`/shipments/${r.tripId}`} className="min-w-0 flex-1 basis-[240px]">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="whitespace-nowrap text-[14px] font-bold">{r.number}</span>
+                    <span className="whitespace-nowrap font-semibold">{r.number}</span>
                     {r.types.map((t) => (
                       <Chip key={t} tone={TONE[t]}>
                         {label(t, r)}
                       </Chip>
                     ))}
+                    {r.delayedByHours != null ? (
+                      <span className="tabular text-xs font-semibold text-tone-danger">{late(r.delayedByHours)} late</span>
+                    ) : r.expectedDelivery ? (
+                      <span className={`tabular text-xs font-semibold ${isLate ? 'text-tone-danger' : 'text-tone-action'}`}>
+                        Due {eta(r.expectedDelivery)}
+                      </span>
+                    ) : null}
                   </span>
-                  <span className="mt-1 block truncate text-[12.5px] text-ink-muted">
-                    {r.origin ?? '?'} → {r.destination ?? '?'} · {r.carrier ?? 'No carrier'}
-                  </span>
-                  <span className="mt-1 block text-[13px] leading-snug text-ink-soft">{r.types.map((t) => sentence(t, r)).join(' ')}</span>
-                  <span className={`mt-1 block text-[12.5px] leading-snug ${r.carrierReason ? 'text-ink-soft' : 'text-ink-muted'}`}>
-                    {r.carrierReason ? `${r.carrierReason.source === 'PROBLEM' ? '' : 'Carrier: '}${r.carrierReason.text}${r.carrierReason.eta ? ` · new ETA ${etaTime(r.carrierReason.eta)}` : ''} · ${ago(r.carrierReason.createdAt)} ago` : 'No reason from the carrier yet'}
+                  <span className="mt-0.5 line-clamp-2 text-xs text-ink-muted" title={detail}>
+                    <span className="text-ink-soft">
+                      {r.origin ?? '?'} → {r.destination ?? '?'} · {r.carrier ?? 'No carrier'}
+                    </span>
+                    {' · '}
+                    {detail}
                   </span>
                 </Link>
-                <div className="flex shrink-0 flex-col items-end gap-1.5">
-                  {r.delayedByHours != null ? (
-                    <span className="tabular text-[13px] font-semibold text-tone-danger">{late(r.delayedByHours)} late</span>
-                  ) : r.expectedDelivery ? (
-                    <span className={`tabular text-[13px] font-semibold ${isLate ? 'text-tone-danger' : 'text-tone-action'}`}>
-                      Due {eta(r.expectedDelivery)}
-                    </span>
-                  ) : null}
-                  {canRemind &&
-                    (reminded.has(r.tripId) ? (
-                      <span className="text-[12.5px] font-semibold text-tone-success">✓ Carrier reminded</span>
+                {canRemind && (
+                  <div className="flex shrink-0 items-center gap-2">
+                    {reminded.has(r.tripId) ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-tone-success">
+                        <Icon name="check" size={14} />
+                        Carrier reminded
+                      </span>
                     ) : asking === r.tripId ? (
-                      <span className="flex items-center gap-2">
+                      <>
                         <Button size="sm" loading={busy === r.tripId} onClick={() => remind(r)}>
                           Send reminder
                         </Button>
-                        <button type="button" onClick={() => setAsking(null)} className="text-[12.5px] font-semibold text-ink-muted hover:underline">
+                        <Button size="sm" variant="ghost" onClick={() => setAsking(null)}>
                           Cancel
-                        </button>
-                      </span>
+                        </Button>
+                      </>
                     ) : (
-                      <button type="button" className={rowBtn} onClick={() => setAsking(r.tripId)}>
+                      <Button size="sm" variant="secondary" onClick={() => setAsking(r.tripId)}>
                         Remind carrier
-                      </button>
-                    ))}
-                </div>
+                      </Button>
+                    )}
+                  </div>
+                )}
               </li>
             );
           })}

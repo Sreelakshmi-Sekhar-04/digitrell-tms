@@ -9,15 +9,24 @@ import { rupees } from '@/utils/format.utils';
 import { tonnes } from '@/utils/format.utils';
 import { dateShort, timeIST } from '@/utils/date.utils';
 import type { TripSummary } from '@/types/trip.types';
-import { Button } from '@/components/ui/Button';
+import { Button, LinkButton } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
+import { Menu } from '@/components/ui/Menu';
+import { Pagination } from '@/components/ui/Pagination';
+import { FilterSelect, Toolbar } from '@/components/ui/Toolbar';
+import { CONTROL_HEIGHT, inputClass } from '@/components/ui/Field';
+import { shipperAction } from '@/components/trips/listAction';
+import { rememberShipmentsList } from '@/utils/list-return.utils';
 import { TripStatusChip } from '@/components/ui/Chip';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
 import { Tabs } from '@/components/ui/Tabs';
-import { DataTable, td } from '@/components/masters/Table';
+import { DataTable, nowrap, num, td } from '@/components/masters/Table';
 import { materialLines } from '@/utils/booking.utils';
 import type { Lane } from '@/types/master.types';
 import { TRIP_TABS } from '@/constants/trip.constants';
 import type { TripListRes, TripTab } from '@/types/trip.types';
+
+const SORTS = ['booked', 'pickup', 'status', 'amount'] as const;
 
 const VIEW_LABEL: Record<string, string> = {
   in_transit: 'In transit',
@@ -85,10 +94,24 @@ function TripsInner() {
     window.clearTimeout(searchTimer.current);
     sentQ.current = '';
     setSearch('');
-    wanted.current = '';
-    router.replace(pathname);
+    // The sort is not a filter: it stays.
+    const keep = new URLSearchParams();
+    for (const k of ['sort', 'dir']) if (params.get(k)) keep.set(k, params.get(k)!);
+    wanted.current = keep.toString();
+    router.replace(keep.size ? `${pathname}?${keep}` : pathname);
   };
   useEffect(() => () => window.clearTimeout(searchTimer.current), []);
+
+  const sort = SORTS.find((x) => x === params.get('sort'));
+  const dir = params.get('dir') === 'asc' ? 'asc' : 'desc';
+  const onSort = (key: string) =>
+    setParams({ sort: key, dir: key === sort ? (dir === 'asc' ? 'desc' : 'asc') : key === 'booked' || key === 'amount' ? 'desc' : 'asc' });
+
+  // The record's "Shipments" breadcrumb returns here with the same tab, filters, sort and page.
+  useEffect(() => {
+    const q = params.toString();
+    rememberShipmentsList(q ? `${pathname}?${q}` : pathname);
+  }, [params, pathname]);
 
   const query = new URLSearchParams({
     tab,
@@ -97,97 +120,78 @@ function TripsInner() {
     days: days === 'all' ? '0' : days,
     page: String(page),
     ...(view ? { view } : {}),
+    ...(sort ? { sort, dir } : {}),
   }).toString();
   const list = useApi<TripListRes>(`/trips?${query}`);
   const lanes = useApi<{ lanes: Lane[] }>('/lanes');
   const data = list.data;
-  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const filtered = !!(q || laneId || view || days !== (view ? 'all' : '30'));
 
+  const book = (
+    <LinkButton href="/shipments/new">
+      + Book a shipment
+    </LinkButton>
+  );
+
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader
-        title="Shipments"
-        subtitle="Click a row to open it."
-        actions={
-          <Link
-            href="/shipments/new"
-            className="inline-flex min-h-[44px] items-center rounded-btn bg-brand px-[18px] text-sm font-semibold text-white hover:bg-brand-dark"
-          >
-            + Book a shipment
-          </Link>
-        }
-      />
+    <div className="flex flex-col gap-4">
+      <PageHeader title="Shipments" subtitle="Every load you have booked, and what happens next." actions={book} />
       {view && (
-        <div className="flex items-center gap-2 text-[13px]">
+        <div className="flex items-center gap-2 text-sm">
           <span className="rounded-full bg-brand-tint px-2.5 py-1 font-semibold text-brand-dark">
             Showing: {VIEW_LABEL[view] ?? view}
           </span>
-          <button
-            type="button"
-            onClick={() => setParams({ view: '' })}
-            className="min-h-[32px] font-semibold text-brand-dark hover:underline"
-          >
+          <Button size="sm" variant="ghost" onClick={() => setParams({ view: '' })}>
             Clear
-          </button>
+          </Button>
         </div>
       )}
-      <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line">
-          <Tabs
-            label="Shipment status"
-            tabs={TRIP_TABS.map((t) => ({ ...t, count: data?.counts[t.id] }))}
-            value={tab}
-            onChange={(id) => setParams({ tab: id === 'all' ? '' : id })}
-          />
-          <div className="flex flex-wrap gap-2 px-4 pb-2">
-            <label className="flex min-h-[36px] items-center gap-2 rounded-lg border border-line-strong bg-[#FAFBFB] px-2.5">
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#52606D"
-                strokeWidth="2"
-                aria-hidden="true"
-              >
-                <circle cx="11" cy="11" r="7" />
-                <path d="M20 20l-3.5-3.5" />
-              </svg>
-              <input
-                aria-label="Search shipments"
-                value={search}
-                onChange={(e) => onSearch(e.target.value)}
-                placeholder="Shipment no., city, carrier, ref."
-                className="w-52 bg-transparent text-[13px] outline-none"
-              />
-            </label>
-            <select
-              aria-label="Lane"
-              value={laneId}
-              onChange={(e) => setParams({ laneId: e.target.value })}
-              className="min-h-[36px] rounded-lg border border-line-strong bg-white px-2 text-[13px]"
-            >
-              <option value="">All lanes</option>
-              {(lanes.data?.lanes ?? []).map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.origin} → {l.destination} · {truckLabel(l.truckType)}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Booked in"
-              value={days}
-              onChange={(e) => setParams({ days: e.target.value === '30' ? '' : e.target.value })}
-              className="min-h-[36px] rounded-lg border border-line-strong bg-white px-2 text-[13px]"
-            >
-              <option value="7">Last 7 days</option>
-              <option value="30">Last 30 days</option>
-              <option value="90">Last 90 days</option>
-              <option value="all">Any time</option>
-            </select>
+      <Card>
+        <Tabs
+          label="Shipment status"
+          tabs={TRIP_TABS.map((t) => ({ ...t, count: data?.counts[t.id] }))}
+          value={tab}
+          onChange={(id) => setParams({ tab: id === 'all' ? '' : id })}
+        />
+        <Toolbar
+          className="border-b border-line"
+          count={data ? `${data.total} shipment${data.total === 1 ? '' : 's'}` : undefined}
+          active={filtered}
+          onClear={clearFilters}
+        >
+          <div className="relative w-full sm:w-72">
+            <Icon name="search" size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted" />
+            <input
+              type="text"
+              aria-label="Search shipments"
+              value={search}
+              onChange={(e) => onSearch(e.target.value)}
+              placeholder="Shipment no., city, carrier, ref."
+              className={`${inputClass()} ${CONTROL_HEIGHT} pl-8`}
+            />
           </div>
-        </div>
+          <FilterSelect
+            label="Lane"
+            value={laneId}
+            onChange={(v) => setParams({ laneId: v })}
+            options={[
+              { value: '', label: 'All lanes' },
+              ...(lanes.data?.lanes ?? []).map((l) => ({ value: l.id, label: `${l.origin} → ${l.destination} · ${truckLabel(l.truckType)}` })),
+            ]}
+          />
+          <FilterSelect
+            label="Booked in"
+            value={days}
+            defaultValue={view ? 'all' : '30'}
+            onChange={(v) => setParams({ days: v === (view ? 'all' : '30') ? '' : v })}
+            options={[
+              { value: '7', label: 'Last 7 days' },
+              { value: '30', label: 'Last 30 days' },
+              { value: '90', label: 'Last 90 days' },
+              { value: 'all', label: 'Any time' },
+            ]}
+          />
+        </Toolbar>
 
         {list.loading && !data ? (
           <div className="p-5">
@@ -208,26 +212,19 @@ function TripsInner() {
           filtered || tab !== 'all' ? (
             <EmptyState
               title="No shipments match"
+              // With a filter on, the toolbar above already offers "Clear filters".
               action={
-                <Button variant="secondary" onClick={clearFilters}>
-                  Clear filters
-                </Button>
+                !filtered && (
+                  <Button variant="secondary" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                )
               }
             >
               Try another tab, or clear the search, lane and date filters.
             </EmptyState>
           ) : (
-            <EmptyState
-              title="No shipments yet"
-              action={
-                <Link
-                  href="/shipments/new"
-                  className="inline-flex min-h-[44px] items-center rounded-btn bg-brand px-[18px] text-sm font-semibold text-white"
-                >
-                  + Book a shipment
-                </Link>
-              }
-            >
+            <EmptyState title="No shipments yet" action={book}>
               Your shipments will appear here.
             </EmptyState>
           )
@@ -236,74 +233,97 @@ function TripsInner() {
             <>
               <DataTable
                 label="Shipments"
-                headers={['Shipment', 'Lane and cargo', 'Pickup', 'Carrier', 'Status', 'Next step', 'Amount']}
+                cards
+                sort={sort ?? 'booked'}
+                dir={sort ? dir : 'desc'}
+                onSort={onSort}
+                headers={[
+                  { label: 'Shipment', sort: 'booked' },
+                  'Lane and cargo',
+                  { label: 'Pickup', sort: 'pickup' },
+                  'Carrier',
+                  { label: 'Status', sort: 'status' },
+                  'Next step',
+                  { label: 'Amount', sort: 'amount', align: 'right' },
+                  { label: 'Actions', srOnly: true },
+                ]}
               >
-                {data.trips.map((t) => (
-                  <tr
-                    key={t.id}
-                    onClick={() => router.push(`/shipments/${t.id}`)}
-                    className="cursor-pointer hover:bg-[#F4F9F9]"
-                  >
-                    <td className={`${td} font-semibold`}>
-                      <Link
-                        href={`/shipments/${t.id}`}
-                        onClick={(e) => e.stopPropagation()}
-                        className="text-ink hover:underline"
-                      >
-                        {t.number}
-                      </Link>
-                    </td>
-                    <td className={td}>
-                      {t.origin} → {t.destination}
-                      <div className="text-xs text-ink-muted">
-                        {materialLines(t).map((l) => (
-                          <div key={l}>{l}</div>
-                        ))}
-                        {truckLabel(t.truckType)} · {tonnes(t.weightTonnes)}
-                        {t.oversized ? ' · Oversized' : ''}
-                      </div>
-                    </td>
-                    <td className={`${td} whitespace-nowrap`}>
-                      {dateShort(t.pickupDate)}
-                      {t.reportingAt && <div className="text-xs text-ink-muted">Report {timeIST(t.reportingAt)}</div>}
-                    </td>
-                    <td className={td}>{t.carrier ?? <span className="text-ink-muted">Not yet</span>}</td>
-                    <td className={td}>
-                      <TripStatusChip status={t.status} />
-                    </td>
-                    <td className={`${td} text-ink-muted`}>{t.nextStep}</td>
-                    <td className={`${td} tabular whitespace-nowrap text-right font-semibold`}>
-                      {t.amount != null ? rupees(t.amount) : '—'}
-                    </td>
-                  </tr>
-                ))}
+                {data.trips.map((t) => {
+                  const lines = materialLines(t);
+                  const action = shipperAction(t);
+                  const goods = lines[0] ? `${lines[0]}${lines.length > 1 ? ` +${lines.length - 1} more` : ''}` : '';
+                  const load = [
+                    truckLabel(t.truckType),
+                    tonnes(t.weightTonnes),
+                    t.oversized ? 'Oversized' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                  return (
+                    <tr key={t.id} onClick={() => router.push(`/shipments/${t.id}`)} className="cursor-pointer">
+                      <td className={`${td} ${nowrap} font-semibold`}>
+                        <Link
+                          href={`/shipments/${t.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center text-ink hover:text-brand-dark hover:underline touch:min-h-[44px]"
+                        >
+                          {t.number}
+                        </Link>
+                      </td>
+                      <td className={`${td} md:w-full md:max-w-0 md:min-w-[200px]`}>
+                        <div className="min-w-0">
+                          <div className="font-medium md:truncate">
+                            {t.origin} → {t.destination}
+                          </div>
+                          {/* A long material name is shortened; the truck and weight stay. */}
+                          <div className="flex flex-wrap text-xs text-ink-muted md:flex-nowrap" title={`${goods} · ${load}`}>
+                            <span className="min-w-0 md:truncate">{goods}</span>
+                            <span className="whitespace-nowrap">
+                              {goods ? '\u00a0· ' : ''}
+                              {load}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+                      <td data-label="Pickup" className={`${td} ${nowrap}`}>
+                        <div>
+                          {dateShort(t.pickupDate)}
+                          {t.reportingAt && <div className="text-xs text-ink-muted">Report {timeIST(t.reportingAt)}</div>}
+                        </div>
+                      </td>
+                      <td data-label="Carrier" className={`${td} md:min-w-[150px]`}>
+                        {t.carrier ?? <span className="text-ink-muted">Not yet</span>}
+                      </td>
+                      <td data-label="Status" className={td}>
+                        <TripStatusChip status={t.status} />
+                      </td>
+                      <td data-label="Next step" className={`${td} md:min-w-[170px] ${action ? 'font-medium text-ink' : 'text-ink-muted'}`}>
+                        {t.nextStep}
+                      </td>
+                      <td data-label="Amount" className={`${td} ${num} font-semibold`}>
+                        {t.amount != null ? rupees(t.amount) : '—'}
+                      </td>
+                      <td className={`${td} ${nowrap}`} onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-1">
+                          {action && (
+                            <LinkButton href={`/shipments/${t.id}`} size="sm" variant="secondary">
+                              {action}
+                            </LinkButton>
+                          )}
+                          <Menu
+                            label={`Actions for ${t.number}`}
+                            items={[
+                              { label: 'Open', href: `/shipments/${t.id}`, icon: 'arrow-right' },
+                              { label: 'Repeat this shipment', href: `/shipments/new?repeat=${t.id}`, icon: 'repeat' },
+                            ]}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </DataTable>
-              <div className="flex items-center justify-between px-4 py-3 text-[13px] text-ink-muted">
-                <span>
-                  {data.total} trip{data.total === 1 ? '' : 's'}
-                  {pages > 1 ? ` · page ${page} of ${pages}` : ''}
-                </span>
-                {pages > 1 && (
-                  <div className="flex gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={page <= 1}
-                      onClick={() => setParams({ page: String(page - 1) })}
-                    >
-                      Previous
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={page >= pages}
-                      onClick={() => setParams({ page: String(page + 1) })}
-                    >
-                      Next
-                    </Button>
-                  </div>
-                )}
-              </div>
+              <Pagination page={page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: String(p) })} />
             </>
           )
         )}

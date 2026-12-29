@@ -9,12 +9,12 @@ import { Card } from '@/components/ui/Card';
 export function LoadDocumentsCard({ load: l }: { load: LoadDetail }) {
   const x = l.execution;
   return (
-    <Card className="p-5">
-      <h2 className="mb-3 text-base font-bold">Documents</h2>
+    <Card className="px-4 py-3">
+      <h2 className="mb-2 text-base font-semibold">Documents</h2>
       {x && x.documents.length ? (
         <ul className="flex flex-col gap-2 text-sm">
           {x.documents.map((d, i) => (
-            <li key={i} className="flex items-center justify-between gap-2">
+            <li key={i} className="flex flex-wrap items-center justify-between gap-2">
               <span>
                 {LOAD_DOC_LABELS[d.kind] ?? d.kind} {d.number}
                 {d.kind === 'LR' && !d.isVoid && (
@@ -24,7 +24,7 @@ export function LoadDocumentsCard({ load: l }: { load: LoadDetail }) {
                     <button
                       type="button"
                       onClick={() => openCarrierLr(l.id)}
-                      className="font-semibold text-brand-dark underline"
+                      className="font-medium text-brand-dark underline underline-offset-2 touch:min-h-[44px]"
                     >
                       View / print LR
                     </button>
@@ -37,7 +37,7 @@ export function LoadDocumentsCard({ load: l }: { load: LoadDetail }) {
                     <button
                       type="button"
                       onClick={() => openCarrierPodPhoto(l.id)}
-                      className="font-semibold text-brand-dark underline"
+                      className="font-medium text-brand-dark underline underline-offset-2 touch:min-h-[44px]"
                     >
                       View
                     </button>

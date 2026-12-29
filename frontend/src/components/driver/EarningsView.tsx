@@ -26,7 +26,7 @@ export function EarningsView() {
         <Button variant="secondary" size="sm" aria-label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))}>
           ←
         </Button>
-        <h2 data-testid="earnings-month" className="text-[17px] font-bold">{monthLabel(month)}</h2>
+        <h2 data-testid="earnings-month" className="text-lg font-semibold">{monthLabel(month)}</h2>
         <Button variant="secondary" size="sm" aria-label="Next month" disabled={month >= thisMonth} onClick={() => setMonth(shiftMonth(month, 1))}>
           →
         </Button>
@@ -51,7 +51,7 @@ export function EarningsView() {
               {data.totals.trips} trip(s) delivered. Pay is counted on delivery and is paid when your transporter settles the trip.
             </p>
             {data.awaitingApproval.count > 0 && (
-              <p className="mt-2 rounded-lg bg-tone-action-bg px-3 py-2 text-sm text-tone-action">
+              <p className="mt-2 rounded-btn bg-tone-action-bg px-3 py-2 text-sm text-tone-action">
                 <Link href="/driver/expenses" className="font-semibold underline">
                   {data.awaitingApproval.count} expense(s) worth {rupees(data.awaitingApproval.amount)}
                 </Link>{' '}
@@ -67,7 +67,7 @@ export function EarningsView() {
             <DataTable label="Delivered trips this month" head={['Trip', 'Route', 'Delivered', 'Pay', 'Advances', 'Expenses', 'Balance', 'Status']} right={[3, 4, 5, 6]}>
               {data.trips.map((t) => (
                 <tr key={t.tripId} data-testid="earnings-trip">
-                  <td className={TD}><Link href={tripHref(t.tripId)} className="whitespace-nowrap font-display font-bold text-brand-dark underline-offset-2 hover:underline">{t.number}</Link></td>
+                  <td className={TD}><Link href={tripHref(t.tripId)} className="whitespace-nowrap font-bold text-brand-dark underline-offset-2 hover:underline">{t.number}</Link></td>
                   <td className={`${TD} font-semibold`}>{t.pickupCity ?? '—'} → {t.dropCity ?? '—'}</td>
                   <td className={`${TD} text-ink-muted`}>{t.deliveredAt ? dateShort(t.deliveredAt) : ''}</td>
                   <td className={`${TD} text-right font-semibold`}>{rupees(t.allowance)}</td>
@@ -81,9 +81,9 @@ export function EarningsView() {
           ) : (
             <ul className="flex flex-col gap-2">
               {data.trips.map((t) => (
-                <li key={t.tripId} data-testid="earnings-trip" className="rounded-card border border-line bg-white p-3">
+                <li key={t.tripId} data-testid="earnings-trip" className="rounded-card border border-line bg-surface p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <Link href={tripHref(t.tripId)} className="font-display text-[15px] font-bold text-brand-dark">
+                    <Link href={tripHref(t.tripId)} className="text-base font-semibold text-brand-dark">
                       {t.number}
                     </Link>
                     <Chip tone={t.paid ? 'success' : 'action'}>{t.paid ? 'Paid' : 'Pending'}</Chip>

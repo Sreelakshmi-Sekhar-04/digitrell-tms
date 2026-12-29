@@ -270,7 +270,7 @@ export function DriverChat({ open, onNavigate, onNotices, inbox }: Props) {
                   {grouped ? (
                     <span className="w-6 shrink-0" />
                   ) : (
-                    <span aria-hidden="true" className="mt-0.5 inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-lg bg-brand-tint">
+                    <span aria-hidden="true" className="mt-0.5 inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-btn bg-brand-tint">
                       <Sparkle size={14} className="text-brand" />
                     </span>
                   )}

@@ -1,5 +1,6 @@
 'use client';
 
+import { Banner } from '@/components/ui/Banner';
 import { useState } from 'react';
 import { useAuth } from '@/lib/auth';
 import { rupees } from '@/utils/format.utils';
@@ -41,10 +42,10 @@ export function InvoicePanel({ load, onDone }: { load: LoadDetail; onDone: () =>
   const pending = d.approval?.status === 'PENDING';
 
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold">
+          <h2 className="text-lg font-semibold">
             {queried
               ? `Invoice ${x.invoice?.number} queried: send a corrected one`
               : `POD accepted · invoice ${rupees(d.total)}`}
@@ -62,7 +63,7 @@ export function InvoicePanel({ load, onDone }: { load: LoadDetail; onDone: () =>
           The shipper says: “{d.queryReason}”
         </p>
       )}
-      <div className="max-w-lg rounded-xl border border-line-faint p-4" data-testid="invoice-draft">
+      <div className="max-w-lg rounded-card border border-line-faint p-4" data-testid="invoice-draft">
         <Row label="Contract amount (award)" value={rupees(d.freight)} />
         <Row label="Detention" value={det ? `+ ${rupees(det)}` : '₹0'} />
         <Row
@@ -75,9 +76,9 @@ export function InvoicePanel({ load, onDone }: { load: LoadDetail; onDone: () =>
         </p>
       </div>
       {c.error && (
-        <p role="alert" className={`${ERR_BOX} mt-3`}>
-          {c.error}
-        </p>
+        <Banner tone="danger" className="mt-3">
+{c.error}
+</Banner>
       )}
       {d.approval?.status === 'REJECTED' && (
         <p className={`${ERR_BOX} mt-3`}>
@@ -92,7 +93,7 @@ export function InvoicePanel({ load, onDone }: { load: LoadDetail; onDone: () =>
         </p>
       )}
       {d.blocked && (
-        <p role="alert" className="mt-3 text-sm font-semibold text-[#7A1616]">
+        <p role="alert" className="mt-3 text-sm font-semibold text-tone-danger-ink">
           {d.blocked.message}
         </p>
       )}
@@ -145,9 +146,9 @@ export function InvoicedPanel({ load, onDone }: { load: LoadDetail; onDone: () =
   if (!inv) return null;
   const reminded = inv.lastReminderAt && Date.now() - new Date(inv.lastReminderAt).getTime() < 24 * 3600_000;
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
-        <h2 className="text-lg font-bold">
+        <h2 className="text-lg font-semibold">
           Invoice {inv.number} · {rupees(inv.total)}
         </h2>
         <Chip tone={inv.overdue ? 'danger' : 'billing'}>{inv.overdue ? 'Overdue' : 'Invoiced'}</Chip>
@@ -168,9 +169,9 @@ export function InvoicedPanel({ load, onDone }: { load: LoadDetail; onDone: () =
         <p className="mt-1 text-xs text-ink-muted">Last reminder sent {dateTimeIST(inv.lastReminderAt)}.</p>
       )}
       {c.error && (
-        <p role="alert" className={`${ERR_BOX} mt-3`}>
-          {c.error}
-        </p>
+        <Banner tone="danger" className="mt-3">
+{c.error}
+</Banner>
       )}
       {canBill && (
         <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -201,9 +202,9 @@ export function InvoicedPanel({ load, onDone }: { load: LoadDetail; onDone: () =
 export function ClosedPanel({ load }: { load: LoadDetail }) {
   const inv = load.execution?.invoice;
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
-        <h2 className="text-lg font-bold">Closed · paid {dateShort(inv?.paidAt ?? null)}</h2>
+        <h2 className="text-lg font-semibold">Closed · paid {dateShort(inv?.paidAt ?? null)}</h2>
         <Chip tone="success">Closed</Chip>
       </div>
       <p className="text-sm text-ink-muted">

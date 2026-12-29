@@ -6,7 +6,7 @@ import { Countdown } from '@/components/trips/Countdown';
 import type { TripDetail } from '@/types/trip.types';
 
 const TH =
-  'whitespace-nowrap border-b border-line bg-[#FAFBFB] px-3.5 py-2.5 text-xs font-semibold uppercase tracking-wide text-ink-muted';
+  'whitespace-nowrap border-b border-line bg-subtle px-2 py-2 text-xs font-medium sm:px-3 text-ink-muted';
 
 /**
  * Every carrier asked, with its rate and where it stands. Older trips list them in offer order (one at a time);
@@ -18,7 +18,7 @@ export function OfferList({ trip }: { trip: TripDetail }) {
     ? ['Carrier', trip.sourcingMode === 'CONTRACT' ? 'Contract rate' : 'Price', 'Status']
     : ['#', 'Carrier', 'Contract rate', 'Status'];
   return (
-    <div className="mt-4 overflow-x-auto rounded-xl border border-line">
+    <div className="mt-4 overflow-x-auto rounded-card border border-line">
       <table
         className="w-full border-collapse text-sm"
         aria-label={newMode ? 'Carriers asked' : 'Carriers in offer order'}
@@ -29,7 +29,7 @@ export function OfferList({ trip }: { trip: TripDetail }) {
               <th
                 key={h}
                 scope="col"
-                className={`${TH} ${h === 'Contract rate' || h === 'Price' ? 'text-right' : 'text-left'}`}
+                className={`${TH} ${h === 'Contract rate' || h === 'Price' ? 'text-right' : 'text-left'} ${h === '#' ? 'max-sm:hidden' : ''}`}
               >
                 {h}
               </th>
@@ -38,11 +38,11 @@ export function OfferList({ trip }: { trip: TripDetail }) {
         </thead>
         <tbody>
           {trip.quotes.map((q, i) => (
-            <tr key={q.id} className={q.status === 'REQUESTED' || q.status === 'ACCEPTED' ? 'bg-[#F0F8F8]' : ''}>
+            <tr key={q.id} className={q.status === 'REQUESTED' || q.status === 'ACCEPTED' ? 'bg-brand-soft' : ''}>
               {!newMode && (
-                <td className="border-b border-line-faint px-3.5 py-3 text-ink-muted">{q.sequence ?? i + 1}</td>
+                <td className="border-b border-line-faint px-2 py-2.5 text-ink-muted max-sm:hidden sm:px-3">{q.sequence ?? i + 1}</td>
               )}
-              <td className="border-b border-line-faint px-3.5 py-3">
+              <td className="border-b border-line-faint px-2 py-2.5 sm:px-3">
                 <div className="font-semibold">{q.carrier}</div>
                 {(q.status === 'DECLINED' || q.status === 'REJECTED_BY_SHIPPER') && q.declineReason && (
                   <div className="mt-0.5 text-xs text-ink-muted">“{q.declineReason}”</div>
@@ -57,14 +57,14 @@ export function OfferList({ trip }: { trip: TripDetail }) {
                     <div className="mt-0.5 text-xs text-ink-muted">Answer by {timeIST(q.respondBy)}</div>
                   ))}
               </td>
-              <td className="tabular border-b border-line-faint px-3.5 py-3 text-right font-bold">
+              <td className="tabular border-b border-line-faint px-2 py-2.5 sm:px-3 text-right font-bold">
                 {newMode && q.amount == null ? (
                   <span className="font-normal text-ink-muted">Awaiting price</span>
                 ) : (
                   rupees(q.amount)
                 )}
               </td>
-              <td className="border-b border-line-faint px-3.5 py-3">
+              <td className="border-b border-line-faint px-2 py-2.5 sm:px-3">
                 <Chip tone={QUOTE_CHIP[q.status].tone}>{q.statusLabel}</Chip>
               </td>
             </tr>

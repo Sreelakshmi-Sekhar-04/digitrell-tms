@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { tripRequest } from '@/utils/trip.utils';
 import { Button } from '@/components/ui/Button';
+import { TextField } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
 import type { TripPanelProps } from '@/types/trip.types';
 
@@ -25,12 +26,11 @@ export function BroadcastNow({ trip, onChanged }: TripPanelProps) {
 
   return (
     <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-line-faint pt-4">
-      <div>
-        <label htmlFor="broadcast-hours" className="mb-1.5 block text-[13px] font-semibold text-ink-soft">
-          Quote window in hours <span className="font-normal text-ink-muted">(optional)</span>
-        </label>
-        <input
+      <div className="w-56">
+        <TextField
           id="broadcast-hours"
+          label="Quote window in hours"
+          optional
           type="number"
           inputMode="numeric"
           min={1}
@@ -38,7 +38,6 @@ export function BroadcastNow({ trip, onChanged }: TripPanelProps) {
           value={hours}
           onChange={(e) => setHours(e.target.value)}
           placeholder="Policy default"
-          className="min-h-[44px] w-40 rounded-btn border border-line-strong bg-white px-3 text-sm focus:border-brand focus:outline focus:outline-2 focus:outline-offset-1 focus:outline-brand"
         />
       </div>
       <Button onClick={go} loading={busy}>

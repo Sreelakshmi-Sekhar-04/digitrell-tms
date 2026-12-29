@@ -1,27 +1,41 @@
 import { Button } from '@/components/ui/Button';
 import { rupees } from '@/utils/format.utils';
+import type { SortDir } from '@/components/ui/useTableView';
 import { DataTable, td } from '@/components/masters/Table';
 import { RateCardValidity } from '@/components/masters/RateCardValidity';
 import type { RateCard } from '@/types/master.types';
 
 /** One row per carrier: how many rates, the lowest and highest, and whether the card is current. */
 export function RateCardsTable({
-  cards,
+  view,
   canManage,
   onOpen,
 }: {
-  cards: RateCard[];
+  view: { rows: RateCard[]; sort?: string; dir: SortDir; onSort: (key: string) => void };
   canManage: boolean;
   onOpen: (c: RateCard) => void;
 }) {
   return (
-    <DataTable label="Rate cards" headers={['Carrier', 'Rates', 'Lowest – highest', 'Validity', '']}>
-      {cards.map((c) => {
+    <DataTable
+      label="Rate cards"
+      cards
+      sort={view.sort}
+      dir={view.dir}
+      onSort={view.onSort}
+      headers={[
+        { label: 'Carrier', sort: 'carrier' },
+        { label: 'Rates', sort: 'rates' },
+        { label: 'Lowest – highest', sort: 'low' },
+        'Validity',
+        { label: 'Actions', srOnly: true },
+      ]}
+    >
+      {view.rows.map((c) => {
         const rates = c.lines.map((l) => l.rate ?? 0);
         return (
           <tr key={c.id} className={c.validity === 'CURRENT' ? '' : 'text-ink-muted'}>
             <td className={`${td} font-semibold`}>{c.carrier.name}</td>
-            <td className={td}>
+            <td data-label="Rates" className={td}>
               <span className="block">
                 {c.lines.length} rate{c.lines.length === 1 ? '' : 's'}
               </span>
@@ -33,14 +47,14 @@ export function RateCardsTable({
                 {c.lines.length > 2 ? ` · +${c.lines.length - 2} more` : ''}
               </span>
             </td>
-            <td className={`${td} tabular whitespace-nowrap`}>
+            <td data-label="Lowest – highest" className={`${td} tabular whitespace-nowrap`}>
               {rates.length
                 ? Math.min(...rates) === Math.max(...rates)
                   ? rupees(rates[0])
                   : `${rupees(Math.min(...rates))} – ${rupees(Math.max(...rates))}`
                 : '—'}
             </td>
-            <td className={td}>
+            <td data-label="Validity" className={td}>
               <RateCardValidity c={c} />
             </td>
             <td className={`${td} text-right`}>

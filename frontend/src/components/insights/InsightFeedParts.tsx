@@ -74,7 +74,7 @@ export function HistoryTable({
       rows={items.map((i) => [
         <span key="t" className="block max-w-[340px]">
           {i.title}
-          <span className="block text-[12px] font-normal text-ink-muted">
+          <span className="block text-xs font-normal text-ink-muted">
             {CATEGORY_LABEL[i.category] ?? i.category}
           </span>
         </span>,
@@ -175,7 +175,7 @@ function RowMenu({ title, items }: { title: string; items: MenuEntry[] }) {
             toggle();
           }
         }}
-        className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line-strong bg-white text-ink-soft hover:border-brand hover:text-brand-dark after:absolute after:-inset-x-1.5 after:-inset-y-1.5 after:content-['']"
+        className="relative inline-flex h-8 w-8 items-center justify-center rounded-btn border border-line-strong bg-surface text-ink-soft hover:border-brand hover:text-brand-dark after:absolute after:-inset-x-1.5 after:-inset-y-1.5 after:content-['']"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <circle cx="5" cy="12" r="1.8" />
@@ -190,7 +190,7 @@ function RowMenu({ title, items }: { title: string; items: MenuEntry[] }) {
           aria-label={`Actions: ${title}`}
           onKeyDown={onKey}
           style={{ position: 'fixed', top: pos.top, right: pos.right }}
-          className="z-50 min-w-[180px] rounded-lg border border-line bg-white py-1 shadow-lg"
+          className="z-50 min-w-[180px] rounded-btn border border-line bg-surface py-1 shadow-lg"
         >
           {items.map((m) => (
             <button
@@ -202,7 +202,7 @@ function RowMenu({ title, items }: { title: string; items: MenuEntry[] }) {
                 close();
                 m.onSelect();
               }}
-              className={`${m.phoneOnly ? 'sm:hidden ' : ''}flex min-h-[44px] w-full items-center px-3 text-left text-[13px] font-semibold text-ink hover:bg-canvas focus:bg-canvas focus:outline-none disabled:opacity-50`}
+              className={`${m.phoneOnly ? 'sm:hidden ' : ''}flex min-h-[36px] touch:min-h-[44px] w-full items-center px-3 text-left text-sm font-semibold text-ink hover:bg-canvas focus:bg-canvas focus:outline-none disabled:opacity-50`}
             >
               {m.label}
             </button>
@@ -257,17 +257,17 @@ export function InsightCard({
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-2">
             <SeverityPill item={i} className="md:hidden" />
-            <h3 className="min-w-0 truncate text-[14px] font-bold leading-snug" title={i.title}>
+            <h3 className="min-w-0 truncate text-base font-bold leading-snug" title={i.title}>
               {i.title}
             </h3>
             {i.status !== 'NEW' && <StatusChip status={i.status} />}
           </div>
-          <p className="truncate text-[12.5px] text-ink-muted" title={i.whatHappened}>
+          <p className="truncate text-xs text-ink-muted" title={i.whatHappened}>
             <span className="sr-only">{category}: </span>
             {i.whatHappened}
           </p>
         </div>
-        <p className="hidden truncate text-[12px] text-ink-muted lg:block" title={category}>
+        <p className="hidden truncate text-xs text-ink-muted lg:block" title={category}>
           {category}
         </p>
         <div className="flex items-center gap-2">
@@ -276,7 +276,7 @@ export function InsightCard({
             label="Open"
             targetHref={targetHref}
             arrow
-            className="relative !min-h-[32px] !rounded-lg !px-3 !text-[12.5px] max-sm:hidden after:absolute after:-inset-x-1 after:-inset-y-1.5 after:content-['']"
+            className="relative !min-h-[32px] !rounded-btn !px-3 !text-xs max-sm:hidden after:absolute after:-inset-x-1 after:-inset-y-1.5 after:content-['']"
           />
           <RowMenu title={i.title} items={menuItems} />
         </div>
@@ -284,7 +284,7 @@ export function InsightCard({
       {open && !onView && (
         <div
           id={detailsId}
-          className="mx-4 mb-2 flex flex-col gap-1.5 rounded-lg bg-canvas px-3 py-2 text-[13px] leading-relaxed"
+          className="mx-4 mb-2 flex flex-col gap-1.5 rounded-btn bg-canvas px-3 py-2 text-sm leading-relaxed"
         >
           {i.comparison && (
             <Delta

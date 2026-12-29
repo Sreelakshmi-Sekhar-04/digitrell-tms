@@ -95,14 +95,14 @@ function Attention({
   allHref: string;
 }) {
   return (
-    <section aria-labelledby="attention" className="rounded-card border border-line bg-white">
+    <section aria-labelledby="attention" className="rounded-card border border-line bg-surface">
       <div className="flex items-center justify-between gap-3 px-4 py-3">
-        <h2 id="attention" className="text-[15px] font-semibold">
+        <h2 id="attention" className="text-lg font-semibold">
           Insights needing attention
         </h2>
         <Link
           href={allHref}
-          className="inline-flex min-h-[44px] items-center text-[13px] font-semibold text-brand-dark hover:underline"
+          className="inline-flex min-h-[36px] touch:min-h-[44px] items-center text-sm font-semibold text-brand-dark hover:underline"
         >
           View all insights <span aria-hidden="true">&nbsp;→</span>
         </Link>
@@ -137,12 +137,12 @@ function Attention({
                 <SeverityPill i={i} />
               </div>
               <div className="min-w-0">
-                <h3 className="text-[14px] font-bold leading-snug">{i.title}</h3>
-                <p className="truncate text-[12.5px] text-ink-muted" title={i.whatHappened}>
+                <h3 className="text-base font-bold leading-snug">{i.title}</h3>
+                <p className="truncate text-xs text-ink-muted" title={i.whatHappened}>
                   {i.whatHappened}
                 </p>
               </div>
-              <p className="flex min-w-0 items-center gap-2 text-[12.5px] md:border-l md:border-line md:pl-4">
+              <p className="flex min-w-0 items-center gap-2 text-xs md:border-l md:border-line md:pl-4">
                 <Ico name="trend" size={16} className="text-ink-muted" />
                 <span className="min-w-0">
                   <span className="font-semibold">Impact:</span> <span className="text-ink-soft">{impactOf(i)}</span>
@@ -211,7 +211,7 @@ function ShipperBody({ d, vs, middle }: { d: ShipperIntelligence; vs: string; mi
           value={String(d.kpis.attentionParts.delayedOrAtRisk)}
           vs={vs}
           note={
-            <span className="text-[11.5px] font-semibold text-tone-danger">{d.operational.delayed} high priority</span>
+            <span className="text-xs font-semibold text-tone-danger">{d.operational.delayed} high priority</span>
           }
         />
       </div>
@@ -229,7 +229,7 @@ function ShipperBody({ d, vs, middle }: { d: ShipperIntelligence; vs: string; mi
           title="On-time delivery trend"
           icon="trend"
           legend={
-            <span className="flex flex-wrap items-center gap-3 text-[11.5px] text-ink-muted">
+            <span className="flex flex-wrap items-center gap-3 text-xs text-ink-muted">
               <span className="inline-flex items-center gap-1.5">
                 <span aria-hidden="true" className="h-0.5 w-4 bg-brand" /> On-time delivery
               </span>
@@ -336,7 +336,7 @@ function CarrierBody({ d, vs, middle }: { d: CarrierIntelligence; vs: string; mi
           value={String(atRisk)}
           vs={vs}
           note={
-            <span className="text-[11.5px] font-semibold text-tone-danger">
+            <span className="text-xs font-semibold text-tone-danger">
               {f.idleCount} truck{f.idleCount === 1 ? '' : 's'} idle
             </span>
           }
@@ -525,7 +525,7 @@ function AiInsightsInner({
       {/* 1. Header */}
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div>
-          <h1 className="flex items-center gap-2 text-[22px] font-bold leading-tight">
+          <h1 className="flex items-center gap-2 text-xl font-bold leading-tight">
             <Sparkle size={22} />
             AI Insights
           </h1>
@@ -539,7 +539,7 @@ function AiInsightsInner({
             id="insight-period"
             value={period}
             onChange={(e) => setPeriod(e.target.value as IntelligencePeriod)}
-            className="h-11 rounded-btn border border-line-strong bg-white px-3 text-[13.5px] font-semibold"
+            className="h-11 rounded-btn border border-line-strong bg-surface px-3 text-sm font-semibold"
           >
             {PERIODS.map((p) => (
               <option key={p.id} value={p.id}>
@@ -548,7 +548,7 @@ function AiInsightsInner({
             ))}
           </select>
           {fig && (
-            <span className="inline-flex items-center gap-1.5 text-[13px] text-ink-soft">
+            <span className="inline-flex items-center gap-1.5 text-sm text-ink-soft">
               <Ico name="calendar" size={16} className="text-ink-muted" />
               <span className="sr-only">Date range: </span>
               {rangeText(fig.period.from, fig.period.to)}
@@ -559,7 +559,7 @@ function AiInsightsInner({
             <span className="ml-1.5">Refresh</span>
           </Button>
           {feed.data?.syncedAt && (
-            <span className="text-[12px] text-ink-muted">Last updated: {stamp(feed.data.syncedAt)}</span>
+            <span className="text-xs text-ink-muted">Last updated: {stamp(feed.data.syncedAt)}</span>
           )}
         </div>
       </div>
@@ -569,11 +569,11 @@ function AiInsightsInner({
           <div>
             <Link
               href={base}
-              className="inline-flex min-h-[44px] items-center text-[13px] font-semibold text-brand-dark hover:underline"
+              className="inline-flex min-h-[36px] touch:min-h-[44px] items-center text-sm font-semibold text-brand-dark hover:underline"
             >
               <span aria-hidden="true">←&nbsp;</span> Back to AI Insights
             </Link>
-            <h2 className="text-[17px] font-semibold">All insights</h2>
+            <h2 className="text-lg font-semibold">All insights</h2>
           </div>
           <AllInsights
             feed={feed}

@@ -8,7 +8,8 @@ import { ADDRESS_KIND_LABELS } from '@/constants/master.constants';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { EmptyState, Skeleton } from '@/components/ui/Card';
-import { DataTable, td } from '@/components/masters/Table';
+import { DataTable, nowrap, td, useTableView } from '@/components/masters/Table';
+import { MasterToolbar, NoMatch } from '@/components/masters/MasterToolbar';
 import { LocationDrawer } from '@/components/masters/LocationDrawer';
 import type { Address } from '@/types/master.types';
 
@@ -17,6 +18,11 @@ export function AddressesTab({ addSignal }: { addSignal: number }) {
   const [showInactive, setShowInactive] = useState(false);
   const list = useApi<{ addresses: Address[] }>(`/addresses?includeInactive=${showInactive}`);
   const [editing, setEditing] = useState<Address | 'new' | null>(null);
+
+  const view = useTableView(list.data?.addresses ?? [], {
+    search: (a) => [a.name, a.line1, a.city, a.state, a.pincode, a.consigneeName, a.gstin, a.contactName].filter(Boolean).join(' '),
+    sorts: { name: (a) => a.name, company: (a) => a.consigneeName, city: (a) => a.city },
+  });
 
   useEffect(() => {
     if (addSignal > 0) setEditing('new');
@@ -45,17 +51,22 @@ export function AddressesTab({ addSignal }: { addSignal: number }) {
 
   return (
     <>
-      <div className="flex justify-end px-4 pt-3">
-        <label className="flex min-h-[36px] items-center gap-2 text-[13px] text-ink-muted">
-          <input
-            type="checkbox"
-            checked={showInactive}
-            onChange={(e) => setShowInactive(e.target.checked)}
-            className="h-4 w-4 accent-brand"
-          />
-          Show deactivated
-        </label>
-      </div>
+      <MasterToolbar
+        noun="locations"
+        view={view}
+        total={rows.length}
+        end={
+          <label className="flex min-h-[30px] items-center gap-2 text-sm text-ink-muted touch:min-h-[44px]">
+            <input
+              type="checkbox"
+              checked={showInactive}
+              onChange={(e) => setShowInactive(e.target.checked)}
+              className="h-4 w-4 accent-brand"
+            />
+            Show deactivated
+          </label>
+        }
+      />
       {rows.length === 0 ? (
         <EmptyState title="No saved locations" action={<Button onClick={() => setEditing('new')}>Add a location</Button>}>
           Save your pickup and delivery points once, with the company at each; bookings then pick them from a list.
@@ -63,9 +74,21 @@ export function AddressesTab({ addSignal }: { addSignal: number }) {
       ) : (
         <DataTable
           label="Locations"
-          headers={['Location', 'Company / consignee', 'Place', 'Type', 'Contact', 'Status', '']}
+          cards
+          sort={view.sort}
+          dir={view.dir}
+          onSort={view.onSort}
+          headers={[
+            { label: 'Location', sort: 'name' },
+            { label: 'Company / consignee', sort: 'company' },
+            { label: 'Place', sort: 'city' },
+            'Type',
+            'Contact',
+            'Status',
+            { label: 'Actions', srOnly: true },
+          ]}
         >
-          {rows.map((a) => {
+          {view.rows.map((a) => {
             const missing = locationMissing(a);
             return (
               <tr key={a.id} className={a.isActive ? '' : 'text-ink-muted'}>
@@ -73,18 +96,18 @@ export function AddressesTab({ addSignal }: { addSignal: number }) {
                   <div className="font-semibold">{a.name}</div>
                   <div className="text-xs text-ink-muted">{a.line1}</div>
                 </td>
-                <td className={td}>
+                <td data-label="Company" className={td}>
                   {a.consigneeName ?? '—'}
                   {a.gstin && <div className="tabular text-xs text-ink-muted">GSTIN {a.gstin}</div>}
                 </td>
-                <td className={td}>
+                <td data-label="Place" className={td}>
                   {a.city}
                   {(a.state || a.pincode) && (
                     <div className="text-xs text-ink-muted">{[a.state, a.pincode].filter(Boolean).join(' ')}</div>
                   )}
                 </td>
-                <td className={td}>{ADDRESS_KIND_LABELS[a.kind] ?? a.kind}</td>
-                <td className={td}>
+                <td data-label="Type" className={td}>{ADDRESS_KIND_LABELS[a.kind] ?? a.kind}</td>
+                <td data-label="Contact" className={td}>
                   {a.contactName || a.contactPhone ? (
                     <>
                       {a.contactName ?? ''}
@@ -95,7 +118,7 @@ export function AddressesTab({ addSignal }: { addSignal: number }) {
                     '—'
                   )}
                 </td>
-                <td className={td}>
+                <td data-label="Status" className={td}>
                   <div className="flex flex-wrap gap-1">
                     {a.isActive ? <Chip tone="success">Active</Chip> : <Chip tone="neutral">Deactivated</Chip>}
                     {missing.length > 0 && (
@@ -113,6 +136,7 @@ export function AddressesTab({ addSignal }: { addSignal: number }) {
           })}
         </DataTable>
       )}
+      {rows.length > 0 && view.rows.length === 0 && <NoMatch noun="locations" q={view.q} />}
 
       <LocationDrawer
         editing={editing}

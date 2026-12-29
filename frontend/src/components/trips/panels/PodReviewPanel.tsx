@@ -1,3 +1,4 @@
+import { Banner } from '@/components/ui/Banner';
 import { useState } from 'react';
 import { useTripAction } from '@/hooks/useTripAction';
 import { rupees } from '@/utils/format.utils';
@@ -47,7 +48,7 @@ export function PodReviewPanel({ trip, onChanged }: TripPanelProps) {
 
   if (!pod) {
     return (
-      <Card className="p-5">
+      <Card className="p-4">
         <h2 className="text-lg font-semibold">Delivered · waiting for the POD photo</h2>
         <p className="mt-1.5 text-sm text-ink-muted">
           <Received d={d} /> The driver has been asked for a photo of the signed LR.
@@ -69,7 +70,7 @@ export function PodReviewPanel({ trip, onChanged }: TripPanelProps) {
   };
 
   return (
-    <Card className="border-[#E9C9A0] p-5">
+    <Card className="border-tone-action-line p-4">
       <div className="flex flex-wrap justify-between gap-3">
         <h2 className="text-lg font-semibold">Delivered · POD needs a look</h2>
         <Chip tone="action">Your decision</Chip>
@@ -83,7 +84,7 @@ export function PodReviewPanel({ trip, onChanged }: TripPanelProps) {
           <button
             type="button"
             onClick={() => openShipperPodPhoto(trip.id)}
-            className="flex h-[200px] w-[160px] items-center justify-center rounded-btn border border-dashed border-[#A7B4B0] bg-[#EEF2F1] text-center text-xs font-semibold text-ink-muted underline"
+            className="flex h-[200px] w-[160px] items-center justify-center rounded-btn border border-dashed border-line-strong bg-line-faint text-center text-xs font-semibold text-ink-muted underline"
           >
             View POD photo
           </button>
@@ -92,23 +93,23 @@ export function PodReviewPanel({ trip, onChanged }: TripPanelProps) {
             href={pod.fileUrl}
             target="_blank"
             rel="noreferrer"
-            className="flex h-[200px] w-[160px] items-center justify-center rounded-btn border border-dashed border-[#A7B4B0] bg-[#EEF2F1] text-center text-xs text-ink-muted underline"
+            className="flex h-[200px] w-[160px] items-center justify-center rounded-btn border border-dashed border-line-strong bg-line-faint text-center text-xs text-ink-muted underline"
           >
             Open signed LR photo
           </a>
         ) : (
-          <div className="flex h-[200px] w-[160px] items-center justify-center rounded-btn border border-dashed border-[#A7B4B0] bg-[#EEF2F1] p-3 text-center text-xs text-ink-muted">
+          <div className="flex h-[200px] w-[160px] items-center justify-center rounded-btn border border-dashed border-line-strong bg-line-faint p-3 text-center text-xs text-ink-muted">
             Signed LR photo (LR {pod.number})
           </div>
         )}
         <div className="flex min-w-[260px] flex-1 flex-col gap-3">
           {open.map((c) => (
-            <p key={c.id} className="rounded-xl bg-tone-progress-bg px-3.5 py-2.5 text-sm text-[#0B3F60]">
+            <Banner key={c.id}>
               Claim {c.number} raised for {rupees(c.amount)}. It stays open while you accept the POD.
-            </p>
+            </Banner>
           ))}
           {open.length === 0 && (
-            <div className="flex flex-col gap-3 rounded-xl bg-brand-soft p-4">
+            <div className="flex flex-col gap-3 rounded-card bg-brand-soft p-4">
               <ChoiceChips
                 label="Claim for"
                 options={[

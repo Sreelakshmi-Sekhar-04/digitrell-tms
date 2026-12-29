@@ -101,13 +101,13 @@ export function BookingConfirmCard({ form, preview, pickup, drop, busy, onConfir
         <p
           key={w.code}
           role="alert"
-          className="mb-4 rounded-xl border border-[#E9C9A0] bg-[#FFF8EC] px-4 py-3 text-sm text-[#6B4300]"
+          className="mb-4 rounded-card border border-[#E9C9A0] bg-[#FFF8EC] px-4 py-3 text-sm text-[#6B4300]"
         >
           <strong>Over budget:</strong> {w.carriers.join(', ')} {w.carriers.length > 1 ? 'are' : 'is'} above your budget
           {preview.budget != null ? ` of ${rupees(preview.budget)}` : ''}. You can still go ahead.
         </p>
       ))}
-      <dl className="grid grid-cols-[110px_1fr] gap-x-4 gap-y-2.5 text-[15px] sm:grid-cols-[140px_1fr]">
+      <dl className="grid grid-cols-[110px_1fr] gap-x-4 gap-y-2.5 text-lg sm:grid-cols-[140px_1fr]">
         <dt className="text-ink-muted">Lane</dt>
         <dd className="font-semibold">
           {pickup.name}, {pickup.city} → {drop.name}, {drop.city}

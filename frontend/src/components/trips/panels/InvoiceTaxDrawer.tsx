@@ -122,7 +122,7 @@ export function InvoiceTaxDrawer({
       {formError && (
         <p
           role="alert"
-          className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]"
+          className="rounded-card border border-tone-danger-line bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-tone-danger-ink"
         >
           {formError}
         </p>
@@ -167,7 +167,7 @@ export function InvoiceTaxDrawer({
         />
       </div>
       {form.rows.map((row, i) => (
-        <div key={invoice.materials[i].id} className="rounded-xl border border-line p-3.5">
+        <div key={invoice.materials[i].id} className="rounded-card border border-line p-3.5">
           <p className="text-sm font-semibold">
             {row.name} <span className="font-normal text-ink-muted">· {invoice.materials[i].packageQty} {invoice.materials[i].packageUnit}</span>
           </p>

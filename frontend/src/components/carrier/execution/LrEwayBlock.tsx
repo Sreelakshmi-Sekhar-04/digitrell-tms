@@ -55,8 +55,8 @@ export function LrEwayBlock({
   const serverBlock = Object.entries(errors).filter(([k]) => k.startsWith('invoice.'));
   const needs = blocking.length > 0 || serverBlock.length > 0;
   return (
-    <section aria-label="E-way bills for the LR" className="rounded-xl border border-line-faint p-3.5">
-      <h3 className="text-sm font-bold">E-way bills on this LR</h3>
+    <section aria-label="E-way bills for the LR" className="rounded-card border border-line-faint p-3.5">
+      <h3 className="text-sm font-semibold">E-way bills on this LR</h3>
       {active.length > 0 ? (
         <ul data-testid="lr-ewb-list" className="mt-1.5 flex flex-col gap-1 text-sm">
           {active.map((e) => (
@@ -71,7 +71,7 @@ export function LrEwayBlock({
         <p className="mt-1.5 text-sm text-ink-muted">No active e-way bill yet. The LR will say &quot;to follow&quot;.</p>
       )}
       {needs && (
-        <div role="alert" className="mt-2 rounded-lg bg-tone-action-bg px-3 py-2 text-sm text-[#6B2E08]">
+        <div role="alert" className="mt-2 rounded-btn bg-tone-action-bg px-3 py-2 text-sm text-tone-action-ink">
           <p className="font-semibold">
             An e-way bill on {truckNumber ?? 'the assigned truck'} is needed for invoice
             {(serverBlock.length || blocking.length) > 1 ? 's' : ''}{' '}

@@ -87,7 +87,7 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
         <p
           role="status"
           data-testid="offer-wait"
-          className="rounded-xl bg-brand-soft px-4 py-3.5 text-sm text-ink-muted"
+          className="rounded-card bg-brand-soft px-4 py-3.5 text-sm text-ink-muted"
         >
           {!form.pickupDate
             ? 'The carriers appear once you choose the pickup date.'
@@ -96,7 +96,7 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
               : 'Could not load the carriers for this route. Change the pickup date or truck type to try again.'}
         </p>
         {mode === 'CONTRACT' && form.carrierIds.length > 0 && (
-          <p className="text-[13px] text-ink-muted">Ticked: {form.carrierIds.map(nameOf).join(', ')}.</p>
+          <p className="text-sm text-ink-muted">Ticked: {form.carrierIds.map(nameOf).join(', ')}.</p>
         )}
       </div>
     );
@@ -110,7 +110,7 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
         {broadcast.count === 0 ? (
           <div
             role="status"
-            className="rounded-xl border border-dashed border-line-strong bg-white px-4 py-3.5 text-sm"
+            className="rounded-card border border-dashed border-line-strong bg-surface px-4 py-3.5 text-sm"
           >
             <p className="font-semibold">{NO_TRUCKS}</p>
             <p className="mt-1 text-ink-muted">
@@ -134,7 +134,7 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
             </p>
           </div>
         ) : (
-          <div className="rounded-xl bg-brand-soft px-4 py-3.5 text-sm">
+          <div className="rounded-card bg-brand-soft px-4 py-3.5 text-sm">
             <p className="font-semibold">
               This request will be sent to {broadcast.count} carrier{broadcast.count > 1 ? 's' : ''}
               {broadcast.contractCount > 0 && (
@@ -178,23 +178,23 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
   const full = new Map((info?.contract.full ?? []).map((c) => [c.id, c]));
   const rows = [...form.carrierIds, ...carriers.map((c) => c.id).filter((id) => !form.carrierIds.includes(id))];
   return (
-    <fieldset className="rounded-xl bg-brand-soft px-4 py-3.5 text-sm">
+    <fieldset className="rounded-card bg-brand-soft px-4 py-3.5 text-sm">
       <legend className="sr-only">Carriers on contract for this route</legend>
-      <p className="mb-2 text-[13px] font-semibold text-ink-soft">
+      <p className="mb-2 text-sm font-semibold text-ink-soft">
         Tick the carriers to offer this shipment to, at their contract rate for {route} on this date
       </p>
       {carriers.length === 0 && info?.noCapacity && (
-        <p role="status" data-testid="no-capacity" className="mb-2 text-[13px] text-ink-muted">
+        <p role="status" data-testid="no-capacity" className="mb-2 text-sm text-ink-muted">
           {info.message}
         </p>
       )}
       {carriers.length > 0 && full.size > 0 && (
-        <p role="status" data-testid="capacity-full" className="mb-2 text-[13px] text-ink-muted">
+        <p role="status" data-testid="capacity-full" className="mb-2 text-sm text-ink-muted">
           Not offered, capacity used up: {[...full.values()].map((c) => c.name).join(', ')}.
         </p>
       )}
       {carriers.length === 0 && !info?.noCapacity && (
-        <p role="status" className="mb-2 text-[13px] text-ink-muted">
+        <p role="status" className="mb-2 text-sm text-ink-muted">
           {NO_CONTRACT_CARRIERS} No carrier has a valid contract rate for {route}.
           {canEditMasters ? (
             <>
@@ -220,7 +220,7 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
             <li key={id} data-testid="finalize-carrier">
               <label
                 htmlFor={cid}
-                className={`flex min-h-[44px] cursor-pointer items-start gap-3 rounded-lg bg-white px-3 py-2.5 ${!c ? 'border border-[#E9B8B8]' : ''}`}
+                className={`flex min-h-[36px] touch:min-h-[44px] cursor-pointer items-start gap-3 rounded-btn bg-surface px-3 py-2.5 ${!c ? 'border border-tone-danger-line' : ''}`}
               >
                 <input
                   id={cid}
