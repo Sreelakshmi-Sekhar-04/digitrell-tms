@@ -26,7 +26,9 @@ export default function DriverEarningsPage() {
           ]}
         />
       </div>
-      {tab === 'month' ? <EarningsView /> : tab === 'settlements' ? <SettlementsView /> : <HistoryView />}
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+        {tab === 'month' ? <EarningsView /> : tab === 'settlements' ? <SettlementsView /> : <HistoryView />}
+      </div>
     </>
   );
 }

@@ -20,7 +20,7 @@ interface Props {
   onSwitchMode: (mode: SourcingMode) => void;
 }
 
-const FLEET_TONE = { FREE: 'text-tone-success', NONE_FREE: 'text-[#8A5A00]', NO_TRUCK: 'text-tone-danger', UNKNOWN: 'text-ink-muted' };
+const FLEET_TONE = { FREE: 'text-tone-success', NONE_FREE: 'text-tone-action', NO_TRUCK: 'text-tone-danger', UNKNOWN: 'text-ink-muted' };
 
 /**
  * Step 3: the truck types that can be booked for this method and route, as radio cards, and an optional body type.
@@ -33,7 +33,7 @@ export function TruckSuggestions({ availability, mode, truckType, bodyType, erro
 
   if (availability.error)
     return (
-      <div role="alert" className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm text-[#7A1616]">
+      <div role="alert" className="rounded-card border border-tone-danger-line bg-tone-danger-bg px-4 py-3 text-sm text-tone-danger-ink">
         <p className="font-semibold">{availability.error}</p>
         <Button size="sm" variant="secondary" className="mt-2" onClick={availability.retry}>
           Retry
@@ -42,7 +42,7 @@ export function TruckSuggestions({ availability, mode, truckType, bodyType, erro
     );
   if (loading && !data)
     return (
-      <p role="status" data-testid="availability-loading" className="rounded-xl bg-brand-soft px-4 py-3 text-sm text-ink-muted">
+      <p role="status" data-testid="availability-loading" className="rounded-card bg-brand-soft px-4 py-3 text-sm text-ink-muted">
         Finding trucks for this route…
       </p>
     );
@@ -55,7 +55,7 @@ export function TruckSuggestions({ availability, mode, truckType, bodyType, erro
       <div
         role="status"
         data-testid="no-truck-suggestion"
-        className="rounded-xl border border-dashed border-line-strong bg-white px-4 py-3.5 text-sm"
+        className="rounded-card border border-dashed border-line-strong bg-surface px-4 py-3.5 text-sm"
       >
         <p className="font-semibold">
           {data.message ?? `No trucks can be booked by ${mode === 'CONTRACT' ? 'contract' : 'broadcast'} on this route yet.`}
@@ -78,7 +78,7 @@ export function TruckSuggestions({ availability, mode, truckType, bodyType, erro
   return (
     <div data-testid="truck-suggestions" aria-busy={refreshing || undefined} className="flex flex-col gap-3">
       <fieldset>
-        <legend className="mb-1.5 text-[13px] font-semibold text-ink-soft">
+        <legend className="mb-1.5 text-sm font-semibold text-ink-soft">
           Truck type
           <span aria-hidden="true" className="text-attention">
             {' '}
@@ -99,7 +99,7 @@ export function TruckSuggestions({ availability, mode, truckType, bodyType, erro
                 key={t.truckType}
                 data-testid="truck-suggestion"
                 data-truck={t.truckType}
-                className={`flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl px-3.5 py-3 text-sm ${on ? 'border-2 border-brand bg-[#F3F8F8]' : 'border border-line-strong bg-white'}`}
+                className={`flex min-h-[36px] touch:min-h-[44px] cursor-pointer items-start gap-3 rounded-card px-3.5 py-3 text-sm ${on ? 'border-2 border-brand bg-brand-soft' : 'border border-line-strong bg-surface'}`}
               >
                 <input
                   type="radio"

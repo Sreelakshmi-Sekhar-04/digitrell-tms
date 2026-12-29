@@ -5,6 +5,9 @@ import { API_PORT, WEB_PORT, testDatabaseUrl } from './test-env';
 // (<your database>_test). Your normal database and the app on 4000/3000 are never touched.
 // The web app is skipped only when every requested project is the API one (`npm run test:api`).
 const projects = process.argv.filter((a) => a.startsWith('--project=')).map((a) => a.slice('--project='.length));
+// E2E_PROD=1 serves the web app from a production build (slower to start; no on-demand compiles, so no
+// missing dev chunks mid-test). The default stays `next dev`.
+const prod = process.env.E2E_PROD === '1';
 const apiOnly = projects.length > 0 && projects.every((p) => p === 'api');
 
 export default defineConfig({
@@ -43,12 +46,12 @@ export default defineConfig({
     ...(apiOnly
       ? []
       : [{
-          command: `npx next dev -p ${WEB_PORT}`,
+          command: prod ? `npx next build && npx next start -p ${WEB_PORT}` : `npx next dev -p ${WEB_PORT}`,
           cwd: '../frontend',
           url: `http://localhost:${WEB_PORT}/login`,
           env: { NEXT_PUBLIC_API_URL: `http://localhost:${API_PORT}/api`, NEXT_DIST_DIR: process.env.E2E_DIST_DIR ?? '.next-e2e' },
           reuseExistingServer: false,
-          timeout: 180_000,
+          timeout: prod ? 600_000 : 180_000,
         }]),
   ],
 });

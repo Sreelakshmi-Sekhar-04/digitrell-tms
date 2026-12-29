@@ -1,3 +1,4 @@
+import { pickPlace } from './booking.form.helpers';
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
 import { choice, expand, settled, quietNotices } from './assistant.chat.helpers';
@@ -19,6 +20,7 @@ test.describe('Book a shipment: naming', () => {
   test('the app says "Book a shipment" in the shortcuts, page, assistant and its first reply', async ({ page }) => {
     await loginUi(page, USERS.demoHead);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page).not.toHaveURL(/\/login/); // signed in before going on
     await page.goto('/shipments');
     await expect(page.getByRole('link', { name: '+ Book a shipment' })).toBeVisible();
     await page.getByRole('link', { name: '+ Book a shipment' }).click();
@@ -47,8 +49,8 @@ test.describe('Book a shipment page', () => {
     await page.getByRole('radio', { name: /^Broadcast/ }).check();
     await expect(page.getByTestId('booking-group').locator('h2')).toHaveText(['How would you like to book your shipment?', 'Route']);
 
-    await pageField(page, 'Pickup').selectOption({ label: 'Sriperumbudur Plant, Chennai' });
-    await pageField(page, 'Delivery').selectOption({ label: 'Kompally DC, Hyderabad' });
+    await pickPlace(page, 'Pickup', 'Sriperumbudur Plant, Chennai');
+    await pickPlace(page, 'Delivery', 'Kompally DC, Hyderabad');
     await expect(page.getByTestId('booking-group').locator('h2')).toHaveText(['How would you like to book your shipment?', 'Route', 'Truck type']);
     await page.locator('[data-testid="truck-suggestion"][data-truck="32ft SXL"]').click();
     await page.getByTestId('booking-day-pick').filter({ hasText: 'Tomorrow' }).click();

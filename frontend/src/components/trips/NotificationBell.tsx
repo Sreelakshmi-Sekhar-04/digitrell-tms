@@ -8,6 +8,7 @@ import { offerKey } from '@/utils/assistant-persist.utils';
 import { dateTimeIST } from '@/utils/date.utils';
 import type { NotificationFeed, NotificationItem } from '@/types/notification.types';
 import { useToast } from '@/components/ui/Toast';
+import { Icon } from '@/components/ui/Icon';
 import { FEED_EVENT, takeFreshOffers } from '@/utils/assistant-offer.carrier';
 import { emitDataChange, isChatOpen, onChatOpen } from '@/lib/dataSync';
 
@@ -201,26 +202,13 @@ export function NotificationBell({ carrier = false, driver = false }: { carrier?
         aria-haspopup="true"
         aria-expanded={open}
         data-testid="notif-bell"
-        className="relative flex h-9 w-9 items-center justify-center rounded-lg text-brand-dark hover:bg-brand-tint"
+        className="relative flex h-9 w-9 items-center justify-center rounded-btn text-ink-soft hover:bg-hover touch:h-11 touch:w-11"
       >
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
-          <path d="M13.7 21a2 2 0 0 1-3.4 0" />
-        </svg>
+        <Icon name="bell" size={18} />
         {feed.unreadCount > 0 && (
           <span
             data-testid="notif-badge"
-            className="absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full bg-tone-danger px-1 text-center text-[11px] font-bold leading-[18px] text-white"
+            className="absolute right-0 top-0 min-w-[16px] rounded-full border-2 border-white bg-tone-danger px-1 text-center text-2xs font-bold leading-3 text-white"
           >
             {feed.unreadCount > 99 ? '99+' : feed.unreadCount}
           </span>
@@ -230,15 +218,15 @@ export function NotificationBell({ carrier = false, driver = false }: { carrier?
         <div
           role="menu"
           data-testid="notif-list"
-          className="absolute right-0 z-50 mt-2 w-[min(92vw,360px)] rounded-xl border border-line bg-white shadow-lg"
+          className="fixed inset-x-2 top-[56px] z-50 overflow-hidden rounded-card border border-line bg-surface shadow-float sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-1.5 sm:w-[360px]"
         >
-          <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+          <div className="flex items-center justify-between border-b border-line px-3 py-2">
             <span className="text-sm font-semibold">Notifications</span>
             <button
               type="button"
               onClick={readAll}
               disabled={!feed.unreadCount}
-              className="text-[13px] font-semibold text-brand-dark disabled:opacity-40"
+              className="min-h-[28px] rounded text-xs font-semibold text-brand-dark disabled:opacity-40 touch:min-h-[44px]"
             >
               Mark all read
             </button>
@@ -253,7 +241,7 @@ export function NotificationBell({ carrier = false, driver = false }: { carrier?
                     type="button"
                     role="menuitem"
                     onClick={() => openItem(n)}
-                    className={`block w-full border-b border-line-faint px-4 py-3 text-left hover:bg-brand-tint ${n.read ? '' : 'bg-[#F0F8F8]'}`}
+                    className={`block w-full border-b border-line-faint px-3 py-2 text-left hover:bg-hover ${n.read ? '' : 'bg-brand-soft'}`}
                   >
                     <span className={`block text-sm ${n.read ? '' : 'font-semibold'}`}>{n.title}</span>
                     <span className="mt-0.5 block text-xs text-ink-muted">{dateTimeIST(n.createdAt)}</span>

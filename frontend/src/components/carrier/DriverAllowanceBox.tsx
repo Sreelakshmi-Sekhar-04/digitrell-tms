@@ -31,7 +31,7 @@ export function DriverAllowanceBox({ driverId, current, canManage, onChanged }: 
   };
 
   return (
-    <div className="mt-4 rounded-card border border-line p-3" data-testid="allowance-box">
+    <div className="rounded-card border border-line p-3" data-testid="allowance-box">
       <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-[160px] flex-1">
           <TextField label="Pay per trip (₹)" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} error={error} disabled={!canManage} placeholder="e.g. 2000" help="Paid to the driver for each delivered trip." />

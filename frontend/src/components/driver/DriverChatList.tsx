@@ -34,24 +34,24 @@ export function DriverChatList({ rows, msgs, details, onOpen, leftKey }: Props) 
     const unread = unreadIn(key, msgs);
     const waiting = needsAction(key, t, details[key], msgs);
     return (
-      <li key={key} id={chatRowId(key)} data-testid="driver-chat-row" data-chat={key} className="relative rounded-xl border border-line bg-white shadow-[0_1px_2px_rgba(23,33,43,.04)]">
+      <li key={key} id={chatRowId(key)} data-testid="driver-chat-row" data-chat={key} className="relative rounded-card border border-line bg-surface shadow-card">
         {waiting && <span aria-hidden="true" className="absolute inset-y-1.5 left-0 w-1 rounded-r-full bg-attention" />}
         <button
           type="button"
           onClick={() => onOpen(key)}
-          className="flex min-h-[52px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-brand-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+          className="flex min-h-[52px] w-full items-center gap-2.5 rounded-card px-2.5 py-2 text-left hover:bg-brand-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
         >
           <ChatAvatar general={!t} tone={tone(t)} />
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline gap-1.5">
-              <span className="min-w-0 truncate text-[13px] leading-snug text-ink">
+              <span className="min-w-0 truncate text-sm leading-snug text-ink">
                 <span className="font-bold">{t ? t.number : 'General'}</span>
                 {t?.route && <span className="font-normal text-ink-soft"> · {t.route}</span>}
               </span>
               {last && <span className="ml-auto shrink-0 text-[10.5px] text-ink-muted">{shortTime(last.at)}</span>}
             </span>
             <span className="mt-0.5 flex items-center gap-1.5">
-              <span className="min-w-0 flex-1 truncate text-[12px] leading-snug text-ink-muted">{last?.text ?? ''}</span>
+              <span className="min-w-0 flex-1 truncate text-xs leading-snug text-ink-muted">{last?.text ?? ''}</span>
               {unread > 0 && (
                 <span role="img" aria-label={`${unread} unread`} data-testid="driver-chat-unread" className="inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-brand px-1 text-[10.5px] font-bold text-white">
                   {unread > 9 ? '9+' : unread}
@@ -85,7 +85,7 @@ export function DriverChatList({ rows, msgs, details, onOpen, leftKey }: Props) 
 /** The bar over one open chat: Back, the trip number, route and status, and its documents. */
 export function DriverChatHeader({ trip, onBack, onDocs }: { trip?: DriverChatTrip; onBack: () => void; onDocs?: () => void }) {
   return (
-    <div data-testid="driver-chat-header" className="flex min-h-[44px] shrink-0 items-center gap-1.5 border-b border-line bg-white px-1.5 py-1">
+    <div data-testid="driver-chat-header" className="flex min-h-[44px] shrink-0 items-center gap-1.5 border-b border-line bg-surface px-1.5 py-1">
       <button
         type="button"
         onClick={onBack}
@@ -98,7 +98,7 @@ export function DriverChatHeader({ trip, onBack, onDocs }: { trip?: DriverChatTr
         </svg>
       </button>
       <div className="min-w-0 flex-1">
-        <h3 className="truncate text-[13px] leading-snug text-ink">
+        <h3 className="truncate text-sm leading-snug text-ink">
           <span className="font-bold">{trip ? trip.number : 'General'}</span>
           {trip?.route && <span className="font-normal text-ink-soft"> · {trip.route}</span>}
         </h3>

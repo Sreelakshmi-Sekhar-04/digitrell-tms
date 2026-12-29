@@ -1,9 +1,9 @@
 'use client';
 
+import { Banner } from '@/components/ui/Banner';
 import { useState } from 'react';
 import { useCall } from '@/hooks/useCall';
 import { useCanRun } from '@/hooks/useCanRun';
-import { ERR_BOX } from '@/constants/carrier.constants';
 import { dateTimeIST } from '@/utils/date.utils';
 import { checkDocFile } from '@/utils/carrier-doc.utils';
 import type { LoadDetail } from '@/types/carrier.types';
@@ -46,9 +46,9 @@ export function DeliveredPanel({ load, onDone }: { load: LoadDetail; onDone: () 
     return c.run(`/carrier/loads/${load.id}/pod`, fd, 'POD uploaded. The shipper can see it.');
   };
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
-        <h2 className="text-lg font-bold">Delivered{x.deliveredAt ? ` · ${dateTimeIST(x.deliveredAt)}` : ''}</h2>
+        <h2 className="text-lg font-semibold">Delivered{x.deliveredAt ? ` · ${dateTimeIST(x.deliveredAt)}` : ''}</h2>
         <Chip tone="success">Delivered</Chip>
       </div>
       <p className="text-sm text-ink-muted">
@@ -64,12 +64,12 @@ export function DeliveredPanel({ load, onDone }: { load: LoadDetail; onDone: () 
           {x.pod?.accepted ? 'The shipper accepted it.' : 'The shipper reviews it and accepts it by their rule.'}
         </p>
       ) : canRun ? (
-        <div className="mt-4 rounded-xl border border-line-faint p-4">
-          <h3 className="mb-2 text-base font-bold">Upload the signed POD</h3>
+        <div className="mt-4 rounded-card border border-line-faint p-4">
+          <h3 className="mb-2 text-base font-semibold">Upload the signed POD</h3>
           {c.error && (
-            <p role="alert" className={ERR_BOX}>
-              {c.error}
-            </p>
+            <Banner tone="danger" className="mb-3">
+{c.error}
+</Banner>
           )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <TextField
@@ -110,7 +110,7 @@ export function DeliveredPanel({ load, onDone }: { load: LoadDetail; onDone: () 
                 />
               )}
               {(photoErr || c.fields.photo) && (
-                <p role="alert" className="mt-1 text-xs font-semibold text-[#7A1616]">
+                <p role="alert" className="mt-1 text-xs font-semibold text-tone-danger-ink">
                   {photoErr || c.fields.photo}
                 </p>
               )}

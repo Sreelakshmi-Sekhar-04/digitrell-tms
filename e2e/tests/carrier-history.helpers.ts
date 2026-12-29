@@ -1,4 +1,4 @@
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import path from 'path';
 import type { APIRequestContext } from '@playwright/test';
 import { testDatabaseUrl } from '../test-env';
@@ -9,7 +9,7 @@ type Client = Awaited<ReturnType<typeof asUser>>;
 
 /** Runs a few lines against the test database with the Prisma client (for times and rows no API can make). */
 export const db = (code: string) =>
-  execSync(`node -e "const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{${code.replace(/"/g, '\\"').replace(/\r?\n/g, ' ')}})().finally(()=>p.$disconnect())"`, {
+  execFileSync(process.execPath, ['-e', `const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{${code}})().finally(()=>p.$disconnect())`], {
     cwd: path.join(__dirname, '..', '..', 'backend'),
     env: { ...process.env, DATABASE_URL: testDatabaseUrl() },
     stdio: 'pipe',

@@ -15,9 +15,15 @@ export interface TripListQuery {
   page: number;
   /** Optional Home view (see trips/trip-attention.ts). */
   view?: string;
+  /** Column to order by; newest booking first when left out or unknown. */
+  sort?: TripSort;
+  dir?: 'asc' | 'desc';
 }
 
-/** The Trips list's query string: tab, search text, lane, "last N days", page and an optional Home view. */
+export const TRIP_SORTS = ['booked', 'pickup', 'status', 'amount'] as const;
+export type TripSort = (typeof TRIP_SORTS)[number];
+
+/** The Trips list's query string: tab, search text, lane, "last N days", page, an optional Home view and sort. */
 export function parseTripListQuery(query: Record<string, unknown>): TripListQuery {
   return {
     tab: String(query.tab ?? 'all'),
@@ -26,6 +32,8 @@ export function parseTripListQuery(query: Record<string, unknown>): TripListQuer
     days: Number(query.days ?? 0),
     page: Math.max(1, Number(query.page ?? 1) || 1),
     view: String(query.view ?? ''),
+    sort: TRIP_SORTS.find((x) => x === query.sort),
+    dir: query.dir === 'asc' ? 'asc' : 'desc',
   };
 }
 

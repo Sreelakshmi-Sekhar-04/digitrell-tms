@@ -210,8 +210,11 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   const arrived = useRef<{ id?: string; status?: string; count: number }>({ count: 0 });
   const streamed = useRef<Set<string>>(new Set());
   const nearBottom = useRef(true);
-  /** Where the list was at the last scroll event: only moving up from there means the reader left the bottom. */
   const lastTop = useRef(0);
+  const readerMoved = useRef(0);
+  const onReaderMove = () => {
+    readerMoved.current = Date.now();
+  };
   const wasOpen = useRef(false);
   const greeted = useRef<number>(-1);
   /** The Timeline: everything but what only the shipment chats keep. */
@@ -309,16 +312,15 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
     const answered = shown.slice(arrived.current.count).some((m) => m.role === 'user');
     arrived.current = { id: last?.id, status: last?.status, count: shown.length };
     if (!body) return;
-    if (answered) nearBottom.current = true; // the reader just answered, even if the reply is already in the list
-    const own = last?.role === 'user';
-    if (!own && !nearBottom.current) {
+    if (answered) nearBottom.current = true;
+    if (!nearBottom.current) {
       if (grew || justArrived) setNewBelow(true);
       return;
     }
     if (justArrived && el && !streamed.current.has(last!.id) && el.offsetHeight > body.clientHeight - 24) {
       const top = el.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 8;
       body.scrollTop = Math.max(0, top);
-      nearBottom.current = false; // stay at its first line when something is added below it
+      nearBottom.current = false; // stay on the first line until the reader moves
       return;
     }
     toBottom();
@@ -327,13 +329,12 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
   const onScroll = () => {
     const b = bodyRef.current;
     if (!b) return;
-    // The event of our own scroll can arrive after the next message has made the list longer: that is not the reader leaving.
+    // Only the reader scrolling up stops the follow, not content growing or shrinking under them.
     const atEnd = b.scrollHeight - b.scrollTop - b.clientHeight < NEAR_BOTTOM;
-    if (atEnd) {
-      nearBottom.current = true;
-      setNewBelow(false);
-    } else if (b.scrollTop < lastTop.current) nearBottom.current = false;
+    if (atEnd) nearBottom.current = true;
+    else if (b.scrollTop < lastTop.current && Date.now() - readerMoved.current < 1000) nearBottom.current = false;
     lastTop.current = b.scrollTop;
+    if (nearBottom.current) setNewBelow(false);
     // Each chat (and the list) keeps its own place.
     if (view === 'chat' && mode === 'shipment' && shownRef.current === shownKey) {
       if (atEnd && shownKey !== 'list') chats.scrolls.current.delete(shownKey);
@@ -703,9 +704,9 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
         aria-controls="assistant-popup"
         aria-label={unread ? `Open AI assistant, ${unread} unread ${unread === 1 ? 'message' : 'messages'}` : 'Open AI assistant'}
         data-testid="assistant-open"
-        className={`fixed bottom-[76px] right-4 z-40 h-14 w-14 items-center justify-center rounded-full bg-brand text-white shadow-[0_10px_30px_-4px_rgba(15,118,110,0.65),0_4px_10px_rgba(0,0,0,0.18)] transition hover:scale-105 hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand md:bottom-6 md:right-6 ${open ? 'hidden' : 'flex'}`}
+        className={`fixed bottom-[calc(70px+env(safe-area-inset-bottom))] right-3 z-40 h-11 w-11 items-center justify-center rounded-full bg-brand text-white shadow-float transition-colors hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand md:bottom-4 md:right-4 ${open ? 'hidden' : 'flex'}`}
       >
-        <Sparkle size={24} className="text-white" />
+        <Sparkle size={20} className="text-white" />
         {unread > 0 && (
           <>
             <span aria-hidden="true" className="absolute inset-0 -z-10 rounded-full bg-brand/40 motion-safe:animate-ping" />
@@ -839,7 +840,7 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
 
         {/* Body */}
         <div className="relative min-h-0 flex-1">
-          <div ref={bodyRef} onScroll={onScroll} data-testid="assistant-body" className="assistant-chat-bg relative h-full overflow-y-auto overflow-x-hidden px-3 py-3 [scrollbar-color:#CBD5D1_transparent] [scrollbar-width:thin]">
+          <div ref={bodyRef} onScroll={onScroll} onWheel={onReaderMove} onTouchMove={onReaderMove} onPointerMove={(e) => e.buttons && onReaderMove()} onPointerDown={(e) => e.target === e.currentTarget && onReaderMove()} onKeyDown={(e) => ['ArrowUp', 'PageUp', 'Home'].includes(e.key) && onReaderMove()} data-testid="assistant-body" className="assistant-chat-bg relative h-full overflow-y-auto overflow-x-hidden px-3 py-3 [scrollbar-color:#CBD5D1_transparent] [scrollbar-width:thin]">
             {view === 'history' ? (
               <div className="w-full rounded-xl border border-line bg-white">
                 <p className={`border-b border-line px-3 py-2 ${TEXT.subheading}`}>Past chats</p>

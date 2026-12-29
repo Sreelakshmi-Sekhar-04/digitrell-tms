@@ -42,10 +42,10 @@ function evidenceTrips(item: InsightItem, intel: ShipperIntelligence | CarrierIn
 }
 
 const Num = ({ n, tone, children }: { n: number; tone: 'danger' | 'action' | 'success'; children: ReactNode }) => (
-  <h3 className="mb-1.5 flex items-center text-[11px] font-semibold uppercase tracking-[.06em] text-ink-muted">
+  <h3 className="mb-1.5 flex items-center text-2xs font-semibold uppercase tracking-[.06em] text-ink-muted">
     <span
       aria-hidden="true"
-      className={`mr-1.5 inline-flex h-[18px] w-[18px] items-center justify-center rounded-full text-[10px] text-white ${
+      className={`mr-1.5 inline-flex h-[18px] w-[18px] items-center justify-center rounded-full text-2xs text-white ${
         tone === 'danger' ? 'bg-tone-danger' : tone === 'action' ? 'bg-tone-action' : 'bg-tone-success'
       }`}
     >
@@ -145,7 +145,7 @@ export function InsightDrawer({
   const targetLabelled = item.target !== 'none' && !!targetHref[item.target];
 
   const navBtn =
-    'flex h-8 w-8 items-center justify-center rounded-[7px] border border-line bg-white text-ink-muted hover:bg-brand-soft disabled:opacity-40';
+    'flex h-8 w-8 items-center justify-center rounded-[7px] border border-line bg-surface text-ink-muted hover:bg-brand-soft disabled:opacity-40';
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -154,17 +154,17 @@ export function InsightDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="insight-title"
-        className="relative flex h-full w-full max-w-[560px] flex-col bg-white shadow-float sm:rounded-l-2xl"
+        className="relative flex h-full w-full max-w-[560px] flex-col bg-surface shadow-float sm:rounded-l-2xl"
       >
         <div className="border-b border-line px-5 py-4">
           <div className="flex items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`inline-flex h-5 items-center rounded-full px-2 text-[11px] font-bold ${PILL[sev.tone === 'danger' ? 'danger' : sev.tone === 'action' ? 'action' : sev.tone === 'success' ? 'success' : 'neutral']}`}>
+              <span className={`inline-flex h-5 items-center rounded-full px-2 text-2xs font-bold ${PILL[sev.tone === 'danger' ? 'danger' : sev.tone === 'action' ? 'action' : sev.tone === 'success' ? 'success' : 'neutral']}`}>
                 {sev.label}
               </span>
               {item.status !== 'NEW' && <StatusChip status={item.status} />}
               {position && (
-                <span className="text-[11.5px] text-ink-muted">
+                <span className="text-xs text-ink-muted">
                   Insight {position.index + 1} of {position.total}
                 </span>
               )}
@@ -180,15 +180,15 @@ export function InsightDrawer({
                   </button>
                 </>
               )}
-              <button type="button" onClick={onClose} aria-label="Close" className="flex h-8 w-8 items-center justify-center rounded-[7px] text-[20px] text-ink-muted hover:bg-brand-tint">
+              <button type="button" onClick={onClose} aria-label="Close" className="flex h-8 w-8 items-center justify-center rounded-[7px] text-xl text-ink-muted hover:bg-brand-tint">
                 ×
               </button>
             </div>
           </div>
-          <h2 id="insight-title" className="mb-1 mt-2.5 text-[18px] font-bold leading-snug">
+          <h2 id="insight-title" className="mb-1 mt-2.5 text-lg font-bold leading-snug">
             {item.title}
           </h2>
-          <p className="text-[11.5px] text-ink-muted">{source}</p>
+          <p className="text-xs text-ink-muted">{source}</p>
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 pb-5 pt-1">
@@ -196,16 +196,16 @@ export function InsightDrawer({
             <Num n={1} tone="danger">
               The problem
             </Num>
-            <p className="text-[14px] leading-relaxed text-ink-soft">{item.whatHappened}</p>
-            {item.whyItMatters && <p className="mt-1.5 text-[13px] leading-relaxed text-ink-muted">{item.whyItMatters}</p>}
+            <p className="text-base leading-relaxed text-ink-soft">{item.whatHappened}</p>
+            {item.whyItMatters && <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">{item.whyItMatters}</p>}
 
             {(trips.length > 0 || item.facts.length > 0) && (
-              <div className="mt-2 overflow-x-auto rounded-[10px] border border-line">
+              <div className="mt-2 overflow-x-auto rounded-btn border border-line">
                 {trips.length > 0 ? (
-                  <table className="w-full border-collapse text-[12px]">
+                  <table className="w-full border-collapse text-xs">
                     <caption className="sr-only">Affected shipments</caption>
-                    <thead>
-                      <tr className="bg-brand-soft text-left text-[11px] text-ink-muted">
+                    <thead className="max-sm:sr-only">
+                      <tr className="bg-brand-soft text-left text-2xs text-ink-muted">
                         {['Shipment', 'Lane', side === 'shipper' ? 'Carrier' : 'Shipper', 'Late by', ...(reported.length ? [side === 'shipper' ? "Carrier's reason" : "Shipper's reason"] : [])].map((h) => (
                           <th key={h} scope="col" className="px-2.5 py-1.5 font-semibold">
                             {h}
@@ -217,22 +217,22 @@ export function InsightDrawer({
                       {trips.map((t) => {
                         const bad = t.health === 'delayed';
                         return (
-                          <tr key={t.tripId} className={`border-t border-line-faint ${bad ? 'bg-[#FFF6F6]' : ''}`}>
-                            <td className={`px-2.5 py-1.5 ${bad ? 'font-bold' : ''}`}>{t.shipment}</td>
-                            <td className="px-2.5 py-1.5">{t.lane}</td>
-                            <td className="px-2.5 py-1.5">{partyOf(t) ?? (side === 'shipper' ? 'No carrier yet' : '—')}</td>
-                            <td className="px-2.5 py-1.5">{t.hoursLate != null ? `${t.hoursLate} h` : '—'}</td>
-                            {reported.length > 0 && <td className="px-2.5 py-1.5">{reasonOf(t)?.text ?? '—'}</td>}
+                          <tr key={t.tripId} className={`border-t border-line-faint max-sm:flex max-sm:flex-wrap max-sm:gap-x-2 max-sm:px-2.5 max-sm:py-2 ${bad ? 'bg-tone-danger-bg' : ''}`}>
+                            <td className={`whitespace-nowrap px-2.5 py-1.5 max-sm:p-0 max-sm:font-semibold ${bad ? 'font-bold' : ''}`}>{t.shipment}</td>
+                            <td className="px-2.5 py-1.5 max-sm:p-0">{t.lane}</td>
+                            <td className="px-2.5 py-1.5 max-sm:w-full max-sm:p-0">{partyOf(t) ?? (side === 'shipper' ? 'No carrier yet' : '—')}</td>
+                            <td data-label="Late by" className={`px-2.5 py-1.5 ${t.hoursLate == null ? 'max-sm:hidden' : ''} max-sm:p-0 max-sm:text-ink-muted max-sm:before:mr-1 max-sm:before:content-[attr(data-label)]`}>{t.hoursLate != null ? `${t.hoursLate} h` : '—'}</td>
+                            {reported.length > 0 && <td className={`px-2.5 py-1.5 max-sm:w-full max-sm:p-0 ${reasonOf(t) ? '' : 'max-sm:hidden'}`}>{reasonOf(t)?.text ?? '—'}</td>}
                           </tr>
                         );
                       })}
                     </tbody>
                   </table>
                 ) : (
-                  <table className="w-full border-collapse text-[12px]">
+                  <table className="w-full border-collapse text-xs">
                     <caption className="sr-only">Figures behind this insight</caption>
                     <thead>
-                      <tr className="bg-brand-soft text-left text-[11px] text-ink-muted">
+                      <tr className="bg-brand-soft text-left text-2xs text-ink-muted">
                         <th scope="col" className="px-2.5 py-1.5 font-semibold">
                           Figure
                         </th>
@@ -255,18 +255,18 @@ export function InsightDrawer({
             )}
 
             <div className="mt-2 flex flex-wrap gap-2">
-              <span className="rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-[12px]">
-                <b className="block text-[15px]">{item.metric.value}</b>
+              <span className="rounded-btn border border-line bg-canvas px-2.5 py-1.5 text-xs">
+                <b className="block text-lg">{item.metric.value}</b>
                 {item.metric.label}
               </span>
               {cmp && (
-                <span className="rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-[12px]">
-                  <b className="block text-[15px]">{fmtUnit(cmp.current, cmp.unit)}</b>
+                <span className="rounded-btn border border-line bg-canvas px-2.5 py-1.5 text-xs">
+                  <b className="block text-lg">{fmtUnit(cmp.current, cmp.unit)}</b>
                   {cmp.label} (was {fmtUnit(cmp.previous, cmp.unit)})
                 </span>
               )}
             </div>
-            <p className="mt-2 text-[12.5px] text-ink-muted">
+            <p className="mt-2 text-xs text-ink-muted">
               <span className="font-semibold text-ink-soft">If nothing is done:</span> {impactOf(item)}
             </p>
           </section>
@@ -276,12 +276,12 @@ export function InsightDrawer({
               <Num n={2} tone="action">
                 Why it&apos;s happening
               </Num>
-              {item.rootCause && <p className="text-[14px] leading-relaxed text-ink-soft">{item.rootCause}</p>}
+              {item.rootCause && <p className="text-base leading-relaxed text-ink-soft">{item.rootCause}</p>}
               {reported.length > 0 && (
                 <ul className="mt-2 flex list-none flex-col gap-1.5 p-0">
                   {reported.map((t) => (
-                    <li key={t.tripId} className="rounded-lg border border-line bg-brand-soft px-3 py-2 text-[13px]">
-                      <span className="text-[11.5px] font-semibold text-ink-muted">
+                    <li key={t.tripId} className="rounded-btn border border-line bg-brand-soft px-3 py-2 text-sm">
+                      <span className="text-xs font-semibold text-ink-muted">
                         Reported by {partyOf(t) ?? (side === 'shipper' ? 'the carrier' : 'the shipper')} · {t.shipment}
                       </span>
                       <p className="text-ink-soft">&ldquo;{reasonOf(t)!.text}&rdquo;</p>
@@ -300,20 +300,20 @@ export function InsightDrawer({
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[10px] border border-line px-3 py-2.5">
                 <span aria-hidden="true" className="h-[22px] w-[22px] shrink-0 rounded-full border-2 border-line-strong" />
                 <div className="min-w-0 flex-1 basis-[200px]">
-                  <p className="text-[13.5px] font-semibold">
+                  <p className="text-sm font-semibold">
                     Recommended next step
-                    <span className="ml-1.5 rounded-full bg-[#ECE9FB] px-1.5 py-px align-[1px] text-[10px] font-bold text-[#4C2B9A]">
+                    <span className="ml-1.5 rounded-full bg-tone-billing-bg px-1.5 py-px align-[1px] text-2xs font-bold text-tone-billing">
                       {item.aiWritten ? 'AI recommends' : 'Recommended'}
                     </span>
                   </p>
-                  <p className="text-[12.5px] leading-snug text-ink-muted">{item.recommendation}</p>
+                  <p className="text-xs leading-snug text-ink-muted">{item.recommendation}</p>
                 </div>
                 {targetLabelled && (
                   <TargetLink
                     target={item.target}
                     label="Open"
                     targetHref={targetHref}
-                    className="!min-h-[44px] !rounded-btn !px-3 !text-[13px]"
+                    className="!min-h-[36px] touch:min-h-[44px] !rounded-btn !px-3 !text-sm"
                   />
                 )}
               </div>
@@ -325,7 +325,7 @@ export function InsightDrawer({
         </div>
 
         {/* Snooze, "Not useful" and "Mark as resolved" are left out: the backend has no endpoint for them yet. */}
-        <div className="flex flex-wrap items-center gap-2.5 border-t border-line bg-white px-5 py-3">
+        <div className="flex flex-wrap items-center gap-2.5 border-t border-line bg-surface px-5 py-3">
           <span className="mr-auto" />
           {canAck && (
             <Button variant="secondary" loading={ackBusy} onClick={() => onAcknowledge(item.id)}>

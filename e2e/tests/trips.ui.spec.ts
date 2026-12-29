@@ -15,6 +15,9 @@ test.describe('Book a shipment', () => {
     await chooseMethod(page, 'Broadcast');
     await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
     await pickTruck(page, '32ft MXL');
+    // With history on the route the time and unit are filled in; emptied, they are still required.
+    await field(page, 'Reporting time').fill('');
+    await page.getByLabel(/^Unit/).first().selectOption('');
     await page.getByRole('button', { name: 'Review and confirm' }).click();
     for (const msg of ['Enter the reporting time.', 'Enter the material name.', 'Enter how many packages.', 'Choose the package unit.', 'Enter the weight in tonnes, e.g. 14.']) {
       await expect(page.getByText(msg).first()).toBeVisible();
@@ -184,6 +187,6 @@ test.describe('Trips list', () => {
     await page.getByRole('tab', { name: /^All/ }).click();
     await page.getByRole('row', { name: new RegExp(trip.number) }).click();
     await expect(page).toHaveURL(new RegExp(`/shipments/${trip.id}$`));
-    await expect(page.getByRole('link', { name: '← Shipments' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Shipments' })).toBeVisible();
   });
 });

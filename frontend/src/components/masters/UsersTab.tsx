@@ -12,7 +12,8 @@ import { EmptyState, Skeleton } from '@/components/ui/Card';
 import { Drawer } from '@/components/ui/Drawer';
 import { fromRupeeInput } from '@/components/ui/Choice';
 import { useToast } from '@/components/ui/Toast';
-import { DataTable, td } from '@/components/masters/Table';
+import { DataTable, nowrap, td, useTableView } from '@/components/masters/Table';
+import { MasterToolbar, NoMatch } from '@/components/masters/MasterToolbar';
 import { UserStatusChip } from '@/components/masters/UserStatusChip';
 import { UserInviteReady } from '@/components/masters/UserInviteReady';
 import { UserFormFields } from '@/components/masters/UserFormFields';
@@ -31,6 +32,11 @@ export function UsersTab({ canManage, addSignal }: { canManage: boolean; addSign
   const [invite, setInvite] = useState<{ name: string; url: string } | null>(null);
 
   const myLimit = list.data?.users.find((u) => u.id === me?.id)?.approvalLimit ?? null;
+
+  const view = useTableView(list.data?.users ?? [], {
+    search: (u) => [u.name, roleLabel(u.role), u.phone, u.email].filter(Boolean).join(' '),
+    sorts: { name: (u) => u.name, role: (u) => roleLabel(u.role), limit: (u) => u.approvalLimit },
+  });
 
   const open = (u: TeamUser | 'new') => {
     const f = u === 'new' ? EMPTY_USER_FORM : userToForm(u);
@@ -137,27 +143,40 @@ export function UsersTab({ canManage, addSignal }: { canManage: boolean; addSign
 
   return (
     <>
+      <MasterToolbar noun="users" view={view} total={rows.length} />
       <DataTable
         label="Users and roles"
-        headers={['Name', 'Role', 'Mobile and email', 'Approves up to', 'Language', 'Status', '']}
+        cards="compact"
+        sort={view.sort}
+        dir={view.dir}
+        onSort={view.onSort}
+        headers={[
+          { label: 'Name', sort: 'name' },
+          { label: 'Role', sort: 'role' },
+          'Mobile and email',
+          { label: 'Approves up to', sort: 'limit' },
+          'Language',
+          'Status',
+          { label: 'Actions', srOnly: true },
+        ]}
       >
-        {rows.map((u) => (
+        {view.rows.map((u) => (
           <tr key={u.id} className={u.isActive ? '' : 'text-ink-muted'}>
-            <td className={`${td} font-semibold`}>
+            <td data-slot="title" className={`${td} font-semibold`}>
               {u.name}
               {u.id === me?.id && <span className="ml-1.5 text-xs font-normal text-ink-muted">(you)</span>}
             </td>
-            <td className={td}>{roleLabel(u.role)}</td>
-            <td className={td}>
+            <td data-slot="fact" data-label="Role" className={td}>{roleLabel(u.role)}</td>
+            <td data-slot="fact" data-label="Mobile and email" className={td}>
               <div>{prettyPhone(u.phone)}</div>
               <div className="text-xs text-ink-muted">{u.email ?? 'No web login'}</div>
             </td>
-            <td className={`${td} tabular`}>{u.approvalLimit ? rupees(u.approvalLimit) : 'Cannot approve'}</td>
-            <td className={td}>{LANGUAGE_LABELS[u.language] ?? u.language}</td>
-            <td className={td}>
+            <td data-slot="fact" data-label="Approves up to" className={`${td} tabular`}>{u.approvalLimit ? rupees(u.approvalLimit) : 'Cannot approve'}</td>
+            <td data-slot="fact" data-label="Language" className={td}>{LANGUAGE_LABELS[u.language] ?? u.language}</td>
+            <td data-slot="status" data-label="Status" className={td}>
               <UserStatusChip u={u} />
             </td>
-            <td className={`${td} text-right`}>
+            <td data-slot="actions" className={`${td} text-right`}>
               {canManage && (
                 <Button size="sm" variant="ghost" onClick={() => open(u)} aria-label={`Edit ${u.name}`}>
                   Edit
@@ -167,6 +186,7 @@ export function UsersTab({ canManage, addSignal }: { canManage: boolean; addSign
           </tr>
         ))}
       </DataTable>
+      {view.rows.length === 0 && <NoMatch noun="users" q={view.q} />}
 
       <Drawer
         open={editing !== null}

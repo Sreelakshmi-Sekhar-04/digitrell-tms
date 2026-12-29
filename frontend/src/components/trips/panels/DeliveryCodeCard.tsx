@@ -23,8 +23,8 @@ export function DeliveryCodeCard({ trip, onChanged }: TripPanelProps) {
   const who = d.recipient === 'CONSIGNOR' ? 'consignor' : 'consignee';
   if (d.confirmedAt)
     return (
-      <Card className="p-5">
-        <h2 className="text-base font-semibold">Receipt confirmed at the {who}</h2>
+      <Card className="p-4">
+        <h2 className="text-lg font-semibold">Receipt confirmed at the {who}</h2>
         <p className="mt-1 text-sm text-ink-muted">
           {d.confirmedBy === 'SHIPPER'
             ? `Confirmed by your team without the code: ${d.note}`
@@ -51,7 +51,7 @@ export function DeliveryCodeCard({ trip, onChanged }: TripPanelProps) {
       ),
     );
   return (
-    <Card className="border-[#E9C9A0] p-5">
+    <Card className="border-tone-action-line p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Truck at the {who} · delivery code</h2>
@@ -70,8 +70,8 @@ export function DeliveryCodeCard({ trip, onChanged }: TripPanelProps) {
         )}
       </div>
       {d.devSms && (
-        <div className="mt-3 rounded-xl border border-dashed border-line-strong bg-[#F7F8FA] p-3 text-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+        <div className="mt-3 rounded-card border border-dashed border-line-strong bg-subtle p-3 text-sm">
+          <p className="text-xs font-semibold text-ink-muted">
             Development only: no SMS gateway, this is the SMS the {who} would get
           </p>
           <p className="mt-1 break-all" data-testid="dev-sms">
@@ -90,7 +90,7 @@ export function DeliveryCodeCard({ trip, onChanged }: TripPanelProps) {
         )}
       </div>
       {confirming && (
-        <div className="mt-4 flex flex-col gap-3 rounded-xl border border-line-faint p-4">
+        <div className="mt-4 flex flex-col gap-3 rounded-card border border-line-faint p-4">
           <TextField
             label="How do you know the goods arrived?"
             required

@@ -57,7 +57,7 @@ function AdminLoginForm() {
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4" aria-describedby={formError ? 'admin-form-error' : undefined}>
       {formError && (
-        <p id="admin-form-error" role="alert" className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]">
+        <p id="admin-form-error" role="alert" className="rounded-card border border-tone-danger-line bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-tone-danger-ink">
           {formError}
         </p>
       )}
@@ -95,16 +95,16 @@ export default function AdminLoginPage() {
     <main className="flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-[420px]">
         <div className="mb-6 flex items-center gap-3">
-          <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-btn bg-ink font-display text-lg font-bold text-white">
+          <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-btn bg-ink text-lg font-bold text-white">
             D
           </span>
           <div>
-            <div className="font-display text-lg font-bold leading-tight">DigitRell admin</div>
+            <div className="text-lg font-bold leading-tight">DigitRell admin</div>
             <div className="text-xs text-ink-muted">Staff console</div>
           </div>
         </div>
-        <section className="rounded-card border border-line bg-white p-6 sm:p-7">
-          <h1 className="text-[22px] font-bold">Staff sign-in</h1>
+        <section className="rounded-card border border-line bg-surface p-6 sm:p-7">
+          <h1 className="text-xl font-semibold">Staff sign-in</h1>
           <p className="mb-5 mt-1 text-sm text-ink-muted">Onboard, manage and support DigitRell customers.</p>
           <Suspense fallback={null}>
             <AdminLoginForm />

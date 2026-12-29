@@ -1,5 +1,6 @@
 'use client';
 
+import { Banner } from '@/components/ui/Banner';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
 import { formErrors, useApi } from '@/hooks/useApi';
@@ -9,11 +10,13 @@ import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { EmptyState, Skeleton } from '@/components/ui/Card';
 import { Drawer } from '@/components/ui/Drawer';
+import { Dialog } from '@/components/ui/Dialog';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { ChoiceChips } from '@/components/ui/Choice';
 import { useToast } from '@/components/ui/Toast';
 import { LocationField } from '@/components/carrier/road/LocationField';
-import { DataTable, td } from '@/components/masters/Table';
+import { DataTable, nowrap, td, useTableView } from '@/components/masters/Table';
+import { MasterToolbar, NoMatch } from '@/components/masters/MasterToolbar';
 import { prettyDate } from '@/utils/format.utils';
 import type { Address, CapacityCommitment, CapacityForm, Carrier, Lane } from '@/types/master.types';
 
@@ -113,6 +116,18 @@ export function CapacityTab({ canManage, addSignal }: { canManage: boolean; addS
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const view = useTableView(list.data?.commitments ?? [], {
+    search: (c) => [c.carrierName, `${c.origin} → ${c.destination}`, truckLabel(c.truckType), c.bodyType].filter(Boolean).join(' '),
+    sorts: {
+      carrier: (c) => c.carrierName,
+      lane: (c) => `${c.origin} ${c.destination}`,
+      committed: (c) => c.maxQty,
+      allocated: (c) => c.tracking.allocated,
+      remaining: (c) => c.tracking.remaining,
+    },
+  });
+  const [deleting, setDeleting] = useState(false);
+
   const open = (c: CapacityCommitment | 'new') => {
     const f = c === 'new' ? { ...EMPTY_CAPACITY_FORM, carrierId: carrierFilter } : toForm(c);
     setForm(f);
@@ -173,19 +188,15 @@ export function CapacityTab({ canManage, addSignal }: { canManage: boolean; addS
 
   const remove = async () => {
     if (editing === 'new' || !editing) return;
-    if (
-      !window.confirm(
-        `Delete ${editing.carrierName}'s commitment for ${editing.origin} → ${editing.destination}? Past shipments are not affected.`,
-      )
-    )
-      return;
     setBusy(true);
     try {
       await api(`/capacity-commitments/${editing.id}`, { method: 'DELETE' });
       toast({ tone: 'success', title: 'Capacity commitment deleted.' });
+      setDeleting(false);
       setEditing(null);
       list.reload();
     } catch (err) {
+      setDeleting(false);
       setFormError(formErrors(err).message);
     } finally {
       setBusy(false);
@@ -285,41 +296,56 @@ export function CapacityTab({ canManage, addSignal }: { canManage: boolean; addS
           offered as usual.
         </EmptyState>
       ) : (
+        <>
+        <MasterToolbar noun="commitments" view={view} total={rows.length} />
         <DataTable
           label="Capacity commitments"
-          headers={['Carrier', 'Lane', 'Vehicle', 'Period', 'Committed', 'Allocated', 'Remaining', '']}
+          cards="compact"
+          sort={view.sort}
+          dir={view.dir}
+          onSort={view.onSort}
+          headers={[
+            { label: 'Carrier', sort: 'carrier' },
+            { label: 'Lane', sort: 'lane' },
+            'Vehicle',
+            'Period',
+            { label: 'Committed', sort: 'committed' },
+            { label: 'Allocated', sort: 'allocated' },
+            { label: 'Remaining', sort: 'remaining' },
+            { label: 'Actions', srOnly: true },
+          ]}
         >
-          {rows.map((c) => (
+          {view.rows.map((c) => (
             <tr key={c.id} className={c.status === 'CURRENT' ? '' : 'text-ink-muted'}>
-              <td className={`${td} font-semibold`}>{c.carrierName}</td>
-              <td className={td}>
+              <td data-slot="title" className={`${td} font-semibold`}>{c.carrierName}</td>
+              <td data-slot="main" data-label="Lane" className={td}>
                 {c.origin} → {c.destination}
               </td>
-              <td className={td}>
+              <td data-slot="fact" data-label="Vehicle" className={td}>
                 {truckLabel(c.truckType)}
                 {c.bodyType && <span className="block text-xs text-ink-muted">{c.bodyType}</span>}
               </td>
-              <td className={td}>
+              <td data-slot="fact" data-label="Period" className={td}>
                 {CAPACITY_PERIOD_LABELS[c.period]}
                 <span className="block text-xs text-ink-muted">{periodText(c)}</span>
               </td>
-              <td className={td}>
+              <td data-slot="fact" data-label="Committed" className={td}>
                 {c.minQty === c.maxQty ? c.maxQty : `${c.minQty}–${c.maxQty}`} {unitWord(c.unit, c.maxQty)}
                 <span className="block text-xs text-ink-muted">
                   {prettyDate(c.validFrom)} – {prettyDate(c.validTo)}
                 </span>
               </td>
-              <td className={td}>
+              <td data-slot="fact" data-label="Allocated" className={td}>
                 {c.tracking.allocated}
                 {c.status === 'CURRENT' && c.tracking.allocated < c.minQty && (
                   <span className="block text-xs text-ink-muted">Below the minimum of {c.minQty}</span>
                 )}
               </td>
-              <td className={td}>
+              <td data-slot="fact" data-label="Remaining" className={td}>
                 <span className="mr-2">{c.tracking.remaining}</span>
                 <RemainingChip c={c} />
               </td>
-              <td className={`${td} text-right`}>
+              <td data-slot="actions" className={`${td} text-right`}>
                 {canManage && (
                   <Button
                     size="sm"
@@ -334,6 +360,8 @@ export function CapacityTab({ canManage, addSignal }: { canManage: boolean; addS
             </tr>
           ))}
         </DataTable>
+        {view.rows.length === 0 && <NoMatch noun="commitments" q={view.q} />}
+        </>
       )}
 
       <Drawer
@@ -375,7 +403,7 @@ export function CapacityTab({ canManage, addSignal }: { canManage: boolean; addS
               {editing === 'new' ? 'Save commitment' : 'Save changes'}
             </Button>
             {editing !== 'new' && (
-              <Button variant="ghost" onClick={remove} disabled={busy}>
+              <Button variant="ghost" onClick={() => setDeleting(true)} disabled={busy}>
                 Delete
               </Button>
             )}
@@ -383,12 +411,7 @@ export function CapacityTab({ canManage, addSignal }: { canManage: boolean; addS
         }
       >
         {formError && (
-          <p
-            role="alert"
-            className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]"
-          >
-            {formError}
-          </p>
+          <Banner tone="danger">{formError}</Banner>
         )}
         <SelectField
           label="Carrier"
@@ -522,6 +545,28 @@ export function CapacityTab({ canManage, addSignal }: { canManage: boolean; addS
           error={errors.allowExtra}
         />
       </Drawer>
+      <Dialog
+        open={deleting && editing !== null && editing !== 'new'}
+        title="Delete this commitment?"
+        onClose={() => setDeleting(false)}
+        actions={
+          <>
+            <Button variant="secondary" data-autofocus onClick={() => setDeleting(false)}>
+              Keep it
+            </Button>
+            <Button variant="danger" loading={busy} onClick={remove}>
+              Delete commitment
+            </Button>
+          </>
+        }
+      >
+        {editing !== null && editing !== 'new' && (
+          <p className="text-sm">
+            {editing.carrierName}&apos;s commitment for {editing.origin} → {editing.destination}. Past shipments are not
+            affected.
+          </p>
+        )}
+      </Dialog>
     </>
   );
 }

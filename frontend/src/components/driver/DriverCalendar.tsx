@@ -17,11 +17,11 @@ import type { DriverCalendar as Cal } from '@/types/driver.types';
  * then a lighter dashed "still on trip" for the days after.
  */
 const CELL = {
-  FREE: 'bg-white text-ink',
-  BUSY: 'bg-tone-danger-bg text-[#7A1616] font-semibold',
-  OPEN: 'bg-white text-[#7A1616] border border-dashed border-[#E9B8B8]',
-  LEAVE: 'bg-[repeating-linear-gradient(135deg,#EEF0F0,#EEF0F0_5px,#DDE2E2_5px,#DDE2E2_10px)] text-[#46524F] font-semibold',
-  REQUESTED: 'bg-white text-[#46524F] border border-dashed border-[#8A9693]',
+  FREE: 'bg-surface text-ink',
+  BUSY: 'bg-tone-danger-bg text-tone-danger-ink font-semibold',
+  OPEN: 'bg-surface text-tone-danger-ink border border-dashed border-tone-danger-line',
+  LEAVE: 'bg-[repeating-linear-gradient(135deg,theme(colors.hover),theme(colors.hover)_5px,theme(colors.line.DEFAULT)_5px,theme(colors.line.DEFAULT)_10px)] text-ink-soft font-semibold',
+  REQUESTED: 'bg-surface text-ink-soft border border-dashed border-line-strong',
 } as const;
 type St = keyof typeof CELL;
 const NAME: Record<St, string> = { FREE: 'Free', BUSY: 'On trip', OPEN: 'Still on trip', LEAVE: 'On leave', REQUESTED: 'Leave requested' };
@@ -80,7 +80,7 @@ export function DriverCalendar({ onAskLeave }: { onAskLeave?: (date: string) => 
 
   return (
     <Card className="p-3" data-testid="driver-calendar">
-      <h2 className="font-display text-lg font-bold">My schedule</h2>
+      <h2 className="text-lg font-bold">My schedule</h2>
       {cal && (
         <p className="mt-1 text-sm text-ink-soft" data-testid="cal-summary">
           <b>{count.BUSY}</b> {count.BUSY === 1 ? 'day' : 'days'} on trips · <b>{count.LEAVE}</b> on leave · <b>{count.FREE}</b> free
@@ -95,7 +95,7 @@ export function DriverCalendar({ onAskLeave }: { onAskLeave?: (date: string) => 
           ›
         </Button>
       </div>
-      <ul aria-label="Colour key" className="mt-2 flex items-center justify-between gap-1 text-[11px] text-ink-muted" data-testid="cal-legend">
+      <ul aria-label="Colour key" className="mt-2 flex items-center justify-between gap-1 text-2xs text-ink-muted" data-testid="cal-legend">
         {LEGEND.map(({ k, label }) => (
           <li key={k} className="flex items-center gap-1 whitespace-nowrap">
             <span aria-hidden className={`inline-block h-3.5 w-3.5 rounded-[4px] ${CELL[k]}`} />
@@ -110,7 +110,7 @@ export function DriverCalendar({ onAskLeave }: { onAskLeave?: (date: string) => 
         </div>
       ) : (
         <div className="mt-3" aria-busy={loading && !cal}>
-          <div className="grid grid-cols-7 text-center text-[11px] font-semibold text-ink-muted" aria-hidden>
+          <div className="grid grid-cols-7 text-center text-2xs font-semibold text-ink-muted" aria-hidden>
             {WEEK.map((w, i) => <div key={i}>{w}</div>)}
           </div>
           <div className="mt-1 grid grid-cols-7 gap-y-1" role="grid" aria-label={`Calendar for ${title}`}>
@@ -146,7 +146,7 @@ export function DriverCalendar({ onAskLeave }: { onAskLeave?: (date: string) => 
                     {TAG[c.st] ? (
                       <span className="text-[9px] font-bold uppercase leading-none tracking-wide">{TAG[c.st]}</span>
                     ) : c.trips.length ? (
-                      <span aria-hidden className={`mt-0.5 h-1 w-1 rounded-full ${c.st === 'BUSY' ? 'bg-[#B42318]' : 'bg-[#E9B8B8]'}`} />
+                      <span aria-hidden className={`mt-0.5 h-1 w-1 rounded-full ${c.st === 'BUSY' ? 'bg-tone-danger' : 'bg-tone-danger-line'}`} />
                     ) : null}
                   </span>
                 </button>
@@ -166,7 +166,7 @@ export function DriverCalendar({ onAskLeave }: { onAskLeave?: (date: string) => 
             <Chip tone={sel.st === 'BUSY' ? 'danger' : sel.st === 'LEAVE' ? 'success' : 'neutral'}>{NAME[sel.st]}</Chip>
           </div>
           {sel.trips.map((t) => (
-            <div key={t.id} className="mt-2 flex items-center justify-between gap-2 rounded-md border border-line bg-white p-2 pl-3">
+            <div key={t.id} className="mt-2 flex items-center justify-between gap-2 rounded-md border border-line bg-surface p-2 pl-3">
               <div className="min-w-0 text-sm">
                 <p className="font-bold">{t.number}</p>
                 <p className="break-words text-ink-soft">{t.route}{t.delivered ? ' · delivered' : ''}</p>
@@ -183,7 +183,7 @@ export function DriverCalendar({ onAskLeave }: { onAskLeave?: (date: string) => 
             </div>
           ))}
           {sel.leaves.map((l) => (
-            <div key={l.id} data-testid="cal-leave" className="mt-2 rounded-md border border-line bg-white p-2 pl-3 text-sm">
+            <div key={l.id} data-testid="cal-leave" className="mt-2 rounded-md border border-line bg-surface p-2 pl-3 text-sm">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold">{range(l.from, l.to)}</span>
                 <Chip tone={LEAVE_STATUS_UI[l.status].tone}>{LEAVE_STATUS_UI[l.status].label}</Chip>

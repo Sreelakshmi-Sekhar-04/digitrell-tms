@@ -1,4 +1,5 @@
 import { USERS, asUser, expect, loginUi, test, uniq } from './helpers';
+import { combo, comboOption, pickCombo } from './combo.helpers';
 import { awardedTrip, refs, shipperHead } from './trips.helpers';
 import type { APIRequestContext } from '@playwright/test';
 
@@ -33,10 +34,10 @@ test.describe('Carrier execution screens', () => {
 
     await expect(page.getByRole('button', { name: 'Assign truck and driver' })).toBeEnabled(); // the suggested truck and driver are already chosen
     // A ready truck and a free driver are pre-selected (no label); the user can pick others.
-    await expect(page.getByLabel(/^Truck/)).not.toHaveValue('');
-    await expect(page.getByLabel(/^Driver( \*)?$/)).not.toHaveValue('');
-    await page.getByLabel(/^Truck/).selectOption(truck.id);
-    await page.getByLabel(/^Driver( \*)?$/).selectOption(driver.id);
+    await expect(combo(page, 'Truck')).not.toHaveValue('');
+    await expect(combo(page, 'Driver')).not.toHaveValue('');
+    await pickCombo(page, 'Truck', truck.id);
+    await pickCombo(page, 'Driver', driver.id);
     await page.getByRole('button', { name: 'Assign truck and driver' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Truck and driver assigned.' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Truck assigned/ })).toBeVisible();
@@ -82,13 +83,15 @@ test.describe('Carrier execution screens', () => {
 
     await loginUi(page, USERS.carrierTraffic, `/carrier/shipments/${trip.id}`);
     await expect(page.getByRole('heading', { name: 'You won this shipment · ₹38,500' })).toBeVisible({ timeout: 60_000 });
-    const truckSelect = page.getByLabel(/^Truck/);
-    const driverSelect = page.getByLabel(/^Driver( \*)?$/);
-    await expect(truckSelect.locator(`option[value="${ok.truck.id}"]`)).toHaveCount(1);
-    await expect(driverSelect.locator(`option[value="${ok.driver.id}"]`)).toHaveCount(1);
-    await expect(truckSelect.locator(`option[value="${expired.id}"]`)).toHaveCount(0);
-    await truckSelect.selectOption(ok.truck.id);
-    await expect(driverSelect.locator(`option[value="${lowLicence.id}"]`)).toHaveCount(0); // licence class too low for a 32ft SXL truck
+    await combo(page, 'Driver').click();
+    await expect(comboOption(page, 'Driver', ok.driver.id)).toHaveCount(1);
+    await combo(page, 'Truck').click();
+    await expect(comboOption(page, 'Truck', ok.truck.id)).toHaveCount(1);
+    await expect(comboOption(page, 'Truck', expired.id)).toHaveCount(0);
+    await comboOption(page, 'Truck', ok.truck.id).click();
+    await combo(page, 'Driver').click();
+    await expect(comboOption(page, 'Driver', ok.driver.id)).toHaveCount(1);
+    await expect(comboOption(page, 'Driver', lowLicence.id)).toHaveCount(0); // licence class too low for a 32ft SXL truck
   });
 
   test('change the truck or driver before the LR is issued', async ({ page, request }) => {
@@ -101,8 +104,8 @@ test.describe('Carrier execution screens', () => {
     await loginUi(page, USERS.carrier, `/carrier/shipments/${trip.id}`);
     await expect(page.getByRole('heading', { name: /^Truck assigned/ })).toBeVisible({ timeout: 60_000 });
     await page.getByRole('button', { name: 'Change truck or driver' }).click();
-    await page.getByLabel(/^Truck/).selectOption(b.truck.id);
-    await page.getByLabel(/^Driver( \*)?$/).selectOption(b.driver.id);
+    await pickCombo(page, 'Truck', b.truck.id);
+    await pickCombo(page, 'Driver', b.driver.id);
     await page.getByRole('button', { name: 'Change truck and driver' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Truck and driver changed.' })).toBeVisible();
     await expect(page.getByText(b.driver.name).first()).toBeVisible();
@@ -128,7 +131,7 @@ test.describe('Carrier execution screens', () => {
     });
     await loginUi(page, USERS.carrierTraffic, `/carrier/shipments/${trip.id}`);
     await expect(page.getByRole('heading', { name: 'You won this shipment · ₹38,500' })).toBeVisible({ timeout: 60_000 });
-    await page.getByLabel(/^Truck/).selectOption(truck.id);
+    await pickCombo(page, 'Truck', truck.id);
     await expect(page.getByText('No available driver can drive this truck.')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Manage all drivers' })).toHaveAttribute('href', '/carrier/fleet?tab=drivers');
     await expect(page.getByRole('link', { name: 'Manage all trucks' })).toHaveAttribute('href', '/carrier/fleet?tab=trucks');
@@ -147,8 +150,8 @@ test.describe('Carrier execution screens', () => {
     await drawer.getByRole('button', { name: 'Done' }).click();
 
     await expect(page.getByTestId('assign-notice')).toContainText(`${name} added and selected.`);
-    await expect(page.getByLabel(/^Driver( \*)?$/).locator('option:checked')).toContainText(name);
-    await expect(page.getByLabel(/^Truck/)).toHaveValue(truck.id); // the other field is kept
+    await expect(combo(page, 'Driver')).toHaveValue(new RegExp(name));
+    await expect(combo(page, 'Truck')).toHaveAttribute('data-value', truck.id); // the other field is kept
     await page.getByRole('button', { name: 'Assign truck and driver' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Truck and driver assigned.' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Truck assigned/ })).toBeVisible();

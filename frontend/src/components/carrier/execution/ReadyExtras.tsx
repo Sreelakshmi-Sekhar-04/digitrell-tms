@@ -1,5 +1,6 @@
 'use client';
 
+import { Banner } from '@/components/ui/Banner';
 import { useState } from 'react';
 import { useAuth } from '@/lib/auth';
 import { useLrCall } from '@/hooks/useLrCall';
@@ -7,7 +8,6 @@ import { rupees } from '@/utils/format.utils';
 import { dateTimeIST } from '@/utils/date.utils';
 import { hasRole } from '@/utils/carrier.utils';
 import { openCarrierLr } from '@/utils/document.utils';
-import { ERR_BOX } from '@/constants/carrier.constants';
 import type { EwbList, LoadDetail } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -53,10 +53,10 @@ export function ReadyExtras({ load, ewb, onDone }: { load: LoadDetail; ewb: EwbL
     }
   };
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold">LR {x.lr.number}</h2>
+          <h2 className="text-base font-semibold">LR {x.lr.number}</h2>
           <p className="text-sm text-ink-muted">
             Issued {dateTimeIST(x.lr.issuedAt)} · e-way bill {x.lr.ewayBills?.length ? x.lr.ewayBills.map((e) => e.number).join(', ') : 'to follow'} · freight{' '}
             {x.awardedAmount != null ? rupees(x.awardedAmount) : '—'}
@@ -81,14 +81,14 @@ export function ReadyExtras({ load, ewb, onDone }: { load: LoadDetail; ewb: EwbL
         </div>
       </div>
       {open && (
-        <div className="mt-3 rounded-xl border border-line-faint p-4">
+        <div className="mt-3 rounded-card border border-line-faint p-4">
           {error === 'NO_LR_SERIES' ? (
             <NoSeries />
           ) : (
             error && (
-              <p role="alert" className={ERR_BOX}>
-                {error}
-              </p>
+              <Banner tone="danger" className="mb-3">
+{error}
+</Banner>
             )
           )}
           <div className="grid grid-cols-1 gap-3">

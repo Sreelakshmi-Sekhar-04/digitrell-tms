@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
 import { NAV, USERS, asUser, expect, loginUi, test, uniq, LOC } from './helpers';
+import { giveFleet } from './fleet.helpers';
 import { carrierAccepts, reportAt } from './trips.helpers';
+import { pickPlace } from './booking.form.helpers';
 
 /** A field by its visible label, ignoring the "*" / "(optional)" suffix. */
 const field = (scope: Page | ReturnType<Page['getByRole']>, label: string) =>
@@ -127,13 +129,17 @@ test('master data to booking: carrier → rate card → lane → booking asks th
   await page.getByRole('tab', { name: 'Carriers' }).click();
   await expect(page.getByRole('row', { name: new RegExp(carrierName) })).toContainText('2 rates');
 
+  // Booking asks only carriers with a free truck and driver that day.
+  const carriers = (await (await anita.get('/carriers')).json()).carriers as { id: string; name: string }[];
+  giveFleet(['Kaveri Roadlines', carrierName].map((n) => carriers.find((c) => c.name === n)!.id), ['19ft']);
+
   // 4. Book a shipment (from Trips): no price to type; the rate card decides who is offered the load.
   await mainNav(page).getByRole('link', { name: /^Shipments/ }).click();
   await page.getByRole('link', { name: '+ Book a shipment' }).first().click();
   await page.getByRole('button', { name: 'Clear' }).click();
   await page.getByRole('radio', { name: /^Broadcast/ }).check();
-  await field(page, 'Pickup').selectOption({ label: `${pickup.name}, Madurai` });
-  await field(page, 'Delivery').selectOption({ label: `${drop.name}, ${dropCity}` });
+  await pickPlace(page, 'Pickup', `${pickup.name}, Madurai`);
+  await pickPlace(page, 'Delivery', `${drop.name}, ${dropCity}`);
   await page.locator('[data-testid="truck-suggestion"][data-truck="32ft MXL"]').click();
   await field(page, 'Total weight (declared)').fill('6');
   await field(page, 'Reporting time').fill(reportAt());
@@ -145,12 +151,12 @@ test('master data to booking: carrier → rate card → lane → booking asks th
   await expect(page.getByText('This request will be sent to 1 carrier')).toBeVisible();
   await page.getByRole('button', { name: 'Review and confirm' }).click();
   await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
-  await expect(page.getByText('1 carriers')).toBeVisible();
+  await expect(page.getByText('1 carrier', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Confirm and request quotes' }).click();
   await expect(page).toHaveURL(new RegExp('/shipments/(?!new)[a-z0-9]+$'), { timeout: 60_000 });
   const tripId = page.url().split('/').pop()!;
 
-  // 5. The booking belongs to the lane and only Kaveri (active, on the lane) was asked; the invited carrier was not.
+  // 5. The booking belongs to the lane and only Kaveri (with a free truck, on the lane) was asked.
   const { trip } = await (await anita.get(`/trips/${tripId}`)).json();
   expect(trip).toMatchObject({ origin: 'Madurai', destination: dropCity, truckType: '32ft MXL', status: 'QUOTES_REQUESTED', sourcingMode: 'BROADCAST' });
   expect(trip.quotes.map((q: { carrier: string; status: string; amount: number | null }) => [q.carrier, q.status, q.amount])).toEqual([['Kaveri Roadlines', 'REQUESTED', null]]);
@@ -162,5 +168,6 @@ test('master data to booking: carrier → rate card → lane → booking asks th
   expect((await vijay.post(`/carrier/loads/${tripId}/quote`, { amount: 19200 })).status()).toBe(200);
   await page.reload();
   await expect(page.getByText('1 quote received')).toBeVisible();
-  expect((await (await anita.get(`/trips/${tripId}`)).json()).trip.quotes[0]).toMatchObject({ status: 'QUOTED', amount: 19200 });
+  const quotes = (await (await anita.get(`/trips/${tripId}`)).json()).trip.quotes as { carrier: string }[];
+  expect(quotes.find((q) => q.carrier === 'Kaveri Roadlines')).toMatchObject({ status: 'QUOTED', amount: 19200 });
 });

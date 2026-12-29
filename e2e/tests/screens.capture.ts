@@ -49,7 +49,7 @@ test('capture key screens', async ({ page, request }) => {
   await expect(page.getByTestId('filled-note')).toBeVisible(); // a repeat fills the values; the method is still to be chosen
   await page.getByRole('radio', { name: /^Contract/ }).check();
   await expect(page.locator('[data-testid="truck-suggestion"][data-truck="32ft MXL"]').getByRole('radio')).toBeChecked(); // the repeat's truck is still suggested
-  await page.getByTestId('finalize-carrier').filter({ hasText: 'Deccan Freight Carriers' }).getByRole('checkbox').check();
+  await page.getByTestId('finalize-carrier').filter({ hasText: 'Deccan Freight Carriers' }).getByRole('radio').check();
   await field(page, 'Qty').fill('10'); // a repeat keeps names and weight; quantity, unit and reporting time are asked again
   await page.getByLabel(/^Unit/).first().selectOption('Cartons');
   await field(page, 'Reporting time').fill(reportAt());

@@ -1,11 +1,11 @@
 'use client';
 
+import { Banner } from '@/components/ui/Banner';
 import Link from 'next/link';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
 import { ewbErrorText, useEwbCall } from '@/hooks/useEwbCall';
 import { rupees } from '@/utils/format.utils';
-import { ERR_BOX } from '@/constants/carrier.constants';
 import { EWB_DOC_TYPES, EWB_UQC } from '@/constants/eway.constants';
 import type { EwbInvoice, EwbMissing, EwbParty, EwbPreview } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
@@ -19,7 +19,7 @@ const label = (list: readonly (readonly [string, string])[], code: string) => li
 
 function Party({ title, p }: { title: string; p: EwbParty }) {
   return (
-    <div className="min-w-0 rounded-xl border border-line-faint p-3 text-sm">
+    <div className="min-w-0 rounded-card border border-line-faint p-3 text-sm">
       <h4 className="text-xs font-bold uppercase tracking-wide text-ink-muted">{title}</h4>
       <p className="mt-1 break-words font-semibold">{p.name || '—'}</p>
       <p className="break-words text-ink-muted">{[p.addr1, p.place].filter(Boolean).join(', ') || '—'}</p>
@@ -146,7 +146,7 @@ export function EwayGenerateDrawer({
       role="tab"
       aria-selected={mode === m}
       onClick={() => setMode(m)}
-      className={`min-h-[44px] rounded-lg px-3 text-sm font-semibold ${mode === m ? 'bg-brand-tint text-brand-dark' : 'text-ink-muted hover:bg-[#F1F5F4]'}`}
+      className={`min-h-[44px] rounded-btn px-3 text-sm font-semibold ${mode === m ? 'bg-brand-tint text-brand-dark' : 'text-ink-muted hover:bg-hover'}`}
     >
       {text}
     </button>
@@ -180,9 +180,9 @@ export function EwayGenerateDrawer({
           </div>
         )}
         {err && (
-          <p role="alert" className={ERR_BOX}>
-            {ewbErrorText(err)}
-          </p>
+          <Banner tone="danger" className="mb-3">
+{ewbErrorText(err)}
+</Banner>
         )}
 
         {mode === 'fetch' && (
@@ -240,21 +240,21 @@ export function EwayGenerateDrawer({
         {mode === 'generate' && (
           <>
             {preview?.mock && (
-              <p role="status" className="rounded-xl bg-tone-action-bg px-3 py-2 text-sm font-semibold text-[#6B2E08]">
+              <p role="status" className="rounded-card bg-tone-action-bg px-3 py-2 text-sm font-semibold text-tone-action-ink">
                 Demo mode: this e-way bill is simulated and is not valid. Do not use it to move goods.
               </p>
             )}
             {loading && !preview && <p className="text-sm text-ink-muted">Loading the details…</p>}
             {loadError && (
-              <p role="alert" className={ERR_BOX}>
-                {loadError}
-              </p>
+              <Banner tone="danger" className="mb-3">
+{loadError}
+</Banner>
             )}
             {p && (
               <>
                 {missing.length > 0 && (
-                  <section aria-label="Missing details" className="rounded-xl border border-[#E9C28A] bg-tone-action-bg p-4">
-                    <h3 className="text-sm font-bold text-[#6B2E08]">Fill these in before generating</h3>
+                  <section aria-label="Missing details" className="rounded-card border border-tone-action-line bg-tone-action-bg p-4">
+                    <h3 className="text-sm font-semibold text-tone-action-ink">Fill these in before generating</h3>
                     {shipperMissing.length > 0 && (
                       <MissingGroup title="The shipper must fill" items={shipperMissing}>
                         {asked ? (
@@ -276,7 +276,7 @@ export function EwayGenerateDrawer({
                               </Button>
                             </div>
                             {ask.error && (
-                              <p role="alert" className="text-sm font-semibold text-[#7A1616]">
+                              <p role="alert" className="text-sm font-semibold text-tone-danger-ink">
                                 {ask.error.message}
                               </p>
                             )}
@@ -319,10 +319,10 @@ export function EwayGenerateDrawer({
                   </section>
                 )}
                 {preview?.totalMismatch != null && (
-                  <p role="alert" className={ERR_BOX}>
-                    {ewbErrorText({ code: 'EWB_TOTAL_MISMATCH', message: '', fields: {} })} The items add up to{' '}
+                  <Banner tone="danger" className="mb-3">
+{ewbErrorText({ code: 'EWB_TOTAL_MISMATCH', message: '', fields: {} })} The items add up to{' '}
                     {rupees(preview.totalMismatch)}; the invoice says {rupees(p.totals.invoiceValue)}.
-                  </p>
+</Banner>
                 )}
 
                 <section aria-label="Document" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -336,10 +336,10 @@ export function EwayGenerateDrawer({
                 </div>
 
                 <section aria-label="Items">
-                  <h3 className="mb-2 text-sm font-bold">Items</h3>
+                  <h3 className="mb-2 text-sm font-semibold">Items</h3>
                   <ul className="flex flex-col gap-2">
                     {p.items.map((it, i) => (
-                      <li key={i} className="rounded-xl border border-line-faint p-3 text-sm">
+                      <li key={i} className="rounded-card border border-line-faint p-3 text-sm">
                         <p className="break-words font-semibold">{it.name}</p>
                         <p className="text-ink-muted">
                           HSN {it.hsn || 'missing'} · {it.quantity} {it.uqc ? label(EWB_UQC, it.uqc) : 'unit missing'} · taxable{' '}

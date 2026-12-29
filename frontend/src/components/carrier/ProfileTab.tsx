@@ -14,6 +14,8 @@ import { LocationField } from '@/components/carrier/road/LocationField';
 import { RadioCards } from '@/components/ui/Choice';
 import { useToast } from '@/components/ui/Toast';
 import { FormError } from '@/hooks/useDrawerForm';
+import { SaveBar, SettingsSection } from '@/components/carrier/SettingsSection';
+import { Banner } from '@/components/ui/Banner';
 import { LrSeriesCard } from '@/components/carrier/LrSeriesCard';
 
 /** Company profile, tax and bank (carrier spec C3). The owner edits; others view. */
@@ -75,16 +77,19 @@ export function ProfileTab({ canManage }: { canManage: boolean }) {
 
   return (
     <>
-      <form onSubmit={save} noValidate className="flex flex-col gap-5 p-4 sm:p-5">
-        {p.missing.length > 0 && (
-          <p role="status" className="rounded-xl bg-tone-action-bg px-4 py-3 text-sm text-[#6B2E08]">
-            <strong>Still needed:</strong> {p.missing.join(', ')}. Shippers need these to pay your invoices.
-          </p>
+      <form onSubmit={save} noValidate className="flex flex-col">
+        {(p.missing.length > 0 || formError) && (
+          <div className="flex flex-col gap-2 px-4 pt-4">
+            {p.missing.length > 0 && (
+              <Banner tone="action">
+                <strong>Still needed:</strong> {p.missing.join(', ')}. Shippers need these to pay your invoices.
+              </Banner>
+            )}
+            <FormError message={formError} />
+          </div>
         )}
-        <FormError message={formError} />
-        <fieldset disabled={!canManage} className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <section className="flex flex-col gap-3.5 rounded-xl border border-line p-4">
-            <h2 className="text-base font-bold">Company and tax</h2>
+        <fieldset disabled={!canManage} className="min-w-0">
+          <SettingsSection title="Company and tax" description="Printed on LRs and invoices, and used on e-way bills.">
             <TextField label="Company name" value={p.name} readOnly help="Ask support to change the registered name." />
             <LocationField
               label="Registered address"
@@ -128,7 +133,7 @@ export function ProfileTab({ canManage }: { canManage: boolean }) {
               onChange={(v) => set('gstOption', v)}
               error={errors.gstOption}
             />
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line-strong px-3.5 py-3 text-sm">
+            <label className="flex cursor-pointer items-start gap-3 rounded-card border border-line-strong px-3.5 py-3 text-sm">
               <input
                 type="checkbox"
                 checked={form.tdsDeclared}
@@ -137,7 +142,7 @@ export function ProfileTab({ canManage }: { canManage: boolean }) {
               />
               <span>
                 <strong>We own 10 or fewer goods carriages (TDS declaration, section 194C)</strong>
-                <span className="block text-[13px] text-ink-muted">
+                <span className="block text-sm text-ink-muted">
                   With this and your PAN, shippers don't deduct TDS.{' '}
                   {p.tdsDeclared && p.tdsDeclaredAt
                     ? `Declared on ${prettyDate(p.tdsDeclaredAt)}.`
@@ -150,11 +155,8 @@ export function ProfileTab({ canManage }: { canManage: boolean }) {
                 {errors.tdsDeclared}
               </p>
             )}
-          </section>
-
-          <div className="flex flex-col gap-5">
-            <section className="flex flex-col gap-3.5 rounded-xl border border-line p-4">
-              <h2 className="text-base font-bold">Bank account for payments</h2>
+          </SettingsSection>
+          <SettingsSection title="Bank account for payments" description="Shippers pay your invoices here.">
               <TextField
                 label="Account name"
                 optional
@@ -181,15 +183,16 @@ export function ProfileTab({ canManage }: { canManage: boolean }) {
                   placeholder="HDFC0001234"
                 />
               </div>
-            </section>
-          </div>
+          </SettingsSection>
         </fieldset>
-        {canManage ? (
-          <div className="flex gap-2.5">
-            <Button type="submit" loading={busy} disabled={!dirty}>
-              Save profile
-            </Button>
-            {dirty && (
+        {!canManage ? (
+          <p className="border-t border-line px-4 py-3 text-sm text-ink-muted">Only the owner can change the company profile.</p>
+        ) : (
+          dirty && (
+            <SaveBar>
+              <Button type="submit" loading={busy}>
+                Save profile
+              </Button>
               <Button
                 variant="ghost"
                 onClick={() => {
@@ -200,10 +203,9 @@ export function ProfileTab({ canManage }: { canManage: boolean }) {
               >
                 Undo changes
               </Button>
-            )}
-          </div>
-        ) : (
-          <p className="text-[13px] text-ink-muted">Only the owner can change the company profile.</p>
+              <span className="text-sm text-ink-muted">You have unsaved changes.</span>
+            </SaveBar>
+          )
         )}
       </form>
       <LrSeriesCard canManage={canManage} />

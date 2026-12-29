@@ -131,7 +131,7 @@ export function LocationField({ label, value, onChange, error, placeholder, trip
         role="listbox"
         aria-label="Place suggestions"
         hidden={!show}
-        className="absolute left-0 right-0 z-20 mt-1 max-h-56 overflow-y-auto rounded-btn border border-line-strong bg-white py-1 shadow-lg"
+        className="absolute left-0 right-0 z-20 mt-1 max-h-56 overflow-y-auto rounded-btn border border-line-strong bg-surface py-1 shadow-lg"
       >
         {show &&
           options.map((o, i) => (

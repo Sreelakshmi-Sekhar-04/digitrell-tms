@@ -7,7 +7,9 @@ import { useAuth } from '@/lib/auth';
 import { ApiError } from '@/lib/api';
 import { homeFor, inWorkspace, isPhoneLike, safeNext } from '@/utils/auth.utils';
 import { Button } from '@/components/ui/Button';
+import { AuthLayout } from '@/components/shell/AuthLayout';
 import { TextField } from '@/components/ui/Field';
+import { Banner } from '@/components/ui/Banner';
 import type { SessionUser } from '@/types/auth.types';
 
 function DriverLoginForm() {
@@ -56,11 +58,7 @@ function DriverLoginForm() {
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-      {formError && (
-        <p role="alert" className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]">
-          {formError}
-        </p>
-      )}
+      {formError && <Banner tone="danger">{formError}</Banner>}
       <TextField
         ref={phoneRef}
         label="Mobile number"
@@ -75,7 +73,7 @@ function DriverLoginForm() {
         }}
         error={errors.phone}
         placeholder="+91 98765 43210"
-        className="min-h-[48px] text-base"
+        className="min-h-[48px] text-[16px]"
       />
       <TextField
         ref={pwRef}
@@ -89,19 +87,19 @@ function DriverLoginForm() {
           if (errors.password) setErrors((x) => ({ ...x, password: undefined }));
         }}
         error={errors.password}
-        className="min-h-[48px] text-base"
+        className="min-h-[48px] text-[16px]"
         trailing={
           <button
             type="button"
             onClick={() => setShowPw((s) => !s)}
             aria-pressed={showPw}
-            className="min-h-[44px] rounded-lg px-3 text-[13px] font-semibold text-brand-dark hover:bg-brand-tint"
+            className="min-h-[44px] rounded-btn px-3 text-xs font-semibold text-brand-dark hover:bg-brand-tint"
           >
             {showPw ? 'Hide' : 'Show'}
           </button>
         }
       />
-      <Button type="submit" loading={busy} className="mt-1 min-h-[48px] w-full text-base">
+      <Button type="submit" loading={busy} className="mt-1 min-h-[48px] w-full !text-base">
         {busy ? 'Signing in…' : 'Sign in'}
       </Button>
       <p className="text-center text-xs text-ink-muted">Forgot your password? Ask your transport company for a new link.</p>
@@ -116,25 +114,12 @@ function DriverLoginForm() {
 
 export default function DriverLoginPage() {
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-10">
-      <div className="w-full max-w-[420px]">
-        <div className="mb-6 flex items-center gap-3">
-          <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-btn bg-brand font-display text-lg font-bold text-white">
-            D
-          </span>
-          <div>
-            <div className="font-display text-lg font-bold leading-tight">DigitRell TMS</div>
-            <div className="text-xs text-ink-muted">Driver app</div>
-          </div>
-        </div>
-        <section className="rounded-card border border-line bg-white p-6 sm:p-7">
-          <h1 className="text-[22px] font-bold">Driver sign-in</h1>
+    <AuthLayout tagline="Driver app">
+          <h1 className="text-xl font-[650]">Driver sign-in</h1>
           <p className="mb-5 mt-1 text-sm text-ink-muted">Sign in with your mobile number to see and update your trips.</p>
           <Suspense fallback={null}>
             <DriverLoginForm />
           </Suspense>
-        </section>
-      </div>
-    </main>
+    </AuthLayout>
   );
 }

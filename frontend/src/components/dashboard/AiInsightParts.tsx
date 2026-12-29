@@ -23,7 +23,7 @@ export const SHIPPER_TARGET_HREF: Record<string, string> = {
 };
 
 export const linkCls =
-  'inline-flex min-h-[32px] items-center whitespace-nowrap rounded-lg border border-line-strong bg-white px-2.5 text-[12px] font-semibold hover:bg-[#F1F5F4]';
+  'inline-flex min-h-[32px] items-center whitespace-nowrap rounded-btn border border-line-strong bg-surface px-2.5 text-xs font-semibold hover:bg-hover';
 
 export const updatedTime = (iso: string | null | undefined) =>
   iso
@@ -65,7 +65,7 @@ export const TARGET_LABEL: Record<string, string> = {
 };
 
 const textLinkCls =
-  'inline-flex min-h-[32px] items-center gap-1 whitespace-nowrap text-[13px] font-semibold text-brand-dark hover:underline';
+  'inline-flex min-h-[32px] items-center gap-1 whitespace-nowrap text-sm font-semibold text-brand-dark hover:underline';
 
 /** A link to the target's page (outline button or plain text), or nothing when the target has no page. */
 export function TargetLink({
@@ -106,7 +106,7 @@ const DOT: Record<AiInsight['severity'], string> = {
 /** One insight as a single line: severity dot, the headline, and its action. */
 export function InsightRow({ insight: i, targetHref }: { insight: AiInsight; targetHref: Record<string, string> }) {
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg px-2 py-1.5 hover:bg-brand-soft">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-btn px-2 py-1.5 hover:bg-brand-soft">
       <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[i.severity]}`} title={SEVERITY[i.severity].label}>
         <span className="sr-only">{SEVERITY[i.severity].label}: </span>
       </span>
@@ -125,7 +125,7 @@ export function AiBubble({ children }: { children: React.ReactNode }) {
       <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-tint">
         <Sparkle size={14} />
       </span>
-      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md border border-line bg-white px-4 py-3 shadow-sm">
+      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md border border-line bg-surface px-4 py-3 shadow-sm">
         {children}
       </div>
     </div>

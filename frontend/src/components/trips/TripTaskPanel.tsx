@@ -37,7 +37,7 @@ export function TripTaskPanel({ trip, onChanged }: TripPanelProps) {
   if ((trip.status === 'INVOICED' || trip.status === 'CLOSED') && trip.invoice)
     return <InvoicePanel trip={trip} onChanged={onChanged} />;
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <h2 className="text-lg font-semibold">
         <TripStatusChip status={trip.status} />
       </h2>

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { FilterSelect } from '@/components/ui/Toolbar';
 import { useEffect, useState } from 'react';
 import { download } from '@/lib/api';
 import { useApi } from '@/hooks/useApi';
@@ -30,7 +31,7 @@ interface Res {
   note: string | null;
 }
 
-const sel = 'min-h-[40px] rounded-btn border border-line-strong bg-white px-3 text-sm';
+const sel = 'min-h-[36px] touch:min-h-[44px] rounded-btn border border-line-strong bg-surface px-3 text-sm';
 
 export default function CarrierActivityPage() {
   const toast = useToast();
@@ -51,7 +52,7 @@ export default function CarrierActivityPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <nav aria-label="Breadcrumb" className="text-[13px]">
+      <nav aria-label="Breadcrumb" className="text-sm">
         <Link href="/carrier/reports" className="font-semibold text-brand-dark hover:underline">
           ← Reports
         </Link>
@@ -82,27 +83,27 @@ export default function CarrierActivityPage() {
             onChange={(e) => setQ(e.target.value)}
             className={`${sel} w-56`}
           />
-          <select aria-label="Who" value={who} onChange={(e) => setWho(e.target.value)} className={sel}>
-            <option value="all">Everyone</option>
-            <option value="team">Your team</option>
-            <option value="others">Shipper side and system</option>
-          </select>
-          <select aria-label="Action type" value={type} onChange={(e) => setType(e.target.value)} className={sel}>
-            <option value="all">All actions</option>
-            <option value="shipments">Shipments</option>
-            <option value="money">Money</option>
-            <option value="fleet">Trucks and drivers</option>
-            <option value="settings">Settings and users</option>
-          </select>
-          <select aria-label="Period" value={days} onChange={(e) => setDays(e.target.value)} className={sel}>
-            <option value="1">Today</option>
-            <option value="7">Last 7 days</option>
-            <option value="30">Last 30 days</option>
-            <option value="90">Last 90 days</option>
-          </select>
+          <FilterSelect label="Who" value={who} onChange={setWho} defaultValue="all" options={[
+              { value: 'all', label: 'Everyone' },
+              { value: 'team', label: 'Your team' },
+              { value: 'others', label: 'Shipper side and system' },
+            ]} />
+          <FilterSelect label="Action type" value={type} onChange={setType} defaultValue="all" options={[
+              { value: 'all', label: 'All actions' },
+              { value: 'shipments', label: 'Shipments' },
+              { value: 'money', label: 'Money' },
+              { value: 'fleet', label: 'Trucks and drivers' },
+              { value: 'settings', label: 'Settings and users' },
+            ]} />
+          <FilterSelect label="Period" value={days} onChange={setDays} defaultValue="7" options={[
+              { value: '1', label: 'Today' },
+              { value: '7', label: 'Last 7 days' },
+              { value: '30', label: 'Last 30 days' },
+              { value: '90', label: 'Last 90 days' },
+            ]} />
         </div>
         {res.data?.note && (
-          <p role="status" className="border-b border-line px-4 py-2 text-[13px] text-tone-action">
+          <p role="status" className="border-b border-line px-4 py-2 text-sm text-tone-action">
             {res.data.note}
           </p>
         )}
@@ -152,7 +153,7 @@ export default function CarrierActivityPage() {
                 </tr>
               ))}
             </DataTable>
-            <div className="flex items-center justify-between px-4 py-3 text-[13px] text-ink-muted">
+            <div className="flex items-center justify-between px-4 py-3 text-sm text-ink-muted">
               <span>
                 {res.data.total} entr{res.data.total === 1 ? 'y' : 'ies'}
                 {pages > 1 ? ` · page ${page} of ${pages}` : ''}

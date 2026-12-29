@@ -32,7 +32,7 @@ export function TripMoney({ tripId }: { tripId: string }) {
   const s = data.summary;
   return (
     <Card className="p-3" data-testid="trip-money">
-      <h2 className="mb-1 text-[13px] font-bold uppercase tracking-wide text-ink-muted">Pay and expenses</h2>
+      <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-ink-muted">Pay and expenses</h2>
       <dl className="border-b border-line-faint pb-1">
         <Line label="Your pay for this trip" value={s.allowanceFixed ? rupees(s.allowance) : 'Fixed when delivered'} />
         <Line label="Advances you got" value={rupees(s.advances)} />

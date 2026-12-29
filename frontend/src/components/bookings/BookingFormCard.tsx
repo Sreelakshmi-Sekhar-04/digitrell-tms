@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
+import { Banner } from '@/components/ui/Banner';
 import { Card } from '@/components/ui/Card';
 import { RadioCards } from '@/components/ui/Choice';
 import {
@@ -19,7 +20,7 @@ import { OfferOrder } from '@/components/bookings/OfferOrder';
 import { TruckSuggestions } from '@/components/bookings/TruckSuggestions';
 import { BookingGroup } from '@/components/bookings/BookingGroup';
 import type { RouteAvailabilityState } from '@/hooks/useRouteAvailability';
-import type { ContractSummary, LaneInfo, SourcingMode } from '@/types/booking.types';
+import type { BookingHabitsData, ContractSummary, LaneInfo, SourcingMode } from '@/types/booking.types';
 import type { Address } from '@/types/master.types';
 import { isIntrastate } from '@/utils/eway.utils';
 
@@ -36,6 +37,9 @@ export interface BookingNotes {
 interface Props extends SectionProps, LocationActions {
   pickups: Address[];
   drops: Address[];
+  /** The usual goods from history, offered on the material name. */
+  goods: BookingHabitsData['goods'];
+  lastUnit: string;
   laneInfo: LaneInfo | null;
   /** The carriers for a newly chosen route, truck or date are loading. */
   laneLoading?: boolean;
@@ -70,9 +74,9 @@ const focusId = (id: string) => {
 
 const Note = ({ text, testId }: { text?: string; testId: string }) =>
   text ? (
-    <p role="status" data-testid={testId} className="rounded-xl bg-[#FFF8EC] px-4 py-3 text-sm font-semibold text-[#6B4300]">
-      {text}
-    </p>
+    <div data-testid={testId}>
+      <Banner tone="action">{text}</Banner>
+    </div>
   ) : null;
 
 /**
@@ -87,6 +91,8 @@ export function BookingFormCard({
   clearErrors,
   pickups,
   drops,
+  goods,
+  lastUnit,
   onAddLocation,
   onEditLocation,
   laneInfo,
@@ -115,13 +121,10 @@ export function BookingFormCard({
   const infoReady = !!(laneInfo?.ready && form.truckType && form.pickupDate);
 
   return (
-    <Card className="p-6">
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-[18px]">
+    <Card className="p-4 sm:p-5">
+      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         {formError && (
-          <div
-            role="alert"
-            className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm text-[#7A1616]"
-          >
+          <Banner tone="danger">
             <strong>{formError.message}</strong>
             {formError.noRate && isLogisticsHead && (
               <>
@@ -132,23 +135,26 @@ export function BookingFormCard({
               </>
             )}
             {formError.noRate && !isLogisticsHead && <> Ask your logistics head to add a rate card.</>}
-          </div>
+          </Banner>
         )}
         {noFree && <NoFreeDays message={noFree.message} days={noFree.days} onPick={onPickDay} />}
         {!noFree && !laneInfo?.unavailable && !!laneInfo?.leftOut && (
-          <p role="status" data-testid="left-out-note" className="rounded-xl bg-[#FFF8EC] px-4 py-3 text-sm font-semibold text-[#6B4300]">
-            {laneInfo.leftOut} usual {laneInfo.leftOut === 1 ? 'carrier has' : 'carriers have'} no free truck or driver that day.
-          </p>
+          <div data-testid="left-out-note">
+            <Banner tone="action">
+              {laneInfo.leftOut} usual {laneInfo.leftOut === 1 ? 'carrier has' : 'carriers have'} no free truck or driver that day.
+            </Banner>
+          </div>
         )}
         {filledNote && !mode && (
-          <p role="status" data-testid="filled-note" className="rounded-xl bg-brand-soft px-4 py-3 text-sm text-ink-soft">
-            Filled in from your recent shipment. Choose how to book it to continue.
-          </p>
+          <div data-testid="filled-note">
+            <Banner>Filled in from your recent shipment. Choose how to book it to continue.</Banner>
+          </div>
         )}
         <BookingGroup step={1} title="How would you like to book your shipment?">
           <RadioCards
             label="Booking method"
             required
+            columns={2}
             value={mode}
             onChange={(v) => set('sourcingMode', v as SourcingMode)}
             error={errors.sourcingMode}
@@ -224,6 +230,8 @@ export function BookingFormCard({
                 errors={errors}
                 set={set}
                 clearErrors={clearErrors}
+                goods={goods}
+                lastUnit={lastUnit}
                 intrastate={isIntrastate(
                   pickups.find((a) => a.id === form.pickupAddressId),
                   drops.find((a) => a.id === form.dropAddressId),
@@ -258,21 +266,24 @@ export function BookingFormCard({
             )}
           </>
         )}
-        <div className={`flex flex-wrap items-center gap-2.5 ${showRest ? 'border-t border-line-faint pt-[18px]' : ''}`}>
+        {/* Stays at the bottom of the screen while the form is filled in (above the phone's tab bar). */}
+        <div
+          className={`sticky bottom-[calc(59px+env(safe-area-inset-bottom))] z-20 -mx-4 -mb-4 flex flex-wrap items-center gap-2 rounded-b-card border-t border-line bg-subtle px-4 py-3 sm:-mx-5 sm:-mb-5 sm:px-5 md:bottom-0`}
+        >
           {showRest && (
             <Button type="submit" loading={busy}>
               Review and confirm
             </Button>
           )}
           {waiting && (
-            <span role="status" data-testid="review-waiting" className="text-[13px] text-ink-muted">
+            <span role="status" data-testid="review-waiting" className="text-sm text-ink-muted">
               Loading the carriers for this route, then your review opens…
             </span>
           )}
           <Button variant="secondary" onClick={onClear}>
             Clear
           </Button>
-          <span className="text-[13px] text-ink-muted">Draft is saved on this device as you type.</span>
+          <span className="text-xs text-ink-muted">Draft is saved on this device as you type.</span>
         </div>
       </form>
     </Card>

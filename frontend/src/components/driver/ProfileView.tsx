@@ -38,10 +38,10 @@ function UpiCard({ p, onChanged }: { p: DriverProfile; onChanged: () => void }) 
   return (
     <Card className="p-3 lg:p-4" data-testid="upi-card">
       <SectionLabel>UPI ID for advances</SectionLabel>
-      <p className="text-[15px] font-bold">{p.upi.id ?? 'Not added yet'}</p>
+      <p className="text-base font-semibold">{p.upi.id ?? 'Not added yet'}</p>
       {p.upi.id && <p className="text-xs text-ink-muted">{p.upi.verified ? 'Verified by your transporter' : 'Not verified yet'}</p>}
       {p.upi.pendingId && (
-        <p data-testid="upi-pending" className="mt-1 rounded-lg bg-tone-action-bg px-2 py-1.5 text-sm font-semibold text-tone-action">
+        <p data-testid="upi-pending" className="mt-1 rounded-btn bg-tone-action-bg px-2 py-1.5 text-sm font-semibold text-tone-action">
           {p.upi.pendingId}: waiting for approval
         </p>
       )}
@@ -139,7 +139,7 @@ export function ProfileView() {
           role="alert"
           data-testid="licence-warning"
           data-state={d.licence.state}
-          className={`flex items-start gap-2 rounded-card border px-4 py-3 text-sm font-semibold ${note.tone === 'danger' ? 'border-[#E9B8B8] bg-tone-danger-bg text-tone-danger' : 'border-[#F0D2A6] bg-tone-action-bg text-attention'}`}
+          className={`flex items-start gap-2 rounded-card border px-4 py-3 text-sm font-semibold ${note.tone === 'danger' ? 'border-tone-danger-line bg-tone-danger-bg text-tone-danger' : 'border-tone-action-line bg-tone-action-bg text-attention'}`}
         >
           <span aria-hidden="true">!</span>
           <span>{note.text}</span>
@@ -149,11 +149,11 @@ export function ProfileView() {
         <div className="flex flex-col gap-3">
           <Card className="p-3 lg:p-4">
             <div className="flex items-center gap-3 border-b border-line-faint pb-3">
-              <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand font-display text-lg font-bold text-white">
+              <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand text-lg font-semibold text-white">
                 {(d.name || 'D').trim().charAt(0).toUpperCase()}
               </span>
               <div className="min-w-0">
-                <p className="truncate text-base font-bold">{d.name}</p>
+                <p className="truncate text-base font-semibold">{d.name}</p>
                 <p className="truncate text-sm text-ink-muted">{d.carrierName}</p>
               </div>
             </div>

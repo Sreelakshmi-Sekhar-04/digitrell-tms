@@ -1,8 +1,9 @@
 'use client';
 
+import { Banner } from '@/components/ui/Banner';
 import { useState } from 'react';
 import { useCall } from '@/hooks/useCall';
-import { ERR_BOX, PROBLEM_KIND_OPTIONS } from '@/constants/carrier.constants';
+import { PROBLEM_KIND_OPTIONS } from '@/constants/carrier.constants';
 import { localToIso } from '@/utils/date.utils';
 import type { LoadDetail } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
@@ -38,12 +39,12 @@ export function ProblemForm({
         : 'Problem reported. The shipment is on hold: propose a fix.',
     );
   return (
-    <div className="mt-4 rounded-xl border border-line-faint p-4">
-      <h3 className="mb-2 text-base font-bold">Report a problem</h3>
+    <div className="mt-4 rounded-card border border-line-faint p-4">
+      <h3 className="mb-2 text-base font-semibold">Report a problem</h3>
       {c.error && (
-        <p role="alert" className={ERR_BOX}>
-          {c.error}
-        </p>
+        <Banner tone="danger" className="mb-3">
+{c.error}
+</Banner>
       )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <SelectField label="What happened" value={kind} error={c.fields.kind} onChange={(e) => setKind(e.target.value)}>

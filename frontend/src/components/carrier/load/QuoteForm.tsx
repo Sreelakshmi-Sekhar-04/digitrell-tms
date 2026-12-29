@@ -11,6 +11,8 @@ import { Button } from '@/components/ui/Button';
 import { ChoiceChips } from '@/components/ui/Choice';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
+import { Banner } from '@/components/ui/Banner';
+import { Icon } from '@/components/ui/Icon';
 
 const ITEMS = [
   { key: 'toll', label: 'Toll', text: 'Toll' },
@@ -70,6 +72,10 @@ export function QuoteForm({ load, onDone }: { load: LoadDetail; onDone: () => vo
   const [fields, setFields] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
+  // The optional terms start closed; a value already sent or a server error opens them.
+  const [more, setMore] = useState(!!(mine?.canPickupAt || mine?.validUntil || mine?.transitDays != null || mine?.note));
+  const hasTermError = !!(fields.canPickupAt || fields.validUntil || fields.transitDays || fields.note);
+  const showMore = more || hasTermError;
   const { truckTypes, truckLabel } = useVehicleTypes();
   const trucks = Array.from(new Set([...(load.truckType ? [load.truckType] : []), ...truckTypes.map((t) => t.name)]));
 
@@ -108,13 +114,14 @@ export function QuoteForm({ load, onDone }: { load: LoadDetail; onDone: () => vo
   };
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-4">
+    <form onSubmit={submit} noValidate className="space-y-3">
       <p className="text-sm text-ink-muted">
         {closed ? 'The quote window has closed.' : `Send your quote by ${closesText(o.respondBy, left)}.`}{' '}
         {mine && 'You can change your quote until then.'}
       </p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <TextField
+          className="min-h-[48px] !text-xl font-semibold tabular"
           label="Your rate (₹, whole shipment)"
           required
           inputMode="decimal"
@@ -140,28 +147,36 @@ export function QuoteForm({ load, onDone }: { load: LoadDetail; onDone: () => vo
           ))}
         </SelectField>
       </div>
-      <div className="space-y-3">
-        <p className="text-[13px] font-semibold text-ink-soft">
+      <fieldset>
+        <legend className="mb-1.5 text-sm font-medium text-ink-soft">
           What your rate includes <span className="font-normal text-ink-muted">(optional)</span>
-        </p>
-        {ITEMS.map((it) => (
-          <ChoiceChips
-            key={it.key}
-            label={it.label}
-            value={inc[it.key]}
-            onChange={(v) => setInc({ ...inc, [it.key]: v as Inc['toll'] })}
-            options={[
-              { value: 'included', label: 'Included', disabled: closed },
-              { value: 'extra', label: 'Extra', disabled: closed },
-            ]}
-          />
-        ))}
+        </legend>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {ITEMS.map((it) => (
+            <ChoiceChips
+              key={it.key}
+              label={it.label}
+              value={inc[it.key]}
+              onChange={(v) => setInc({ ...inc, [it.key]: v as Inc['toll'] })}
+              options={[
+                { value: 'included', label: 'Included', disabled: closed },
+                { value: 'extra', label: 'Extra', disabled: closed },
+              ]}
+            />
+          ))}
+        </div>
         {fields.includes && (
-          <p role="alert" className="text-xs font-semibold text-tone-danger">
+          <p role="alert" className="mt-1 text-xs font-medium text-tone-danger">
             {fields.includes}
           </p>
         )}
-      </div>
+      </fieldset>
+      <Button variant="ghost" size="sm" className="-ml-2" aria-expanded={showMore} onClick={() => setMore(!showMore)}>
+        <Icon name={showMore ? 'chevron-up' : 'chevron'} size={14} />
+        More terms (optional)
+      </Button>
+      {showMore && (
+        <div className="space-y-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <TextField
           type="datetime-local"
@@ -202,14 +217,9 @@ export function QuoteForm({ load, onDone }: { load: LoadDetail; onDone: () => vo
         error={fields.note}
         disabled={closed}
       />
-      {formError && (
-        <p
-          role="alert"
-          className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]"
-        >
-          {formError}
-        </p>
+        </div>
       )}
+      {formError && <Banner tone="danger">{formError}</Banner>}
       <Button type="submit" loading={busy} disabled={closed}>
         {mine ? 'Update quote' : 'Send quote'}
       </Button>

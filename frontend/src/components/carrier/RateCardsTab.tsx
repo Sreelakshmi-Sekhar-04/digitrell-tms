@@ -15,7 +15,8 @@ import { Drawer } from '@/components/ui/Drawer';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { LocationField } from '@/components/carrier/road/LocationField';
 import { ChoiceChips, fromRupeeInput, toRupeeInput } from '@/components/ui/Choice';
-import { DataTable, td } from '@/components/masters/Table';
+import { DataTable, nowrap, num, td, useTableView } from '@/components/masters/Table';
+import { ListTools, NoMatch } from '@/components/carrier/ListTools';
 import { FormError, useDrawerForm } from '@/hooks/useDrawerForm';
 
 export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; addSignal: number }) {
@@ -28,6 +29,17 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
   useEffect(() => {
     if (addSignal > 0) d.open('new', { validFrom: todayIso(), validTo: yearEnd() });
   }, [addSignal]);
+
+  const table = useTableView(list.data?.rateCards ?? [], {
+    search: (r) => `${r.shipper?.name ?? 'Any shipper'} ${r.origin} ${r.destination} ${truckLabel(r.truckType)} ${RATE_STATUS_UI[r.status].label}`,
+    sorts: {
+      shipper: (r) => r.shipper?.name ?? 'Any shipper',
+      lane: (r) => `${r.origin} ${r.destination}`,
+      rate: (r) => r.rate,
+      margin: (r) => r.marginPct,
+      valid: (r) => r.validTo,
+    },
+  });
 
   const body = () => ({
     ...d.form,
@@ -46,7 +58,7 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
 
   if (list.loading && !list.data)
     return (
-      <div className="p-5">
+      <div className="p-4">
         <Skeleton />
       </div>
     );
@@ -63,7 +75,8 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
         {list.error}
       </EmptyState>
     );
-  const rows = list.data?.rateCards ?? [];
+  const all = list.data?.rateCards ?? [];
+  const rows = table.rows;
   const rate = fromRupeeInput(d.form.rate) ?? 0;
   const band = Number(d.form.bandPct) || 0;
   const cost = fromRupeeInput(d.form.tripCost);
@@ -71,22 +84,19 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-3">
-        <p className="text-[13px] text-ink-muted">
-          Your own price list and shipment cost, kept for your reference and margins. Quote requests are priced from the
-          contract rates your shippers set, not from this list.
-        </p>
-        <label className="flex min-h-[36px] items-center gap-2 text-[13px] text-ink-muted">
-          <input
-            type="checkbox"
-            checked={showInactive}
-            onChange={(e) => setShowInactive(e.target.checked)}
-            className="h-4 w-4 accent-brand"
-          />
-          Show deactivated
-        </label>
-      </div>
-      {rows.length === 0 ? (
+      <ListTools
+        label="Search price list"
+        placeholder="Search shipper, lane or truck type"
+        q={table.q}
+        onSearch={table.setQ}
+        showInactive={showInactive}
+        onShowInactive={setShowInactive}
+        count={`${rows.length} rate${rows.length === 1 ? '' : 's'}`}
+        note="Your own price list and shipment cost, kept for your reference and margins. Quote requests are priced from the contract rates your shippers set, not from this list."
+      />
+      {all.length > 0 && rows.length === 0 ? (
+        <NoMatch q={table.q} />
+      ) : all.length === 0 ? (
         <EmptyState
           title="No price list yet"
           action={
@@ -101,32 +111,46 @@ export function RateCardsTab({ canManage, addSignal }: { canManage: boolean; add
       ) : (
         <DataTable
           label="Own price list"
-          headers={['Shipper', 'Lane', 'Truck type', 'Rate per shipment', 'Band', 'Margin', 'Valid', 'Status', '']}
+          cards="compact"
+          sort={table.sort}
+          dir={table.dir}
+          onSort={table.onSort}
+          headers={[
+            { label: 'Shipper', sort: 'shipper' },
+            { label: 'Lane', sort: 'lane' },
+            'Truck type',
+            { label: 'Rate per shipment', sort: 'rate', align: 'right' },
+            'Band',
+            { label: 'Margin', sort: 'margin', align: 'right' },
+            { label: 'Valid', sort: 'valid' },
+            'Status',
+            { label: 'Edit', srOnly: true },
+          ]}
         >
           {rows.map((r) => {
             const ui = RATE_STATUS_UI[r.status];
             return (
               <tr key={r.id} className={r.status === 'ACTIVE' || r.status === 'UPCOMING' ? '' : 'text-ink-muted'}>
-                <td className={td}>{r.shipper?.name ?? 'Any shipper'}</td>
-                <td className={`${td} whitespace-nowrap font-semibold`}>
+                <td data-slot="title" className={td}>{r.shipper?.name ?? 'Any shipper'}</td>
+                <td data-slot="main" className={`${td} whitespace-nowrap font-semibold`}>
                   {r.origin} → {r.destination}
                 </td>
-                <td className={`${td} whitespace-nowrap`}>{truckLabel(r.truckType)}</td>
-                <td className={`${td} tabular font-semibold`}>{rupees(r.rate)}</td>
-                <td className={`${td} whitespace-nowrap`}>
+                <td data-slot="fact" className={`${td} whitespace-nowrap`} data-label="Truck type">{truckLabel(r.truckType)}</td>
+                <td data-slot="fact" className={`${td} ${num} font-semibold`} data-label="Rate">{rupees(r.rate)}</td>
+                <td data-slot="fact" className={`${td} whitespace-nowrap`} data-label="Band">
                   ±{r.bandPct}%
                   <div className="text-xs text-ink-muted tabular">
                     {rupees(r.bandLow)} – {rupees(r.bandHigh)}
                   </div>
                 </td>
-                <td className={td}>{r.marginPct != null ? `${r.marginPct}%` : '—'}</td>
-                <td className={`${td} whitespace-nowrap`}>
+                <td data-slot="fact" className={`${td} ${num}`} data-label="Margin">{r.marginPct != null ? `${r.marginPct}%` : '—'}</td>
+                <td data-slot="fact" className={`${td} whitespace-nowrap`} data-label="Valid">
                   {prettyDate(r.validFrom)} – {prettyDate(r.validTo)}
                 </td>
-                <td className={td}>
+                <td data-slot="status" className={td}>
                   <Chip tone={ui.tone}>{ui.label}</Chip>
                 </td>
-                <td className={`${td} text-right`}>
+                <td data-slot="actions" className={`${td} text-right`}>
                   {canManage && (
                     <Button
                       size="sm"

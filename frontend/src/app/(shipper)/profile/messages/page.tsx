@@ -65,13 +65,13 @@ export default function MyMessagesPage() {
   };
 
   return (
-    <div className="flex max-w-[900px] flex-col gap-5">
+    <div className="flex max-w-[900px] flex-col gap-4">
       <PageHeader
         title="My messages"
         subtitle="Which updates are emailed to you, and when. Approvals always come through: they're how work moves."
       />
-      <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2">
-        <Card className="flex flex-col gap-4 p-5">
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+        <Card className="flex flex-col gap-3 p-4">
           <SelectField
             label="Message language"
             value={form.language}
@@ -98,18 +98,18 @@ export default function MyMessagesPage() {
             <option value="23:00-06:00">23:00 – 06:00</option>
           </SelectField>
         </Card>
-        <Card className="p-5">
-          <h2 className="text-[17px] font-semibold">What you get</h2>
-          <div className="mt-2 flex items-center justify-between gap-3 border-b border-line-faint py-3 text-sm">
+        <Card className="p-4">
+          <h2 className="text-lg font-semibold">What you get</h2>
+          <div className="mt-2 flex items-center justify-between gap-3 border-b border-line-faint py-2 text-sm">
             <span>Approvals for me</span>
-            <span className="text-[13px] text-ink-muted">Always on</span>
+            <span className="text-sm text-ink-muted">Always on</span>
           </div>
           {TYPES.map((t) => {
             const on = !!form.prefs[t.id];
             return (
               <div
                 key={t.id}
-                className="flex items-center justify-between gap-3 border-b border-line-faint py-3 text-sm last:border-0"
+                className="flex items-center justify-between gap-3 border-b border-line-faint py-2 text-sm last:border-0"
               >
                 <span id={`lbl-${t.id}`}>{t.label}</span>
                 <button
@@ -118,11 +118,11 @@ export default function MyMessagesPage() {
                   aria-checked={on}
                   aria-labelledby={`lbl-${t.id}`}
                   onClick={() => setForm({ ...form, prefs: { ...form.prefs, [t.id]: !on } })}
-                  className={`relative h-[26px] w-11 flex-none rounded-full transition-colors ${on ? 'bg-brand' : 'bg-[#B8C4C0]'}`}
+                  className={`relative h-[26px] w-11 flex-none rounded-full transition-colors ${on ? 'bg-brand' : 'bg-line-strong'}`}
                 >
                   <span
                     aria-hidden="true"
-                    className={`absolute top-[3px] h-5 w-5 rounded-full bg-white transition-all ${on ? 'right-[3px]' : 'left-[3px]'}`}
+                    className={`absolute top-[3px] h-5 w-5 rounded-full bg-surface transition-all ${on ? 'right-[3px]' : 'left-[3px]'}`}
                   />
                 </button>
               </div>
@@ -130,7 +130,7 @@ export default function MyMessagesPage() {
           })}
         </Card>
       </div>
-      <div className="flex gap-2.5">
+      <div className="flex gap-2">
         <Button onClick={save} loading={busy} disabled={!dirty}>
           Save
         </Button>

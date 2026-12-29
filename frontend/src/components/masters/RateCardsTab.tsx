@@ -8,7 +8,12 @@ import { ANY_TRUCK } from '@/hooks/useVehicleTypes';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, Skeleton } from '@/components/ui/Card';
 import { Drawer } from '@/components/ui/Drawer';
-import { SelectField, TextField } from '@/components/ui/Field';
+import { Dialog } from '@/components/ui/Dialog';
+import { ComboField } from '@/components/ui/ComboField';
+import { Banner } from '@/components/ui/Banner';
+import { useTableView } from '@/components/masters/Table';
+import { MasterToolbar, NoMatch } from '@/components/masters/MasterToolbar';
+import { TextField } from '@/components/ui/Field';
 import { fromRupeeInput } from '@/components/ui/Choice';
 import { useToast } from '@/components/ui/Toast';
 import { RateCardsTable } from '@/components/masters/RateCardsTable';
@@ -46,6 +51,12 @@ export function RateCardsTab({
   const withoutCard = (carriers.data?.carriers ?? []).filter(
     (c) => c.isActive && !allCards.some((rc) => rc.carrier.id === c.id),
   );
+
+  const view = useTableView(cards.data?.rateCards ?? [], {
+    search: (c) => [c.carrier.name, ...c.lines.map((l) => `${l.origin} → ${l.destination} ${l.truckType}`)].join(' '),
+    sorts: { carrier: (c) => c.carrier.name, rates: (c) => c.lines.length, low: (c) => Math.min(...c.lines.map((l) => l.rate ?? 0)) },
+  });
+  const [deleting, setDeleting] = useState(false);
 
   const open = (card: RateCard | 'new', carrierId = '') => {
     // A new card starts with one row per lane the carrier is approved on, so only the freight is left to fill in.
@@ -172,15 +183,16 @@ export function RateCardsTab({
 
   const remove = async () => {
     if (editing === 'new' || !editing) return;
-    if (!window.confirm(`Delete ${editing.carrier.name}'s rate card? Past shipments are not affected.`)) return;
     setBusy(true);
     try {
       await api(`/rate-cards/${editing.carrier.id}`, { method: 'DELETE' });
       toast({ tone: 'success', title: 'Rate card deleted.' });
+      setDeleting(false);
       setEditing(null);
       cards.reload();
       carriers.reload();
     } catch (err) {
+      setDeleting(false);
       setFormError(formErrors(err).message);
     } finally {
       setBusy(false);
@@ -210,13 +222,15 @@ export function RateCardsTab({
   return (
     <>
       {allCards.some((c) => c.expiringSoon) && (
-        <p role="status" className="border-b border-line-faint bg-tone-action-bg px-5 py-3 text-sm text-[#6B2E08]">
+        <div className="px-3 pt-3">
+          <Banner tone="action">
           {allCards
             .filter((c) => c.expiringSoon)
             .map((c) => `${c.carrier.name}'s rate card ends in ${c.daysToExpiry} day${c.daysToExpiry === 1 ? '' : 's'}`)
             .join('; ')}
           . Renew before it ends.
-        </p>
+          </Banner>
+        </div>
       )}
       {allCards.length === 0 ? (
         <EmptyState
@@ -229,10 +243,14 @@ export function RateCardsTab({
           shipment is offered to the carrier with the lowest valid rate first, at that rate.
         </EmptyState>
       ) : (
-        <RateCardsTable cards={allCards} canManage={canManage} onOpen={open} />
+        <>
+          <MasterToolbar noun="rate cards" view={view} total={allCards.length} />
+          <RateCardsTable view={view} canManage={canManage} onOpen={open} />
+          {view.rows.length === 0 && <NoMatch noun="rate cards" q={view.q} />}
+        </>
       )}
       {allCards.length > 0 && withoutCard.length > 0 && (
-        <p className="border-t border-line-faint px-5 py-3 text-[13px] text-ink-muted">
+        <p className="border-t border-line-faint px-5 py-3 text-sm text-ink-muted">
           No rate card yet:{' '}
           {withoutCard.map((c, i) => (
             <span key={c.id}>
@@ -240,7 +258,7 @@ export function RateCardsTab({
               {canManage ? (
                 <button
                   type="button"
-                  className="font-semibold text-brand underline-offset-2 hover:underline"
+                  className="inline-flex items-center font-semibold text-brand-dark underline-offset-2 hover:underline touch:min-h-[44px]"
                   onClick={() => open('new', c.id)}
                 >
                   {c.name}
@@ -273,7 +291,7 @@ export function RateCardsTab({
                 Save rate card
               </Button>
               {editing !== 'new' && (
-                <Button variant="ghost" onClick={remove} disabled={busy}>
+                <Button variant="ghost" onClick={() => setDeleting(true)} disabled={busy}>
                   Delete
                 </Button>
               )}
@@ -282,31 +300,21 @@ export function RateCardsTab({
         }
       >
         {formError && (
-          <p
-            role="alert"
-            className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]"
-          >
-            {formError}
-          </p>
+          <Banner tone="danger">{formError}</Banner>
         )}
         <fieldset disabled={!canManage} className="flex flex-col gap-[18px]">
           {editing === 'new' && (
-            <SelectField
+            <ComboField
               label="Carrier"
               required
+              placeholder="Choose carrier"
               value={form.carrierId}
-              onChange={(e) => pickCarrier(e.target.value)}
-              error={errors.carrierId}
-            >
-              <option value="">Choose carrier</option>
-              {(carriers.data?.carriers ?? [])
+              onChange={pickCarrier}
+              options={(carriers.data?.carriers ?? [])
                 .filter((c) => c.isActive && !allCards.some((rc) => rc.carrier.id === c.id))
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-            </SelectField>
+                .map((c) => ({ value: c.id, label: c.name }))}
+              error={errors.carrierId}
+            />
           )}
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <TextField
@@ -347,6 +355,23 @@ export function RateCardsTab({
           />
         </fieldset>
       </Drawer>
+      <Dialog
+        open={deleting && editing !== null && editing !== 'new'}
+        title="Delete this rate card?"
+        onClose={() => setDeleting(false)}
+        actions={
+          <>
+            <Button variant="secondary" data-autofocus onClick={() => setDeleting(false)}>
+              Keep it
+            </Button>
+            <Button variant="danger" loading={busy} onClick={remove}>
+              Delete rate card
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm">{carrierName}&apos;s rate card. Past shipments are not affected.</p>
+      </Dialog>
     </>
   );
 }

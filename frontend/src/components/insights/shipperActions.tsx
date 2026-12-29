@@ -67,7 +67,7 @@ function TripItems({
               <Button
                 size="sm"
                 variant="secondary"
-                className="min-h-[44px]"
+                className="min-h-[36px] touch:min-h-[44px]"
                 disabled={!t.carrier}
                 onClick={() => setAsking(t.tripId)}
               >
@@ -139,7 +139,7 @@ function ApprovalItems({ item, ctx }: { item: InsightItem; ctx: Ctx }) {
               <>
                 <Button
                   size="sm"
-                  className="min-h-[44px]"
+                  className="min-h-[36px] touch:min-h-[44px]"
                   disabled={!can}
                   title={why}
                   onClick={() => setAsking({ id: a.id, kind: 'approve' })}
@@ -149,7 +149,7 @@ function ApprovalItems({ item, ctx }: { item: InsightItem; ctx: Ctx }) {
                 <Button
                   size="sm"
                   variant="secondary"
-                  className="min-h-[44px]"
+                  className="min-h-[36px] touch:min-h-[44px]"
                   disabled={!can}
                   title={why}
                   onClick={() => setAsking({ id: a.id, kind: 'reject' })}
@@ -253,7 +253,7 @@ function PodItems({ ctx }: { ctx: Ctx }) {
           sub={t.carrier ?? undefined}
           actions={
             <>
-              <Button size="sm" className="min-h-[44px]" onClick={() => setAsking(t.id)}>
+              <Button size="sm" className="min-h-[36px] touch:min-h-[44px]" onClick={() => setAsking(t.id)}>
                 Accept POD
               </Button>
               <Link href={`/shipments/${t.id}`} className={rowBtn}>
@@ -317,7 +317,7 @@ function CarrierItems({ item, intel, ctx }: { item: InsightItem; intel: ShipperI
             <Link href="/reports" className={rowBtn}>
               View scorecard
             </Link>
-            <label className="flex items-center gap-1.5 text-[12.5px] text-ink-muted">
+            <label className="flex items-center gap-1.5 text-xs text-ink-muted">
               <span className="sr-only sm:not-sr-only">Priority</span>
               <select
                 aria-label={`Change carrier priority for ${name}`}
@@ -325,7 +325,7 @@ function CarrierItems({ item, intel, ctx }: { item: InsightItem; intel: ShipperI
                 title={isHead ? undefined : 'Only the Head – Logistics changes carrier priority'}
                 value={pick ?? master?.priority ?? 'NORMAL'}
                 onChange={(e) => setPick(e.target.value)}
-                className="h-11 rounded-btn border border-line-strong bg-white px-2 text-[13px] font-semibold text-ink disabled:opacity-60"
+                className="h-11 rounded-btn border border-line-strong bg-surface px-2 text-sm font-semibold text-ink disabled:opacity-60"
               >
                 {PRIORITIES.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -422,7 +422,7 @@ function InvoiceItems({ intel, ctx }: { intel: ShipperIntelligence; ctx: Ctx }) 
           sub={`Agreed ${rupees(r.agreed)}, invoiced ${rupees(r.invoiced)} (${r.difference! > 0 ? '+' : '−'}${rupees(Math.abs(r.difference!))})`}
           actions={
             <>
-              <Button size="sm" variant="secondary" className="min-h-[44px]" onClick={() => setAsking(r.tripId)}>
+              <Button size="sm" variant="secondary" className="min-h-[36px] touch:min-h-[44px]" onClick={() => setAsking(r.tripId)}>
                 Query invoice
               </Button>
               <Link href={`/shipments/${r.tripId}`} className={rowBtn}>
@@ -512,7 +512,7 @@ function RateRequestItems({ kind, intel, ctx }: { kind: RateKind; intel: Shipper
               <>
                 <Button
                   size="sm"
-                  className="min-h-[44px]"
+                  className="min-h-[36px] touch:min-h-[44px]"
                   disabled={!isHead}
                   title={isHead ? undefined : 'Only the Head – Logistics asks carriers for rates'}
                   onClick={() => setAsking(key)}
@@ -573,7 +573,7 @@ function WeakCarrierItems({ intel, ctx }: { intel: ShipperIntelligence; ctx: Ctx
               <Button
                 size="sm"
                 variant="secondary"
-                className="min-h-[44px]"
+                className="min-h-[36px] touch:min-h-[44px]"
                 disabled={!isHead || m.priority === 'BACKUP'}
                 title={isHead ? undefined : 'Only the Head – Logistics changes carrier priority'}
                 onClick={() => setAsking(key)}

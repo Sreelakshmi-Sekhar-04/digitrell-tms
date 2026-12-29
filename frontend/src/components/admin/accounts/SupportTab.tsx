@@ -120,7 +120,7 @@ function Shipments({ companyId, reason, open }: { companyId: string; reason: str
       {data && data.shipments.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-sm" data-testid="support-shipments">
-            <thead className="border-b border-line text-xs uppercase tracking-wide text-ink-muted">
+            <thead className="border-b border-line text-xs text-ink-muted">
               <tr>
                 {['Shipment', 'Route', 'Material', 'With', 'Status', ''].map((h) => (
                   <th key={h} className="px-3 py-2.5 font-semibold">

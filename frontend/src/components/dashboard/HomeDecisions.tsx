@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { Button } from '@/components/ui/Button';
+import { Button, LinkButton } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
 import { PriorityPill, SectionCard } from '@/components/dashboard/HomeParts';
 import type { GlyphName, Tint } from '@/components/dashboard/Glyph';
 import { rupees } from '@/utils/format.utils';
@@ -26,9 +27,6 @@ const LOOK: Record<HomeDecisionGroup, { icon: GlyphName; tint: Tint; tag: string
 /** Quote-stage rows have no approval; their button opens the shipment, where quotes are compared and awarded. */
 const SHIPMENT_LINK: ReadonlySet<HomeDecisionGroup> = new Set(['POD', 'QUOTES_IN', 'NO_QUOTES', 'ALL_PASSED']);
 
-const outlineBtn =
-  'inline-flex min-h-[44px] items-center justify-center rounded-lg border border-line-strong bg-white px-3 text-[12.5px] font-semibold text-ink hover:bg-[#F1F5F4] sm:min-h-[36px]';
-
 const shortDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 
@@ -40,8 +38,8 @@ function timing(d: HomeDecision) {
 
 /**
  * Needs your action: one flat list, most urgent first (approvals, invoices, rate card expiry, PODs), top 5, with a
- * footer link to all when more are waiting. Same limit and claim rules as before. A row is [ref] [title] [amount] [when]
- * [actions]; the title takes the remaining width and the actions wrap underneath only when space is short.
+ * footer link to all when more are waiting. Same limit and claim rules as before. A row is [priority]
+ * [title / ref · when · reason] [amount] [actions]; the title is never cut off.
  */
 export function HomeDecisions({
   data,
@@ -68,20 +66,20 @@ export function HomeDecisions({
       subtitle="Waiting for you to act"
       link={
         data.count > 0 ? (
-          <span className="rounded-full bg-tone-action-bg px-2.5 py-0.5 text-[12px] font-semibold text-tone-action">{data.count > rows.length ? `${rows.length} of ${data.count}` : data.count}</span>
+          <span className="rounded-full bg-tone-action-bg px-2 py-0.5 text-xs font-semibold text-tone-action">{data.count > rows.length ? `${rows.length} of ${data.count}` : data.count}</span>
         ) : undefined
       }
       footer={
         data.count > rows.length ? (
-          <Link href="/approvals" className="inline-flex min-h-[44px] items-center gap-1 text-[13.5px] font-semibold text-brand-dark hover:underline">
+          <Link href="/approvals" className="inline-flex min-h-[32px] items-center gap-1 text-sm font-semibold text-brand-dark hover:underline touch:min-h-[44px]">
             View all {data.count} item{data.count === 1 ? '' : 's'}
-            <span aria-hidden="true">→</span>
+            <Icon name="arrow-right" size={14} />
           </Link>
         ) : undefined
       }
     >
       {rows.length === 0 && (
-        <p className="px-4 py-5 text-[13.5px] text-ink-muted">
+        <p className="px-4 py-3 text-sm text-ink-muted">
           <span className="font-semibold text-ink">Nothing waiting for you.</span> New approvals arrive here.
         </p>
       )}
@@ -94,49 +92,57 @@ export function HomeDecisions({
             const when = timing(d);
             const hot = d.priority === 'urgent' || (!!d.dueDate && new Date(d.dueDate).getTime() < Date.now());
             return (
-              <li
-                key={d.id}
-                className="flex min-h-[56px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 md:grid md:grid-cols-[minmax(0,150px)_minmax(0,1fr)_56px_76px_104px_auto]"
-              >
-                <span className="min-w-0 max-w-full truncate rounded bg-brand-tint px-1.5 py-0.5 text-[12px] font-semibold text-brand-dark md:justify-self-start">
-                  <span data-testid="approval-ref">{d.ref}</span>
+              <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:flex-nowrap">
+                <span className="w-14 shrink-0 self-start pt-0.5">
+                  <PriorityPill priority={d.priority} />
                 </span>
-                <span className="min-w-0 flex-1 basis-[180px] truncate text-[14px] font-semibold md:basis-auto" title={sub ? `${d.title} · ${sub}` : d.title}>
-                  {d.title}
+                <span className="min-w-0 flex-1">
+                  {/* A shipment number never breaks across lines at its hyphen. */}
+                  <span className="block font-semibold">
+                    {d.title.split(/(SH-\d+)/).map((part, i) => (i % 2 ? <span key={i} className="whitespace-nowrap">{part}</span> : part))}
+                  </span>
+                  <span className="block text-xs text-ink-muted">
+                    <span data-testid="approval-ref" className="font-medium text-ink-soft">
+                      {d.ref}
+                    </span>
+                    {when && <span className={hot ? 'font-semibold text-tone-danger' : ''}> · {when}</span>}
+                    {sub && <span> · {sub}</span>}
+                  </span>
                 </span>
-                <span><PriorityPill priority={d.priority} /></span>
-                <span className="tabular text-right text-[13.5px] font-semibold">{d.amount != null ? rupees(d.amount) : ''}</span>
-                <span className={`text-[12.5px] ${hot ? 'font-semibold text-tone-danger' : 'text-ink-muted'}`}>{when ?? ''}</span>
-                <div className="ml-auto flex shrink-0 items-center justify-end gap-2">
-                  {d.approvalId ? (
-                    <>
-                      <Button
-                        size="sm"
-                        onClick={() => onApprove(d)}
-                        loading={busy === d.approvalId}
-                        disabled={!canApprove}
-                        title={
-                          canApprove
-                            ? undefined
-                            : d.group === 'CLAIM'
-                              ? 'Only the Head – Logistics approves claims'
-                              : limit == null
-                                ? "Your role can't approve"
-                                : `Above your limit of ${rupees(limit)}`
-                        }
-                      >
-                        Approve
-                      </Button>
-                      <Link href={`/shipments/${d.tripId}`} className={outlineBtn}>
-                        Review
-                      </Link>
-                    </>
-                  ) : (
-                    <Link href={SHIPMENT_LINK.has(d.group) && d.tripId ? `/shipments/${d.tripId}` : look.allHref} className={outlineBtn}>
-                      {look.allLabel}
-                    </Link>
-                  )}
-                </div>
+                <span className="flex w-full items-center justify-end gap-3 sm:w-auto">
+                  {d.amount != null && <span className="tabular mr-auto whitespace-nowrap pl-[68px] text-right font-semibold sm:mr-0 sm:pl-0">{rupees(d.amount)}</span>}
+                  <span className="flex shrink-0 items-center justify-end gap-2 sm:w-[168px]">
+                    {d.approvalId ? (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => onApprove(d)}
+                          loading={busy === d.approvalId}
+                          disabled={!canApprove}
+                          title={
+                            canApprove
+                              ? undefined
+                              : d.group === 'CLAIM'
+                                ? 'Only the Head – Logistics approves claims'
+                                : limit == null
+                                  ? "Your role can't approve"
+                                  : `Above your limit of ${rupees(limit)}`
+                          }
+                        >
+                          Approve
+                        </Button>
+                        <LinkButton href={`/shipments/${d.tripId}`} size="sm" variant="ghost">
+                          Review
+                        </LinkButton>
+                      </>
+                    ) : (
+                      <LinkButton href={SHIPMENT_LINK.has(d.group) && d.tripId ? `/shipments/${d.tripId}` : look.allHref} size="sm" variant="secondary">
+                        {look.allLabel}
+                      </LinkButton>
+                    )}
+                  </span>
+                </span>
               </li>
             );
           })}

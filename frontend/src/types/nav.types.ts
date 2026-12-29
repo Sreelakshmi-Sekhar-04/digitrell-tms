@@ -8,4 +8,6 @@ export interface NavItem {
   icon?: NavIconKey;
   /** Shown in the phone bottom bar; the rest go under "More". */
   primaryOnPhone?: boolean;
+  /** Sidebar group caption: "Manage"; the rest are "Operations". */
+  group?: 'manage';
 }

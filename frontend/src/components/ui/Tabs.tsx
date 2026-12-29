@@ -19,7 +19,7 @@ export function Tabs<T extends string>({
   label: string;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="flex flex-wrap gap-1 border-b border-line px-4 pt-2">
+    <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line px-2 [scrollbar-width:none] sm:px-3 [&::-webkit-scrollbar]:hidden">
       {tabs.map((t, i) => {
         const active = t.id === value;
         return (
@@ -29,7 +29,7 @@ export function Tabs<T extends string>({
             role="tab"
             id={`tab-${t.id}`}
             aria-selected={active}
-            aria-controls={`panel-${t.id}`}
+            aria-controls={active ? `panel-${t.id}` : undefined}
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(t.id)}
             onKeyDown={(e) => {
@@ -38,13 +38,13 @@ export function Tabs<T extends string>({
               onChange(next.id);
               document.getElementById(`tab-${next.id}`)?.focus();
             }}
-            className={`min-h-[40px] border-b-2 px-3.5 text-sm font-semibold ${active ? 'border-brand text-brand' : 'border-transparent text-ink-muted hover:text-ink'}`}
+            className={`min-h-[40px] shrink-0 whitespace-nowrap border-b-2 px-2.5 text-sm font-medium focus-visible:-outline-offset-2 touch:min-h-[44px] ${active ? 'border-brand text-brand-dark' : 'border-transparent text-ink-muted hover:text-ink'}`}
           >
             {t.label}
             {t.count != null && (
               <>
                 {' '}
-                <span className="ml-0.5 font-medium text-ink-muted">{t.count}</span>
+                <span className="ml-0.5 rounded-full bg-hover px-1.5 text-2xs font-semibold text-ink-muted">{t.count}</span>
               </>
             )}
           </button>

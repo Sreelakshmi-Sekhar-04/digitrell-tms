@@ -1,8 +1,8 @@
 'use client';
 
+import { Banner } from '@/components/ui/Banner';
 import { useState } from 'react';
 import { useCall } from '@/hooks/useCall';
-import { ERR_BOX } from '@/constants/carrier.constants';
 import { REFUSAL_CATEGORIES } from '@/constants/delivery.constants';
 import type { LoadDetail } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
@@ -32,11 +32,11 @@ export function DeliveryAtDrop({ load, onDone }: { load: LoadDetail; onDone: () 
 
   return (
     <div>
-      <h3 className="mb-2 text-sm font-bold">Delivered</h3>
+      <h3 className="mb-2 text-sm font-semibold">Delivered</h3>
       {c.error && (
-        <p role="alert" className={`${ERR_BOX} mb-3`}>
-          {c.error}
-        </p>
+        <Banner tone="danger" className="mb-3">
+{c.error}
+</Banner>
       )}
       <DeliveryCodeField
         code={x.deliveryCode}
@@ -73,7 +73,7 @@ export function DeliveryAtDrop({ load, onDone }: { load: LoadDetail; onDone: () 
         />
       </div>
       {x.booked != null && (
-        <p className={`mt-1 text-xs ${total === x.booked ? 'text-ink-muted' : 'font-semibold text-[#7A4A00]'}`}>
+        <p className={`mt-1 text-xs ${total === x.booked ? 'text-ink-muted' : 'font-semibold text-tone-action-ink'}`}>
           Booked: {x.booked} units. Entered: {total}.
           {total !== x.booked ? ' Good + damaged + missing must equal the units booked.' : ''}
         </p>
@@ -130,16 +130,16 @@ function RefusalForm({ load, onDone, onCancel }: { load: LoadDetail; onDone: () 
   const [remarks, setRemarks] = useState('');
   const [photos, setPhotos] = useState<File[]>([]);
   return (
-    <div className="rounded-xl border border-line-faint p-4">
-      <h3 className="text-sm font-bold">Consignee refused delivery</h3>
+    <div className="rounded-card border border-line-faint p-4">
+      <h3 className="text-sm font-semibold">Consignee refused delivery</h3>
       <p className="mb-3 mt-1 text-xs text-ink-muted">
         Record why the consignee would not take the goods or sign the LR. Nothing is marked delivered; the trip goes on
         hold and the shipper decides: deliver again, return to the consignor, or hold. Keep the goods on the truck.
       </p>
       {c.error && (
-        <p role="alert" className={`${ERR_BOX} mb-3`}>
-          {c.error}
-        </p>
+        <Banner tone="danger" className="mb-3">
+{c.error}
+</Banner>
       )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <SelectField

@@ -28,8 +28,15 @@ export async function openBooking(page: Page, user: { email: string; password: s
 export const chooseMethod = (page: Page, mode: 'Contract' | 'Broadcast') => page.getByRole('radio', { name: new RegExp(`^${mode}`) }).check();
 
 export async function chooseRoute(page: Page, pickup: string, drop: string) {
-  await field(page, 'Pickup').selectOption({ label: pickup });
-  await field(page, 'Delivery').selectOption({ label: drop });
+  await pickPlace(page, 'Pickup', pickup);
+  await pickPlace(page, 'Delivery', drop);
+}
+
+/** Pickup and Delivery are searchable comboboxes: open the field, then take the option by its exact name. */
+export async function pickPlace(page: Page, label: 'Pickup' | 'Delivery', option: string) {
+  await field(page, label).click();
+  await page.getByRole('option', { name: option, exact: true }).click();
+  await expect(field(page, label)).toHaveValue(option);
 }
 
 /** Step 3: a suggested truck type, e.g. "32ft MXL". */

@@ -17,6 +17,11 @@ test.describe('E-way bill on a phone (390 x 844)', () => {
     await expect(drawer.getByRole('button', { name: 'Confirm and generate' })).toBeVisible();
     await noSideways('generate drawer');
 
+    // The next person signs in after the carrier has signed out.
+    await drawer.getByRole('button', { name: 'Close' }).first().click();
+    await page.getByRole('button', { name: /^Account menu/ }).click();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(/\/login/);
     await loginUi(page, USERS.shipperHead, `/shipments/${t.trip.id}`);
     await expect(page.getByTestId('eway-list')).toBeVisible({ timeout: 60_000 });
     await noSideways('shipper e-way list');

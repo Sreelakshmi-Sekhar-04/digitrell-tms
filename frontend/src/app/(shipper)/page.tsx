@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -9,7 +8,8 @@ import { istGreeting } from '@/utils/date.utils';
 import type { HomeData, HomeDecision } from '@/types/dashboard.types';
 import { useToast } from '@/components/ui/Toast';
 import { SetupSteps } from '@/components/dashboard/SetupSteps';
-import { Glyph } from '@/components/dashboard/Glyph';
+import { LinkButton } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
 import { HomeKpis, KpiGrid } from '@/components/dashboard/HomeKpis';
 import { HomeDecisions } from '@/components/dashboard/HomeDecisions';
 import { ExceptionsCard } from '@/components/dashboard/ExceptionsCard';
@@ -87,29 +87,23 @@ export default function HomePage() {
       className={`grid grid-cols-1 gap-x-4 gap-y-4 ${firstTime ? 'xl:grid-cols-[minmax(0,1fr)_auto]' : 'xl:grid-cols-[minmax(0,1fr)_360px]'}`}
     >
       <div>
-        <h1 className="text-[28px] font-bold leading-tight">
+        <h1 className="m-0 text-xl font-[650]">
           Good {istGreeting()}, {first}
         </h1>
-        <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>
+        <p className="mt-0.5 text-sm text-ink-muted">{subtitle}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-2.5 xl:w-max xl:flex-nowrap xl:justify-end xl:self-end xl:justify-self-end">
-        <span className="mr-1 text-sm text-ink-muted">{todayLabel()}</span>
+      <div className="flex flex-wrap items-center gap-2 xl:w-max xl:flex-nowrap xl:justify-end xl:self-end xl:justify-self-end">
+        <span className="mr-1 text-xs text-ink-muted">{todayLabel()}</span>
         {d && !d.firstTime && (
-          <Link
-            href="/shipments/new?repeat=last"
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-btn border border-line-strong bg-white px-[18px] text-sm font-semibold hover:bg-[#F1F5F4]"
-          >
-            <Glyph name="repeat" />
+          <LinkButton href="/shipments/new?repeat=last" variant="secondary">
+            <Icon name="repeat" size={15} />
             Repeat last shipment
-          </Link>
+          </LinkButton>
         )}
-        <Link
-          href="/shipments/new"
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-btn bg-brand px-[18px] text-sm font-semibold text-white hover:bg-brand-dark"
-        >
-          <Glyph name="plus" />
+        <LinkButton href="/shipments/new">
+          <Icon name="plus" size={15} />
           Book a shipment
-        </Link>
+        </LinkButton>
       </div>
 
       <div className={`flex min-w-0 flex-col gap-4 ${firstTime ? 'xl:col-span-2' : ''}`}>
@@ -119,7 +113,7 @@ export default function HomePage() {
           (loading ? (
             <KpiGrid>
               {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="h-[88px] rounded-card border border-line bg-white px-4 py-4">
+                <div key={i} className="min-h-[92px] bg-surface px-4 py-3">
                   <Skeleton lines={2} />
                 </div>
               ))}

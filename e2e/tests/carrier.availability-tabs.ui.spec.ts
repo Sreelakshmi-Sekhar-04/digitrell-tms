@@ -1,9 +1,11 @@
 import { USERS, expect, loginUi, test } from './helpers';
+import { freshFleet } from './lr.helpers';
 
 const SHOTS = 'test-results/shots';
 
 test.describe('Availability: Trucks and Drivers tabs with filters', () => {
-  test('tabs keep the URL; every filter narrows the rows; clear; phone drawer', async ({ page }) => {
+  test('tabs keep the URL; every filter narrows the rows; clear; phone drawer', async ({ page, request }) => {
+    const own = await freshFleet(request); // a driver this test can search for by name
     await loginUi(page, USERS.carrierTraffic, '/carrier/fleet/availability');
     const rows = page.getByTestId('avail-row');
     const shown = page.getByTestId('avail-showing');
@@ -51,7 +53,7 @@ test.describe('Availability: Trucks and Drivers tabs with filters', () => {
     await page.getByTestId('avail-licence').selectOption({ index: 1 });
     expect(await rows.count()).toBeGreaterThan(0);
     await page.getByTestId('avail-clear').click();
-    await page.getByTestId('avail-search').fill('ramesh');
+    await page.getByTestId('avail-search').fill(own.driver.name.toLowerCase());
     await expect(rows).toHaveCount(1);
     await page.getByTestId('avail-search').fill('');
     await page.getByTestId('avail-expiring').click();

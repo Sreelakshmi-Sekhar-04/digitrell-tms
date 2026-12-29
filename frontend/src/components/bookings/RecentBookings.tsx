@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useApi } from '@/hooks/useApi';
 import { useVehicleTypes } from '@/hooks/useVehicleTypes';
+import { Button } from '@/components/ui/Button';
+import { CONTROL_HEIGHT, inputClass } from '@/components/ui/Field';
 import { Card } from '@/components/ui/Card';
 import { dateShort } from '@/utils/date.utils';
 import type { RecentBooking } from '@/types/booking.types';
@@ -51,8 +53,8 @@ export function RecentBookings({
   const none = !!recent && recent.length === 0;
 
   return (
-    <Card className="p-5">
-      <h2 className="mb-2.5 text-base font-semibold">Repeat a previous shipment</h2>
+    <Card className="p-4">
+      <h2 className="mb-2.5 text-lg font-semibold">Repeat a previous shipment</h2>
       {none ? (
         <p className="text-sm text-ink-muted">Your recent shipments will appear here, ready to repeat in one click.</p>
       ) : (
@@ -63,7 +65,7 @@ export function RecentBookings({
           placeholder="Search by reference, place or goods"
           aria-label="Search previous shipments"
           data-testid="repeat-search"
-          className="mb-2 h-9 w-full rounded-btn border border-line-strong px-3 text-sm"
+          className={`${inputClass()} ${CONTROL_HEIGHT} mb-2`}
         />
       )}
       {query && found.data && found.data.recent.length === 0 && (
@@ -77,7 +79,7 @@ export function RecentBookings({
             data-testid="repeat-card"
             data-number={r.number}
             onClick={() => onRepeat(r)}
-            className="min-h-[56px] rounded-btn border border-line px-3 py-2 text-left text-sm hover:border-brand hover:bg-brand-soft"
+            className="rounded-btn border border-line px-3 py-2 text-left text-sm hover:border-brand hover:bg-brand-soft"
           >
             <span className="flex items-baseline justify-between gap-2">
               <span className="truncate font-semibold">
@@ -98,14 +100,9 @@ export function RecentBookings({
         ))}
       </div>
       {!more && !query && !none && (
-        <button
-          type="button"
-          data-testid="repeat-more"
-          onClick={() => setMore(true)}
-          className="mt-2 text-sm font-semibold text-brand-dark hover:underline"
-        >
+        <Button size="sm" variant="ghost" className="-ml-2 mt-2" data-testid="repeat-more" onClick={() => setMore(true)}>
           Show more
-        </button>
+        </Button>
       )}
       {filledFrom && (
         <p role="status" data-testid="repeat-filled" className="mt-2 text-xs text-ink-soft">

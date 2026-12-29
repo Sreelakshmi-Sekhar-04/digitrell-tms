@@ -1,12 +1,12 @@
 'use client';
 
+import { Banner } from '@/components/ui/Banner';
 import { useState } from 'react';
 import { useAuth } from '@/lib/auth';
 import { useLrCall } from '@/hooks/useLrCall';
 import { prettyPhone } from '@/utils/format.utils';
 import { dateTimeIST } from '@/utils/date.utils';
 import { hasRole } from '@/utils/carrier.utils';
-import { ERR_BOX } from '@/constants/carrier.constants';
 import type { EwbList, LoadDetail } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
@@ -49,10 +49,10 @@ export function AssignedPanel({ load, ewb, onDone }: { load: LoadDetail; ewb: Ew
   };
 
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold">Truck assigned · issue the LR</h2>
+          <h2 className="text-lg font-semibold">Truck assigned · issue the LR</h2>
           <p className="mt-1 text-sm text-ink-muted">
             {x.truckNumber} with {x.driverName}
             {x.driverPhone ? ` · ${prettyPhone(x.driverPhone)}` : ''}
@@ -62,7 +62,7 @@ export function AssignedPanel({ load, ewb, onDone }: { load: LoadDetail; ewb: Ew
         <Chip tone="action">Your task</Chip>
       </div>
       {changing ? (
-        <div className="mb-4 rounded-xl border border-line-faint p-4">
+        <div className="mb-4 rounded-card border border-line-faint p-4">
           <AssignForm
             load={load}
             changing
@@ -81,9 +81,9 @@ export function AssignedPanel({ load, ewb, onDone }: { load: LoadDetail; ewb: Ew
             <NoSeries />
           ) : (
             error && (
-              <p role="alert" className={ERR_BOX}>
-                {error}
-              </p>
+              <Banner tone="danger" className="mb-3">
+{error}
+</Banner>
             )
           )}
           <LrEwayBlock

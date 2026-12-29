@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
+import { ownShipper } from './own-company.helpers';
 import { chooseMethod, chooseRoute, fillDetails, openBooking, pickTruck, suggestedTrucks, tickContract, truckSuggestion } from './booking.form.helpers';
 import { ownRoute } from './assistant.booking-steps.helpers';
 import { setUpShipper } from './home.helpers';

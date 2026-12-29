@@ -1,7 +1,8 @@
 /** The "Documents" step of the guided chat, for the shipper and the carrier (read-only; nothing here changes data). */
 import { api } from '@/lib/api';
 import { carrierDocs, carrierReceipts, docsMessage, shipperDocs } from '@/utils/assistant-docs.utils';
-import type { GuideBlock, GuideIntent, GuideOption } from '@/types/assistant.types';
+import { dateShort } from '@/utils/date.utils';
+import type { ChatDoc, GuideBlock, GuideIntent, GuideOption } from '@/types/assistant.types';
 import type { LoadDetail, LoadSummary } from '@/types/carrier.types';
 import type { TripDetail } from '@/types/trip.types';
 
@@ -14,6 +15,21 @@ const notFound = (q: string | undefined, target: 'shipment' | 'load'): Reply => 
   guide: { search: { placeholder: 'Shipment number', target }, nav: [MENU] },
 });
 
+/** E-way bills are their own records, not trip documents: read with the user's own access and listed after the LR. */
+async function withEwayBills(docs: ChatDoc[], path: string): Promise<ChatDoc[]> {
+  if (docs.some((d) => d.key === 'EWAY')) return docs;
+  const { ewayBills } = await api<{ ewayBills: { id: string; number: string | null; status: string; validUntil: string | null }[] }>(path).catch(() => ({ ewayBills: [] }));
+  const live = ewayBills.filter((b) => b.number && b.status !== 'CANCELLED');
+  const rows = live.map((b, i): ChatDoc => ({
+    key: i ? `EWAY:${b.id}` : 'EWAY',
+    label: `E-way bill ${b.number}`,
+    sub: b.validUntil ? `Valid until ${dateShort(b.validUntil)}` : undefined,
+    filename: `EWAY-${b.number}`,
+  }));
+  const at = docs.findIndex((d) => d.key === 'LR') + 1;
+  return [...docs.slice(0, at), ...rows, ...docs.slice(at)];
+}
+
 /** Shipper: the documents of one trip, by id or by number. */
 export async function shipperDocsStep(i: DocsIntent): Promise<Reply> {
   let id = i.id;
@@ -25,7 +41,7 @@ export async function shipperDocsStep(i: DocsIntent): Promise<Reply> {
     id = hit.id;
   }
   const t = (await api<{ trip: TripDetail }>(`/trips/${encodeURIComponent(id)}`)).trip;
-  return docsMessage(id, t.number, shipperDocs(t), i.only, [MENU], [{ label: 'View', intent: { kind: 'shipment', id } }]);
+  return docsMessage(id, t.number, await withEwayBills(shipperDocs(t), `/trips/${encodeURIComponent(id)}/eway`), i.only, [MENU], [{ label: 'View', intent: { kind: 'shipment', id } }]);
 }
 
 /** Carrier: the documents of one load, by id or by number, with the driver expense receipts. */
@@ -40,5 +56,5 @@ export async function carrierDocsStep(i: DocsIntent, canBill: boolean): Promise<
   }
   const l = (await api<{ load: LoadDetail }>(`/carrier/loads/${encodeURIComponent(id)}`)).load;
   const receipts = await carrierReceipts(l.number);
-  return docsMessage(id, l.number, carrierDocs(l, receipts, canBill), i.only, [MENU], [{ label: 'View', intent: { kind: 'cLoad', id } }]);
+  return docsMessage(id, l.number, await withEwayBills(carrierDocs(l, receipts, canBill), `/carrier/loads/${encodeURIComponent(id)}/eway`), i.only, [MENU], [{ label: 'View', intent: { kind: 'cLoad', id } }]);
 }

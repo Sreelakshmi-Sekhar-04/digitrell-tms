@@ -12,9 +12,9 @@ export function InfoPanel({
   children: React.ReactNode;
 }) {
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
-        <h2 className="text-lg font-bold">{title}</h2>
+        <h2 className="text-lg font-semibold">{title}</h2>
         {chip && <Chip tone={chip.tone}>{chip.label}</Chip>}
       </div>
       <div className="text-sm leading-relaxed text-ink-muted">{children}</div>

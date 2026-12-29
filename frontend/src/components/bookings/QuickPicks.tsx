@@ -23,7 +23,7 @@ export function QuickPicks({
             aria-pressed={on}
             data-testid={testId}
             onClick={() => onPick(i.value)}
-            className={`min-h-[36px] rounded-full px-3 text-[13px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${on ? 'border-2 border-brand bg-brand-tint text-brand' : 'border border-line-strong bg-white text-ink-soft hover:border-brand hover:bg-brand-tint'}`}
+            className={`min-h-[30px] rounded-full px-3 text-xs font-semibold touch:min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${on ? 'border border-brand bg-brand-tint text-brand-dark' : 'border border-line-strong bg-surface text-ink-soft hover:border-brand hover:bg-brand-tint'}`}
           >
             {i.label}
           </button>

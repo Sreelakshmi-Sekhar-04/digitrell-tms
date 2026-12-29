@@ -36,6 +36,21 @@ export async function assignedTrip(request: APIRequestContext, client: Client, r
   return { ...trip, ...f };
 }
 
+/** A 12-digit e-way bill number of its own (one number cannot be live on two shipments). */
+export const ewayNumber = () => `${1 + Math.floor(Math.random() * 9)}${rnd(11)}`;
+
+/**
+ * The carrier records an e-way bill it already has against the shipment. Issuing the LR no longer takes a number:
+ * bills are their own records, shown on the LR, the driver app and the trip pages.
+ */
+export async function recordEwayBill(request: APIRequestContext, tripId: string, number = ewayNumber()) {
+  const res = await (await asUser(request, USERS.carrier)).post(`/carrier/loads/${tripId}/eway/manual`, {
+    number, validUntil: new Date(Date.now() + 2 * 86400_000).toISOString(), reason: 'Bill already made on the portal',
+  });
+  expect(res.status(), await res.text()).toBe(201);
+  return number;
+}
+
 export const PRIYA = { email: 'priya@sunrisefoods.test', password: 'Shipper@123' }; // Sunrise approver
 
 /** Assigned trip whose LR the carrier has issued: READY_FOR_PICKUP. */

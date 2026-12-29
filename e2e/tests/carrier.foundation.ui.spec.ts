@@ -113,7 +113,7 @@ test.describe('Carrier app shell and navigation', () => {
     const active = nav.locator('[aria-current="page"]');
     await expect(active).toHaveCSS('color', 'rgb(14, 107, 122)');
     await expect(active).toHaveCSS('background-color', 'rgb(230, 242, 243)');
-    expect(await page.getByRole('heading', { level: 1 }).evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Space Grotesk');
+    expect(await page.getByRole('heading', { level: 1 }).evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Inter');
     const links = nav.getByRole('link');
     for (let i = 0; i < (await links.count()); i++) expect((await links.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });

@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '@/lib/auth';
 import { useApi } from '@/hooks/useApi';
-import { prettyPhone } from '@/utils/format.utils';
+import { PhoneLink } from '@/components/carrier/PhoneLink';
 import { LANGUAGE_LABELS } from '@/constants/master.constants';
 import { carrierRoleLabel, userToForm } from '@/utils/carrier.utils';
 import { CARRIER_ROLE_OPTIONS, EMPTY_USER_FORM } from '@/constants/carrier.constants';
@@ -14,7 +14,8 @@ import { EmptyState, Skeleton } from '@/components/ui/Card';
 import { Drawer } from '@/components/ui/Drawer';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
-import { DataTable, td } from '@/components/masters/Table';
+import { DataTable, nowrap, num, td, useTableView } from '@/components/masters/Table';
+import { ListTools, NoMatch } from '@/components/carrier/ListTools';
 import { FormError, useDrawerForm } from '@/hooks/useDrawerForm';
 
 const statusChip = (u: CarrierUser) =>
@@ -39,6 +40,11 @@ export function CarrierUsersTab({ canManage, addSignal }: { canManage: boolean; 
       d.open('new');
     }
   }, [addSignal]);
+
+  const table = useTableView(list.data?.users ?? [], {
+    search: (u) => `${u.name} ${u.email ?? ''} ${u.phone} ${u.roles.map(carrierRoleLabel).join(' ')}`,
+    sorts: { name: (u) => u.name, roles: (u) => u.roles.map(carrierRoleLabel).join(', '), status: (u) => u.status },
+  });
 
   const toggleRole = (r: string) =>
     d.set(
@@ -67,7 +73,7 @@ export function CarrierUsersTab({ canManage, addSignal }: { canManage: boolean; 
 
   if (list.loading && !list.data)
     return (
-      <div className="p-5">
+      <div className="p-4">
         <Skeleton />
       </div>
     );
@@ -84,27 +90,53 @@ export function CarrierUsersTab({ canManage, addSignal }: { canManage: boolean; 
         {list.error}
       </EmptyState>
     );
-  const rows = list.data?.users ?? [];
+  const rows = table.rows;
   const cur = d.current;
   const self = cur?.id === me?.id;
 
   return (
     <>
-      <DataTable label="Users and roles" headers={['Name', 'Roles', 'Mobile and email', 'Language', 'Status', '']}>
+      <ListTools
+        label="Search users"
+        placeholder="Search name, role, mobile or email"
+        q={table.q}
+        onSearch={table.setQ}
+        count={`${rows.length} user${rows.length === 1 ? '' : 's'}`}
+      />
+      {rows.length === 0 && <NoMatch q={table.q} />}
+      <DataTable
+        label="Users and roles"
+        cards="compact"
+        sort={table.sort}
+        dir={table.dir}
+        onSort={table.onSort}
+        headers={[
+          { label: 'Name', sort: 'name' },
+          { label: 'Roles', sort: 'roles' },
+          'Mobile and email',
+          'Language',
+          { label: 'Status', sort: 'status' },
+          { label: 'Edit', srOnly: true },
+        ]}
+      >
         {rows.map((u) => (
           <tr key={u.id} className={u.isActive ? '' : 'text-ink-muted'}>
-            <td className={`${td} font-semibold`}>
+            <td data-slot="title" className={`${td} font-semibold`}>
               {u.name}
               {u.id === me?.id && <span className="ml-1.5 text-xs font-normal text-ink-muted">(you)</span>}
             </td>
-            <td className={td}>{u.roles.map(carrierRoleLabel).join(', ')}</td>
-            <td className={td}>
-              <div className="whitespace-nowrap">{prettyPhone(u.phone)}</div>
-              <div className="text-xs text-ink-muted">{u.email ?? 'No web login'}</div>
+            <td data-slot="main" className={td} data-label="Roles">{u.roles.map(carrierRoleLabel).join(', ')}</td>
+            <td data-slot="fact" className={td} data-label="Contact">
+              <div>
+                <div className="whitespace-nowrap">
+                  <PhoneLink phone={u.phone} />
+                </div>
+                <div className="text-xs text-ink-muted">{u.email ?? 'No web login'}</div>
+              </div>
             </td>
-            <td className={td}>{LANGUAGE_LABELS[u.language] ?? u.language}</td>
-            <td className={td}>{statusChip(u)}</td>
-            <td className={`${td} text-right`}>
+            <td data-slot="fact" className={td} data-label="Language">{LANGUAGE_LABELS[u.language] ?? u.language}</td>
+            <td data-slot="status" className={td}>{statusChip(u)}</td>
+            <td data-slot="actions" className={`${td} text-right`}>
               {canManage && (
                 <Button
                   size="sm"
@@ -165,7 +197,7 @@ export function CarrierUsersTab({ canManage, addSignal }: { canManage: boolean; 
       >
         {invite ? (
           <div className="flex flex-col gap-4 text-sm leading-relaxed">
-            <p className="rounded-xl bg-tone-success-bg px-4 py-3 text-[#14532D]">
+            <p className="rounded-card bg-tone-success-bg px-4 py-3 text-tone-success-ink">
               <strong>{invite.name} can now join.</strong> Send them this link on WhatsApp or email. It works once and
               expires in 7 days.
             </p>
@@ -218,7 +250,7 @@ export function CarrierUsersTab({ canManage, addSignal }: { canManage: boolean; 
               placeholder="name@company.com"
             />
             <fieldset>
-              <legend className="mb-1.5 text-[13px] font-semibold text-ink-soft">
+              <legend className="mb-1.5 text-sm font-semibold text-ink-soft">
                 Roles
                 <span aria-hidden="true" className="text-attention">
                   {' '}
@@ -232,7 +264,7 @@ export function CarrierUsersTab({ canManage, addSignal }: { canManage: boolean; 
                   return (
                     <label
                       key={o.value}
-                      className={`flex cursor-pointer items-start gap-3 rounded-xl px-3.5 py-3 text-sm ${on ? 'border-2 border-brand bg-[#F3F8F8]' : 'border border-line-strong'} ${locked ? 'cursor-not-allowed opacity-70' : ''}`}
+                      className={`flex cursor-pointer items-start gap-3 rounded-card px-3.5 py-3 text-sm ${on ? 'border-2 border-brand bg-brand-soft' : 'border border-line-strong'} ${locked ? 'cursor-not-allowed opacity-70' : ''}`}
                     >
                       <input
                         type="checkbox"
@@ -243,7 +275,7 @@ export function CarrierUsersTab({ canManage, addSignal }: { canManage: boolean; 
                       />
                       <span>
                         <strong>{o.label}</strong>
-                        <span className="block text-[13px] text-ink-muted">
+                        <span className="block text-sm text-ink-muted">
                           {o.help}
                           {locked ? ' You cannot remove your own owner role.' : ''}
                         </span>

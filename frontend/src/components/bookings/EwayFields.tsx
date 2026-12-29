@@ -46,8 +46,8 @@ export function EwayFields({ row, onPatch, error, intrastate, withHeader, disabl
   const slab = row.gstSlab ?? slabOf(row);
   const slabList: string[] = EWB_GST_RATES.map(String);
   return (
-    <details className="mt-3 rounded-lg border border-line-faint bg-canvas" open={open || hasEwayData(row)}>
-      <summary className="min-h-[44px] cursor-pointer select-none px-3 py-3 text-[13px] font-semibold text-ink-soft">
+    <details className="mt-3 rounded-btn border border-line-faint bg-canvas" open={open || hasEwayData(row)}>
+      <summary className="min-h-[36px] touch:min-h-[44px] cursor-pointer select-none px-3 py-3 text-sm font-semibold text-ink-soft">
         E-way bill details <span className="font-normal text-ink-muted">(optional)</span>
       </summary>
       <fieldset className="grid grid-cols-2 gap-3 px-3 pb-3 sm:grid-cols-4" disabled={disabled}>

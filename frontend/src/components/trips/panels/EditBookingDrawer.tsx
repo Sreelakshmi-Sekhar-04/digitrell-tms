@@ -99,13 +99,13 @@ export function EditBookingDrawer({
       {formError && (
         <p
           role="alert"
-          className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]"
+          className="rounded-card border border-tone-danger-line bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-tone-danger-ink"
         >
           {formError}
         </p>
       )}
       {!trip.edit.load && (
-        <p className="rounded-xl bg-tone-progress-bg px-4 py-3 text-sm text-[#0B3F60]">
+        <p className="rounded-card bg-tone-progress-bg px-4 py-3 text-sm text-tone-progress-ink">
           Date, weight and materials are fixed once a carrier is awarded.
         </p>
       )}
@@ -154,7 +154,7 @@ export function EditBookingDrawer({
         declaredKg={declaredKg(form.weightTonnes, 't')}
       />
       {dateChanged && trip.edit.requotes && (
-        <p role="status" className="rounded-xl bg-tone-action-bg px-4 py-3 text-sm text-[#6B2E08]">
+        <p role="status" className="rounded-card bg-tone-action-bg px-4 py-3 text-sm text-tone-action-ink">
           Changing the pickup date restarts the offers from the lowest contract rate valid on the new date. Offers made
           so far are cleared. If no carrier has a contract rate for that date, the change is refused.
         </p>

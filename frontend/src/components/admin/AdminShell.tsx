@@ -26,14 +26,14 @@ export function AdminShell({ children }: { children: ReactNode }) {
     );
 
   return (
-    <div className="min-h-screen bg-[#F6F8F7]">
-      <header className="flex items-center justify-between gap-4 border-b border-line bg-white px-4 py-3 sm:px-6">
+    <div className="min-h-screen bg-canvas">
+      <header className="flex items-center justify-between gap-4 border-b border-line bg-surface px-4 py-2.5 sm:px-6">
         <div className="flex items-center gap-3">
-          <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-btn bg-ink font-display text-base font-bold text-white">
+          <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-btn bg-ink text-base font-bold text-white">
             D
           </span>
           <div>
-            <div className="font-display text-base font-bold leading-tight">DigitRell admin</div>
+            <div className="text-base font-bold leading-tight">DigitRell admin</div>
             <div className="text-xs text-ink-muted">Staff console</div>
           </div>
         </div>
@@ -55,7 +55,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <div className="flex flex-col md:flex-row">
-        <nav aria-label="Admin" className="border-b border-line bg-white md:min-h-[calc(100vh-61px)] md:w-56 md:border-b-0 md:border-r">
+        <nav aria-label="Admin" className="border-b border-line bg-surface md:min-h-[calc(100vh-57px)] md:w-60 md:border-b-0 md:border-r">
           <ul className="flex gap-1 overflow-x-auto p-2 md:flex-col">
             {ADMIN_NAV.filter((n) => !n.adminOnly || staff.role === 'PLATFORM_ADMIN').map((n) => {
               const active = pathname === n.href || pathname.startsWith(n.href + '/');
@@ -64,8 +64,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
                   <Link
                     href={n.href}
                     aria-current={active ? 'page' : undefined}
-                    className={`flex min-h-[44px] items-center whitespace-nowrap rounded-btn px-3 text-sm font-semibold ${
-                      active ? 'bg-brand-tint text-brand-dark' : 'text-ink hover:bg-[#F1F5F4]'
+                    className={`flex min-h-[36px] items-center whitespace-nowrap rounded-btn px-2.5 text-sm font-medium touch:min-h-[44px] ${
+                      active ? 'bg-brand-tint text-brand-dark' : 'text-ink-soft hover:bg-hover hover:text-ink'
                     }`}
                   >
                     {n.label}

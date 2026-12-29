@@ -37,6 +37,9 @@ export const bookingBody = (form: BookingForm) => {
     sourcingMode: _m,
     carrierIds: _ids,
     quoteWindowHours: _h,
+    autoTime: _at,
+    autoCarrierId: _ac,
+    declinedCarrierId: _dc,
     ...rest
   } = form;
   // Old drafts may still carry a reference, a combined contact or a tonnes-only weight; none is asked for any more.

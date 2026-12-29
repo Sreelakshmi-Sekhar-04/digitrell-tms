@@ -16,7 +16,7 @@ export function OfferPanel({ trip, onChanged }: TripPanelProps) {
   if (trip.sourcingMode === 'CONTRACT') {
     const open = trip.quotes.filter((q) => q.status === 'REQUESTED').length;
     return (
-      <Card className="p-5">
+      <Card className="p-4">
         <h2 className="text-lg font-semibold">
           {open === 1 ? `Offered to ${trip.quotes.find((q) => q.status === 'REQUESTED')?.carrier ?? 'one carrier'} at the contract rate` : `Offered to ${open} carriers at the contract rate`}
         </h2>
@@ -37,7 +37,7 @@ export function OfferPanel({ trip, onChanged }: TripPanelProps) {
 
   const offered = trip.quotes.find((q) => q.status === 'REQUESTED');
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <div className="flex flex-wrap justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">

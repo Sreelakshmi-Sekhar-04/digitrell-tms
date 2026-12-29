@@ -32,7 +32,7 @@ const INTRO: Record<ModeKey, string> = {
 };
 
 /** The "who" rows of the review step, per mode. */
-function WhoItGoesTo({ preview }: { preview: BookingPreview }) {
+function WhoItGoesTo({ preview, ticked }: { preview: BookingPreview; ticked: boolean }) {
   if (preview.mode === 'CONTRACT')
     return (
       <>
@@ -49,6 +49,7 @@ function WhoItGoesTo({ preview }: { preview: BookingPreview }) {
               </li>
             ))}
           </ul>
+          {ticked && <span className="block text-sm text-ink-muted">Chosen for you: the only carrier on contract that can take this load.</span>}
         </dd>
       </>
     );
@@ -57,7 +58,7 @@ function WhoItGoesTo({ preview }: { preview: BookingPreview }) {
       <>
         <dt className="text-ink-muted">Sent to</dt>
         <dd>
-          <span className="font-semibold">{preview.broadcastCount} carriers</span>
+          <span className="font-semibold">{preview.broadcastCount} carrier{preview.broadcastCount === 1 ? '' : 's'}</span>
           {preview.contractCount ? ` (${preview.contractCount} on contract)` : ''}
           {preview.notJoined ? (
             <span className="block text-ink-muted">{preview.notJoined} not yet joined DigitRell.</span>
@@ -101,13 +102,13 @@ export function BookingConfirmCard({ form, preview, pickup, drop, busy, onConfir
         <p
           key={w.code}
           role="alert"
-          className="mb-4 rounded-xl border border-[#E9C9A0] bg-[#FFF8EC] px-4 py-3 text-sm text-[#6B4300]"
+          className="mb-4 rounded-card border border-tone-action-line bg-tone-action-bg px-4 py-3 text-sm text-tone-action-ink"
         >
           <strong>Over budget:</strong> {w.carriers.join(', ')} {w.carriers.length > 1 ? 'are' : 'is'} above your budget
           {preview.budget != null ? ` of ${rupees(preview.budget)}` : ''}. You can still go ahead.
         </p>
       ))}
-      <dl className="grid grid-cols-[110px_1fr] gap-x-4 gap-y-2.5 text-[15px] sm:grid-cols-[140px_1fr]">
+      <dl className="grid grid-cols-[110px_1fr] gap-x-4 gap-y-2.5 text-lg sm:grid-cols-[140px_1fr]">
         <dt className="text-ink-muted">Lane</dt>
         <dd className="font-semibold">
           {pickup.name}, {pickup.city} → {drop.name}, {drop.city}
@@ -154,7 +155,7 @@ export function BookingConfirmCard({ form, preview, pickup, drop, busy, onConfir
         <dd className="font-semibold" data-testid="preview-method">
           {MODE_LABEL[key]}
         </dd>
-        <WhoItGoesTo preview={preview} />
+        <WhoItGoesTo preview={preview} ticked={form.carrierIds.length === 1 && form.carrierIds[0] === form.autoCarrierId} />
         {preview.availability && (
           <>
             <dt className="text-ink-muted">Free trucks</dt>

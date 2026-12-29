@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { Button } from '@/components/ui/Button';
+import { Button, LinkButton } from '@/components/ui/Button';
+import { Card, EmptyState } from '@/components/ui/Card';
 import { useToast } from '@/components/ui/Toast';
 import { Chip } from '@/components/ui/Chip';
 import { PriorityPill, SectionCard } from '@/components/dashboard/HomeParts';
@@ -12,9 +13,6 @@ import { ago } from '@/utils/date.utils';
 import type { CarrierAction, CarrierActiveRow } from '@/types/carrier.types';
 
 const ROWS = 5;
-
-const outlineBtn =
-  'inline-flex min-h-[44px] items-center justify-center rounded-lg border border-line-strong bg-white px-3 text-[12.5px] font-semibold text-ink hover:bg-[#F1F5F4] sm:min-h-[36px]';
 
 const when = (iso: string | null | undefined) =>
   iso
@@ -72,7 +70,7 @@ export function CarrierDecisions({
       subtitle="Waiting for you to act"
       link={
         count > 0 ? (
-          <span className="rounded-full bg-tone-action-bg px-2.5 py-0.5 text-[12px] font-semibold text-tone-action">
+          <span className="rounded-full bg-tone-action-bg px-2.5 py-0.5 text-xs font-semibold text-tone-action">
             {count > rows.length ? `${rows.length} of ${count}` : count}
           </span>
         ) : undefined
@@ -81,7 +79,7 @@ export function CarrierDecisions({
         count > rows.length ? (
           <Link
             href={onlyApprovals ? '/carrier/approvals' : '/carrier/shipments?tab=action'}
-            className="inline-flex min-h-[44px] items-center gap-1 text-[13.5px] font-semibold text-brand-dark hover:underline"
+            className="inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-brand-dark hover:underline"
           >
             View all {count} action{count === 1 ? '' : 's'}
             <span aria-hidden="true">→</span>
@@ -90,7 +88,7 @@ export function CarrierDecisions({
       }
     >
       {rows.length === 0 ? (
-        <p className="px-4 py-5 text-[13.5px] text-ink-muted">
+        <p className="px-4 py-3 text-sm text-ink-muted">
           <span className="font-semibold text-ink">All clear.</span> New quote requests, trucks to assign, PODs and approvals appear here.
         </p>
       ) : (
@@ -98,32 +96,31 @@ export function CarrierDecisions({
           {rows.map((a) => {
             const isApproval = a.approvalId != null;
             const canApprove = isApproval && !a.ownRequest;
+            const detail = `${a.detail}${a.waitingSince && !a.dueAt ? ` · waiting ${ago(a.waitingSince)}` : ''}`;
             return (
               <li
                 key={a.id}
                 data-testid={isApproval ? 'approval-card' : 'action-row'}
                 data-kind={a.kind}
                 data-priority={a.priority}
-                className="flex min-h-[56px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 md:grid md:grid-cols-[minmax(0,1fr)_88px_auto]"
+                className="grid grid-cols-[60px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-2.5 md:grid-cols-[60px_minmax(0,1fr)_96px_minmax(108px,auto)]"
               >
-                <div className="min-w-0 flex-1 basis-[200px] md:basis-auto">
-                  <span className="flex items-center gap-2">
-                    <PriorityPill priority={a.priority} />
-                    <span className="min-w-0 truncate text-[14px] font-semibold" title={a.title}>
-                      {a.title}
-                    </span>
-                  </span>
-                  <span className="block truncate text-[12.5px] text-ink-muted" title={a.detail}>
-                    {a.detail}
-                    {a.waitingSince && !a.dueAt ? ` · waiting ${ago(a.waitingSince)}` : ''}
-                  </span>
+                <span className="self-start pt-px md:self-center md:pt-0">
+                  <PriorityPill priority={a.priority} />
+                </span>
+                <div className="col-span-2 min-w-0 md:col-span-1">
+                  <span className="block break-words text-base font-semibold">{a.title}</span>
+                  <span className="block break-words text-xs text-ink-muted">{detail}</span>
                 </div>
-                <span className="tabular text-right text-[13.5px] font-semibold">{a.amount != null ? rupees(a.amount) : ''}</span>
-                <div className="ml-auto flex shrink-0 items-center justify-end gap-2">
+                <span className="tabular col-start-2 whitespace-nowrap text-sm font-semibold md:col-start-auto md:text-right">
+                  {a.amount != null ? rupees(a.amount) : ''}
+                </span>
+                <div className="flex items-center justify-end gap-2">
                   {isApproval ? (
                     <>
                       <Button
                         size="sm"
+                        variant="secondary"
                         onClick={() => approve(a)}
                         loading={busy === a.id}
                         disabled={!canApprove}
@@ -131,14 +128,14 @@ export function CarrierDecisions({
                       >
                         Approve
                       </Button>
-                      <Link href={a.href} className={outlineBtn}>
+                      <LinkButton size="sm" variant="ghost" href={a.href}>
                         Review
-                      </Link>
+                      </LinkButton>
                     </>
                   ) : (
-                    <Link href={a.href} className={outlineBtn}>
+                    <LinkButton size="sm" variant="secondary" href={a.href}>
                       {a.cta}
-                    </Link>
+                    </LinkButton>
                   )}
                 </div>
               </li>
@@ -154,18 +151,18 @@ export function CarrierDecisions({
 export function PaymentsToCollect({ amount, invoices, onRoad }: { amount: number; invoices: number; onRoad: number }) {
   return (
     <SectionCard id="payments-title" title="Payments to collect" subtitle="Invoices shippers have not paid yet">
-      <div className="flex min-h-[56px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5">
         <div className="min-w-0">
-          <p className="text-[14px] font-semibold">
+          <p className="text-base font-semibold">
             {rupees(amount)} <span className="font-normal text-ink-muted">across {invoices} {invoices === 1 ? 'invoice' : 'invoices'}</span>
           </p>
-          <p className="text-[12.5px] text-ink-muted">
+          <p className="text-xs text-ink-muted">
             {onRoad} {onRoad === 1 ? 'shipment' : 'shipments'} on the road
           </p>
         </div>
-        <Link href="/carrier/shipments?tab=delivered" className={outlineBtn}>
+        <LinkButton size="sm" variant="secondary" href="/carrier/shipments?tab=delivered">
           View invoices
-        </Link>
+        </LinkButton>
       </div>
     </SectionCard>
   );
@@ -196,6 +193,14 @@ function exceptionSentence(t: CarrierActiveRow): string {
  */
 export function CarrierExceptions({ trips, total }: { trips: CarrierActiveRow[]; total: number }) {
   const rows = trips.filter((t) => t.health === 'delayed' || t.health === 'at-risk' || t.pickupMissed).slice(0, ROWS);
+  if (rows.length === 0)
+    return (
+      <Card>
+        <EmptyState compact title="Shipment exceptions">
+          All your running shipments are on track.
+        </EmptyState>
+      </Card>
+    );
   return (
     <SectionCard
       id="exceptions-title"
@@ -203,16 +208,13 @@ export function CarrierExceptions({ trips, total }: { trips: CarrierActiveRow[];
       subtitle="Shipments that may not arrive on time"
       footer={
         total > 0 ? (
-          <Link href="/carrier/shipments?tab=transit" className="inline-flex min-h-[44px] items-center gap-1 text-[13.5px] font-semibold text-brand-dark hover:underline">
+          <Link href="/carrier/shipments?tab=transit" className="inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-brand-dark hover:underline">
             View all ({total})
             <span aria-hidden="true">→</span>
           </Link>
         ) : undefined
       }
     >
-      {rows.length === 0 ? (
-        <p className="px-4 py-5 text-[13.5px] text-ink-muted">All your running shipments are on track.</p>
-      ) : (
         <ul className="divide-y divide-line-faint">
           {rows.map((t) => {
             const late = t.health === 'delayed' || t.pickupMissed;
@@ -222,24 +224,24 @@ export function CarrierExceptions({ trips, total }: { trips: CarrierActiveRow[];
               ? `Truck ${t.truckNumber ?? ''} was due at pickup ${when(t.pickupDueAt)}.`
               : exceptionSentence(t);
             return (
-              <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 hover:bg-[#F6F9F8]">
+              <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 hover:bg-hover">
                 <Link href={`/carrier/shipments/${t.id}`} className="min-w-0 flex-1 basis-[240px] outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="whitespace-nowrap text-[14px] font-bold">{t.number}</span>
+                    <span className="whitespace-nowrap text-base font-semibold">{t.number}</span>
                     <Chip tone={late ? 'danger' : 'action'}>{chip}</Chip>
                   </span>
-                  <span className="mt-1 block truncate text-[12.5px] text-ink-muted">
+                  <span className="mt-1 block text-xs text-ink-muted">
                     {t.origin ?? '?'} → {t.destination ?? '?'} · {t.shipper}
                   </span>
-                  <span className="mt-1 block text-[13px] leading-snug text-ink-soft">{sentence}</span>
+                  <span className="mt-1 block text-sm leading-snug text-ink-soft">{sentence}</span>
                   {t.shipperReason && (
-                    <span className="mt-1 block text-[12.5px] leading-snug text-ink-soft">
+                    <span className="mt-1 block text-xs leading-snug text-ink-soft">
                       Shipper: {t.shipperReason.text} · {ago(t.shipperReason.createdAt)} ago
                     </span>
                   )}
                 </Link>
                 {t.promisedEta && (
-                  <span className={`tabular shrink-0 text-[13px] font-semibold ${late ? 'text-tone-danger' : 'text-tone-action'}`}>
+                  <span className={`tabular shrink-0 text-sm font-semibold ${late ? 'text-tone-danger' : 'text-tone-action'}`}>
                     Deliver by {when(t.promisedEta)}
                   </span>
                 )}
@@ -247,7 +249,6 @@ export function CarrierExceptions({ trips, total }: { trips: CarrierActiveRow[];
             );
           })}
         </ul>
-      )}
     </SectionCard>
   );
 }

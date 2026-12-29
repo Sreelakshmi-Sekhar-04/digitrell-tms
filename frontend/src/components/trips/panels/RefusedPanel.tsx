@@ -29,7 +29,7 @@ export function RefusedPanel({ trip, onChanged }: TripPanelProps) {
       ),
     );
   return (
-    <Card className="border-[#E9B8B8] p-5">
+    <Card className="border-tone-danger-line p-4">
       <div className="flex flex-wrap justify-between gap-3">
         <h2 className="text-lg font-semibold">Delivery refused by the consignee</h2>
         <Chip tone="danger">On hold</Chip>
@@ -63,7 +63,7 @@ export function RefusedPanel({ trip, onChanged }: TripPanelProps) {
           ))}
         </div>
         {errors.decision && (
-          <p role="alert" className="mt-1 text-xs font-semibold text-[#7A1616]">
+          <p role="alert" className="mt-1 text-xs font-semibold text-tone-danger-ink">
             {errors.decision}
           </p>
         )}

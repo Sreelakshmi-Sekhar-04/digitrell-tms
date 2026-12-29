@@ -125,7 +125,7 @@ export function HsnInput({ value, onChange, error, hint, label = 'HSN code', dis
           id={listId}
           role="listbox"
           aria-label="HSN code suggestions"
-          className="absolute left-0 right-0 z-20 mt-1 max-h-72 overflow-auto rounded-btn border border-line-strong bg-white py-1 shadow-lg"
+          className="absolute left-0 right-0 z-20 mt-1 max-h-72 overflow-auto rounded-btn border border-line-strong bg-surface py-1 shadow-lg"
         >
           {results.map((h, i) => (
             <li
@@ -139,7 +139,7 @@ export function HsnInput({ value, onChange, error, hint, label = 'HSN code', dis
                 pick(h);
               }}
               onMouseEnter={() => setActive(i)}
-              className={`min-h-[44px] cursor-pointer px-3 py-2 text-sm text-ink ${i === active ? 'bg-canvas' : ''}`}
+              className={`min-h-[36px] touch:min-h-[44px] cursor-pointer px-3 py-2 text-sm text-ink ${i === active ? 'bg-canvas' : ''}`}
             >
               <span className="font-semibold">{h.code}</span> · {h.description}
             </li>

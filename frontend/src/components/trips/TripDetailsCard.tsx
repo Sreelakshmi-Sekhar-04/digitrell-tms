@@ -1,5 +1,6 @@
 import { PartyBlock } from '@/components/trips/PartyBlock';
 import { Card } from '@/components/ui/Card';
+import { FactList, Fact } from '@/components/ui/FactList';
 import { rupees } from '@/utils/format.utils';
 import { dateShort, dateTimeIST, timeIST } from '@/utils/date.utils';
 import type { TripDetail } from '@/types/trip.types';
@@ -8,20 +9,15 @@ import { consignmentLine } from '@/utils/lr.utils';
 
 export function TripDetailsCard({ trip }: { trip: TripDetail }) {
   return (
-    <Card className="p-5">
-      <h2 className="mb-3 text-base font-semibold">Details</h2>
-      <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 text-sm">
-        <dt className="text-ink-muted">Pickup</dt>
-        <dd>{trip.pickup ? <PartyBlock place={trip.pickup} party={trip.pickup.party} /> : '—'}</dd>
-        <dt className="text-ink-muted">Delivery</dt>
-        <dd>{trip.drop ? <PartyBlock place={trip.drop} party={trip.drop.party} /> : '—'}</dd>
+    <Card className="p-4">
+      <h2 className="mb-3 text-lg font-semibold">Details</h2>
+      <FactList columns={2}>
+        <Fact label="Pickup" className="col-span-2">{trip.pickup ? <PartyBlock place={trip.pickup} party={trip.pickup.party} /> : '—'}</Fact>
+        <Fact label="Delivery" className="col-span-2">{trip.drop ? <PartyBlock place={trip.drop} party={trip.drop.party} /> : '—'}</Fact>
         {trip.reportingAt && (
-          <>
-            <dt className="text-ink-muted">Reporting time</dt>
-            <dd>
-              {dateShort(trip.reportingAt)}, {timeIST(trip.reportingAt)}
-            </dd>
-          </>
+          <Fact label="Reporting time">
+            {dateShort(trip.reportingAt)}, {timeIST(trip.reportingAt)}
+          </Fact>
         )}
         {trip.expectedDeliveryAt && (
           <>
@@ -39,63 +35,41 @@ export function TripDetailsCard({ trip }: { trip: TripDetail }) {
           </>
         )}
         {trip.deliveryOrderNo && (
-          <>
-            <dt className="text-ink-muted">Delivery order</dt>
-            <dd>{trip.deliveryOrderNo}</dd>
-          </>
+          <Fact label="Delivery order">{trip.deliveryOrderNo}</Fact>
         )}
-        <dt className="text-ink-muted">Carrier</dt>
-        <dd>
+        <Fact label="Carrier">
           {trip.carrier ?? 'Not yet chosen'}
           {trip.amount != null ? ` · ${rupees(trip.amount)}` : ''}
-        </dd>
+        </Fact>
         {trip.truck && (
-          <>
-            <dt className="text-ink-muted">Truck</dt>
-            <dd>
-              {trip.truck.number} · {trip.truck.driverName}
-            </dd>
-          </>
+          <Fact label="Truck">
+            {trip.truck.number} · {trip.truck.driverName}
+          </Fact>
         )}
         {trip.reference && (
-          <>
-            <dt className="text-ink-muted">Reference</dt>
-            <dd>{trip.reference}</dd>
-          </>
+          <Fact label="Reference">{trip.reference}</Fact>
         )}
         {(trip.materials ?? []).some((m) => materialLrLine(m)) && (
-          <>
-            <dt className="text-ink-muted">Invoices</dt>
-            <dd>
-              {(trip.materials ?? []).map((m, i) =>
+          <Fact label="Invoices" className="col-span-2">
+            {(trip.materials ?? []).map((m, i) =>
                 materialLrLine(m) ? (
                   <div key={i}>
                     {m.name}: {materialLrLine(m)}
                   </div>
                 ) : null,
               )}
-            </dd>
-          </>
+          </Fact>
         )}
         {trip.consignment && (
-          <>
-            <dt className="text-ink-muted">LR terms</dt>
-            <dd>{consignmentLine(trip.consignment)}</dd>
-          </>
+          <Fact label="LR terms" className="col-span-2">{consignmentLine(trip.consignment)}</Fact>
         )}
         {trip.receiverContact && (
-          <>
-            <dt className="text-ink-muted">Receiver</dt>
-            <dd>{trip.receiverContact}</dd>
-          </>
+          <Fact label="Receiver">{trip.receiverContact}</Fact>
         )}
         {trip.notes && (
-          <>
-            <dt className="text-ink-muted">Notes</dt>
-            <dd>{trip.notes}</dd>
-          </>
+          <Fact label="Notes" className="col-span-2">{trip.notes}</Fact>
         )}
-      </dl>
+      </FactList>
     </Card>
   );
 }

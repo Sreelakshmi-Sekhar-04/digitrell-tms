@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { pickPlace } from './booking.form.helpers';
 import { USERS, expect, loginUi, test } from './helpers';
 import { choice, choices, settled, quietNotices } from './assistant.chat.helpers';
 
@@ -45,8 +46,8 @@ test.describe('Guided assistant on a phone', () => {
     // Method first: one group until a method is chosen; then the route, the suggested trucks and the details follow.
     await expect(page.getByTestId('booking-group')).toHaveCount(1);
     await page.getByRole('radio', { name: /^Broadcast/ }).check();
-    await page.getByLabel(/^Pickup( \*)?$/).selectOption({ label: 'Sriperumbudur Plant, Chennai' });
-    await page.getByLabel(/^Delivery( \*)?$/).selectOption({ label: 'Whitefield DC, Bengaluru' });
+    await pickPlace(page, 'Pickup', 'Sriperumbudur Plant, Chennai');
+    await pickPlace(page, 'Delivery', 'Whitefield DC, Bengaluru');
     await expect(page.getByTestId('booking-group')).toHaveCount(3);
     await page.getByTestId('truck-suggestion').first().click();
     await expect(page.getByTestId('booking-group')).toHaveCount(4);

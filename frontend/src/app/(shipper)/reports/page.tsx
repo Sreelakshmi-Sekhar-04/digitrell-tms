@@ -5,18 +5,19 @@ import { useState } from 'react';
 import { download } from '@/lib/api';
 import { useApi } from '@/hooks/useApi';
 import { rupees } from '@/utils/format.utils';
-import { Button } from '@/components/ui/Button';
+import { FilterSelect } from '@/components/ui/Toolbar';
+import { Button, LinkButton } from '@/components/ui/Button';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
 import { useToast } from '@/components/ui/Toast';
-import { DataTable, td } from '@/components/masters/Table';
+import { DataTable, num, td } from '@/components/masters/Table';
 import type { CarrierScorecard, InsightReport } from '@/types/report.types';
 
 function ScorecardCard() {
   const sc = useApi<CarrierScorecard>('/insights/scorecard');
   return (
     <Card className="overflow-hidden">
-      <h2 className="px-5 pt-4 text-[17px] font-semibold">Carrier scorecard, last 90 days</h2>
-      <p className="px-5 pb-3 text-[13px] text-ink-muted">
+      <h2 className="px-4 pt-3 text-lg font-semibold">Carrier scorecard, last 90 days</h2>
+      <p className="px-4 pb-3 text-sm text-ink-muted">
         Worked out from your shipments. Nobody can edit it. On time = delivered by the ETA given at loading; freight vs
         contract = awarded amount against the rate card.
       </p>
@@ -40,26 +41,26 @@ function ScorecardCard() {
           label="Carrier scorecard, last 90 days"
           headers={[
             'Carrier',
-            'Shipments placed',
-            'Offers passed / expired',
-            'On time',
-            'Avg POD time',
-            'Claims',
-            'Freight vs contract',
+            { label: 'Shipments placed', align: 'right' },
+            { label: 'Offers passed / expired', align: 'right' },
+            { label: 'On time', align: 'right' },
+            { label: 'Avg POD time', align: 'right' },
+            { label: 'Claims', align: 'right' },
+            { label: 'Freight vs contract', align: 'right' },
           ]}
         >
           {sc.data.carriers.map((c) => (
             <tr key={c.carrierId}>
               <td className={`${td} font-semibold`}>{c.carrier}</td>
-              <td className={`${td} tabular`}>{c.tripsPlaced}</td>
-              <td className={`${td} tabular`}>
+              <td className={`${td} ${num}`}>{c.tripsPlaced}</td>
+              <td className={`${td} ${num}`}>
                 {c.offersPassed} / {c.offersExpired}
               </td>
-              <td className={`${td} tabular`}>{c.onTimePct != null ? `${c.onTimePct}%` : '—'}</td>
-              <td className={`${td} tabular`}>{c.avgPodDays != null ? `${c.avgPodDays} days` : '—'}</td>
-              <td className={`${td} tabular`}>{c.claims ? `${c.claims} · ${rupees(c.claimValue)}` : '0'}</td>
+              <td className={`${td} ${num}`}>{c.onTimePct != null ? `${c.onTimePct}%` : '—'}</td>
+              <td className={`${td} ${num}`}>{c.avgPodDays != null ? `${c.avgPodDays} days` : '—'}</td>
+              <td className={`${td} ${num}`}>{c.claims ? `${c.claims} · ${rupees(c.claimValue)}` : '0'}</td>
               <td
-                className={`${td} tabular ${c.avgFreightVsContractPct != null && c.avgFreightVsContractPct > 0 ? 'text-tone-danger' : ''}`}
+                className={`${td} ${num} ${c.avgFreightVsContractPct != null && c.avgFreightVsContractPct > 0 ? 'text-tone-danger' : ''}`}
               >
                 {c.avgFreightVsContractPct == null
                   ? '—'
@@ -79,11 +80,11 @@ function ScorecardCard() {
 
 function Kpi({ label, value, note, warn }: { label: string; value: string; note: string; warn?: boolean }) {
   return (
-    <Card className="p-4">
-      <div className="text-[13px] text-ink-muted">{label}</div>
-      <div className="tabular mt-1.5 font-display text-[28px] font-bold leading-tight">{value}</div>
-      <div className={`mt-1 text-xs ${warn ? 'text-tone-action' : 'text-ink-muted'}`}>{note}</div>
-    </Card>
+    <div className="bg-surface px-4 py-3">
+      <div className="text-xs font-medium text-ink-muted">{label}</div>
+      <div className="tabular mt-0.5 text-2xl font-[650]">{value}</div>
+      <div className={`text-xs ${warn ? 'text-tone-action' : 'text-ink-muted'}`}>{note}</div>
+    </div>
   );
 }
 
@@ -103,7 +104,7 @@ function SpendByLane({ rows }: { rows: InsightReport['byLane'] }) {
               <th
                 key={h}
                 scope="col"
-                className={`whitespace-nowrap border-b border-line bg-[#FAFBFB] px-3.5 py-2.5 text-xs font-semibold uppercase tracking-wide text-ink-muted ${i >= 3 ? 'text-right' : 'text-left'}`}
+                className={`whitespace-nowrap border-b border-line bg-subtle px-3 py-2 text-xs font-medium text-ink-muted ${i >= 3 ? 'text-right' : 'text-left'}`}
               >
                 {h}
               </th>
@@ -119,6 +120,7 @@ function SpendByLane({ rows }: { rows: InsightReport['byLane'] }) {
                 <td className={`${td} tabular`}>{r.trips}</td>
                 <td className={`${td} w-[45%] min-w-[180px]`}>
                   <div
+                    role="img"
                     className="relative h-4"
                     title={`${r.lane}: ${rupees(r.spend)} awarded${r.budget ? ` of ${rupees(r.budget)} budget` : ''}`}
                     tabIndex={0}
@@ -182,7 +184,7 @@ export default function ReportsPage() {
 
   const k = r?.kpis;
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Reports"
         subtitle={
@@ -192,28 +194,23 @@ export default function ReportsPage() {
         }
         actions={
           <>
-            <label className="sr-only" htmlFor="period">
-              Period
-            </label>
-            <select
-              id="period"
+            <FilterSelect
+              label="Period"
               value={period}
-              onChange={(e) => setPeriod(e.target.value)}
-              className="min-h-[44px] rounded-btn border border-line-strong bg-white px-3 text-sm"
-            >
-              <option value="month">This month</option>
-              <option value="last-month">Last month</option>
-              <option value="90d">Last 90 days</option>
-            </select>
+              defaultValue="month"
+              onChange={setPeriod}
+              options={[
+                { value: 'month', label: 'This month' },
+                { value: 'last-month', label: 'Last month' },
+                { value: '90d', label: 'Last 90 days' },
+              ]}
+            />
             <Button variant="secondary" onClick={exportCsv} loading={exporting}>
               Export shipments (CSV)
             </Button>
-            <Link
-              href="/reports/activity"
-              className="inline-flex min-h-[44px] items-center rounded-btn border border-line-strong bg-white px-[18px] text-sm font-semibold hover:bg-[#F1F5F4]"
-            >
+            <LinkButton href="/reports/activity" variant="secondary">
               Activity log
-            </Link>
+            </LinkButton>
           </>
         }
       />
@@ -234,7 +231,7 @@ export default function ReportsPage() {
       )}
       {k && r && (
         <>
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-px overflow-hidden rounded-card border border-line bg-line shadow-card sm:grid-cols-2 xl:grid-cols-4">
             <Kpi
               label="Freight awarded"
               value={rupees(k.spend)}
@@ -263,26 +260,35 @@ export default function ReportsPage() {
               note={`${k.awarded} awarded · ${k.claims} claim${k.claims === 1 ? '' : 's'}${k.claimValue ? ` (${rupees(k.claimValue)})` : ''}`}
             />
           </div>
-          <div className="grid grid-cols-1 items-start gap-5">
+          <div className="grid grid-cols-1 items-start gap-4">
             <Card className="overflow-hidden">
-              <h2 className="px-5 pb-1 pt-4 text-[17px] font-semibold">Freight awarded by lane</h2>
-              <p className="px-5 pb-3 text-[13px] text-ink-muted">
+              <h2 className="px-4 pb-0.5 pt-3 text-lg font-semibold">Freight awarded by lane</h2>
+              <p className="px-4 pb-3 text-sm text-ink-muted">
                 Awarded amounts in the period, against the budgets set when booking.
               </p>
               {r.byLane.length ? <SpendByLane rows={r.byLane} /> : <EmptyState title="No awards in this period" />}
             </Card>
             <Card className="overflow-hidden">
-              <h2 className="px-5 pb-3 pt-4 text-[17px] font-semibold">Carrier scorecard</h2>
+              <h2 className="px-4 pb-2 pt-3 text-lg font-semibold">Carrier scorecard</h2>
               {r.scorecard.length ? (
-                <DataTable label="Carrier scorecard" headers={['Carrier', 'Shipments', 'On time', 'POD days', 'vs budget']}>
+                <DataTable
+                  label="Carrier scorecard"
+                  headers={[
+                    'Carrier',
+                    { label: 'Shipments', align: 'right' },
+                    { label: 'On time', align: 'right' },
+                    { label: 'POD days', align: 'right' },
+                    { label: 'vs budget', align: 'right' },
+                  ]}
+                >
                   {r.scorecard.map((c) => (
                     <tr key={c.carrier}>
                       <td className={`${td} font-semibold`}>{c.carrier}</td>
-                      <td className={`${td} tabular`}>{c.trips}</td>
-                      <td className={`${td} tabular`}>{c.onTimePct != null ? `${c.onTimePct}%` : '—'}</td>
-                      <td className={`${td} tabular`}>{c.avgPodDays ?? '—'}</td>
+                      <td className={`${td} ${num}`}>{c.trips}</td>
+                      <td className={`${td} ${num}`}>{c.onTimePct != null ? `${c.onTimePct}%` : '—'}</td>
+                      <td className={`${td} ${num}`}>{c.avgPodDays ?? '—'}</td>
                       <td
-                        className={`${td} tabular ${c.vsBudgetPct != null && c.vsBudgetPct > 0 ? 'text-tone-danger' : ''}`}
+                        className={`${td} ${num} ${c.vsBudgetPct != null && c.vsBudgetPct > 0 ? 'text-tone-danger' : ''}`}
                       >
                         {c.vsBudgetPct == null ? '—' : c.vsBudgetPct > 0 ? `+${c.vsBudgetPct}%` : `${c.vsBudgetPct}%`}
                       </td>

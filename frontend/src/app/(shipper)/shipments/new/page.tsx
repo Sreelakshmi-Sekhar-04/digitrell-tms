@@ -8,7 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { useApi } from '@/hooks/useApi';
 import { clearBookingDraft, useBookingDraft } from '@/hooks/useBookingDraft';
 import { prettyPhone, rupees } from '@/utils/format.utils';
-import { istLocal, timeIST } from '@/utils/date.utils';
+import { istLocal, nowIstLocal, timeIST } from '@/utils/date.utils';
 import { bookingBody, budgetNumber, receiverPhoneError, toTonnes, weightError } from '@/utils/booking.utils';
 import { useRouteAvailability } from '@/hooks/useRouteAvailability';
 import { suggestedFleetText, suggestTrucks } from '@/utils/booking-trucks.utils';
@@ -22,7 +22,10 @@ import { BookingConfirmCard } from '@/components/bookings/BookingConfirmCard';
 import { RecentBookings } from '@/components/bookings/RecentBookings';
 import { NO_CONTRACT_CARRIERS, NO_TRUCKS, capacityFullMessage, noRateMessage } from '@/components/bookings/OfferOrder';
 import { BulkUpload } from '@/components/bulk/BulkUpload';
-import { Button } from '@/components/ui/Button';
+import { Button, LinkButton } from '@/components/ui/Button';
+import { Banner } from '@/components/ui/Banner';
+import { BookingSummary } from '@/components/bookings/BookingSummary';
+import type { TripDetail } from '@/types/trip.types';
 import { LocationDrawer } from '@/components/masters/LocationDrawer';
 import type { Address } from '@/types/master.types';
 import { UsualPicks } from '@/components/bookings/UsualPicks';
@@ -56,6 +59,7 @@ export default function NewBookingPage() {
   const recent = useApi<{ recent: RecentBooking[] }>('/bookings/recent');
   const habits = useApi<BookingHabitsData>('/bookings/suggestions');
   const [filledFrom, setFilledFrom] = useState<string | null>(null);
+  const [repeatProblem, setRepeatProblem] = useState('');
   const { form, setForm, restoredMore } = useBookingDraft();
   const [showMore, setShowMore] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -252,6 +256,14 @@ export default function NewBookingPage() {
     setForm((f) => ({
       ...(k === 'dropAddressId' ? withReceiver(f, byId(v as string)) : f),
       [k]: v,
+      // A choice made by hand is the shipper's own: no longer "filled for you".
+      ...(k === 'reportingAt' ? { autoTime: '' } : {}),
+      ...(k === 'carrierIds'
+        ? {
+            autoCarrierId: '',
+            declinedCarrierId: f.autoCarrierId && !(v as string[]).includes(f.autoCarrierId) ? f.autoCarrierId : f.declinedCarrierId,
+          }
+        : {}),
       ...(k === 'pickupDate' && f.reportingAt && f.reportingAt.slice(0, 10) === f.pickupDate
         ? { reportingAt: `${v}${f.reportingAt.slice(10)}` }
         : {}),
@@ -285,7 +297,51 @@ export default function NewBookingPage() {
   };
 
   // Pressing Review while the trucks or carriers for this route are still loading waits for them: they decide what is valid.
-  const lanePending = laneLoading || (!settled && !availability.error) || dropped.length > 0;
+  // Contract with exactly one carrier who can take the load: tick it for the shipper (never one of several).
+  const eligible = form.sourcingMode === 'CONTRACT' && laneInfo?.ready && truckStays && !noFree ? laneInfo.contract.carriers : null;
+  const only = eligible?.length === 1 ? eligible[0]!.id : null;
+  // Not after a carrier the shipper had was cleared (the note says so): the next choice is theirs.
+  const tickOnly = !!only && !form.carrierIds.length && !notes.carriers && form.declinedCarrierId !== only;
+  const autoStale =
+    !!eligible && eligible.length > 1 && !!form.autoCarrierId && form.carrierIds.length === 1 && form.carrierIds[0] === form.autoCarrierId;
+  useEffect(() => {
+    if (tickOnly) {
+      setForm((f) => (f.carrierIds.length ? f : { ...f, carrierIds: [only!], autoCarrierId: only! }));
+      setErrors((e) => ({ ...e, carrierIds: '' }));
+    } else if (autoStale) {
+      setForm((f) => ({ ...f, carrierIds: [], autoCarrierId: '' }));
+      setNotes((n) => ({ ...n, carriers: 'More than one carrier can take this load now, so none is chosen for you. Choose who to offer it to.' }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tickOnly, autoStale]);
+
+  // A route shipped before brings the reporting time used last on it, only into an empty field (or over one filled this way).
+  const lastTime = habits.data?.routes.find((r) => r.pickupAddressId === form.pickupAddressId && r.dropAddressId === form.dropAddressId)?.lastTime;
+  useEffect(() => {
+    const auto = !!form.autoTime && form.reportingAt.slice(11) === form.autoTime;
+    if (!habits.data || (form.reportingAt && !auto)) return;
+    const at = lastTime && form.pickupDate ? `${form.pickupDate}T${lastTime}` : '';
+    const next = at > nowIstLocal() ? at : '';
+    if (next === form.reportingAt) return;
+    setForm((f) => ({ ...f, reportingAt: next, autoTime: next ? lastTime! : '' }));
+    setErrors((e) => ({ ...e, reportingAt: '' }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [habits.data, form.pickupAddressId, form.dropAddressId, form.pickupDate]);
+
+  // New material rows start with the unit used on the latest shipment; it stays a normal, changeable choice.
+  const lastUnit = recent.data?.recent[0]?.materials?.[0]?.packageUnit ?? '';
+  const [clears, setClears] = useState(0);
+  useEffect(() => {
+    if (!lastUnit) return;
+    setForm((f) =>
+      f.materials.some((m) => !m.packageUnit)
+        ? { ...f, materials: f.materials.map((m) => (m.packageUnit ? m : { ...m, packageUnit: lastUnit })) }
+        : f,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastUnit, form.materials.length, clears]);
+
+  const lanePending = laneLoading || (!settled && !availability.error) || dropped.length > 0 || tickOnly;
   const reviewRef = useRef<() => void>(() => {});
   useEffect(() => {
     if (waiting && !lanePending) {
@@ -403,6 +459,7 @@ export default function NewBookingPage() {
       weightUnit: 't',
       pickupDate: when.date,
       reportingAt: when.reportingAt,
+      autoTime: '',
       deliveryOrderNo: '',
       expectedDeliveryAt: '',
       // The method and the ticked contracts are never chosen by a repeat. The truck stays only if it is suggested.
@@ -446,6 +503,49 @@ export default function NewBookingPage() {
     setFormError(null);
   };
 
+  // The list's and the record's "Repeat this shipment" open this page with ?repeat=<trip id>.
+  const repeatOne = async (id: string) => {
+    const gone = 'That shipment could not be repeated: it is no longer available or its saved locations were removed. Pick a recent one, or fill in the form.';
+    try {
+      const list = await api<{ recent: RecentBooking[] }>('/bookings/recent?limit=30');
+      let found = list.recent.find((r) => r.id === id);
+      if (!found) {
+        // Not the newest of its kind: the record itself has what a repeat copies.
+        const { trip } = await api<{ trip: TripDetail }>(`/trips/${id}`);
+        const { pickup: from, drop: to, truckType } = trip;
+        if (from && to && truckType && byId(from.id) && byId(to.id))
+          found = {
+            id: trip.id,
+            number: trip.number,
+            pickupAddressId: from.id,
+            dropAddressId: to.id,
+            lane: `${from.city} → ${to.city}`,
+            pickupName: from.name,
+            dropName: to.name,
+            truckType,
+            bodyType: trip.bodyType,
+            material: trip.material ?? '',
+            materials: trip.materials,
+            oversized: trip.oversized,
+            weightTonnes: trip.weightTonnes,
+            lastBooked: trip.createdAt,
+          };
+      }
+      if (found) repeat(found);
+      else setRepeatProblem(gone);
+    } catch {
+      setRepeatProblem(gone);
+    }
+  };
+  const repeatedById = useRef(false);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('repeat');
+    if (!addresses.data || repeatedById.current || !id || id === 'last') return;
+    repeatedById.current = true;
+    void repeatOne(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addresses.data]);
+
   // Home's "Repeat last shipment" opens this page with ?repeat=last: fill the form from the latest shipment once.
   const repeatedFromLink = useRef(false);
   useEffect(() => {
@@ -485,7 +585,7 @@ export default function NewBookingPage() {
 
   if (!pickups.length || !drops.length) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         <PageHeader title="Book a shipment" />
         <Card>
           <EmptyState
@@ -513,7 +613,7 @@ export default function NewBookingPage() {
   const drop = byId(form.dropAddressId);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Book a shipment"
         subtitle={
@@ -539,15 +639,13 @@ export default function NewBookingPage() {
         note="Expected delivery is optional. Leave it blank and we suggest one."
         onImported={() => recent.reload()}
         doneAction={
-          <Link
-            href="/shipments"
-            className="inline-flex min-h-[44px] items-center rounded-btn border border-line-strong bg-white px-[18px] text-sm font-semibold text-ink hover:bg-brand-tint"
-          >
+          <LinkButton href="/shipments" variant="secondary">
             Go to Shipments
-          </Link>
+          </LinkButton>
         }
       />
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
+      {repeatProblem && <Banner tone="action">{repeatProblem}</Banner>}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         {preview && pickup && drop ? (
           <BookingConfirmCard
             form={form}
@@ -572,6 +670,8 @@ export default function NewBookingPage() {
             clearErrors={clearErrors}
             pickups={pickups}
             drops={drops}
+            goods={habits.data?.goods ?? []}
+            lastUnit={lastUnit}
             onAddLocation={addLocation}
             onEditLocation={(a) => setLocEditing(a)}
             laneInfo={laneInfo}
@@ -595,6 +695,7 @@ export default function NewBookingPage() {
             onSubmit={review}
             onClear={() => {
               setForm(EMPTY_BOOKING);
+              setClears((n) => n + 1);
               setFilledFrom(null);
               setNotes({});
               setWaiting(false);
@@ -604,7 +705,8 @@ export default function NewBookingPage() {
             }}
           />
         )}
-        <aside className="flex flex-col gap-4">
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-[72px] lg:max-h-[calc(100dvh-88px)] lg:overflow-y-auto">
+          {!preview && <BookingSummary form={form} pickup={pickup} drop={drop} />}
           <RecentBookings recent={recent.data?.recent} onRepeat={repeat} filledFrom={filledFrom} />
           <UsualPicks habits={habits.data} onRoute={fillRoute} onGoods={fillGoods} />
         </aside>

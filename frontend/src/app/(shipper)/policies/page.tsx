@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formErrors, useApi } from '@/hooks/useApi';
 import { Button } from '@/components/ui/Button';
+import { Banner } from '@/components/ui/Banner';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { FREIGHT_TERM_OPTIONS, RISK_OPTIONS } from '@/constants/lr.constants';
@@ -13,6 +14,19 @@ import { useToast } from '@/components/ui/Toast';
 import { policyToForm } from '@/utils/policy.utils';
 import { AUTONOMY_LEVELS, POLICY_AGENTS } from '@/constants/policy.constants';
 import type { Policy, PolicyForm } from '@/types/policy.types';
+
+/** One group of settings: what it is on the left, its controls in a card on the right. */
+function Section({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="grid grid-cols-1 gap-x-6 gap-y-2 border-t border-line pt-4 lg:grid-cols-[240px_minmax(0,1fr)]">
+      <div>
+        <h2 className="text-lg font-semibold">{title}</h2>
+        {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}
+      </div>
+      <Card className="p-4">{children}</Card>
+    </section>
+  );
+}
 
 export default function PoliciesPage() {
   const { user } = useAuth();
@@ -85,8 +99,8 @@ export default function PoliciesPage() {
   };
 
   return (
-    <div className="flex flex-col gap-5">
-      <form onSubmit={save} noValidate className="flex flex-col gap-5">
+    <div className="flex max-w-[1040px] flex-col gap-4">
+      <form onSubmit={save} noValidate className="flex flex-col gap-4">
         <PageHeader
           title="Policies and approvals"
           subtitle={
@@ -95,21 +109,15 @@ export default function PoliciesPage() {
               : 'Only the logistics head can change these. You can see them here.'
           }
         />
-        {formError && (
-          <p
-            role="alert"
-            className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]"
-          >
-            {formError}
-          </p>
-        )}
+        {formError && <Banner tone="danger">{formError}</Banner>}
 
-        <Card className="p-5">
-          <h2 className="text-[17px] font-semibold">What each agent may do</h2>
-          <p className="mb-3 mt-1 text-[13px] text-ink-muted">
+        <Section
+          title="What each agent may do"
+          description={<>
             Suggest only = drafts for you. Ask first = acts after your one-tap approval. Act within limits = acts alone
             below the limits below.
-          </p>
+          </>}
+        >
           {POLICY_AGENTS.map((a) => (
             <div
               key={a.id}
@@ -117,12 +125,12 @@ export default function PoliciesPage() {
             >
               <div>
                 <div className="font-semibold">{a.name}</div>
-                <div className="text-[13px] text-ink-muted">{a.desc}</div>
+                <div className="text-sm text-ink-muted">{a.desc}</div>
               </div>
               <div
                 role="radiogroup"
                 aria-label={`${a.name} autonomy`}
-                className="inline-flex overflow-hidden rounded-btn border border-line-strong bg-white"
+                className="inline-flex max-w-full gap-0.5 rounded-btn border border-line bg-hover p-0.5"
               >
                 {AUTONOMY_LEVELS.map((label, lvl) => {
                   const on = form.autonomy[a.id] === lvl;
@@ -136,7 +144,7 @@ export default function PoliciesPage() {
                       disabled={!canEdit || locked}
                       title={locked ? 'In this release this agent always asks before it acts.' : undefined}
                       onClick={() => setForm({ ...form, autonomy: { ...form.autonomy, [a.id]: lvl } })}
-                      className={`min-h-[40px] border-r border-line-strong px-3.5 text-[13px] font-semibold last:border-r-0 disabled:cursor-not-allowed ${on ? 'bg-brand text-white' : 'text-ink-soft'} ${locked ? 'opacity-40' : ''}`}
+                      className={`min-h-[30px] rounded-md px-2.5 text-xs font-semibold disabled:cursor-not-allowed touch:min-h-[44px] ${on ? 'bg-surface text-brand-dark shadow-card' : 'text-ink-muted enabled:hover:text-ink'} ${locked ? 'opacity-40' : ''}`}
                     >
                       {label}
                     </button>
@@ -150,13 +158,15 @@ export default function PoliciesPage() {
               )}
             </div>
           ))}
-          <p className="mt-3 text-[13px] text-ink-muted">
+          <p className="mt-3 text-sm text-ink-muted">
             Awards are always approved by a person in this release, except on lanes you set to automatic award.
           </p>
-        </Card>
+        </Section>
 
-        <Card className="p-5">
-          <h2 className="mb-3.5 text-[17px] font-semibold">Limits</h2>
+        <Section
+          title="Limits"
+          description="When a payment needs a person, and what counts as proof of delivery."
+        >
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <TextField
               label="Payments need approval above (₹)"
@@ -197,13 +207,14 @@ export default function PoliciesPage() {
               error={errors.podRule}
             />
           </div>
-        </Card>
+        </Section>
 
-        <Card className="p-5">
-          <h2 className="mb-1 text-[17px] font-semibold">Rules</h2>
-          <p className="mb-3.5 text-[13px] text-ink-muted">
+        <Section
+          title="Rules"
+          description={<>
             Shown on shipments and invoices. They don&apos;t block anything yet.
-          </p>
+          </>}
+        >
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <TextField
               label="Free waiting time at plant / consignee (hours)"
@@ -226,7 +237,7 @@ export default function PoliciesPage() {
               help="Days after the invoice that you pay."
             />
           </div>
-          <label className="mt-4 flex min-h-[44px] items-center gap-3 text-sm">
+          <label className="mt-4 flex min-h-[36px] touch:min-h-[44px] items-center gap-3 text-sm">
             <input
               type="checkbox"
               disabled={!canEdit}
@@ -236,20 +247,21 @@ export default function PoliciesPage() {
             />
             <span>
               <strong>Hard-copy POD needed for payment</strong>
-              <span className="block text-[13px] text-ink-muted">
+              <span className="block text-sm text-ink-muted">
                 Shipments and invoices show &ldquo;Hard copy required before payment&rdquo; until the original arrives.
                 Payment is not blocked.
               </span>
             </span>
           </label>
-        </Card>
+        </Section>
 
-        <Card className="p-5">
-          <h2 className="mb-1 text-[17px] font-semibold">Lorry receipt (LR) defaults</h2>
-          <p className="mb-3.5 text-[13px] text-ink-muted">
+        <Section
+          title="Lorry receipt (LR) defaults"
+          description={<>
             Printed on the carrier&apos;s LR. Each booking can change them under &ldquo;Receiver, LR terms and
             notes&rdquo;.
-          </p>
+          </>}
+        >
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <SelectField
               label="Freight terms"
@@ -292,10 +304,15 @@ export default function PoliciesPage() {
               placeholder="e.g. Covered by our transit policy no. 1234 with ABC Insurance"
             />
           </div>
-        </Card>
+        </Section>
 
         {canEdit && (
-          <div className="flex flex-wrap items-center gap-2.5">
+          // Stays on screen once something has changed.
+          <div
+            className={`flex flex-wrap items-center gap-2 rounded-card py-3 ${
+              dirty ? 'sticky bottom-[calc(59px+env(safe-area-inset-bottom))] z-20 border border-line bg-surface px-4 shadow-float md:bottom-3' : 'lg:pl-[264px]'
+            }`}
+          >
             <Button type="submit" loading={busy} disabled={!dirty}>
               Save changes
             </Button>
@@ -310,7 +327,7 @@ export default function PoliciesPage() {
             >
               Discard
             </Button>
-            {dirty && <span className="text-[13px] text-ink-muted">You have unsaved changes.</span>}
+            {dirty && <span className="text-sm text-ink-muted">You have unsaved changes.</span>}
           </div>
         )}
       </form>

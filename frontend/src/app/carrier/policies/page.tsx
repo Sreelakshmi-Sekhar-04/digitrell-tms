@@ -9,6 +9,8 @@ import { POLICY_AGENTS, POLICY_LEVELS } from '@/constants/carrier.constants';
 import type { CarrierPolicy, PolicyAgent, PolicyForm } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
+import { SaveBar, SettingsSection } from '@/components/carrier/SettingsSection';
+import { Banner } from '@/components/ui/Banner';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { fromRupeeInput, toRupeeInput } from '@/components/ui/Choice';
 import { useToast } from '@/components/ui/Toast';
@@ -81,7 +83,7 @@ export default function CarrierPoliciesPage() {
   };
 
   return (
-    <form onSubmit={save} noValidate className="flex flex-col gap-5">
+    <form onSubmit={save} noValidate className="flex flex-col gap-4">
       <PageHeader
         title="Policies"
         subtitle={
@@ -90,34 +92,27 @@ export default function CarrierPoliciesPage() {
             : 'Only the owner can change these. You can see them here.'
         }
       />
-      {formError && (
-        <p
-          role="alert"
-          className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]"
-        >
-          {formError}
-        </p>
-      )}
+      {formError && <Banner tone="danger">{formError}</Banner>}
 
-      <Card className="p-5">
-        <h2 className="text-[17px] font-semibold">What each agent may do</h2>
-        <p className="mb-3 mt-1 text-[13px] text-ink-muted">
-          Suggest only = drafts for you. Ask first = acts after your one-tap approval. Act within limits = acts alone
-          inside the limits below.
-        </p>
+      <Card>
+        <SettingsSection
+          title="What each agent may do"
+          description="Suggest only = drafts for you. Ask first = acts after your one-tap approval. Act within limits = acts alone inside the limits below."
+        >
+          <div>
         {POLICY_AGENTS.map((a) => (
           <div
             key={a.id}
-            className="flex flex-wrap items-center justify-between gap-3 border-b border-line-faint py-3 last:border-0"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-line-faint py-2.5 first:pt-0 last:border-0 last:pb-0"
           >
             <div>
               <div className="font-semibold">{a.name}</div>
-              <div className="text-[13px] text-ink-muted">{a.desc}</div>
+              <div className="text-sm text-ink-muted">{a.desc}</div>
             </div>
             <div
               role="radiogroup"
               aria-label={`${a.name} autonomy`}
-              className="inline-flex flex-wrap overflow-hidden rounded-btn border border-line-strong bg-white"
+              className="inline-flex max-w-full gap-0.5 rounded-btn border border-line bg-hover p-0.5"
             >
               {POLICY_LEVELS.map((label, lvl) => {
                 const on = form.autonomy[a.id] === lvl;
@@ -129,7 +124,7 @@ export default function CarrierPoliciesPage() {
                     aria-checked={on}
                     disabled={!canEdit}
                     onClick={() => setForm({ ...form, autonomy: { ...form.autonomy, [a.id]: lvl } })}
-                    className={`min-h-[40px] border-r border-line-strong px-3.5 text-[13px] font-semibold last:border-r-0 disabled:cursor-not-allowed ${on ? 'bg-brand text-white' : 'text-ink-soft'}`}
+                    className={`min-h-[30px] rounded-md px-2.5 text-xs font-semibold disabled:cursor-not-allowed touch:min-h-[44px] ${on ? 'bg-surface text-brand-dark shadow-card' : 'text-ink-muted enabled:hover:text-ink'}`}
                   >
                     {label}
                   </button>
@@ -143,10 +138,9 @@ export default function CarrierPoliciesPage() {
             )}
           </div>
         ))}
-      </Card>
-
-      <Card className="p-5">
-        <h2 className="mb-3.5 text-[17px] font-semibold">Pricing and limits</h2>
+          </div>
+        </SettingsSection>
+        <SettingsSection title="Pricing and limits" description="Quote band, margin floor and the amounts that need an approval.">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <TextField
             label="Rate band around rate card (± %)"
@@ -215,16 +209,15 @@ export default function CarrierPoliciesPage() {
             ))}
           </SelectField>
         </div>
-      </Card>
-
-      {canEdit && (
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button type="submit" loading={busy} disabled={!dirty}>
+        </SettingsSection>
+      {canEdit && dirty && (
+        <SaveBar>
+          <Button type="submit" loading={busy}>
             Save changes
           </Button>
           <Button
             variant="secondary"
-            disabled={!dirty || busy}
+            disabled={busy}
             onClick={() => {
               setForm(policyToForm(policy));
               setErrors({});
@@ -233,9 +226,10 @@ export default function CarrierPoliciesPage() {
           >
             Discard
           </Button>
-          {dirty && <span className="text-[13px] text-ink-muted">You have unsaved changes.</span>}
-        </div>
+          <span className="text-sm text-ink-muted">You have unsaved changes.</span>
+        </SaveBar>
       )}
+      </Card>
     </form>
   );
 }

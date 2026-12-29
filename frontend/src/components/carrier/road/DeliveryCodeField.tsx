@@ -26,7 +26,7 @@ export function DeliveryCodeField({
 }) {
   if (code?.confirmedAt)
     return (
-      <p className="mb-3 rounded-xl bg-tone-success-bg px-4 py-2.5 text-sm">
+      <p className="mb-3 rounded-card bg-tone-success-bg px-4 py-2.5 text-sm">
         {CONFIRMED_BY_LABEL[code.confirmedBy ?? ''] ?? 'Delivery confirmed.'}. No code needed.
       </p>
     );

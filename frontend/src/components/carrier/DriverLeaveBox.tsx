@@ -5,6 +5,7 @@ import { ApiError, api } from '@/lib/api';
 import { dateShort } from '@/utils/date.utils';
 import { useToast } from '@/components/ui/Toast';
 import { Button } from '@/components/ui/Button';
+import { TextField } from '@/components/ui/Field';
 
 interface Leave {
   id: string;
@@ -69,9 +70,8 @@ export function DriverLeaveBox({ driverId, canManage, onChanged }: { driverId: s
     }
   };
 
-  const input = 'min-h-[44px] rounded-btn border border-line-strong px-3 text-sm';
   return (
-    <section aria-label="Leave" data-testid="driver-leave" className="mt-5 rounded-xl border border-line p-4">
+    <section aria-label="Leave" data-testid="driver-leave" className="rounded-card border border-line p-3">
       <h3 className="text-sm font-semibold">Leave</h3>
       {rows.length === 0 ? (
         <p className="mt-1 text-sm text-ink-muted">No leave planned.</p>
@@ -93,19 +93,10 @@ export function DriverLeaveBox({ driverId, canManage, onChanged }: { driverId: s
         </ul>
       )}
       {canManage && (
-        <div className="mt-3 flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-1 text-xs text-ink-muted">
-            From
-            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} data-testid="leave-from" className={input} />
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-ink-muted">
-            To
-            <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} data-testid="leave-to" className={input} />
-          </label>
-          <label className="flex min-w-[160px] flex-1 flex-col gap-1 text-xs text-ink-muted">
-            Reason (optional)
-            <input type="text" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="leave-reason" className={input} />
-          </label>
+        <div className="mt-3 grid grid-cols-2 items-end gap-2">
+          <TextField label="From" type="date" value={from} onChange={(e) => setFrom(e.target.value)} data-testid="leave-from" />
+          <TextField label="To" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} data-testid="leave-to" />
+          <TextField label="Reason" optional maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="leave-reason" />
           <Button type="button" variant="secondary" loading={busy} disabled={!from} onClick={() => save(false)} data-testid="leave-save">
             Mark leave
           </Button>

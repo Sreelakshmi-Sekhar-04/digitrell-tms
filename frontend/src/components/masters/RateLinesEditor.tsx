@@ -21,7 +21,7 @@ export function RateLinesEditor({ lines, errors, canManage, onChange, onRemove, 
   const { truckTypes } = useVehicleTypes();
   return (
     <div>
-      <h3 className="mb-1 text-[13px] font-semibold text-ink-soft">Rates</h3>
+      <h3 className="mb-1 text-sm font-semibold text-ink-soft">Rates</h3>
       {errors.lines && (
         <p role="alert" className="mb-2 text-xs font-semibold text-tone-danger">
           {errors.lines}
@@ -29,7 +29,7 @@ export function RateLinesEditor({ lines, errors, canManage, onChange, onRemove, 
       )}
       <ol className="flex flex-col gap-3">
         {lines.map((l, i) => (
-          <li key={l.key} className="rounded-xl border border-line p-3.5" aria-label={`Rate ${i + 1}`}>
+          <li key={l.key} className="rounded-card border border-line p-3.5" aria-label={`Rate ${i + 1}`}>
             <div className="mb-2 flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Rate {i + 1}</span>
               {canManage && lines.length > 1 && (

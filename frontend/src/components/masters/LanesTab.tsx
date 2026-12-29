@@ -1,5 +1,6 @@
 'use client';
 
+import { Banner } from '@/components/ui/Banner';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
 import { formErrors, useApi } from '@/hooks/useApi';
@@ -14,7 +15,8 @@ import { TextField } from '@/components/ui/Field';
 import { LocationField } from '@/components/carrier/road/LocationField';
 import { ChoiceChips } from '@/components/ui/Choice';
 import { useToast } from '@/components/ui/Toast';
-import { DataTable, td } from '@/components/masters/Table';
+import { DataTable, nowrap, td, useTableView } from '@/components/masters/Table';
+import { MasterToolbar, NoMatch } from '@/components/masters/MasterToolbar';
 import { LaneStatusChip } from '@/components/masters/LaneStatusChip';
 import type { Address, Carrier, Lane, LaneForm } from '@/types/master.types';
 
@@ -37,6 +39,11 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
     errors: Record<string, string>;
     busy: boolean;
   }>({ open: false, name: '', phone: '', errors: {}, busy: false });
+
+  const view = useTableView(lanes.data?.lanes ?? [], {
+    search: (l) => [`${l.origin} → ${l.destination}`, truckLabel(l.truckType), ...l.carriers.map((c) => c.name)].join(' '),
+    sorts: { lane: (l) => `${l.origin} ${l.destination}`, truck: (l) => truckLabel(l.truckType), carriers: (l) => l.carriers.length },
+  });
 
   const open = (lane: Lane | 'new') => {
     const f = lane === 'new' ? EMPTY_LANE_FORM : laneToForm(lane);
@@ -145,24 +152,39 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
           the Rate cards, not from this list.
         </EmptyState>
       ) : (
-        <DataTable label="Lanes" headers={['Lane', 'Truck type', 'Approved carriers', 'Status', '']}>
-          {rows.map((l) => (
+        <>
+        <MasterToolbar noun="lanes" view={view} total={rows.length} />
+        <DataTable
+          label="Lanes"
+          cards="compact"
+          sort={view.sort}
+          dir={view.dir}
+          onSort={view.onSort}
+          headers={[
+            { label: 'Lane', sort: 'lane' },
+            { label: 'Truck type', sort: 'truck' },
+            { label: 'Approved carriers', sort: 'carriers' },
+            'Status',
+            { label: 'Actions', srOnly: true },
+          ]}
+        >
+          {view.rows.map((l) => (
             <tr key={l.id} className={l.isActive ? '' : 'text-ink-muted'}>
-              <td className={`${td} font-semibold`}>
+              <td data-slot="title" className={`${td} font-semibold`}>
                 {l.origin} → {l.destination}
               </td>
-              <td className={td}>{truckLabel(l.truckType)}</td>
-              <td className={td}>
+              <td data-slot="fact" data-label="Truck type" className={td}>{truckLabel(l.truckType)}</td>
+              <td data-slot="fact" data-label="Approved carriers" className={td}>
                 {l.carriers.length ? (
                   l.carriers.map((c) => c.name).join(', ')
                 ) : (
                   <span className="text-ink-muted">None yet</span>
                 )}
               </td>
-              <td className={td}>
+              <td data-slot="status" data-label="Status" className={td}>
                 <LaneStatusChip l={l} />
               </td>
-              <td className={`${td} text-right`}>
+              <td data-slot="actions" className={`${td} text-right`}>
                 {canManage && (
                   <Button
                     size="sm"
@@ -177,6 +199,8 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
             </tr>
           ))}
         </DataTable>
+        {view.rows.length === 0 && <NoMatch noun="lanes" q={view.q} />}
+        </>
       )}
 
       <Drawer
@@ -193,12 +217,7 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
         }
       >
         {formError && (
-          <p
-            role="alert"
-            className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]"
-          >
-            {formError}
-          </p>
+          <Banner tone="danger">{formError}</Banner>
         )}
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           <LocationField
@@ -242,7 +261,7 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
           />
         </div>
         <fieldset>
-          <legend className="mb-1.5 text-[13px] font-semibold text-ink-soft">Approved carriers</legend>
+          <legend className="mb-1.5 text-sm font-semibold text-ink-soft">Approved carriers</legend>
           <div className="flex flex-col gap-1.5">
             {/* Carriers in use from your carrier list, plus any already on this lane. */}
             {(carriers.data?.carriers ?? [])
@@ -252,7 +271,7 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
                 return (
                   <label
                     key={c.id}
-                    className={`flex min-h-[44px] cursor-pointer items-center gap-3 rounded-btn border px-3 text-sm ${on ? 'border-brand bg-[#F3F8F8]' : 'border-line'}`}
+                    className={`flex min-h-[36px] touch:min-h-[44px] cursor-pointer items-center gap-3 rounded-btn border px-3 text-sm ${on ? 'border-brand bg-brand-soft' : 'border-line'}`}
                   >
                     <input
                       type="checkbox"
@@ -277,7 +296,7 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
             </p>
           )}
           {newCarrier.open ? (
-            <div className="mt-3 flex flex-col gap-3 rounded-xl bg-brand-soft p-3.5">
+            <div className="mt-3 flex flex-col gap-3 rounded-card bg-brand-soft p-3.5">
               <TextField
                 label="Carrier company name"
                 required
@@ -320,7 +339,7 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
           )}
         </fieldset>
         {editing !== 'new' && (
-          <label className="flex min-h-[44px] items-center gap-3 text-sm">
+          <label className="flex min-h-[36px] touch:min-h-[44px] items-center gap-3 text-sm">
             <input
               type="checkbox"
               checked={form.isActive}
@@ -329,7 +348,7 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
             />
             <span>
               <strong>Lane in use</strong>
-              <span className="block text-[13px] text-ink-muted">
+              <span className="block text-sm text-ink-muted">
                 Untick to stop booking on this lane. Past shipments are kept.
               </span>
             </span>

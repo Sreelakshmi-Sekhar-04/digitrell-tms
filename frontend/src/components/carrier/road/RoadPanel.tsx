@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useCall } from '@/hooks/useCall';
 import { useCanRun } from '@/hooks/useCanRun';
-import { ERR_BOX } from '@/constants/carrier.constants';
+import { Banner } from '@/components/ui/Banner';
 import { localToIso } from '@/utils/date.utils';
 import { etaNeedsReason } from '@/constants/carrier.reasons';
 import { DelayReasonFields } from '@/components/carrier/road/DelayReasonFields';
@@ -15,6 +15,7 @@ import { TextField } from '@/components/ui/Field';
 import { LocationField } from '@/components/carrier/road/LocationField';
 import { EventTimeline } from '@/components/carrier/road/EventTimeline';
 import { RoadFacts } from '@/components/carrier/road/RoadFacts';
+import { EtaQuick } from '@/components/carrier/road/EtaQuick';
 import { ProblemForm } from '@/components/carrier/road/ProblemForm';
 import { DeliveryAtDrop } from '@/components/carrier/road/DeliveryAtDrop';
 
@@ -43,9 +44,9 @@ export function RoadPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
   const tripCities = useMemo(() => [pickupCity, dropCity].filter((s): s is string => !!s), [pickupCity, dropCity]);
 
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-        <h2 className="text-lg font-bold">
+        <h2 className="text-lg font-semibold">
           {ready
             ? reachedPickup
               ? 'At pickup'
@@ -57,21 +58,17 @@ export function RoadPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
         <Chip tone="progress">{load.label}</Chip>
       </div>
       <RoadFacts load={load} />
-      <div className="mt-4">
-        <h3 className="mb-2 text-sm font-bold">Events</h3>
-        <EventTimeline load={load} />
-      </div>
       {c.error && !problem && (
-        <p role="alert" className={`${ERR_BOX} mt-4`}>
+        <Banner tone="danger" className="mt-3">
           {c.error}
-        </p>
+        </Banner>
       )}
       {!canRun ? (
-        <p className="mt-4 text-sm text-ink-muted">Only the owner or traffic manager can record trip steps.</p>
+        <p className="mt-3 text-sm text-ink-muted">Only the owner or traffic manager can record trip steps.</p>
       ) : (
         <div className="mt-4 flex flex-col gap-4">
           {ready && !reachedPickup && (
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <Button
                 loading={c.busy}
                 onClick={() => post('events', { type: 'REACHED_PICKUP' }, 'Reached pickup recorded.')}
@@ -92,8 +89,18 @@ export function RoadPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
           )}
           {!ready && !reachedDrop && (
             <>
-              <div className="flex flex-wrap items-end gap-3">
-                <div className="w-full max-w-xs">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <Button
+                  loading={c.busy}
+                  onClick={() => post('events', { type: 'REACHED_DROP' }, 'Reached drop recorded.')}
+                >
+                  Reached drop
+                </Button>
+                <span className="text-xs text-ink-muted">Record this when the truck reaches the drop.</span>
+              </div>
+              <div className="flex flex-col gap-3 border-t border-line-faint pt-3">
+                <h3 className="text-sm font-semibold">Location update</h3>
+                <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
                   <LocationField
                     label="Where is the truck"
                     value={where}
@@ -102,16 +109,17 @@ export function RoadPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
                     placeholder="e.g. Solapur bypass"
                     tripCities={tripCities}
                   />
-                </div>
-                <div className="w-full max-w-xs">
-                  <TextField
-                    label="New ETA at drop"
-                    optional
-                    type="datetime-local"
-                    value={locEta}
-                    error={c.fields.eta}
-                    onChange={(e) => setLocEta(e.target.value)}
-                  />
+                  <div className="flex flex-col gap-2">
+                    <TextField
+                      label="New ETA at drop"
+                      optional
+                      type="datetime-local"
+                      value={locEta}
+                      error={c.fields.eta}
+                      onChange={(e) => setLocEta(e.target.value)}
+                    />
+                    <EtaQuick label="Quick ETA" onPick={setLocEta} />
+                  </div>
                 </div>
                 {locEta && (
                   <DelayReasonFields
@@ -125,6 +133,7 @@ export function RoadPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
                 )}
                 <Button
                   variant="secondary"
+                  className="self-start"
                   loading={c.busy}
                   onClick={() =>
                     post(
@@ -145,27 +154,21 @@ export function RoadPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
                   Update location
                 </Button>
               </div>
-              <div>
-                <Button
-                  loading={c.busy}
-                  onClick={() => post('events', { type: 'REACHED_DROP' }, 'Reached drop recorded.')}
-                >
-                  Reached drop
-                </Button>
-              </div>
             </>
           )}
           {!ready && reachedDrop && <DeliveryAtDrop load={load} onDone={onDone} />}
           {!ready && !problem && (
-            <div>
-              <Button variant="ghost" onClick={() => setProblem(true)}>
-                Report breakdown or delay
-              </Button>
-            </div>
+            <Button variant="ghost" className="-ml-2.5 self-start" onClick={() => setProblem(true)}>
+              Report breakdown or delay
+            </Button>
           )}
         </div>
       )}
       {problem && <ProblemForm load={load} onDone={onDone} onCancel={() => setProblem(false)} />}
+      <div className="mt-4 border-t border-line-faint pt-3">
+        <h3 className="mb-2 text-sm font-semibold">Events</h3>
+        <EventTimeline load={load} />
+      </div>
     </Card>
   );
 }

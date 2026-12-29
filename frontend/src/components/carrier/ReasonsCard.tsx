@@ -16,16 +16,18 @@ export function ReasonsCard({ loadId, shipper }: { loadId: string; number?: stri
   const res = useApi<{ reasons: ReasonView[] }>(`/carrier/loads/${loadId}/reasons`);
   const rows = res.data?.reasons ?? [];
 
+  // Nothing to say yet: one line.
+  const empty = !rows.length;
   return (
-    <Card className="flex flex-col gap-2 p-5">
-      <h2 className="text-base font-semibold">Reasons</h2>
-      {!res.data && !res.error && <p className="text-[13.5px] text-ink-muted">Loading…</p>}
-      {res.error && <p className="text-[13.5px] text-ink-muted">{res.error}</p>}
-      {res.data && rows.length === 0 && (
-        <p className="text-[13.5px] text-ink-muted">No reasons yet. Use Report a problem to tell {shipper} why the load is late.</p>
+    <Card className={empty ? 'flex flex-wrap items-baseline gap-x-2 px-4 py-3' : 'flex flex-col gap-2 p-4'}>
+      <h2 className={empty ? 'text-sm font-semibold' : 'text-base font-semibold'}>Reasons</h2>
+      {!res.data && !res.error && <p className="text-sm text-ink-muted">Loading…</p>}
+      {res.error && <p className="text-sm text-ink-muted">{res.error}</p>}
+      {res.data && empty && (
+        <p className="text-sm text-ink-muted">No reasons yet. Use Report a problem to tell {shipper} why the load is late.</p>
       )}
       {rows.map((r) => (
-        <p key={`${r.source}-${r.id}`} className="text-[13.5px]">
+        <p key={`${r.source}-${r.id}`} className="text-sm">
           <span className="font-semibold">{r.side === 'SHIPPER' ? `${shipper}:` : 'You:'}</span> {r.text}
           {r.eta && <span className="text-ink-muted"> · new ETA {etaText(r.eta)}</span>}
           <span className="text-ink-muted"> · {ago(r.createdAt)} ago</span>

@@ -27,7 +27,7 @@ const RING = 'focus-visible:outline focus-visible:outline-2 focus-visible:outlin
 export function DriverBottomNav() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Driver menu" data-testid="driver-nav" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+    <nav aria-label="Driver menu" data-testid="driver-nav" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
       <ul className="mx-auto flex max-w-3xl">
         {DRIVER_NAV.map((n) => {
           const on = n.match(pathname);
@@ -36,7 +36,7 @@ export function DriverBottomNav() {
               <Link
                 href={n.href}
                 aria-current={on ? 'page' : undefined}
-                className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 text-[12px] font-semibold ${RING} ${on ? 'text-brand-dark' : 'text-ink-muted'}`}
+                className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 text-xs font-semibold ${RING} ${on ? 'text-brand-dark' : 'text-ink-muted'}`}
               >
                 <span className={`flex h-7 w-12 items-center justify-center rounded-full ${on ? 'bg-brand-tint' : ''}`}>
                   <Icon href={n.href} />

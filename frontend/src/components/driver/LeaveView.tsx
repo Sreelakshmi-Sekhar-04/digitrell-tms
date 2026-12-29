@@ -103,17 +103,17 @@ export function LeaveView({ prefill }: { prefill?: { date: string; n: number } |
               <section key={key} aria-label={title} data-testid={`leave-${key}`}>
                 <SectionLabel>{title}</SectionLabel>
                 {rows.length === 0 ? (
-                  <p className="rounded-card border border-dashed border-line bg-white p-3 text-sm text-ink-muted">No upcoming leave. Tap Ask for leave when you need days off.</p>
+                  <p className="rounded-card border border-dashed border-line bg-surface p-3 text-sm text-ink-muted">No upcoming leave. Tap Ask for leave when you need days off.</p>
                 ) : (
                   <ul className="flex flex-col gap-2">
                     {rows.map((l) => {
                       const ui = LEAVE_STATUS_UI[l.status];
                       const n = days(l.from, l.to);
                       return (
-                        <li key={l.id} data-testid="leave-row" className={`rounded-card border border-line bg-white p-3 ${MUTED.has(l.status) ? 'opacity-75' : ''}`}>
+                        <li key={l.id} data-testid="leave-row" className={`rounded-card border border-line bg-surface p-3 ${MUTED.has(l.status) ? 'opacity-75' : ''}`}>
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <p className={`text-[15px] font-bold ${l.status === 'CANCELLED' ? 'text-ink-muted line-through' : ''}`}>
+                              <p className={`text-base font-semibold ${l.status === 'CANCELLED' ? 'text-ink-muted line-through' : ''}`}>
                                 {l.from === l.to ? prettyDate(l.from) : `${prettyDate(l.from)} to ${prettyDate(l.to)}`}
                               </p>
                               <p className="text-xs text-ink-muted">{n} {n === 1 ? 'day' : 'days'}</p>

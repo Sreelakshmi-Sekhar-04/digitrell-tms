@@ -76,18 +76,18 @@ export function TripList({ trips, base }: { trips: AttentionTrip[]; base: string
         >
           <Link
             href={`${base}/${t.tripId}`}
-            className="inline-flex min-h-[44px] items-center text-[13px] font-semibold text-brand-dark hover:underline"
+            className="inline-flex min-h-[36px] touch:min-h-[44px] items-center text-sm font-semibold text-brand-dark hover:underline"
           >
             {t.shipment}
           </Link>
-          <span className="min-w-0 flex-1 truncate text-[13px] text-ink-soft">
+          <span className="min-w-0 flex-1 truncate text-sm text-ink-soft">
             {t.lane}
             {t.carrier ? ` · ${t.carrier}` : ''}
           </span>
           <Chip tone={t.health === 'delayed' ? 'danger' : 'action'}>
             {t.health === 'delayed' ? `Late ${t.hoursLate != null ? fmt(t.hoursLate, 'hours') : ''}` : 'At risk'}
           </Chip>
-          <span className="w-full text-[12px] text-ink-muted">{t.reasons.join(' · ')}</span>
+          <span className="w-full text-xs text-ink-muted">{t.reasons.join(' · ')}</span>
         </li>
       ))}
     </ul>
@@ -101,7 +101,7 @@ export function ShipperOperational({ d }: { d: ShipperIntelligence }) {
       <Panel
         title="On-time delivery"
         subtitle={`Last ${d.trends.buckets.length} ${d.granularity === 'week' ? 'weeks' : 'months'}`}
-        action={<span className="tabular text-[13px] font-semibold">{fmt(o.deliveryOnTimePct.current, 'pct')}</span>}
+        action={<span className="tabular text-sm font-semibold">{fmt(o.deliveryOnTimePct.current, 'pct')}</span>}
       >
         <Line
           caption="On-time delivery per period"
@@ -260,7 +260,7 @@ export function ShipperFinancial({ d }: { d: ShipperIntelligence }) {
             },
           ]}
         />
-        <h4 className="mb-1.5 mt-3 text-[12.5px] font-semibold">Contract vs spot</h4>
+        <h4 className="mb-1.5 mt-3 text-xs font-semibold">Contract vs spot</h4>
         <Split
           parts={[
             {
@@ -273,7 +273,7 @@ export function ShipperFinancial({ d }: { d: ShipperIntelligence }) {
               label: 'Spot (quotes)',
               value: f.spot.spend ?? 0,
               note: `${f.spot.shipments} shipments`,
-              cls: 'bg-[#94A3B8]',
+              cls: 'bg-line-strong',
             },
           ]}
         />

@@ -31,11 +31,11 @@ import {
  * check and the reload. The link to the full page stays secondary.
  */
 
-const inputCls = 'h-11 w-full rounded-btn border border-line-strong bg-white px-3 text-sm';
+const inputCls = 'h-11 w-full rounded-btn border border-line-strong bg-surface px-3 text-sm';
 
 function Labelled({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="flex min-w-[160px] flex-1 flex-col gap-1 text-[12.5px] font-medium">
+    <label className="flex min-w-[160px] flex-1 flex-col gap-1 text-xs font-medium">
       {label}
       {children}
     </label>
@@ -76,7 +76,7 @@ function TripUpdates({ item, intel, ctx, all }: { item: InsightItem; intel: Carr
               <Button
                 size="sm"
                 variant="secondary"
-                className="min-h-[44px]"
+                className="min-h-[36px] touch:min-h-[44px]"
                 onClick={() => {
                   setAsking(t.tripId);
                   setPlace('');
@@ -189,7 +189,7 @@ function PodItems({ ctx }: { ctx: Ctx }) {
                         <Button
                           size="sm"
                           variant="secondary"
-                          className="min-h-[44px]"
+                          className="min-h-[36px] touch:min-h-[44px]"
                           onClick={() => {
                             setAsking(t.id);
                             setLr('');
@@ -216,7 +216,7 @@ function PodItems({ ctx }: { ctx: Ctx }) {
                               type="file"
                               accept="image/*,application/pdf"
                               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                              className="text-[13px]"
+                              className="text-sm"
                             />
                           </Labelled>
                         </div>
@@ -275,7 +275,7 @@ function TruckDocItems({ ctx, expired }: { ctx: Ctx; expired: boolean }) {
                   <Button
                     size="sm"
                     variant="secondary"
-                    className="min-h-[44px]"
+                    className="min-h-[36px] touch:min-h-[44px]"
                     onClick={() => {
                       setAsking(k);
                       setDate('');
@@ -297,7 +297,7 @@ function TruckDocItems({ ctx, expired }: { ctx: Ctx; expired: boolean }) {
                             type="file"
                             accept="image/*,application/pdf"
                             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                            className="text-[13px]"
+                            className="text-sm"
                           />
                         </Labelled>
                       </div>
@@ -352,7 +352,7 @@ function LicenceItems({ ctx }: { ctx: Ctx }) {
                   <Button
                     size="sm"
                     variant="secondary"
-                    className="min-h-[44px]"
+                    className="min-h-[36px] touch:min-h-[44px]"
                     onClick={() => {
                       setAsking(x.id);
                       setDate('');
@@ -421,10 +421,10 @@ function OpenRequests({ item, intel, ctx }: { item: InsightItem; intel: CarrierI
                     <>
                       {offer && (
                         <>
-                          <Button size="sm" className="min-h-[44px]" onClick={() => setAsking({ id: l.id, kind: 'accept' })}>
+                          <Button size="sm" className="min-h-[36px] touch:min-h-[44px]" onClick={() => setAsking({ id: l.id, kind: 'accept' })}>
                             Accept
                           </Button>
-                          <Button size="sm" variant="secondary" className="min-h-[44px]" onClick={() => setAsking({ id: l.id, kind: 'pass' })}>
+                          <Button size="sm" variant="secondary" className="min-h-[36px] touch:min-h-[44px]" onClick={() => setAsking({ id: l.id, kind: 'pass' })}>
                             Pass
                           </Button>
                         </>
@@ -506,7 +506,7 @@ function OverdueItems({ ctx }: { ctx: Ctx }) {
                       <Button
                         size="sm"
                         variant="secondary"
-                        className="min-h-[44px]"
+                        className="min-h-[36px] touch:min-h-[44px]"
                         disabled={recent}
                         title={recent ? 'A reminder went out in the last 24 hours' : undefined}
                         onClick={() => setAsking(r.tripId)}
@@ -570,13 +570,13 @@ function AdvanceItems({ ctx }: { ctx: Ctx }) {
                   sub={`${a.reason}${a.amount != null ? ` · ${rupees(a.amount)}` : ''} · waiting ${ago(a.createdAt)}`}
                   actions={
                     <>
-                      <Button size="sm" className="min-h-[44px]" disabled={own} title={why} onClick={() => setAsking({ id: a.id, kind: 'approve' })}>
+                      <Button size="sm" className="min-h-[36px] touch:min-h-[44px]" disabled={own} title={why} onClick={() => setAsking({ id: a.id, kind: 'approve' })}>
                         Approve
                       </Button>
                       <Button
                         size="sm"
                         variant="secondary"
-                        className="min-h-[44px]"
+                        className="min-h-[36px] touch:min-h-[44px]"
                         disabled={own}
                         title={why}
                         onClick={() => setAsking({ id: a.id, kind: 'reject' })}

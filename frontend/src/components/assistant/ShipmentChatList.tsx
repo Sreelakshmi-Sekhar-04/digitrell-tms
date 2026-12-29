@@ -69,25 +69,25 @@ function Row({ g, onOpen }: { g: MessageGroup; onOpen: (key: string) => void }) 
       id={chatRowId(g.key)}
       data-testid="assistant-group"
       data-group={g.key}
-      className="relative rounded-xl border border-line bg-white shadow-[0_1px_2px_rgba(23,33,43,.04)]"
+      className="relative rounded-card border border-line bg-surface shadow-card"
     >
       {g.needsAction && <span aria-hidden="true" className="absolute inset-y-1.5 left-0 w-1 rounded-r-full bg-attention" />}
       <button
         type="button"
         onClick={() => onOpen(g.key)}
-        className="flex min-h-[52px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-brand-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+        className="flex min-h-[52px] w-full items-center gap-2.5 rounded-card px-2.5 py-2 text-left hover:bg-brand-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
       >
         <ChatAvatar general={g.general} tone={status?.tone} />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-1.5">
-            <span className="min-w-0 truncate text-[13px] leading-snug text-ink">
+            <span className="min-w-0 truncate text-sm leading-snug text-ink">
               <span className="font-bold">{chatTitle(g)}</span>
               {g.meta.route && <span className="font-normal text-ink-soft"> · {g.meta.route}</span>}
             </span>
             {g.lastAt && <span className="ml-auto shrink-0 text-[10.5px] text-ink-muted">{shortTime(g.lastAt)}</span>}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5">
-            <span className="min-w-0 flex-1 truncate text-[12px] leading-snug text-ink-muted">{g.last ? preview(g.last) : ''}</span>
+            <span className="min-w-0 flex-1 truncate text-xs leading-snug text-ink-muted">{g.last ? preview(g.last) : ''}</span>
             {g.unread > 0 && (
               <span className="inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-brand px-1 text-[10.5px] font-bold text-white" role="img" aria-label={`${g.unread} unread`} data-testid="assistant-group-unread">
                 {g.unread > 9 ? '9+' : g.unread}

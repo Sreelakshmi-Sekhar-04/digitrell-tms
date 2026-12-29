@@ -1,16 +1,17 @@
 'use client';
 
-import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
 import { useApi } from '@/hooks/useApi';
 import { timeIST } from '@/utils/date.utils';
 import type { CarrierHomeRes } from '@/types/carrier.types';
 import { greeting, lakh } from '@/utils/carrier.utils';
-import { Button } from '@/components/ui/Button';
+import { Button, LinkButton } from '@/components/ui/Button';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Card';
 import { AiInsightsRail } from '@/components/dashboard/AiInsightsRail';
 import { KpiGrid, KpiTile } from '@/components/dashboard/HomeKpis';
 import { Glyph } from '@/components/dashboard/Glyph';
+import { TripsToUpdate } from '@/components/carrier/TripsToUpdate';
+import { useCanRun } from '@/hooks/useCanRun';
 import { CarrierDecisions, CarrierExceptions, PaymentsToCollect } from '@/components/carrier/CarrierHomeCards';
 
 /** Today as "Tue, 8 Dec" in India time. */
@@ -23,6 +24,7 @@ const todayLabel = () =>
  */
 export default function CarrierHomePage() {
   const { user } = useAuth();
+  const canRun = useCanRun();
   const res = useApi<CarrierHomeRes>('/carrier/home');
   const first = user?.name.split(/\s+/)[0] ?? '';
   const d = res.data;
@@ -37,7 +39,7 @@ export default function CarrierHomePage() {
   return (
     <div className="grid grid-cols-1 gap-x-4 gap-y-4 xl:grid-cols-[minmax(0,1fr)_360px]">
       <div>
-        <h1 className="text-[28px] font-bold leading-tight">
+        <h1 className="text-xl font-[650]">
           {greeting()}, {first}
         </h1>
         <p className="mt-1 text-sm text-ink-muted">
@@ -50,16 +52,13 @@ export default function CarrierHomePage() {
       </div>
       <div className="flex flex-wrap items-center gap-2.5 xl:w-max xl:flex-nowrap xl:justify-end xl:self-end xl:justify-self-end">
         <span className="mr-1 text-sm text-ink-muted">{todayLabel()}</span>
-        <Link
-          href="/carrier/shipments?tab=action"
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-btn bg-brand px-[18px] text-sm font-semibold text-white hover:bg-brand-dark"
-        >
+        <LinkButton href="/carrier/shipments?tab=action">
           <Glyph name="inbox" />
           Open quote requests
-        </Link>
+        </LinkButton>
       </div>
 
-      <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-4 self-start">
         {res.loading && !d && <Skeleton lines={5} />}
         {!d && !res.loading && (
           <Card>
@@ -120,6 +119,8 @@ export default function CarrierHomePage() {
             </KpiGrid>
 
             <CarrierDecisions items={d.actions} count={d.actionsCount} onDecided={decided} />
+
+            {canRun && <TripsToUpdate onChanged={res.reload} />}
 
             <CarrierExceptions trips={d.activeTrips} total={late + d.activeStats.pickupMissed} />
 

@@ -1,3 +1,4 @@
+import { Banner } from '@/components/ui/Banner';
 import { useState } from 'react';
 import { useAuth } from '@/lib/auth';
 import { useTripAction } from '@/hooks/useTripAction';
@@ -37,7 +38,7 @@ export function InvoicePanel({ trip, onChanged }: TripPanelProps) {
   }[inv.status];
 
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">
@@ -49,7 +50,7 @@ export function InvoicePanel({ trip, onChanged }: TripPanelProps) {
         </div>
         {statusChip}
       </div>
-      <div className="mt-4 overflow-x-auto rounded-xl border border-line">
+      <div className="mt-4 overflow-x-auto rounded-card border border-line">
         <table className="w-full border-collapse text-sm" aria-label="Invoice lines">
           <tbody>
             <tr>
@@ -92,23 +93,23 @@ export function InvoicePanel({ trip, onChanged }: TripPanelProps) {
       </p>
 
       {inv.status === 'QUERIED' && (
-        <p className="mt-4 rounded-xl bg-tone-danger-bg px-4 py-3 text-sm text-[#7A1616]">
+        <Banner tone="danger" className="mt-4">
           You queried this invoice: “{inv.queryReason}”. Waiting for a corrected invoice from {trip.carrier}.
-        </p>
+        </Banner>
       )}
 
       {inv.status === 'RECEIVED' && (
         <>
           {failed.length > 0 && (
-            <p className="mt-4 rounded-xl bg-tone-action-bg px-4 py-3 text-sm text-[#6B2E08]">
+            <Banner tone="action" className="mt-4">
               <strong>Check before approving:</strong>{' '}
               {failed.map((c) => `${c.label.toLowerCase()} — ${c.detail}`).join('; ')}.
-            </p>
+            </Banner>
           )}
           {blocked && (
-            <p className="mt-3 rounded-xl bg-tone-progress-bg px-4 py-3 text-sm text-[#0B3F60]">
+            <Banner tone="info" className="mt-3">
               {blocked} {inv.aboveThreshold ? 'It is in Approvals for someone who can.' : ''}
-            </p>
+            </Banner>
           )}
           <div className="mt-4 flex flex-wrap gap-2.5">
             <Button
@@ -136,7 +137,7 @@ export function InvoicePanel({ trip, onChanged }: TripPanelProps) {
 
       {inv.status === 'APPROVED' &&
         (needsHard ? (
-          <div className="mt-4 flex flex-wrap items-center gap-2.5 rounded-xl bg-tone-action-bg px-4 py-3 text-sm text-[#6B2E08]">
+          <div className="mt-4 flex flex-wrap items-center gap-2.5 rounded-card bg-tone-action-bg px-4 py-3 text-sm text-tone-action-ink">
             <span>Your POD rule needs the original LR before payment.</span>
             <Button
               size="sm"
@@ -150,7 +151,7 @@ export function InvoicePanel({ trip, onChanged }: TripPanelProps) {
             </Button>
           </div>
         ) : (
-          <div className="mt-4 flex flex-col gap-3 rounded-xl bg-brand-soft p-4">
+          <div className="mt-4 flex flex-col gap-3 rounded-card bg-brand-soft p-4">
             <p className="text-sm">
               Pay {trip.carrier} by UPI or bank transfer, then record it here. The shipment closes and the payment is ready
               for Tally.
@@ -176,7 +177,7 @@ export function InvoicePanel({ trip, onChanged }: TripPanelProps) {
                 error={errors.reference}
               />
             </div>
-            {blocked && <p className="text-sm text-[#0B3F60]">{blocked}</p>}
+            {blocked && <p className="text-sm text-tone-progress-ink">{blocked}</p>}
             <div className="flex flex-wrap gap-2.5">
               <Button
                 disabled={!!blocked}
@@ -202,7 +203,7 @@ export function InvoicePanel({ trip, onChanged }: TripPanelProps) {
         ))}
 
       {querying && (
-        <div className="mt-4 flex flex-col gap-3 rounded-xl bg-brand-soft p-4">
+        <div className="mt-4 flex flex-col gap-3 rounded-card bg-brand-soft p-4">
           <TextField
             label="What is wrong with the invoice"
             required
@@ -240,10 +241,10 @@ export function InvoicePanel({ trip, onChanged }: TripPanelProps) {
       )}
 
       {inv.status === 'PAID' && (
-        <p className="mt-4 rounded-xl bg-tone-success-bg px-4 py-3 text-sm text-[#14532D]">
+        <Banner tone="success" className="mt-4">
           Paid {inv.paidAt ? dateTimeIST(inv.paidAt) : ''} by {inv.paymentMode === 'UPI' ? 'UPI' : 'bank transfer'},
           reference {inv.paymentRef}. Shipment closed.
-        </p>
+        </Banner>
       )}
     </Card>
   );

@@ -10,17 +10,17 @@ export function RecentActivityCard({ items }: { items: HomeActivity[] }) {
       id="activity-title"
       title="Recent activity"
       link={
-        <Link href="/reports/activity" className="text-[13.5px] font-semibold text-brand-dark hover:underline">
+        <Link href="/reports/activity" className="text-sm font-semibold text-brand-dark hover:underline">
           View all
         </Link>
       }
     >
       {items.length === 0 ? (
-        <p className="px-4 py-4 text-[13px] text-ink-muted">No shipment activity in the last 7 days.</p>
+        <p className="px-4 py-4 text-sm text-ink-muted">No shipment activity in the last 7 days.</p>
       ) : (
         <ul className="divide-y divide-line-faint">
           {items.map((a) => (
-            <li key={a.id} className="px-4 py-2.5 text-[13px]">
+            <li key={a.id} className="px-4 py-2.5 text-sm">
               <div className="leading-snug">{a.text}</div>
               <div className="mt-0.5 text-xs text-ink-muted">
                 {a.tripId ? (

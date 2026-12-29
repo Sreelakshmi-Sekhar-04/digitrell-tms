@@ -72,6 +72,7 @@ test('a half-filled booking stays with the user who typed it, not the next one o
 
   // A draft from before drafts were per user is kept for the user who opens the form.
   await loginUi(page, USERS.shipperHead, '/shipments');
+  await expect(accountMenu(page)).toBeVisible(); // signed in before going on
   await page.evaluate((notes) => localStorage.setItem('dtms.bookingDraft', JSON.stringify({ notes, sourcingMode: 'BROADCAST' })), note);
   await page.goto('/shipments/new');
   await expect.poll(async () => (await drafts()).map(([k, v]) => k !== 'dtms.bookingDraft' && v.includes(note))).toEqual([true]);

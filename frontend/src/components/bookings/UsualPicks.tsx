@@ -7,7 +7,7 @@ type Route = BookingHabitsData['routes'][number];
 type Goods = BookingHabitsData['goods'][number];
 
 const PILL =
-  'min-h-[36px] max-w-full truncate rounded-full border border-line-strong bg-white px-3 text-left text-[13px] font-semibold text-ink-soft hover:border-brand hover:bg-brand-tint';
+  'min-h-[30px] max-w-full truncate rounded-full border border-line-strong bg-surface px-3 text-left text-xs font-medium touch:min-h-[44px] text-ink-soft hover:border-brand hover:bg-brand-tint';
 
 /**
  * "Create a new shipment" from the user's habits: the usual routes (pickup and drop in one click) and the usual goods
@@ -24,8 +24,8 @@ export function UsualPicks({
 }) {
   if (!habits || (habits.routes.length === 0 && habits.goods.length === 0)) return null;
   return (
-    <Card className="p-5" data-testid="usual-picks">
-      <h2 className="mb-1 text-base font-semibold">Your usual</h2>
+    <Card className="p-4" data-testid="usual-picks">
+      <h2 className="mb-1 text-lg font-semibold">Your usual</h2>
       <p className="mb-2.5 text-xs text-ink-muted">One click fills that part of a new shipment.</p>
       {habits.routes.length > 0 && (
         <div role="group" aria-label="Usual routes" className="mb-2.5 flex flex-wrap gap-1.5">

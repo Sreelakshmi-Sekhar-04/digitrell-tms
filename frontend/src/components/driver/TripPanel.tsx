@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Button } from '@/components/ui/Button';
+import { Button, LinkButton } from '@/components/ui/Button';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Card';
-import { TripDetail } from '@/components/driver/TripDetail';
+import { TripDetail, TripHeader } from '@/components/driver/TripDetail';
 import { TripSteps } from '@/components/driver/TripSteps';
 import { TripMoney } from '@/components/driver/TripMoney';
 import { SectionLabel } from '@/components/driver/DriverParts';
@@ -26,9 +26,9 @@ export function TripPanel({ id }: { id: string }) {
         <EmptyState
           title="That shipment is not assigned to you"
           action={
-            <Link href="/driver" className="inline-flex min-h-[44px] items-center rounded-btn bg-brand px-[18px] text-sm font-semibold text-white hover:bg-brand-dark">
+            <LinkButton href="/driver" className="min-h-[48px]">
               Back to my trips
-            </Link>
+            </LinkButton>
           }
         >
           It may have been given to another driver, or cancelled.
@@ -56,9 +56,10 @@ export function TripPanel({ id }: { id: string }) {
       <Link href="/driver" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-brand-dark lg:hidden">
         <span aria-hidden="true">←</span>&nbsp;My trips
       </Link>
+      <TripHeader trip={trip} />
       <div aria-live="polite" className="sr-only">{said}</div>
       {said && (
-        <p data-testid="step-said" className="rounded-xl bg-tone-success-bg px-3 py-2 text-sm font-semibold text-tone-success">
+        <p data-testid="step-said" className="rounded-card bg-tone-success-bg px-3 py-2 text-sm font-semibold text-tone-success">
           {said}
         </p>
       )}
@@ -70,7 +71,7 @@ export function TripPanel({ id }: { id: string }) {
               {ackError}
             </p>
           )}
-          <Button className="mt-2 w-full sm:w-auto" loading={busy} onClick={ack} data-testid="ack">
+          <Button className="mt-2 min-h-[48px] w-full !text-base sm:w-auto sm:px-8" loading={busy} onClick={ack} data-testid="ack">
             Acknowledge
           </Button>
         </Card>
@@ -83,6 +84,7 @@ export function TripPanel({ id }: { id: string }) {
         <SectionLabel>Update this trip</SectionLabel>
         <TripSteps
           trip={trip}
+          quiet={!trip.acknowledgedAt}
           onDone={async (s) => {
             setSaid(`${s}. Your transporter and the shipper are told.`);
             await reload();

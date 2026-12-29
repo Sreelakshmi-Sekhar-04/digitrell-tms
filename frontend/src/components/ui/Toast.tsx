@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Icon, type IconName } from './Icon';
 
 type ToastTone = 'success' | 'error' | 'info';
 interface Toast {
@@ -18,10 +19,10 @@ interface Toast {
 
 const ToastContext = createContext<(t: Omit<Toast, 'id'>) => void>(() => undefined);
 
-const toneClass: Record<ToastTone, string> = {
-  success: 'bg-tone-success-bg border-[#B7E0C3] text-[#14532D]',
-  error: 'bg-tone-danger-bg border-[#E9B8B8] text-[#7A1616]',
-  info: 'bg-tone-progress-bg border-[#B9D9EE] text-[#0B3F60]',
+const toneIcon: Record<ToastTone, { name: IconName; cls: string }> = {
+  success: { name: 'check-circle', cls: 'text-tone-success' },
+  error: { name: 'alert', cls: 'text-tone-danger' },
+  info: { name: 'info', cls: 'text-tone-progress' },
 };
 
 function ToastItem({ t, dismiss }: { t: Toast; dismiss: (id: number) => void }) {
@@ -39,13 +40,14 @@ function ToastItem({ t, dismiss }: { t: Toast; dismiss: (id: number) => void }) 
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className={`pointer-events-auto flex w-full max-w-md items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm shadow-float ${toneClass[t.tone]}`}
+      className="pointer-events-auto flex w-full max-w-sm items-start gap-2.5 rounded-card border border-line bg-surface py-2.5 pl-3 pr-2 text-sm text-ink shadow-float"
     >
-      <span>
-        <strong>{t.title}</strong>
+      <Icon name={toneIcon[t.tone].name} size={18} className={`mt-px ${toneIcon[t.tone].cls}`} />
+      <span className="min-w-0 flex-1">
+        <strong className="font-semibold">{t.title}</strong>
         {t.text ? ` ${t.text}` : ''}
       </span>
-      <span className="flex shrink-0 items-center gap-1">
+      <span className="-my-1 flex shrink-0 items-center gap-1">
         {t.action && (
           <button
             type="button"
@@ -54,7 +56,7 @@ function ToastItem({ t, dismiss }: { t: Toast; dismiss: (id: number) => void }) 
               t.action!.onClick();
               dismiss(t.id);
             }}
-            className="min-h-[28px] rounded-md bg-white/70 px-2 text-xs font-semibold hover:bg-white"
+            className="min-h-[28px] rounded-md border border-line-strong px-2 text-xs font-semibold text-brand-dark hover:bg-hover touch:min-h-[36px]"
           >
             {t.action.label}
           </button>
@@ -64,7 +66,7 @@ function ToastItem({ t, dismiss }: { t: Toast; dismiss: (id: number) => void }) 
           onClick={() => dismiss(t.id)}
           aria-label="Close"
           data-testid="toast-close"
-          className="min-h-[28px] min-w-[28px] rounded-md px-2 text-sm font-semibold hover:bg-black/5"
+          className="min-h-[28px] min-w-[28px] rounded-md px-1.5 text-xs font-medium text-ink-muted hover:bg-hover hover:text-ink touch:min-h-[36px]"
         >
           {t.position === 'top-right' ? '×' : 'Dismiss'}
         </button>
@@ -95,7 +97,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {top.length > 0 && (
         <div
           data-testid="toast-top"
-          className="pointer-events-none fixed inset-x-0 top-[76px] z-40 flex flex-col items-center gap-2 px-4 md:top-[74px] md:items-end md:pr-6"
+          className="pointer-events-none fixed inset-x-0 top-[60px] z-40 flex flex-col items-center gap-2 px-4 md:top-[64px] md:items-end md:pr-6"
         >
           {top.map((t) => (
             <ToastItem key={t.id} t={t} dismiss={dismiss} />

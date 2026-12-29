@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { formErrors } from '@/hooks/useApi';
-import { Button } from '@/components/ui/Button';
+import { Button, LinkButton } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
 import { DecisionShell, outlineBtn } from '@/components/dashboard/DecisionShell';
@@ -62,12 +62,12 @@ export function ApprovalCard({ a, onDecided }: { a: CarrierApproval; onDecided?:
   const notes = (error || (advance && a.ownRequest)) && (
     <div className="flex flex-col gap-2">
       {error && (
-        <p role="alert" className="text-sm font-semibold text-[#7A1616]">
+        <p role="alert" className="text-sm font-semibold text-tone-danger-ink">
           {error}
         </p>
       )}
       {advance && a.ownRequest && (
-        <p className="text-[13px] font-semibold text-ink-soft">
+        <p className="text-sm font-semibold text-ink-soft">
           You gave this advance, so the owner or accounts must approve it. You can cancel it on the shipment.
         </p>
       )}
@@ -97,9 +97,9 @@ export function ApprovalCard({ a, onDecided }: { a: CarrierApproval; onDecided?:
                 Reject
               </Button>
               {shipmentHref && (
-                <Link href={shipmentHref} className="text-sm font-semibold text-brand-dark underline">
+                <LinkButton size="sm" variant="ghost" href={shipmentHref}>
                   Open shipment
-                </Link>
+                </LinkButton>
               )}
             </>
           )

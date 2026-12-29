@@ -45,8 +45,8 @@ export function DocumentsCard({ trip }: { trip: TripDetail }) {
     </div>
   );
   return (
-    <Card className="p-5">
-      <h2 className="mb-3 text-base font-semibold">Documents</h2>
+    <Card className="p-4">
+      <h2 className="mb-3 text-lg font-semibold">Documents</h2>
       <div className="flex flex-col text-sm">
         {row('LR', tripLr(trip), 'After truck is confirmed')}
         <EwayBillList tripId={trip.id} pending="After truck is confirmed" />

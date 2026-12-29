@@ -80,7 +80,7 @@ export function CarrierOperational({ d }: { d: CarrierIntelligence }) {
       <Panel
         title="On-time delivery"
         subtitle={`Last ${d.trends.buckets.length} ${d.granularity === 'week' ? 'weeks' : 'months'}`}
-        action={<span className="tabular text-[13px] font-semibold">{fmt(o.onTimePct.current, 'pct')}</span>}
+        action={<span className="tabular text-sm font-semibold">{fmt(o.onTimePct.current, 'pct')}</span>}
       >
         <Line
           caption="On-time delivery per period"
@@ -269,7 +269,7 @@ export function CarrierFinancial({ d }: { d: CarrierIntelligence }) {
                 { label: 'Revenue after expenses', value: rupees(e.afterExpenses) },
               ]}
             />
-            <p className="mt-2 text-[12px] text-ink-muted">
+            <p className="mt-2 text-xs text-ink-muted">
               Truck costs such as EMI, salary and maintenance are not recorded in DigitRell, so this is not full profit.
             </p>
           </>

@@ -106,7 +106,7 @@ export function StaffPage() {
       {rows && (
         <Card className="overflow-x-auto p-5">
           <table className="w-full min-w-[720px] text-left text-sm" data-testid="staff-table">
-            <thead className="border-b border-line text-xs uppercase tracking-wide text-ink-muted">
+            <thead className="border-b border-line text-xs text-ink-muted">
               <tr>
                 {['Name', 'Email', 'Role', 'Status', 'Last sign-in', ''].map((h) => (
                   <th key={h} className="px-3 py-2.5 font-semibold">

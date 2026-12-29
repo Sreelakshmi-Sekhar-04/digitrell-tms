@@ -1,4 +1,4 @@
-import { execSync } from 'child_process';
+import { execFileSync, execSync } from 'child_process';
 import path from 'path';
 import { expect, test } from '@playwright/test';
 import { API_URL, testDatabaseUrl } from '../test-env';
@@ -30,7 +30,7 @@ const env = () => ({ ...process.env, DATABASE_URL: testDatabaseUrl() });
 const runSeed = () => execSync('npx ts-node prisma/master-data.ts', { cwd: backend, env: env(), stdio: 'pipe' }).toString();
 /** Runs a few lines against the test database with the Prisma client (for changes no API makes). */
 const db = (code: string) =>
-  execSync(`node -e "const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{${code}})().finally(()=>p.$disconnect())"`, {
+  execFileSync(process.execPath, ['-e', `const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{${code}})().finally(()=>p.$disconnect())`], {
     cwd: backend,
     env: env(),
     stdio: 'pipe',

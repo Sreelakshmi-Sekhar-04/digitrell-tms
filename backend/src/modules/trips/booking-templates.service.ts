@@ -162,6 +162,8 @@ export async function bookingSuggestions(companyId: string) {
       dropCity: g[0]!.dropAddress!.city,
       lane: `${g[0]!.pickupAddress!.city} → ${g[0]!.dropAddress!.city}`,
       truckType: usual(g.map((t) => t.truckType)),
+      // The reporting time (India time, "HH:mm") of the newest shipment on this route that had one.
+      lastTime: g.map((t) => istTime(t.reportingAt)).find(Boolean) ?? null,
       carrierId: usual(g.filter((t) => t.sourcingMode === 'CONTRACT').map((t) => t.carrierId)),
       times: g.length,
     })),

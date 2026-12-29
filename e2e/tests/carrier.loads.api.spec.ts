@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { USERS, asUser } from './helpers';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import path from 'path';
 import { testDatabaseUrl } from '../test-env';
 import { awardedTrip, bookPune, carrierAccepts, carrierPasses, expireQuotes, integration, refs, shipperHead } from './trips.helpers';
@@ -8,7 +8,7 @@ import { awardedTrip, bookPune, carrierAccepts, carrierPasses, expireQuotes, int
 const backend = path.join(__dirname, '..', '..', 'backend');
 /** Runs a few lines against the test database with the Prisma client. */
 const db = (code: string) =>
-  execSync(`node -e "const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{${code}})().finally(()=>p.$disconnect())"`, {
+  execFileSync(process.execPath, ['-e', `const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{${code}})().finally(()=>p.$disconnect())`], {
     cwd: backend,
     env: { ...process.env, DATABASE_URL: testDatabaseUrl() },
     stdio: 'pipe',

@@ -91,7 +91,7 @@ export const RATE_STATUS_UI: Record<RateCard['status'], { label: string; tone: T
 
 /** Tailwind classes for the red form-level error box on carrier screens. */
 export const ERR_BOX =
-  'mb-3 rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]';
+  'mb-3 rounded-card border border-tone-danger-line bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-tone-danger-ink';
 
 export const FLEET_TABS: { id: FleetTabId; label: string; add?: string }[] = [
   { id: 'trucks', label: 'Trucks', add: 'truck' },
@@ -225,6 +225,6 @@ export const EWB_STATUS_TONE: Record<string, 'success' | 'neutral' | 'danger' | 
   PENDING: 'action',
   ACTIVE: 'success',
   CANCELLED: 'danger',
-  EXPIRED: 'neutral',
+  EXPIRED: 'danger',
   VOID: 'neutral',
 };

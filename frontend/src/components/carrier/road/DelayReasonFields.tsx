@@ -39,7 +39,7 @@ export function DelayReasonFields({
           ))}
         </SelectField>
       </div>
-      <label className="flex w-full max-w-xs flex-col gap-1 text-[13px]">
+      <label className="flex w-full max-w-xs flex-col gap-1 text-sm">
         <span className="font-medium">Note {category === 'OTHER' ? '(required)' : '(optional)'}</span>
         <textarea
           value={note}
@@ -47,9 +47,9 @@ export function DelayReasonFields({
           rows={2}
           onChange={(e) => onNote(e.target.value)}
           aria-invalid={errors.note ? true : undefined}
-          className={`rounded-btn border bg-white px-3 py-2 text-sm ${errors.note ? 'border-[#B91C1C]' : 'border-line-strong'}`}
+          className={`rounded-btn border bg-surface px-3 py-2 text-sm ${errors.note ? 'border-tone-danger' : 'border-line-strong'}`}
         />
-        {errors.note && <span className="text-[12.5px] text-[#B91C1C]">{errors.note}</span>}
+        {errors.note && <span className="text-xs text-tone-danger">{errors.note}</span>}
       </label>
     </div>
   );

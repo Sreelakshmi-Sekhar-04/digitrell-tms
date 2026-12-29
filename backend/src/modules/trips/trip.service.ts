@@ -44,8 +44,18 @@ function groupWhere(tab: string): Prisma.TripWhereInput {
   }
 }
 
+/** Whitelisted sort columns; ties (and no sort) fall back to newest booking first. */
+function orderFor(sort: TripListQuery['sort'], dir: 'asc' | 'desc' = 'desc'): Prisma.TripOrderByWithRelationInput[] {
+  const newest: Prisma.TripOrderByWithRelationInput = { createdAt: 'desc' };
+  if (sort === 'booked') return [{ createdAt: dir }];
+  if (sort === 'pickup') return [{ pickupDate: { sort: dir, nulls: 'last' } }, newest];
+  if (sort === 'amount') return [{ awardedAmount: { sort: dir, nulls: 'last' } }, newest];
+  if (sort === 'status') return [{ status: dir }, newest];
+  return [newest];
+}
+
 /** One page of the shipper's trips for a tab, search and filters, with the count behind each tab. */
-export async function listTrips(shipperId: string, { tab, q, laneId, days, page, view }: TripListQuery) {
+export async function listTrips(shipperId: string, { tab, q, laneId, days, page, view, sort, dir }: TripListQuery) {
   await syncDueTrips(shipperId);
   const policy = await getPolicy(shipperId);
   // A Home view (in transit, delayed, ...) is a list of ids from the same rules the Home counts use.
@@ -74,7 +84,7 @@ export async function listTrips(shipperId: string, { tab, q, laneId, days, page,
     prisma.trip.findMany({
       where,
       include: tripInclude,
-      orderBy: { createdAt: 'desc' },
+      orderBy: orderFor(sort, dir),
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
     }),

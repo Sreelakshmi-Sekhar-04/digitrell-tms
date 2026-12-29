@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test, uniq } from './helpers';
+import { ownShipper } from './own-company.helpers';
 
-async function openMasters(page: Page, user = USERS.shipperHead, tab?: string) {
+async function openMasters(page: Page, user: { email: string; password: string } = USERS.shipperHead, tab?: string) {
   await loginUi(page, user, tab ? `/masters?tab=${tab}` : '/masters');
   await expect(page.getByRole('heading', { name: 'Master data', level: 1 })).toBeVisible();
 }
@@ -35,8 +36,9 @@ test.describe('Carriers type filter', () => {
 });
 
 test.describe('Lanes (logistics head)', () => {
-  test('lists seeded lanes with carriers and status; no budget column and no award rule', async ({ page }) => {
-    await openMasters(page, USERS.shipperHead, 'lanes');
+  test('lists seeded lanes with carriers and status; no budget column and no award rule', async ({ page, request }) => {
+    const own = await ownShipper(request, { setUp: true }); // its one lane, with the four carriers
+    await openMasters(page, own.signIn, 'lanes');
     const row = page.getByRole('row', { name: /Chennai → Bengaluru/ });
     await expect(row).toContainText('32 ft MXL');
     await expect(row).toContainText('Kaveri Roadlines, NorthStar Logistics, Deccan Freight Carriers, Sai Ganesh Transport');

@@ -41,7 +41,7 @@ export function CancelDialog({
             Keep shipment
           </Button>
           <Button
-            className="!border-transparent !bg-tone-danger !text-white hover:!bg-[#7A1616]"
+            className="!border-transparent !bg-tone-danger !text-white hover:!bg-tone-danger-ink"
             onClick={submit}
             loading={busy}
           >

@@ -4,8 +4,8 @@ import type { ReactNode } from 'react';
 import { AuthProvider } from '@/lib/auth';
 import { ToastProvider } from '@/components/ui/Toast';
 
-/** The two fonts every page uses, fetched early. Manrope (chat only) loads when the chat opens. See fonts.css. */
-const PRELOAD_FONTS = ['/fonts/inter-latin.woff2', '/fonts/space-grotesk-latin.woff2'];
+/** The font every page uses, fetched early. See fonts.css. */
+const PRELOAD_FONTS = ['/fonts/inter-latin.woff2'];
 
 export const metadata = {
   title: 'DigitRell TMS',

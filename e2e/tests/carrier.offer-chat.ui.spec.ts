@@ -1,5 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test, uniq } from './helpers';
+import { offered } from './chat.helpers';
+import { onlyTheseTrucks } from './own-company.helpers';
 import { bookPune, carrierAccepts, refs, shipperHead, sourcingLane } from './trips.helpers';
 import { retireTestFleets } from './driver.notify.helpers';
 
@@ -120,36 +122,42 @@ test.describe('Carrier: a new order reaches the chat', () => {
   test('Later leaves the load won; Change shows the free trucks and drivers and picking both assigns, no card', async ({ page, request }) => {
     retireTestFleets();
     const { vijay, truck, driver } = await fleet(request, 5850);
+    const restore = onlyTheseTrucks([truck.id]); // the truck list shows only the first few
+    try {
     await loginUi(page, USERS.carrier, '/carrier');
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 60_000 });
-    const anita = await shipperHead(request);
-    const t1 = await bookPune(anita, await refs(anita), { weightTonnes: 5.8 });
-    await expect(page.getByTestId('assistant-unread')).toHaveText('1', { timeout: 45_000 });
-    await page.getByTestId('assistant-open').click();
-    await option(offerMsg(page, t1.number), 'Accept').click();
-    await expect(lastReply(page)).toContainText(`Assign truck for ${t1.number}`, { timeout: 20_000 });
-    await option(lastReply(page), /^Later$/).click();
-    await expect(lastReply(page)).toContainText('OK');
-    expect(await loadPanel(vijay, t1.id)).toBe('won');
-    // The same step again from the shipment, then Change.
-    const t2 = await bookPune(anita, await refs(anita), { weightTonnes: 5.8 });
-    await expect(offerMsg(page, t2.number)).toHaveCount(1, { timeout: 60_000 });
-    await option(offerMsg(page, t2.number), 'Accept').click();
-    await expect(lastReply(page)).toContainText(`Assign truck for ${t2.number}`, { timeout: 20_000 });
-    await option(lastReply(page), /^Change$/).click();
-    await expect(lastReply(page)).toContainText(/Which truck/);
-    await lastReply(page).getByRole('button', { name: 'More options' }).click();
-    // The first card with this truck is the one-tap "Suggested" pair, which assigns at once; the truck's own card asks for the driver.
-    await lastReply(page).getByTestId('assistant-list').getByRole('button').filter({ hasText: truck.number }).first().click();
-    await expect(lastReply(page)).toContainText(/Who should drive/);
-    await lastReply(page).getByTestId('assistant-chip').filter({ hasText: driver.name }).first().click();
-    await expect(lastReply(page)).toContainText(`Assigned ${truck.number}`, { timeout: 20_000 });
-    await expect(page.getByTestId('assistant-action-card')).toHaveCount(0);
-    expect(await loadPanel(vijay, t2.id)).not.toBe('won');
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 60_000 });
+      const anita = await shipperHead(request);
+      const t1 = await bookPune(anita, await refs(anita), { weightTonnes: 5.8 });
+      await expect(page.getByTestId('assistant-unread')).toHaveText('1', { timeout: 45_000 });
+      await page.getByTestId('assistant-open').click();
+      await option(offerMsg(page, t1.number), 'Accept').click();
+      await expect(lastReply(page)).toContainText(`Assign truck for ${t1.number}`, { timeout: 20_000 });
+      await option(lastReply(page), /^Later$/).click();
+      await expect(lastReply(page)).toContainText('OK');
+      expect(await loadPanel(vijay, t1.id)).toBe('won');
+      // The same step again from the shipment, then Change.
+      const t2 = await bookPune(anita, await refs(anita), { weightTonnes: 5.8 });
+      await expect(offerMsg(page, t2.number)).toHaveCount(1, { timeout: 60_000 });
+      await option(offerMsg(page, t2.number), 'Accept').click();
+      await expect(lastReply(page)).toContainText(`Assign truck for ${t2.number}`, { timeout: 20_000 });
+      await option(lastReply(page), /^Change$/).click();
+      await expect(lastReply(page)).toContainText(/Which truck/);
+      // The first card with this truck is the one-tap "Suggested" pair, which assigns at once; the truck's own card asks for the driver.
+      await (await offered(page, new RegExp(truck.number))).filter({ hasNotText: 'Suggested' }).first().click();
+      await expect(lastReply(page)).toContainText(/Who should drive/);
+      await lastReply(page).getByTestId('assistant-chip').filter({ hasText: driver.name }).first().click();
+      await expect(lastReply(page)).toContainText(`Assigned ${truck.number}`, { timeout: 20_000 });
+      await expect(page.getByTestId('assistant-action-card')).toHaveCount(0);
+      expect(await loadPanel(vijay, t2.id)).not.toBe('won');
+    } finally {
+      restore();
+    }
   });
 
   test('Assign → Issue LR → e-way bill typed (12 digits only) → Issue LR card → LR number shown', async ({ page, request }) => {
     const { vijay, truck } = await fleet(request, 5450);
+    const eway = `${Date.now()}`.slice(-12); // a bill number is one record: never reuse another test's
+    const spaced = eway.replace(/(\d{4})(?=\d)/g, '$1 ');
     await loginUi(page, USERS.carrier, '/carrier');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 60_000 });
     const anita = await shipperHead(request);
@@ -167,14 +175,14 @@ test.describe('Carrier: a new order reaches the chat', () => {
     await page.getByTestId('assistant-input').press('Enter');
     await expect(lastReply(page)).toContainText('12 digits');
     await expect(page.getByTestId('assistant-action-card')).toHaveCount(0);
-    await page.getByTestId('assistant-input').fill('1234 5678 9012');
+    await page.getByTestId('assistant-input').fill(spaced);
     await page.getByTestId('assistant-input').press('Enter');
-    await expect(lastReply(page).getByTestId('assistant-action-card')).toContainText('1234 5678 9012');
+    await expect(lastReply(page).getByTestId('assistant-action-card')).toContainText(spaced);
     await confirm(page);
     await expect(lastReply(page).getByTestId('assistant-action-result')).toContainText(/LR|KRL/i);
     const d = (await (await vijay.get(`/carrier/loads/${trip.id}`)).json()).load;
     expect(d.execution.lr?.number).toBeTruthy();
-    expect(d.execution.lr?.ewayBill).toContain('123456789012');
+    expect(d.execution.lr?.ewayBills.map((e: { number: string }) => e.number)).toEqual([eway]);
   });
 
   test('Pass still asks to confirm; View shows the shipment', async ({ page, request }) => {

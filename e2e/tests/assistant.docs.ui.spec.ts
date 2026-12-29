@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
 import { refs, shipperHead } from './trips.helpers';
-import { assignedTrip } from './lr.helpers';
+import { assignedTrip, recordEwayBill } from './lr.helpers';
 import { PNG, documentedTrip, driverLogin, driverTrip, upload, PASSWORD } from './assistant.docs.helpers';
 
 /** Documents in the chat: View opens a new tab, Download saves a named file; own documents only. */
@@ -25,6 +25,7 @@ async function saved(page: Page, row: ReturnType<typeof doc>, name: string) {
 test.describe('Documents in the chat', () => {
   test('shipper: typed requests list LR, POD and invoice with View and Download; the shipment card has Documents', async ({ page, request }) => {
     const trip = await documentedTrip(request);
+    const ewb = await recordEwayBill(request, trip.id);
     await loginUi(page, USERS.shipperHead, '/shipments');
     await page.getByTestId('assistant-open').click();
 
@@ -49,7 +50,7 @@ test.describe('Documents in the chat', () => {
     await lastReply(page).getByTestId('assistant-chip').filter({ hasText: 'Documents' }).click();
     await expect(lastReply(page)).toContainText(`Documents for ${trip.number}`, { timeout: 30_000 });
     for (const k of ['LR', 'EWAY', 'POD', 'INVOICE']) await expect(doc(page, k)).toBeVisible();
-    await expect(doc(page, 'EWAY')).toContainText('123456789012');
+    await expect(doc(page, 'EWAY')).toContainText(ewb);
     await expect(doc(page, 'EWAY').getByTestId('doc-view')).toHaveCount(0);
   });
 
@@ -71,7 +72,6 @@ test.describe('Documents in the chat', () => {
     await page.getByTestId('assistant-open').click();
     await say(page, `show LR for ${trip.number}`);
     await expect(lastReply(page)).toContainText(`${trip.number} has no LR yet`, { timeout: 30_000 });
-    await page.getByLabel(/^E-way bill number/).fill('331012345678');
     await page.getByRole('button', { name: 'Generate LR' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'LR issued.' })).toBeVisible();
     const issued = page.locator('[data-testid="assistant-message"]').filter({ has: page.getByTestId('assistant-doc') });
@@ -80,9 +80,10 @@ test.describe('Documents in the chat', () => {
     await viewHas(page, issued.getByTestId('assistant-doc').first(), lrNo);
     await saved(page, issued.getByTestId('assistant-doc').first(), `LR-${lrNo}.html`);
     // Typed again later: the same LR, plus the e-way bill number via Documents.
+    const ewb = await recordEwayBill(request, trip.id);
     await say(page, `show documents for ${trip.number}`);
     await expect(lastReply(page)).toContainText(`Documents for ${trip.number}`, { timeout: 30_000 });
-    await expect(doc(page, 'EWAY')).toContainText('331012345678');
+    await expect(doc(page, 'EWAY')).toContainText(ewb);
   });
 
   test('driver: own trip LR and POD from the chat; the LR has no freight', async ({ page, request }) => {

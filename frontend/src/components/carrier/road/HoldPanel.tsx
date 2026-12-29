@@ -1,10 +1,11 @@
 'use client';
 
+import { Banner } from '@/components/ui/Banner';
 import { useState } from 'react';
 import { useAuth } from '@/lib/auth';
 import { useCall } from '@/hooks/useCall';
 import { useCanRun } from '@/hooks/useCanRun';
-import { ERR_BOX, FIX_OPTIONS, PAYER_OPTIONS } from '@/constants/carrier.constants';
+import { FIX_OPTIONS, PAYER_OPTIONS } from '@/constants/carrier.constants';
 import { rupees } from '@/utils/format.utils';
 import { dateTimeIST, localToIso } from '@/utils/date.utils';
 import { hasRole, licenceCovers } from '@/utils/carrier.utils';
@@ -12,6 +13,7 @@ import type { LoadDetail } from '@/types/carrier.types';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Card } from '@/components/ui/Card';
+import { ComboField } from '@/components/ui/ComboField';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { EventTimeline } from '@/components/carrier/road/EventTimeline';
 import { DeliveryPhotos } from '@/components/trips/DeliveryPhotos';
@@ -85,29 +87,29 @@ export function HoldPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
 
   if (ex?.kind === 'REFUSED')
     return (
-      <Card className="p-5">
+      <Card className="p-4">
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-          <h2 className="text-lg font-bold">Delivery refused</h2>
+          <h2 className="text-lg font-semibold">Delivery refused</h2>
           <Chip tone="danger">{load.label}</Chip>
         </div>
         <p className="text-sm">{ex.description}</p>
         <DeliveryPhotos side="carrier" tripId={load.id} photos={x.photos} kinds={['REFUSAL']} />
-        <p className="mt-3 rounded-xl bg-tone-action-bg px-4 py-2.5 text-sm">
+        <p className="mt-3 rounded-card bg-tone-action-bg px-4 py-2.5 text-sm">
           {ex.decisionReason
             ? `The shipper decided: ${ex.decisionReason}`
             : 'Waiting for the shipper to decide: deliver again, return to the consignor, or hold. Keep the goods on the truck.'}
         </p>
         <div className="mt-4">
-          <h3 className="mb-2 text-sm font-bold">Events</h3>
+          <h3 className="mb-2 text-sm font-semibold">Events</h3>
           <EventTimeline load={load} />
         </div>
       </Card>
     );
 
   return (
-    <Card className="border-[#E9B8B8] p-5">
+    <Card className="border-tone-danger-line p-4">
       <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
-        <h2 className="text-lg font-bold">
+        <h2 className="text-lg font-semibold">
           {ex
             ? `${ex.kind[0]}${ex.kind.slice(1).toLowerCase()}: ${p?.label ? 'fix proposed' : 'fix needed'}`
             : 'On hold'}
@@ -116,7 +118,7 @@ export function HoldPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
       </div>
       <p className="text-sm text-ink-muted">{ex?.description}</p>
       {p?.label && (
-        <div className="mt-3 rounded-xl border-2 border-brand p-3 text-sm" data-testid="fix-proposal">
+        <div className="mt-3 rounded-card border-2 border-brand p-3 text-sm" data-testid="fix-proposal">
           <div className="font-bold">
             {p.label}
             {p.swap ? ` → ${p.swap.truckNumber} with ${p.swap.driverName}` : ''}
@@ -131,9 +133,9 @@ export function HoldPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
         </div>
       )}
       {c.error && !showForm && (
-        <p role="alert" className={`${ERR_BOX} mt-3`}>
-          {c.error}
-        </p>
+        <Banner tone="danger" className="mt-3">
+{c.error}
+</Banner>
       )}
       {!canRun && <p className="mt-3 text-sm text-ink-muted">Only the owner or traffic manager can propose a fix.</p>}
       {canResume && !changing && (
@@ -169,14 +171,14 @@ export function HoldPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
         </div>
       )}
       {showForm && (
-        <div className="mt-4 rounded-xl border border-line-faint p-4">
-          <h3 className="mb-2 text-base font-bold">
+        <div className="mt-4 rounded-card border border-line-faint p-4">
+          <h3 className="mb-2 text-base font-semibold">
             {ex?.status === 'REJECTED' ? 'Propose another fix' : 'Propose a fix'}
           </h3>
           {c.error && (
-            <p role="alert" className={ERR_BOX}>
-              {c.error}
-            </p>
+            <Banner tone="danger" className="mb-3">
+{c.error}
+</Banner>
           )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <SelectField label="Fix" value={fix} error={c.fields.fix} onChange={(e) => setFix(e.target.value)}>
@@ -226,37 +228,32 @@ export function HoldPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
           </div>
           {fix === 'SWAP' && (
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <SelectField
+              <ComboField
                 label="Swap to truck"
                 required
                 value={truckId}
                 error={c.fields['swap.truckId']}
-                onChange={(e) => setTruckId(e.target.value)}
-              >
-                <option value="">{trucks.length ? 'Select a truck' : 'No truck of this type is ready'}</option>
-                {trucks.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.number} · {t.truckType}
-                    {t.status === 'EXPIRING' ? ` · ${t.note}` : ''}
-                  </option>
-                ))}
-              </SelectField>
-              <SelectField
+                onChange={setTruckId}
+                placeholder={trucks.length ? 'Select a truck' : 'No truck of this type is ready'}
+                options={trucks.map((t) => ({
+                  value: t.id,
+                  label: `${t.number} · ${t.truckType}`,
+                  hint: t.status === 'EXPIRING' ? t.note : 'All documents valid',
+                }))}
+              />
+              <ComboField
                 label="Driver"
                 required
                 value={driverId}
                 error={c.fields['swap.driverId']}
-                onChange={(e) => setDriverId(e.target.value)}
-              >
-                <option value="">
-                  {swapDrivers.length ? 'Select a driver' : 'No free driver can drive this truck'}
-                </option>
-                {swapDrivers.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name} · {d.licenceClass ?? 'no licence'}
-                  </option>
-                ))}
-              </SelectField>
+                onChange={setDriverId}
+                placeholder={swapDrivers.length ? 'Select a driver' : 'No free driver can drive this truck'}
+                options={swapDrivers.map((d) => ({
+                  value: d.id,
+                  label: `${d.name} · ${d.licenceClass ?? 'no licence'}`,
+                  hint: 'Free',
+                }))}
+              />
               <p className="text-xs text-ink-muted sm:col-span-2">
                 The new truck and driver go through the same document and licence check as an assignment.
               </p>
@@ -265,7 +262,7 @@ export function HoldPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
           {issue && (
             <div
               role="alert"
-              className="mt-3 rounded-xl border border-[#E9B8B8] bg-tone-danger-bg p-3 text-sm text-[#7A1616]"
+              className="mt-3 rounded-card border border-tone-danger-line bg-tone-danger-bg p-3 text-sm text-tone-danger-ink"
             >
               <div className="font-semibold">{issue}</div>
               {isOwner ? (
@@ -296,7 +293,7 @@ export function HoldPanel({ load, onDone }: { load: LoadDetail; onDone: () => vo
         </div>
       )}
       <div className="mt-4">
-        <h3 className="mb-2 text-sm font-bold">Events</h3>
+        <h3 className="mb-2 text-sm font-semibold">Events</h3>
         <EventTimeline load={load} />
       </div>
     </Card>

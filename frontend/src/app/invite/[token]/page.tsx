@@ -8,8 +8,10 @@ import type { InviteInfo, SessionUser } from '@/types/auth.types';
 import { ROLE_OPTIONS } from '@/constants/master.constants';
 import { homeFor } from '@/utils/auth.utils';
 import { Button } from '@/components/ui/Button';
+import { AuthLayout } from '@/components/shell/AuthLayout';
 import { Skeleton } from '@/components/ui/Card';
 import { TextField } from '@/components/ui/Field';
+import { Banner } from '@/components/ui/Banner';
 
 export default function AcceptInvitePage({ params }: { params: { token: string } }) {
   const router = useRouter();
@@ -56,28 +58,17 @@ export default function AcceptInvitePage({ params }: { params: { token: string }
   const role = invite?.role === 'DRIVER' ? 'a driver' : ROLE_OPTIONS.find((r) => r.value === invite?.role)?.label.toLowerCase();
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-10">
-      <div className="w-full max-w-[440px]">
-        <div className="mb-6 flex items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="flex h-10 w-10 items-center justify-center rounded-btn bg-brand font-display text-lg font-bold text-white"
-          >
-            D
-          </span>
-          <div className="font-display text-lg font-bold">DigitRell TMS</div>
-        </div>
-        <section className="rounded-card border border-line bg-white p-6 sm:p-7">
+    <AuthLayout>
           {loadError ? (
             <>
-              <h1 className="text-[22px] font-bold">This link doesn&apos;t work any more</h1>
+              <h1 className="text-xl font-[650]">This link doesn&apos;t work any more</h1>
               <p className="mt-2 text-sm text-ink-muted">{loadError}</p>
             </>
           ) : !invite ? (
             <Skeleton />
           ) : !invite.email && !invite.phone ? (
             <>
-              <h1 className="text-[22px] font-bold">Hello {invite.name}</h1>
+              <h1 className="text-xl font-[650]">Hello {invite.name}</h1>
               <p className="mt-2 text-sm leading-relaxed text-ink-muted">
                 To sign in, ask your logistics head to add your email, then open a new invite link.
               </p>
@@ -85,19 +76,12 @@ export default function AcceptInvitePage({ params }: { params: { token: string }
           ) : (
             <form onSubmit={submit} noValidate className="flex flex-col gap-4">
               <div>
-                <h1 className="text-[22px] font-bold">Join {invite.companyName}</h1>
+                <h1 className="text-xl font-[650]">Join {invite.companyName}</h1>
                 <p className="mt-1 text-sm text-ink-muted">
                   Hello {invite.name}. You&apos;re joining as {role}. Set a password to finish.
                 </p>
               </div>
-              {formError && (
-                <p
-                  role="alert"
-                  className="rounded-xl border border-[#E9B8B8] bg-tone-danger-bg px-4 py-3 text-sm font-semibold text-[#7A1616]"
-                >
-                  {formError}
-                </p>
-              )}
+              {formError && <Banner tone="danger">{formError}</Banner>}
               {invite.email ? (
                 <TextField label="Your sign-in email" value={invite.email} readOnly disabled />
               ) : (
@@ -133,8 +117,6 @@ export default function AcceptInvitePage({ params }: { params: { token: string }
               </Button>
             </form>
           )}
-        </section>
-      </div>
-    </main>
+    </AuthLayout>
   );
 }
