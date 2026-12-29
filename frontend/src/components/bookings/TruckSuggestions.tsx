@@ -20,7 +20,7 @@ interface Props {
   onSwitchMode: (mode: SourcingMode) => void;
 }
 
-const FLEET_TONE = { FREE: 'text-tone-success', NONE_FREE: 'text-[#8A5A00]', NO_TRUCK: 'text-tone-danger', UNKNOWN: 'text-ink-muted' };
+const FLEET_TONE = { FREE: 'text-tone-success', NONE_FREE: 'text-tone-action', NO_TRUCK: 'text-tone-danger', UNKNOWN: 'text-ink-muted' };
 
 /**
  * Step 3: the truck types that can be booked for this method and route, as radio cards, and an optional body type.
@@ -99,7 +99,7 @@ export function TruckSuggestions({ availability, mode, truckType, bodyType, erro
                 key={t.truckType}
                 data-testid="truck-suggestion"
                 data-truck={t.truckType}
-                className={`flex min-h-[36px] touch:min-h-[44px] cursor-pointer items-start gap-3 rounded-card px-3.5 py-3 text-sm ${on ? 'border-2 border-brand bg-[#F3F8F8]' : 'border border-line-strong bg-surface'}`}
+                className={`flex min-h-[36px] touch:min-h-[44px] cursor-pointer items-start gap-3 rounded-card px-3.5 py-3 text-sm ${on ? 'border-2 border-brand bg-brand-soft' : 'border border-line-strong bg-surface'}`}
               >
                 <input
                   type="radio"

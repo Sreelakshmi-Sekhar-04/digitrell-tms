@@ -380,11 +380,11 @@ export function Line({ caption, data }: { caption: string; data: { label: string
           preserveAspectRatio="none"
           className="absolute inset-0 h-full w-full overflow-visible"
         >
-          <path d={area} fill="#0E6B7A" fillOpacity="0.1" />
+          <path d={area} className="fill-brand" fillOpacity="0.1" />
           <path
             d={path}
             fill="none"
-            stroke="#0E6B7A"
+            className="stroke-brand"
             strokeWidth="2"
             vectorEffect="non-scaling-stroke"
             strokeLinejoin="round"

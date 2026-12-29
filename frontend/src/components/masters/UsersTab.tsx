@@ -146,7 +146,7 @@ export function UsersTab({ canManage, addSignal }: { canManage: boolean; addSign
       <MasterToolbar noun="users" view={view} total={rows.length} />
       <DataTable
         label="Users and roles"
-        cards
+        cards="compact"
         sort={view.sort}
         dir={view.dir}
         onSort={view.onSort}
@@ -162,21 +162,21 @@ export function UsersTab({ canManage, addSignal }: { canManage: boolean; addSign
       >
         {view.rows.map((u) => (
           <tr key={u.id} className={u.isActive ? '' : 'text-ink-muted'}>
-            <td className={`${td} font-semibold`}>
+            <td data-slot="title" className={`${td} font-semibold`}>
               {u.name}
               {u.id === me?.id && <span className="ml-1.5 text-xs font-normal text-ink-muted">(you)</span>}
             </td>
-            <td data-label="Role" className={td}>{roleLabel(u.role)}</td>
-            <td data-label="Mobile and email" className={td}>
+            <td data-slot="fact" data-label="Role" className={td}>{roleLabel(u.role)}</td>
+            <td data-slot="fact" data-label="Mobile and email" className={td}>
               <div>{prettyPhone(u.phone)}</div>
               <div className="text-xs text-ink-muted">{u.email ?? 'No web login'}</div>
             </td>
-            <td data-label="Approves up to" className={`${td} tabular`}>{u.approvalLimit ? rupees(u.approvalLimit) : 'Cannot approve'}</td>
-            <td data-label="Language" className={td}>{LANGUAGE_LABELS[u.language] ?? u.language}</td>
-            <td data-label="Status" className={td}>
+            <td data-slot="fact" data-label="Approves up to" className={`${td} tabular`}>{u.approvalLimit ? rupees(u.approvalLimit) : 'Cannot approve'}</td>
+            <td data-slot="fact" data-label="Language" className={td}>{LANGUAGE_LABELS[u.language] ?? u.language}</td>
+            <td data-slot="status" data-label="Status" className={td}>
               <UserStatusChip u={u} />
             </td>
-            <td className={`${td} text-right`}>
+            <td data-slot="actions" className={`${td} text-right`}>
               {canManage && (
                 <Button size="sm" variant="ghost" onClick={() => open(u)} aria-label={`Edit ${u.name}`}>
                   Edit

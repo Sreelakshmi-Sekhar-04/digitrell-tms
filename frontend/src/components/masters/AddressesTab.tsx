@@ -74,7 +74,7 @@ export function AddressesTab({ addSignal }: { addSignal: number }) {
       ) : (
         <DataTable
           label="Locations"
-          cards
+          cards="compact"
           sort={view.sort}
           dir={view.dir}
           onSort={view.onSort}
@@ -92,22 +92,22 @@ export function AddressesTab({ addSignal }: { addSignal: number }) {
             const missing = locationMissing(a);
             return (
               <tr key={a.id} className={a.isActive ? '' : 'text-ink-muted'}>
-                <td className={td}>
+                <td data-slot="title" className={td}>
                   <div className="font-semibold">{a.name}</div>
                   <div className="text-xs text-ink-muted">{a.line1}</div>
                 </td>
-                <td data-label="Company" className={td}>
+                <td data-slot="fact" data-label="Company" className={td}>
                   {a.consigneeName ?? '—'}
                   {a.gstin && <div className="tabular text-xs text-ink-muted">GSTIN {a.gstin}</div>}
                 </td>
-                <td data-label="Place" className={td}>
+                <td data-slot="fact" data-label="Place" className={td}>
                   {a.city}
                   {(a.state || a.pincode) && (
                     <div className="text-xs text-ink-muted">{[a.state, a.pincode].filter(Boolean).join(' ')}</div>
                   )}
                 </td>
-                <td data-label="Type" className={td}>{ADDRESS_KIND_LABELS[a.kind] ?? a.kind}</td>
-                <td data-label="Contact" className={td}>
+                <td data-slot="fact" data-label="Type" className={td}>{ADDRESS_KIND_LABELS[a.kind] ?? a.kind}</td>
+                <td data-slot="fact" data-label="Contact" className={td}>
                   {a.contactName || a.contactPhone ? (
                     <>
                       {a.contactName ?? ''}
@@ -118,7 +118,7 @@ export function AddressesTab({ addSignal }: { addSignal: number }) {
                     '—'
                   )}
                 </td>
-                <td data-label="Status" className={td}>
+                <td data-slot="status" data-label="Status" className={td}>
                   <div className="flex flex-wrap gap-1">
                     {a.isActive ? <Chip tone="success">Active</Chip> : <Chip tone="neutral">Deactivated</Chip>}
                     {missing.length > 0 && (
@@ -126,7 +126,7 @@ export function AddressesTab({ addSignal }: { addSignal: number }) {
                     )}
                   </div>
                 </td>
-                <td className={`${td} text-right`}>
+                <td data-slot="actions" className={`${td} text-right`}>
                   <Button size="sm" variant="ghost" onClick={() => setEditing(a)} aria-label={`Edit ${a.name}`}>
                     Edit
                   </Button>

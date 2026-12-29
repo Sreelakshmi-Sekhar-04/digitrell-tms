@@ -80,7 +80,7 @@ export function ItemRow({
   done?: boolean;
 }) {
   return (
-    <li className={`rounded-[10px] border px-3 py-2.5 ${done ? 'border-[#C5E6CF] bg-tone-success-bg' : 'border-line bg-surface'}`}>
+    <li className={`rounded-btn border px-3 py-2.5 ${done ? 'border-tone-success-line bg-tone-success-bg' : 'border-line bg-surface'}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span
           aria-hidden="true"

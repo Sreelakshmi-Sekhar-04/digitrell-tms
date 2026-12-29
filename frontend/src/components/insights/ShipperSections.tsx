@@ -273,7 +273,7 @@ export function ShipperFinancial({ d }: { d: ShipperIntelligence }) {
               label: 'Spot (quotes)',
               value: f.spot.spend ?? 0,
               note: `${f.spot.shipments} shipments`,
-              cls: 'bg-[#94A3B8]',
+              cls: 'bg-line-strong',
             },
           ]}
         />

@@ -194,7 +194,7 @@ export function CarriersTab({
       ) : (
         <DataTable
           label="Carriers"
-          cards
+          cards="compact"
           sort={view.sort}
           dir={view.dir}
           onSort={view.onSort}
@@ -212,18 +212,18 @@ export function CarriersTab({
         >
           {view.rows.map((c) => (
             <tr key={c.id} className={c.isActive ? '' : 'text-ink-muted'}>
-              <td className={td}>
+              <td data-slot="title" className={td}>
                 <span className="block font-semibold">{c.name}</span>
                 <span className="block text-xs text-ink-muted">Owner {prettyPhone(c.phone)}</span>
               </td>
-              <td data-label="Type" className={td}>
+              <td data-slot="fact" data-label="Type" className={td}>
                 {c.relationship === 'CONTRACT' ? (
                   <Chip tone="progress">Contract</Chip>
                 ) : (
                   <Chip tone="neutral">Non-contract{c.contractEnded ? ' · contract ended' : ''}</Chip>
                 )}
               </td>
-              <td data-label="Contact" className={td}>
+              <td data-slot="fact" data-label="Contact" className={td}>
                 {c.contactName || c.contactPhone ? (
                   <>
                     <span className="block">{c.contactName ?? '—'}</span>
@@ -235,10 +235,10 @@ export function CarriersTab({
                   <span className="text-ink-muted">—</span>
                 )}
               </td>
-              <td data-label="City" className={td}>{c.city ?? <span className="text-ink-muted">—</span>}</td>
-              <td data-label="GSTIN" className={`${td} ${nowrap} tabular`}>{c.gstin ?? <span className="text-ink-muted">—</span>}</td>
-              <td data-label="Lanes" className={`${td} tabular`}>{c.approvedLanes}</td>
-              <td data-label="Rate card" className={td}>
+              <td data-slot="fact" data-label="City" className={td}>{c.city ?? <span className="text-ink-muted">—</span>}</td>
+              <td data-slot="fact" data-label="GSTIN" className={`${td} ${nowrap} tabular`}>{c.gstin ?? <span className="text-ink-muted">—</span>}</td>
+              <td data-slot="fact" data-label="Lanes" className={`${td} tabular`}>{c.approvedLanes}</td>
+              <td data-slot="link" data-label="Rate card" className={td}>
                 <button
                   type="button"
                   onClick={() => onOpenRateCard(c.id)}
@@ -259,10 +259,10 @@ export function CarriersTab({
                   </span>
                 )}
               </td>
-              <td data-label="Status" className={td}>
+              <td data-slot="status" data-label="Status" className={td}>
                 <CarrierStatusChip c={c} />
               </td>
-              <td className={`${td} text-right`}>
+              <td data-slot="actions" className={`${td} text-right`}>
                 {canManage && (
                   <Button size="sm" variant="ghost" onClick={() => open(c)} aria-label={`Edit ${c.name}`}>
                     Edit

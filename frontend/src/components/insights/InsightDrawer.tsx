@@ -200,11 +200,11 @@ export function InsightDrawer({
             {item.whyItMatters && <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">{item.whyItMatters}</p>}
 
             {(trips.length > 0 || item.facts.length > 0) && (
-              <div className="mt-2 overflow-x-auto rounded-[10px] border border-line">
+              <div className="mt-2 overflow-x-auto rounded-btn border border-line">
                 {trips.length > 0 ? (
                   <table className="w-full border-collapse text-xs">
                     <caption className="sr-only">Affected shipments</caption>
-                    <thead>
+                    <thead className="max-sm:sr-only">
                       <tr className="bg-brand-soft text-left text-2xs text-ink-muted">
                         {['Shipment', 'Lane', side === 'shipper' ? 'Carrier' : 'Shipper', 'Late by', ...(reported.length ? [side === 'shipper' ? "Carrier's reason" : "Shipper's reason"] : [])].map((h) => (
                           <th key={h} scope="col" className="px-2.5 py-1.5 font-semibold">
@@ -217,12 +217,12 @@ export function InsightDrawer({
                       {trips.map((t) => {
                         const bad = t.health === 'delayed';
                         return (
-                          <tr key={t.tripId} className={`border-t border-line-faint ${bad ? 'bg-[#FFF6F6]' : ''}`}>
-                            <td className={`px-2.5 py-1.5 ${bad ? 'font-bold' : ''}`}>{t.shipment}</td>
-                            <td className="px-2.5 py-1.5">{t.lane}</td>
-                            <td className="px-2.5 py-1.5">{partyOf(t) ?? (side === 'shipper' ? 'No carrier yet' : '—')}</td>
-                            <td className="px-2.5 py-1.5">{t.hoursLate != null ? `${t.hoursLate} h` : '—'}</td>
-                            {reported.length > 0 && <td className="px-2.5 py-1.5">{reasonOf(t)?.text ?? '—'}</td>}
+                          <tr key={t.tripId} className={`border-t border-line-faint max-sm:flex max-sm:flex-wrap max-sm:gap-x-2 max-sm:px-2.5 max-sm:py-2 ${bad ? 'bg-tone-danger-bg' : ''}`}>
+                            <td className={`whitespace-nowrap px-2.5 py-1.5 max-sm:p-0 max-sm:font-semibold ${bad ? 'font-bold' : ''}`}>{t.shipment}</td>
+                            <td className="px-2.5 py-1.5 max-sm:p-0">{t.lane}</td>
+                            <td className="px-2.5 py-1.5 max-sm:w-full max-sm:p-0">{partyOf(t) ?? (side === 'shipper' ? 'No carrier yet' : '—')}</td>
+                            <td data-label="Late by" className={`px-2.5 py-1.5 ${t.hoursLate == null ? 'max-sm:hidden' : ''} max-sm:p-0 max-sm:text-ink-muted max-sm:before:mr-1 max-sm:before:content-[attr(data-label)]`}>{t.hoursLate != null ? `${t.hoursLate} h` : '—'}</td>
+                            {reported.length > 0 && <td className={`px-2.5 py-1.5 max-sm:w-full max-sm:p-0 ${reasonOf(t) ? '' : 'max-sm:hidden'}`}>{reasonOf(t)?.text ?? '—'}</td>}
                           </tr>
                         );
                       })}
@@ -302,7 +302,7 @@ export function InsightDrawer({
                 <div className="min-w-0 flex-1 basis-[200px]">
                   <p className="text-sm font-semibold">
                     Recommended next step
-                    <span className="ml-1.5 rounded-full bg-[#ECE9FB] px-1.5 py-px align-[1px] text-2xs font-bold text-[#4C2B9A]">
+                    <span className="ml-1.5 rounded-full bg-tone-billing-bg px-1.5 py-px align-[1px] text-2xs font-bold text-tone-billing">
                       {item.aiWritten ? 'AI recommends' : 'Recommended'}
                     </span>
                   </p>

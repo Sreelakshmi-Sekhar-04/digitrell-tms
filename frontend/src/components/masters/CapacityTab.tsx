@@ -218,7 +218,7 @@ export function CapacityTab({ canManage, addSignal }: { canManage: boolean; addS
         <MasterToolbar noun="commitments" view={view} total={rows.length} />
         <DataTable
           label="Capacity commitments"
-          cards
+          cards="compact"
           sort={view.sort}
           dir={view.dir}
           onSort={view.onSort}
@@ -235,35 +235,35 @@ export function CapacityTab({ canManage, addSignal }: { canManage: boolean; addS
         >
           {view.rows.map((c) => (
             <tr key={c.id} className={c.status === 'CURRENT' ? '' : 'text-ink-muted'}>
-              <td className={`${td} font-semibold`}>{c.carrierName}</td>
-              <td data-label="Lane" className={td}>
+              <td data-slot="title" className={`${td} font-semibold`}>{c.carrierName}</td>
+              <td data-slot="main" data-label="Lane" className={td}>
                 {c.origin} → {c.destination}
               </td>
-              <td data-label="Vehicle" className={td}>
+              <td data-slot="fact" data-label="Vehicle" className={td}>
                 {truckLabel(c.truckType)}
                 {c.bodyType && <span className="block text-xs text-ink-muted">{c.bodyType}</span>}
               </td>
-              <td data-label="Period" className={td}>
+              <td data-slot="fact" data-label="Period" className={td}>
                 {CAPACITY_PERIOD_LABELS[c.period]}
                 <span className="block text-xs text-ink-muted">{periodText(c)}</span>
               </td>
-              <td data-label="Committed" className={td}>
+              <td data-slot="fact" data-label="Committed" className={td}>
                 {c.minQty === c.maxQty ? c.maxQty : `${c.minQty}–${c.maxQty}`} {unitWord(c.unit, c.maxQty)}
                 <span className="block text-xs text-ink-muted">
                   {prettyDate(c.validFrom)} – {prettyDate(c.validTo)}
                 </span>
               </td>
-              <td data-label="Allocated" className={td}>
+              <td data-slot="fact" data-label="Allocated" className={td}>
                 {c.tracking.allocated}
                 {c.status === 'CURRENT' && c.tracking.allocated < c.minQty && (
                   <span className="block text-xs text-ink-muted">Below the minimum of {c.minQty}</span>
                 )}
               </td>
-              <td data-label="Remaining" className={td}>
+              <td data-slot="fact" data-label="Remaining" className={td}>
                 <span className="mr-2">{c.tracking.remaining}</span>
                 <RemainingChip c={c} />
               </td>
-              <td className={`${td} text-right`}>
+              <td data-slot="actions" className={`${td} text-right`}>
                 {canManage && (
                   <Button
                     size="sm"

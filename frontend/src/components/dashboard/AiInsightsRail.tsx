@@ -78,10 +78,10 @@ function Spark({ data, bad, label }: { data: (number | null)[]; bad?: boolean; l
   const x = (i: number) => (i / Math.max(1, data.length - 1)) * 98 + 1;
   const y = (v: number) => (hi === lo ? 13 : 24 - ((v - lo) / (hi - lo)) * 22);
   return (
-    <svg width="100" height="26" viewBox="0 0 100 26" role="img" aria-label={label} className="shrink-0">
+    <svg width="100" height="26" viewBox="0 0 100 26" role="img" aria-label={label} className={`shrink-0 ${bad ? 'text-tone-danger' : 'text-brand'}`}>
       <polyline
         fill="none"
-        stroke={bad ? '#9F1D1D' : '#0E6B7A'}
+        stroke="currentColor"
         strokeWidth="2"
         strokeLinejoin="round"
         strokeLinecap="round"
@@ -304,7 +304,7 @@ function Rail({ side }: { side: RailSide }) {
                     }
                   }}
                   className={`cursor-pointer border-b border-line-faint px-4 py-3 last:border-b-0 hover:bg-subtle focus-visible:-outline-offset-2 ${
-                    selected?.id === i.id ? 'bg-brand-soft shadow-[inset_3px_0_0_#0E6B7A]' : ''
+                    selected?.id === i.id ? 'bg-brand-soft shadow-[inset_3px_0_0_theme(colors.brand.DEFAULT)]' : ''
                   }`}
                 >
                   <span className={`inline-flex h-5 items-center rounded-full px-2 text-2xs font-semibold ${PILL[lvl]}`}>

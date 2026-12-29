@@ -14,7 +14,7 @@ import { DataTable, Delta } from './IntelligenceParts';
 export const SEVERITY_UI: Record<InsightSeverity, { label: string; tone: Tone; bar: string; rank: number }> = {
   CRITICAL: { label: 'Critical', tone: 'danger', bar: 'bg-tone-danger', rank: 0 },
   HIGH: { label: 'High', tone: 'action', bar: 'bg-attention', rank: 1 },
-  MEDIUM: { label: 'Medium', tone: 'neutral', bar: 'bg-[#94A3B8]', rank: 2 },
+  MEDIUM: { label: 'Medium', tone: 'neutral', bar: 'bg-line-strong', rank: 2 },
   LOW: { label: 'Low', tone: 'neutral', bar: 'bg-line-strong', rank: 3 },
 };
 

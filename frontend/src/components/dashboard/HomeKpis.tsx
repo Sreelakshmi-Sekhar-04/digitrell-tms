@@ -98,7 +98,7 @@ export function HomeKpis({ t }: { t: HomeToday }) {
         <Tile
           label="PODs to review"
           value={String(t.podsPending)}
-          note={t.podsPending ? 'POD uploaded, waiting for you' : 'All reviewed'}
+          note={t.podsPending ? 'Waiting for your review' : 'All reviewed'}
           tone="muted"
         />
       </Link>

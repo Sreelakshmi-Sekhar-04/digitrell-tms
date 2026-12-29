@@ -270,10 +270,10 @@ function ShipperBody({ d, vs, middle }: { d: ShipperIntelligence; vs: string; mi
             centre={sb.total}
             unit={sb.total === 1 ? 'Shipment' : 'Shipments'}
             parts={[
-              { label: 'Delivered', value: sb.delivered, color: '#2E8B57' },
-              { label: 'In transit', value: sb.inTransit, color: '#0E6B7A' },
-              { label: 'Delayed', value: sb.delayed, color: '#9F1D1D' },
-              { label: 'Pending', value: sb.pending, color: '#B45309' },
+              { label: 'Delivered', value: sb.delivered, color: 'text-tone-success' },
+              { label: 'In transit', value: sb.inTransit, color: 'text-brand' },
+              { label: 'Delayed', value: sb.delayed, color: 'text-tone-danger' },
+              { label: 'Pending', value: sb.pending, color: 'text-attention' },
             ]}
           />
         </ChartCard>
@@ -374,10 +374,10 @@ function CarrierBody({ d, vs, middle }: { d: CarrierIntelligence; vs: string; mi
             centre={f.trucks}
             unit={f.trucks === 1 ? 'Truck' : 'Trucks'}
             parts={[
-              { label: 'On trip', value: f.onTrip, color: '#0E6B7A' },
-              { label: 'Available', value: Math.max(0, f.available - f.idleCount), color: '#2E8B57' },
-              { label: `Idle (${f.idleOverDays}+ days)`, value: f.idleCount, color: '#B45309' },
-              { label: 'Blocked (documents)', value: f.blockedByDocuments, color: '#9F1D1D' },
+              { label: 'On trip', value: f.onTrip, color: 'text-brand' },
+              { label: 'Available', value: Math.max(0, f.available - f.idleCount), color: 'text-tone-success' },
+              { label: `Idle (${f.idleOverDays}+ days)`, value: f.idleCount, color: 'text-attention' },
+              { label: 'Blocked (documents)', value: f.blockedByDocuments, color: 'text-tone-danger' },
             ]}
           />
         </ChartCard>

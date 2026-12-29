@@ -156,7 +156,7 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
         <MasterToolbar noun="lanes" view={view} total={rows.length} />
         <DataTable
           label="Lanes"
-          cards
+          cards="compact"
           sort={view.sort}
           dir={view.dir}
           onSort={view.onSort}
@@ -170,21 +170,21 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
         >
           {view.rows.map((l) => (
             <tr key={l.id} className={l.isActive ? '' : 'text-ink-muted'}>
-              <td className={`${td} font-semibold`}>
+              <td data-slot="title" className={`${td} font-semibold`}>
                 {l.origin} → {l.destination}
               </td>
-              <td data-label="Truck type" className={td}>{truckLabel(l.truckType)}</td>
-              <td data-label="Approved carriers" className={td}>
+              <td data-slot="fact" data-label="Truck type" className={td}>{truckLabel(l.truckType)}</td>
+              <td data-slot="fact" data-label="Approved carriers" className={td}>
                 {l.carriers.length ? (
                   l.carriers.map((c) => c.name).join(', ')
                 ) : (
                   <span className="text-ink-muted">None yet</span>
                 )}
               </td>
-              <td data-label="Status" className={td}>
+              <td data-slot="status" data-label="Status" className={td}>
                 <LaneStatusChip l={l} />
               </td>
-              <td className={`${td} text-right`}>
+              <td data-slot="actions" className={`${td} text-right`}>
                 {canManage && (
                   <Button
                     size="sm"
@@ -271,7 +271,7 @@ export function LanesTab({ canManage, addSignal }: { canManage: boolean; addSign
                 return (
                   <label
                     key={c.id}
-                    className={`flex min-h-[36px] touch:min-h-[44px] cursor-pointer items-center gap-3 rounded-btn border px-3 text-sm ${on ? 'border-brand bg-[#F3F8F8]' : 'border-line'}`}
+                    className={`flex min-h-[36px] touch:min-h-[44px] cursor-pointer items-center gap-3 rounded-btn border px-3 text-sm ${on ? 'border-brand bg-brand-soft' : 'border-line'}`}
                   >
                     <input
                       type="checkbox"

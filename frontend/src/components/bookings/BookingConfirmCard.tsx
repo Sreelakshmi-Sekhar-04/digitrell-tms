@@ -101,7 +101,7 @@ export function BookingConfirmCard({ form, preview, pickup, drop, busy, onConfir
         <p
           key={w.code}
           role="alert"
-          className="mb-4 rounded-card border border-[#E9C9A0] bg-[#FFF8EC] px-4 py-3 text-sm text-[#6B4300]"
+          className="mb-4 rounded-card border border-tone-action-line bg-tone-action-bg px-4 py-3 text-sm text-tone-action-ink"
         >
           <strong>Over budget:</strong> {w.carriers.join(', ')} {w.carriers.length > 1 ? 'are' : 'is'} above your budget
           {preview.budget != null ? ` of ${rupees(preview.budget)}` : ''}. You can still go ahead.

@@ -176,7 +176,7 @@ export default function ApprovalsPage() {
             </div>
             <DataTable
               label="Approvals"
-              cards
+              cards="compact"
               headers={[
                 { label: 'Select', srOnly: true, width: 36 },
                 'Type',
@@ -190,7 +190,7 @@ export default function ApprovalsPage() {
               {items.map((a) => (
                 <Fragment key={a.id}>
                   <tr>
-                    <td className={td}>
+                    <td data-slot="lead" className={td}>
                       <label className="inline-flex items-center gap-2 touch:min-h-[44px]" title={why(a)}>
                         <input
                           type="checkbox"
@@ -202,7 +202,7 @@ export default function ApprovalsPage() {
                         />
                       </label>
                     </td>
-                    <td data-label="Type" className={`${td} ${nowrap}`}>
+                    <td data-slot="status" data-label="Type" className={`${td} ${nowrap}`}>
                       <Chip
                         tone={
                           a.kind === 'PAYMENT' || a.kind === 'CLAIM' ? 'billing' : a.kind === 'EXCEPTION' ? 'danger' : 'action'
@@ -211,24 +211,24 @@ export default function ApprovalsPage() {
                         {a.kindLabel}
                       </Chip>
                     </td>
-                    <td data-label="Shipment" className={`${td} ${nowrap} font-semibold`}>
+                    <td data-slot="title" data-label="Shipment" className={`${td} ${nowrap} font-semibold`}>
                       <Link href={`/shipments/${a.tripId}`} className="inline-flex items-center hover:text-brand-dark hover:underline touch:min-h-[44px]">
                         {a.ref}
                       </Link>
                     </td>
-                    <td className={`${td} md:w-full`}>
+                    <td data-slot="main" className={`${td} md:w-full`}>
                       <div>
                         <div className="font-medium">{a.summary}</div>
                         <div className="text-xs text-ink-muted">{a.reason}</div>
                       </div>
                     </td>
-                    <td data-label="Amount" className={`${td} ${num} font-semibold`}>
+                    <td data-slot="fact" data-label="Amount" className={`${td} ${num} font-semibold`}>
                       {rupees(a.amount)}
                     </td>
-                    <td data-label="Waiting" className={`${td} ${nowrap} text-ink-muted`}>
+                    <td data-slot="fact" data-label="Waiting" className={`${td} ${nowrap} text-ink-muted`}>
                       {ago(a.createdAt)}
                     </td>
-                    <td className={`${td} ${nowrap} text-right`}>
+                    <td data-slot="actions" className={`${td} ${nowrap} text-right`}>
                       <div className="inline-flex gap-1.5">
                         <Button
                           size="sm"

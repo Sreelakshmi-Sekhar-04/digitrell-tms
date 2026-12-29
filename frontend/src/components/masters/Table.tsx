@@ -22,6 +22,8 @@ const isColumn = (h: ReactNode | ColumnHeader): h is ColumnHeader =>
 /**
  * Compact data table: sticky header, optional sort, 44–52px rows. With `cards`, rows become stacked cards under
  * 768px; give each td a data-label there.
+ * `cards="compact"` packs the card instead of listing label and value on each line: give each td a data-slot
+ * (lead, title, status, main, fact, note, link, actions; see globals.css). Only "fact" cells show their data-label.
  */
 export function DataTable({
   headers,
@@ -38,7 +40,7 @@ export function DataTable({
   sort?: string;
   dir?: SortDir;
   onSort?: (key: string) => void;
-  cards?: boolean;
+  cards?: boolean | 'compact';
 }) {
   const box = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLTableElement>(null);
@@ -81,7 +83,7 @@ export function DataTable({
     <div ref={box} className={wide ? 'overflow-x-auto' : ''}>
       <table
         ref={table}
-        className={`w-full border-collapse text-sm [&>tbody>tr:hover]:bg-subtle ${cards ? 'dt-cards' : ''}`}
+        className={`w-full border-collapse text-sm [&>tbody>tr:hover]:bg-subtle ${cards ? 'dt-cards' : ''} ${cards === 'compact' ? 'dt-compact' : ''}`}
         aria-label={label}
         role={cards ? 'table' : undefined}
       >
@@ -98,7 +100,7 @@ export function DataTable({
                   role={cards ? 'columnheader' : undefined}
                   aria-sort={on ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}
                   style={{ width: h.width }}
-                  className={`h-9 whitespace-nowrap bg-subtle px-3 text-xs font-medium text-ink-muted shadow-[inset_0_-1px_0_#E1E7E5] ${h.align === 'right' ? 'text-right' : 'text-left'} ${wide || boxed ? '' : 'sticky top-[var(--sticky-top,0px)] z-[2]'}`}
+                  className={`h-9 whitespace-nowrap bg-subtle px-3 text-xs font-medium text-ink-muted shadow-[inset_0_-1px_0_theme(colors.line.DEFAULT)] ${h.align === 'right' ? 'text-right' : 'text-left'} ${wide || boxed ? '' : 'sticky top-[var(--sticky-top,0px)] z-[2]'}`}
                 >
                   {sortable ? (
                     <button

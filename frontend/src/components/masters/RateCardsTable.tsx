@@ -18,7 +18,7 @@ export function RateCardsTable({
   return (
     <DataTable
       label="Rate cards"
-      cards
+      cards="compact"
       sort={view.sort}
       dir={view.dir}
       onSort={view.onSort}
@@ -34,8 +34,8 @@ export function RateCardsTable({
         const rates = c.lines.map((l) => l.rate ?? 0);
         return (
           <tr key={c.id} className={c.validity === 'CURRENT' ? '' : 'text-ink-muted'}>
-            <td className={`${td} font-semibold`}>{c.carrier.name}</td>
-            <td data-label="Rates" className={td}>
+            <td data-slot="title" className={`${td} font-semibold`}>{c.carrier.name}</td>
+            <td data-slot="main" data-label="Rates" className={td}>
               <span className="block">
                 {c.lines.length} rate{c.lines.length === 1 ? '' : 's'}
               </span>
@@ -47,17 +47,17 @@ export function RateCardsTable({
                 {c.lines.length > 2 ? ` · +${c.lines.length - 2} more` : ''}
               </span>
             </td>
-            <td data-label="Lowest – highest" className={`${td} tabular whitespace-nowrap`}>
+            <td data-slot="fact" data-label="Lowest – highest" className={`${td} tabular whitespace-nowrap`}>
               {rates.length
                 ? Math.min(...rates) === Math.max(...rates)
                   ? rupees(rates[0])
                   : `${rupees(Math.min(...rates))} – ${rupees(Math.max(...rates))}`
                 : '—'}
             </td>
-            <td data-label="Validity" className={td}>
+            <td data-slot="status" data-label="Validity" className={td}>
               <RateCardValidity c={c} />
             </td>
-            <td className={`${td} text-right`}>
+            <td data-slot="actions" className={`${td} text-right`}>
               <Button
                 size="sm"
                 variant="ghost"

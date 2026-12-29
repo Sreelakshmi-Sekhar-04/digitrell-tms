@@ -25,6 +25,28 @@
     .dt-cards tbody :is(td, th)[data-label]::before { content: attr(data-label); content: attr(data-label) / ""; margin-right: auto; text-align: left; font-size: 12px; font-weight: 500; color: #52606D; }
     .dt-cards tbody :is(td, th):not([data-label]) { justify-content: flex-start; text-align: left; }
     .dt-cards tbody td:last-child:not([data-label]) { justify-content: flex-end; }
+
+    /* cards="compact": title and status on one line, then the main line, the facts run together, then actions.
+       A cell without data-slot (e.g. a reason form under its row) keeps a full line. */
+    .dt-compact tbody tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 2px; }
+    /* Line breaks: facts start under the title and main line, the note and actions under the facts. */
+    .dt-compact tbody tr::before, .dt-compact tbody tr::after { content: ''; width: 100%; }
+    .dt-compact tbody tr::after { order: 35; margin-top: -2px; }
+    .dt-compact tbody tr::before { order: 45; margin-top: -2px; }
+    .dt-compact tbody :is(td, th) { order: 70; }
+    .dt-compact tbody :is(td, th)[data-slot] { display: block; width: auto; padding: 0; text-align: left; }
+    .dt-compact tbody :is(td, th)[data-slot]:empty { display: none; }
+    .dt-compact tbody :is(td, th)[data-slot]:not([data-slot='fact'])::before { content: none; }
+    .dt-compact tbody :is(td, th)[data-slot='lead'] { order: 0; }
+    .dt-compact tbody :is(td, th)[data-slot='title'] { order: 10; flex: 1 1 0; min-width: 40%; }
+    .dt-compact tbody :is(td, th)[data-slot='status'] { order: 20; margin-left: auto; }
+    .dt-compact tbody :is(td, th)[data-slot='main'] { order: 30; width: 100%; }
+    .dt-compact tbody :is(td, th)[data-slot='fact'] { order: 40; margin-right: 4px; font-size: 12px; line-height: 16px; color: theme('colors.ink.muted'); }
+    .dt-compact tbody :is(td, th)[data-slot='fact'][data-label]::before { margin-right: 4px; font-weight: 400; }
+    .dt-compact tbody :is(td, th)[data-slot='fact'] :is(div, span.block) { display: inline; margin-left: 4px; }
+    .dt-compact tbody :is(td, th)[data-slot='note'] { order: 50; flex: 1 1 50%; }
+    .dt-compact tbody :is(td, th)[data-slot='link'] { order: 60; }
+    .dt-compact tbody :is(td, th)[data-slot='actions'] { order: 60; margin-left: auto; text-align: right; }
   }
 }
 

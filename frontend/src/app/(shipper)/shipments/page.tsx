@@ -233,7 +233,7 @@ function TripsInner() {
             <>
               <DataTable
                 label="Shipments"
-                cards
+                cards="compact"
                 sort={sort ?? 'booked'}
                 dir={sort ? dir : 'desc'}
                 onSort={onSort}
@@ -251,7 +251,9 @@ function TripsInner() {
                 {data.trips.map((t) => {
                   const lines = materialLines(t);
                   const action = shipperAction(t);
-                  const goods = lines[0] ? `${lines[0]}${lines.length > 1 ? ` +${lines.length - 1} more` : ''}` : '';
+                  // The list shows what is carried; quantities are in the tooltip and on the shipment itself.
+                  const names = t.materials?.length ? t.materials.map((m) => m.name) : lines;
+                  const goods = names[0] ? `${names[0]}${names.length > 1 ? ` +${names.length - 1} more` : ''}` : '';
                   const load = [
                     truckLabel(t.truckType),
                     tonnes(t.weightTonnes),
@@ -261,7 +263,7 @@ function TripsInner() {
                     .join(' · ');
                   return (
                     <tr key={t.id} onClick={() => router.push(`/shipments/${t.id}`)} className="cursor-pointer">
-                      <td className={`${td} ${nowrap} font-semibold`}>
+                      <td data-slot="title" className={`${td} ${nowrap} font-semibold`}>
                         <Link
                           href={`/shipments/${t.id}`}
                           onClick={(e) => e.stopPropagation()}
@@ -270,13 +272,13 @@ function TripsInner() {
                           {t.number}
                         </Link>
                       </td>
-                      <td className={`${td} md:w-full md:max-w-0 md:min-w-[200px]`}>
+                      <td data-slot="main" className={`${td} md:w-full md:max-w-0 md:min-w-[200px]`}>
                         <div className="min-w-0">
                           <div className="font-medium md:truncate">
                             {t.origin} → {t.destination}
                           </div>
                           {/* A long material name is shortened; the truck and weight stay. */}
-                          <div className="flex flex-wrap text-xs text-ink-muted md:flex-nowrap" title={`${goods} · ${load}`}>
+                          <div className="flex flex-wrap text-xs text-ink-muted md:flex-nowrap" title={[...lines, load].join(' · ')}>
                             <span className="min-w-0 md:truncate">{goods}</span>
                             <span className="whitespace-nowrap">
                               {goods ? '\u00a0· ' : ''}
@@ -285,25 +287,25 @@ function TripsInner() {
                           </div>
                         </div>
                       </td>
-                      <td data-label="Pickup" className={`${td} ${nowrap}`}>
+                      <td data-slot="fact" data-label="Pickup" className={`${td} ${nowrap}`}>
                         <div>
                           {dateShort(t.pickupDate)}
                           {t.reportingAt && <div className="text-xs text-ink-muted">Report {timeIST(t.reportingAt)}</div>}
                         </div>
                       </td>
-                      <td data-label="Carrier" className={`${td} md:min-w-[150px]`}>
+                      <td data-slot="fact" data-label="Carrier" className={`${td} md:min-w-[150px]`}>
                         {t.carrier ?? <span className="text-ink-muted">Not yet</span>}
                       </td>
-                      <td data-label="Status" className={td}>
+                      <td data-slot="status" data-label="Status" className={td}>
                         <TripStatusChip status={t.status} />
                       </td>
-                      <td data-label="Next step" className={`${td} md:min-w-[170px] ${action ? 'font-medium text-ink' : 'text-ink-muted'}`}>
+                      <td data-slot="note" data-label="Next step" className={`${td} md:min-w-[170px] ${action ? 'font-medium text-ink' : 'text-ink-muted'}`}>
                         {t.nextStep}
                       </td>
-                      <td data-label="Amount" className={`${td} ${num} font-semibold`}>
+                      <td data-slot="fact" data-label="Amount" className={`${td} ${num} font-semibold`}>
                         {t.amount != null ? rupees(t.amount) : '—'}
                       </td>
-                      <td className={`${td} ${nowrap}`} onClick={(e) => e.stopPropagation()}>
+                      <td data-slot="actions" className={`${td} ${nowrap}`} onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1">
                           {action && (
                             <LinkButton href={`/shipments/${t.id}`} size="sm" variant="secondary">
