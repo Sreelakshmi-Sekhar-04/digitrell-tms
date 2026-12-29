@@ -58,7 +58,7 @@ function WhoItGoesTo({ preview, ticked }: { preview: BookingPreview; ticked: boo
       <>
         <dt className="text-ink-muted">Sent to</dt>
         <dd>
-          <span className="font-semibold">{preview.broadcastCount} carriers</span>
+          <span className="font-semibold">{preview.broadcastCount} carrier{preview.broadcastCount === 1 ? '' : 's'}</span>
           {preview.contractCount ? ` (${preview.contractCount} on contract)` : ''}
           {preview.notJoined ? (
             <span className="block text-ink-muted">{preview.notJoined} not yet joined DigitRell.</span>

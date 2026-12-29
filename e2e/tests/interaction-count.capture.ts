@@ -176,7 +176,7 @@ task({
     await c.type(field(page, 'Material name'), 'Biscuits (packed cartons)');
     await c.type(field(page, 'Qty'), '10');
     await c.pick(page.getByLabel(/^Unit/).first(), 'Cartons');
-    await c.click(page.getByTestId('finalize-carrier').first().getByRole('checkbox'));
+    await c.click(page.getByTestId('finalize-carrier').first().locator('input'));
     await c.click(page.getByRole('button', { name: 'Review and confirm' }));
     await c.click(page.getByRole('button', { name: 'Confirm and offer the shipment' }));
     await expect(page).toHaveURL(/\/shipments\/(?!new)[a-z0-9]+$/, { timeout: 60_000 });
@@ -199,7 +199,7 @@ task({
     await c.type(field(page, 'Material name'), 'Biscuits (packed cartons)');
     await c.type(field(page, 'Qty'), '10');
     await c.pick(page.getByLabel(/^Unit/).first(), 'Cartons');
-    await c.click(page.getByTestId('finalize-carrier').first().getByRole('checkbox'));
+    await c.click(page.getByTestId('finalize-carrier').first().locator('input'));
     await c.click(page.getByRole('button', { name: 'Review and confirm' }));
     await c.click(page.getByRole('button', { name: 'Confirm and offer the shipment' }));
     await expect(page).toHaveURL(/\/shipments\/(?!new)[a-z0-9]+$/, { timeout: 60_000 });
@@ -227,7 +227,7 @@ task({
       await c.click(truckSuggestion(page, '32ft MXL'));
     } else c.notes.push('usual truck already chosen');
     await c.click(page.getByRole('group', { name: 'Reporting time on the pickup date' }).getByRole('button', { name: '09:00' }));
-    await c.click(page.getByTestId('finalize-carrier').first().getByRole('checkbox'));
+    await c.click(page.getByTestId('finalize-carrier').first().locator('input'));
     await c.click(page.getByRole('button', { name: 'Review and confirm' }));
     await c.click(page.getByRole('button', { name: 'Confirm and offer the shipment' }));
     await expect(page).toHaveURL(/\/shipments\/(?!new)[a-z0-9]+$/, { timeout: 60_000 });
@@ -246,7 +246,7 @@ task({
     } else c.notes.push('usual truck already chosen');
     // The time used last on this route is already in the field.
     await expect(field(page, 'Reporting time')).toHaveValue(/T09:00$/);
-    await c.click(page.getByTestId('finalize-carrier').first().getByRole('checkbox'));
+    await c.click(page.getByTestId('finalize-carrier').first().locator('input'));
     await c.click(page.getByRole('button', { name: 'Review and confirm' }));
     await c.click(page.getByRole('button', { name: 'Confirm and offer the shipment' }));
     await expect(page).toHaveURL(/\/shipments\/(?!new)[a-z0-9]+$/, { timeout: 60_000 });
@@ -301,7 +301,7 @@ task({
       await c.click(page.getByRole('link', { name: /to award/i }));
       await c.click(page.getByRole('table', { name: 'Shipments' }).getByRole('link', { name: trip.number }));
     }
-    const best = page.getByRole('table', { name: 'Quotes' }).getByRole('row').filter({ hasText: 'Best overall' });
+    const best = page.getByRole('table', { name: 'Quotes' }).getByRole('row').filter({ hasText: 'Kaveri Roadlines' }); // the lowest quote
     await c.click(best.getByRole('button', { name: /^Award to/ }));
     const dialog = page.getByRole('dialog', { name: 'Award this shipment?' });
     await c.click(dialog.getByRole('button', { name: /^Award to/ }));

@@ -36,7 +36,7 @@ test.describe('Navigation', () => {
   });
 });
 
-test('master data to booking: carrier → rate card → lane → booking asks the lane carriers for a quote', async ({ page, request }) => {
+test('master data to booking: carrier → rate card → lane → booking asks the active lane carrier for a quote', async ({ page, request }) => {
   test.setTimeout(240_000);
   const tag = uniq();
   const carrierName = `Pandian Roadlines ${tag}`;
@@ -151,12 +151,12 @@ test('master data to booking: carrier → rate card → lane → booking asks th
   await expect(page.getByText('This request will be sent to 1 carrier')).toBeVisible();
   await page.getByRole('button', { name: 'Review and confirm' }).click();
   await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
-  await expect(page.getByText('2 carriers', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 carrier', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Confirm and request quotes' }).click();
   await expect(page).toHaveURL(new RegExp('/shipments/(?!new)[a-z0-9]+$'), { timeout: 60_000 });
   const tripId = page.url().split('/').pop()!;
 
-  // 5. The booking belongs to the lane and exactly its two carriers were asked.
+  // 5. The booking belongs to the lane and only Kaveri (with a free truck, on the lane) was asked.
   const { trip } = await (await anita.get(`/trips/${tripId}`)).json();
   expect(trip).toMatchObject({ origin: 'Madurai', destination: dropCity, truckType: '32ft MXL', status: 'QUOTES_REQUESTED', sourcingMode: 'BROADCAST' });
   expect(trip.quotes.map((q: { carrier: string; status: string; amount: number | null }) => [q.carrier, q.status, q.amount])).toEqual([['Kaveri Roadlines', 'REQUESTED', null]]);
