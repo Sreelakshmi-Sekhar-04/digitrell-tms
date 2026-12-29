@@ -163,7 +163,7 @@ task({
   user: USERS.shipperHead,
   setup: async () => null,
   before: async (c, page) => {
-    await c.click(page.getByRole('main').getByRole('link', { name: 'Book a shipment' }));
+    await c.click(page.getByRole('main').getByRole('link', { name: 'Book a shipment' }).first());
     const method = page.getByRole('radio', { name: /^Contract/ });
     await expect(method).not.toBeChecked({ timeout: 60_000 });
     await c.click(method);
@@ -183,7 +183,7 @@ task({
     await expect(page.getByRole('heading', { name: /Offered to 1 carrier/ })).toBeVisible();
   },
   after: async (c, page, _ctx) => {
-    await c.click(page.getByRole('main').getByRole('link', { name: 'Book a shipment' }));
+    await c.click(page.getByRole('main').getByRole('link', { name: 'Book a shipment' }).first());
     const method = page.getByRole('radio', { name: /^Contract/ });
     await expect(method).not.toBeChecked({ timeout: 60_000 });
     await c.click(method);
@@ -191,7 +191,7 @@ task({
     // Searchable pickers: open, choose (2 clicks, as a dropdown).
     await c.click(field(page, 'Pickup'));
     await c.click(page.getByRole('option', { name: 'Ambattur DC, Chennai', exact: true }));
-    await c.click(field(page, 'Delivery'));
+    // The delivery list opens by itself once the pickup is chosen.
     await c.click(page.getByRole('option', { name: 'Hosur Plant, Bengaluru', exact: true }));
     await c.click(truckSuggestion(page, '32ft MXL'));
     await c.type(field(page, 'Total weight (declared)'), '14');
@@ -233,7 +233,25 @@ task({
     await expect(page).toHaveURL(/\/shipments\/(?!new)[a-z0-9]+$/, { timeout: 60_000 });
     await expect(page.getByRole('heading', { name: /Offered to 1 carrier/ })).toBeVisible();
   },
-  after: 'same',
+  after: async (c, page) => {
+    await c.click(page.getByRole('main').getByRole('link', { name: 'Book a shipment' }));
+    const method = page.getByRole('radio', { name: /^Contract/ });
+    await expect(method).not.toBeChecked({ timeout: 60_000 });
+    await c.click(method);
+    await c.click(page.getByTestId('usual-route').filter({ hasText: 'Ambattur DC → Hosur Plant' }));
+    await c.click(page.getByTestId('usual-goods').filter({ hasText: 'Biscuits' }).first());
+    await expect(field(page, 'Total weight (declared)')).not.toHaveValue('');
+    if (!(await truckSuggestion(page, '32ft MXL').getByRole('radio').or(truckSuggestion(page, '32ft MXL')).first().isChecked().catch(() => false))) {
+      await c.click(truckSuggestion(page, '32ft MXL'));
+    } else c.notes.push('usual truck already chosen');
+    // The time used last on this route is already in the field.
+    await expect(field(page, 'Reporting time')).toHaveValue(/T09:00$/);
+    await c.click(page.getByTestId('finalize-carrier').first().getByRole('checkbox'));
+    await c.click(page.getByRole('button', { name: 'Review and confirm' }));
+    await c.click(page.getByRole('button', { name: 'Confirm and offer the shipment' }));
+    await expect(page).toHaveURL(/\/shipments\/(?!new)[a-z0-9]+$/, { timeout: 60_000 });
+    await expect(page.getByRole('heading', { name: /Offered to 1 carrier/ })).toBeVisible();
+  },
 });
 
 task({
@@ -451,12 +469,14 @@ task({
     await expect(page.getByRole('heading', { name: 'On the road' })).toBeVisible();
   },
   after: async (c, page, trip) => {
-    await openLoad(c, page, trip, /Active shipments/);
-    await c.click(page.getByRole('button', { name: 'Reached pickup' }));
-    // One tap instead of typing a date and time.
-    await c.click(page.getByRole('group', { name: 'Quick arrival times' }).getByRole('button', { name: 'Tomorrow 09:00' }));
-    await c.click(page.getByRole('button', { name: 'Loaded: start trip' }));
-    await expect(page.getByRole('heading', { name: 'On the road' })).toBeVisible();
+    // Both steps are recorded from Home, in one dialog: no page load.
+    await c.click(page.getByRole('button', { name: `Update trip ${trip.number}` }));
+    const dialog = page.getByRole('dialog');
+    await c.click(dialog.getByRole('button', { name: 'Reached pickup' }));
+    await c.click(dialog.getByRole('button', { name: 'Tomorrow 09:00' }));
+    await c.click(dialog.getByRole('button', { name: 'Loaded: start trip' }));
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId('trip-update-row').filter({ hasText: trip.number })).toContainText('On the road');
   },
 });
 

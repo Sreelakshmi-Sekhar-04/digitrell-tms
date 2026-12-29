@@ -19,7 +19,7 @@ import { OfferOrder } from '@/components/bookings/OfferOrder';
 import { TruckSuggestions } from '@/components/bookings/TruckSuggestions';
 import { BookingGroup } from '@/components/bookings/BookingGroup';
 import type { RouteAvailabilityState } from '@/hooks/useRouteAvailability';
-import type { ContractSummary, LaneInfo, SourcingMode } from '@/types/booking.types';
+import type { BookingHabitsData, ContractSummary, LaneInfo, SourcingMode } from '@/types/booking.types';
 import type { Address } from '@/types/master.types';
 import { isIntrastate } from '@/utils/eway.utils';
 
@@ -36,6 +36,9 @@ export interface BookingNotes {
 interface Props extends SectionProps, LocationActions {
   pickups: Address[];
   drops: Address[];
+  /** The usual goods from history, offered on the material name. */
+  goods: BookingHabitsData['goods'];
+  lastUnit: string;
   laneInfo: LaneInfo | null;
   /** The carriers for a newly chosen route, truck or date are loading. */
   laneLoading?: boolean;
@@ -85,6 +88,8 @@ export function BookingFormCard({
   clearErrors,
   pickups,
   drops,
+  goods,
+  lastUnit,
   onAddLocation,
   onEditLocation,
   laneInfo,
@@ -221,6 +226,8 @@ export function BookingFormCard({
                 errors={errors}
                 set={set}
                 clearErrors={clearErrors}
+                goods={goods}
+                lastUnit={lastUnit}
                 intrastate={isIntrastate(
                   pickups.find((a) => a.id === form.pickupAddressId),
                   drops.find((a) => a.id === form.dropAddressId),

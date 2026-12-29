@@ -4,7 +4,7 @@ import { shortName } from '@/utils/assistant-guide.assign';
 import { timeIST } from '@/utils/date.utils';
 import { loadOptions } from '@/utils/assistant-guide.carrier';
 import type { GuideBlock, GuideOption } from '@/types/assistant.types';
-import type { LoadDetail } from '@/types/carrier.types';
+import type { LoadDetail, LoadSummary } from '@/types/carrier.types';
 import type { NotificationItem } from '@/types/notification.types';
 import type { SessionUser } from '@/types/auth.types';
 
@@ -46,6 +46,13 @@ const day = (iso: string) =>
     .replace(/^(\w+),? /, '$1 ')
     .replace(',', '');
 
+/** The ids of the shipments this carrier can see now; one request shared by the offers of one poll. */
+let asking: Promise<Set<string>> | null = null;
+const visibleLoads = () =>
+  (asking ??= api<{ loads: LoadSummary[] }>('/carrier/loads?group=all')
+    .then((r) => new Set(r.loads.map((l) => l.id)))
+    .finally(() => (asking = null)));
+
 /**
  * The assistant message for a new offer, short: the shipment, route, day, this carrier's own rate (never a budget or
  * other carriers), the reply time, and the free truck and driver. Null when the offer is no longer open.
@@ -54,6 +61,9 @@ export async function offerMessage(
   n: NotificationItem,
   user: SessionUser | null,
 ): Promise<{ content: string; line: string; ref: string; guide: GuideBlock } | null> {
+  // An offer can leave without a notice (the shipper changed the pickup date, so offers restart): the notification
+  // stays, and asking for that shipment would only be refused.
+  if (!(await visibleLoads()).has(n.tripId!)) return null;
   const { load: l } = await api<{ load: LoadDetail }>(`/carrier/loads/${encodeURIComponent(n.tripId!)}`);
   if (l.panel !== 'offer' || !l.offer) return null;
   const quote = l.offer.action === 'QUOTE';

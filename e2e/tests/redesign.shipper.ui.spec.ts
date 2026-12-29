@@ -1,7 +1,7 @@
 import { USERS, expect, loginUi, test } from './helpers';
-import { chooseMethod, field, openBooking } from './booking.form.helpers';
+import { chooseMethod, chooseRoute, field, openBooking, pickTruck } from './booking.form.helpers';
 import { PRIYA } from './lr.helpers';
-import { awardedTrip, book, bookPune, integration, refs, setPolicy, shipperHead } from './trips.helpers';
+import { awardedTrip, book, bookPune, integration, ownLane, refs, setPolicy, shipperHead, tomorrow } from './trips.helpers';
 
 /** The redesigned shipper screens: bulk approval, the list's row menu, filters and sorting, search and the combobox. */
 test.describe('Shipper redesign', () => {
@@ -113,11 +113,70 @@ test.describe('Shipper redesign', () => {
     await expect(page.getByRole('option', { name: 'Ambattur DC, Chennai', exact: true })).toBeVisible();
     await pickup.press('Enter');
     await expect(pickup).toHaveValue('Ambattur DC, Chennai');
+    // Delivery is empty, so its list opens with focus on it; Escape closes it.
+    await expect(field(page, 'Delivery')).toBeFocused();
+    await expect(page.getByRole('listbox', { name: 'Delivery options' })).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(page.getByRole('listbox')).toHaveCount(0);
     await pickup.press('ArrowDown');
     await expect(page.getByRole('listbox')).toBeVisible();
     await pickup.press('Escape');
     await expect(page.getByRole('listbox')).toHaveCount(0);
     await expect(pickup).toHaveValue('Ambattur DC, Chennai');
+  });
+
+  test('a route and goods shipped before bring their time, quantity, unit and weight; an empty form has none', async ({ page, request }) => {
+    const anita = await shipperHead(request);
+    const goods = 'Ragi flour sacks';
+    await book(anita, await refs(anita), { reportingAt: `${tomorrow()}T14:30`, materials: [{ name: goods, packageQty: 25, packageUnit: 'Sacks' }], weightTonnes: 11 });
+    const habits = await (await anita.get('/bookings/suggestions')).json();
+    expect(habits.routes.find((r: { lane: string }) => r.lane === 'Chennai → Bengaluru').lastTime).toBe('14:30');
+
+    await openBooking(page);
+    await chooseMethod(page, 'Broadcast');
+    await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
+    await pickTruck(page, '32ft MXL');
+    await expect(field(page, 'Reporting time')).toHaveValue(`${tomorrow()}T14:30`);
+    await expect(page.getByText('Time used last on this route. Change it if needed.')).toBeVisible();
+    await expect(field(page, 'Qty')).toHaveValue('');
+    await expect(page.getByLabel(/^Unit/).first()).toHaveValue('Sacks'); // the unit used last
+
+    // Only the usual goods are offered for autofill: the most frequent six, so this one is typed in full.
+    const known = (habits.goods as { material: string; packageQty: number; packageUnit: string }[])[0]!;
+    await field(page, 'Material name').fill(known.material);
+    await expect(field(page, 'Qty')).toHaveValue(String(known.packageQty));
+    await expect(page.getByLabel(/^Unit/).first()).toHaveValue(known.packageUnit);
+    await expect(field(page, 'Total weight (declared)')).not.toHaveValue('');
+
+    // Cleared by hand, the time stays cleared and is still required.
+    await field(page, 'Reporting time').fill('');
+    await expect(field(page, 'Reporting time')).toHaveValue('');
+    await page.getByRole('button', { name: 'Clear' }).click();
+    await chooseMethod(page, 'Broadcast');
+    await expect(field(page, 'Pickup')).toHaveValue('');
+  });
+
+  test('the only contracted carrier is ticked with the reason; several are never ticked', async ({ page, request }) => {
+    const anita = await shipperHead(request);
+    const one = await ownLane(anita, 1);
+    const places = (await (await anita.get('/addresses')).json()).addresses as { id: string; name: string; city: string }[];
+    const label = (id: string) => places.filter((a) => a.id === id).map((a) => `${a.name}, ${a.city}`)[0]!;
+
+    await openBooking(page);
+    await chooseMethod(page, 'Contract');
+    await chooseRoute(page, label(one.booking.pickupAddressId), label(one.booking.dropAddressId));
+    await pickTruck(page, '19ft');
+    const box = page.getByTestId('finalize-carrier').getByRole('checkbox');
+    await expect(box).toHaveCount(1);
+    await expect(box).toBeChecked();
+    await expect(page.getByTestId('auto-ticked')).toContainText('the only carrier on contract');
+    await box.uncheck(); // and it stays unticked
+    await expect(page.getByTestId('auto-ticked')).toHaveCount(0);
+    await expect(box).not.toBeChecked();
+
+    await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
+    await pickTruck(page, '32ft MXL');
+    await expect(page.getByTestId('finalize-carrier').nth(1)).toBeVisible();
+    await expect(page.getByTestId('finalize-carrier').getByRole('checkbox', { checked: true })).toHaveCount(0);
   });
 });

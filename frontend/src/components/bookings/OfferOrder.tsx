@@ -265,6 +265,11 @@ export function OfferOrder({ mode, info, contracts, availability, form, errors, 
                         : noRateMessage(nameOf(id), form.truckType)}
                     </span>
                   )}
+                  {ticked && form.autoCarrierId === id && carriers.length === 1 && (
+                    <span data-testid="auto-ticked" className="text-xs text-ink-muted">
+                      Ticked for you: the only carrier on contract that can take this load. Untick to leave it out.
+                    </span>
+                  )}
                   {free && c && <span className="text-xs font-semibold text-ink-soft">{free}</span>}
                 </span>
               </label>

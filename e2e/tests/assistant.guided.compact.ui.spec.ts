@@ -1,22 +1,17 @@
 import type { Page } from '@playwright/test';
-import { USERS, expect, loginUi, test } from './helpers';
+import { USERS, expect, test } from './helpers';
+import { choose, lastReply, mainMenu, openAssistant, panel } from './chat.helpers';
 
 /**
  * The assistant panel is compact: a fixed type scale, a short header and a one-row composer, one option look, and
- * the booking form's Route fields in view on a laptop (1493 x 718, the user's 1866 px screen at 125% scaling).
+ * the first booking question in view on a laptop (1493 x 718, the user's 1866 px screen at 125% scaling).
  * Also: no sideways scroll at 1440, 1280 x 720, 768 and 390 for both desks.
  */
-const panel = (page: Page) => page.getByTestId('assistant-panel');
-const lastReply = (page: Page) => page.locator('[data-testid="assistant-message"][data-role="assistant"]').last();
 const shot = (page: Page, name: string) => page.screenshot({ path: `../docs/assistant/screenshots/${name}.png` });
-const SCALE = [11, 12, 13, 14, 15, 16, 18, 20];
+// The type scale of constants/assistant.styles.ts: time 10, meta 11, small 11.5, support 12, body 12.5, heading 13, input 13.5, title 14, touch input 16.
+const SCALE = [10, 11, 11.5, 12, 12.5, 13, 13.5, 14, 16];
 
-async function open(page: Page, user = USERS.demoHead) {
-  await loginUi(page, user);
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await page.getByTestId('assistant-open').click();
-  await expect(panel(page)).toBeVisible();
-}
+const open = (page: Page, user = USERS.demoHead) => openAssistant(page, user);
 
 /** Every font size used by text inside the panel. */
 const fontSizes = (page: Page) =>
@@ -39,13 +34,6 @@ const noOverflow = async (page: Page) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   const body = page.getByTestId('assistant-body');
   expect(await body.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
-};
-
-/** A message shows two choices; the others are rows behind its "More options" chip. */
-const choose = async (page: Page, name: string) => {
-  await page.getByTestId('assistant-more').last().click();
-  await noOverflow(page);
-  await page.getByTestId('assistant-list-option').filter({ hasText: name }).last().click();
 };
 
 test.describe('Assistant is compact (1493 x 718)', () => {
@@ -74,64 +62,40 @@ test.describe('Assistant is compact (1493 x 718)', () => {
     await shot(page, '30-after-welcome-laptop');
     console.log(`MEASURED ${`header ${header.height}, composer ${composer.height}, header+composer area ${header.height + wrap.height}, panel ${box.width}x${box.height}`}`);
 
-    // Welcome: title 18, welcome heading 20, options 13.
-    expect(await page.locator('#assistant-title').evaluate((e) => getComputedStyle(e).fontSize)).toBe('18px');
-    expect(await page.getByTestId('assistant-empty').locator('h3').evaluate((e) => getComputedStyle(e).fontSize)).toBe('20px');
-    expect(await page.getByTestId('assistant-input').evaluate((e) => getComputedStyle(e).fontSize)).toBe('14px');
+    // Greeting: header title 14, message text 12.5, input 13.5.
+    expect(await page.locator('#assistant-title').evaluate((e) => getComputedStyle(e).fontSize)).toBe('14px');
+    expect(await page.getByTestId('assistant-empty').evaluate((e) => getComputedStyle(e).fontSize)).toBe('12.5px');
+    expect(await page.getByTestId('assistant-input').evaluate((e) => getComputedStyle(e).fontSize)).toBe('13.5px');
 
-    // A guided reply: text 14 with a 1.5 line height; options 13 and 32-34 px tall with a mouse.
-    await page.getByTestId('assistant-chip').filter({ hasText: 'View shipments' }).click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+    // A guided reply: text 12.5 with a 1.4 line height; options 12.5 and 28 px tall with a mouse.
+    await choose(page, 'View shipments');
     const text = lastReply(page).locator('p').first();
-    expect(await text.evaluate((e) => getComputedStyle(e).fontSize)).toBe('14px');
-    expect(await text.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight) / parseFloat(getComputedStyle(e).fontSize))).toBeCloseTo(1.5, 1);
-    const options = lastReply(page).getByTestId('assistant-guide-option');
-    expect(await options.first().evaluate((e) => getComputedStyle(e).fontSize)).toBe('13px');
+    expect(await text.evaluate((e) => getComputedStyle(e).fontSize)).toBe('12.5px');
+    expect(await text.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight) / parseFloat(getComputedStyle(e).fontSize))).toBeCloseTo(1.4, 1);
+    const options = lastReply(page).getByTestId('assistant-chip');
+    expect(await options.first().evaluate((e) => getComputedStyle(e).fontSize)).toBe('12.5px');
     const heights = await options.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
     for (const h of heights) {
-      expect(h).toBeGreaterThanOrEqual(31.5);
-      expect(h).toBeLessThanOrEqual(34.5);
+      expect(h).toBeGreaterThanOrEqual(27.5);
+      expect(h).toBeLessThanOrEqual(30.5);
     }
     // Message gaps are about 12 px.
-    const list = page.getByTestId('assistant-messages');
-    expect(await list.evaluate((e) => parseFloat(getComputedStyle(e).rowGap))).toBeLessThanOrEqual(12);
+    const boxes = await page.getByTestId('assistant-message').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ top: r.top, bottom: r.bottom })));
+    expect(boxes.length).toBeGreaterThan(2);
+    for (let i = 1; i < boxes.length; i++) expect(boxes[i].top - boxes[i - 1].bottom).toBeLessThanOrEqual(12.5);
 
     // Nothing sits between the steps (no 11.5, 12.5, 13.5, 17, 22).
     for (const size of await fontSizes(page)) expect(SCALE).toContain(size);
   });
 
-  test('Book a shipment: shortcuts first, Route in view without scrolling, links after the form', async ({ page }) => {
+  test('Book a shipment: the first question and its choices are in view without scrolling', async ({ page }) => {
     await open(page);
-    await page.getByTestId('assistant-chip').filter({ hasText: 'Book a shipment' }).click();
-    const form = lastReply(page).getByTestId('assistant-form');
-    await expect(form).toBeVisible();
-    // The method card comes first and is in view; Broadcast moves on to the route card.
-    const method = (await form.locator('[data-field="sourcingMode"]').boundingBox())!;
-    const first = (await page.getByTestId('assistant-body').boundingBox())!;
-    expect(method.y).toBeGreaterThanOrEqual(first.y - 1);
-    expect(method.y + method.height).toBeLessThanOrEqual(first.y + first.height + 1);
-    await form.locator('[data-field="sourcingMode"]').getByRole('button', { name: /^Broadcast/ }).click();
-    await expect(form.getByTestId('assistant-form-step')).toHaveAttribute('data-step', 'route');
+    await choose(page, 'Book a shipment');
     const body = (await page.getByTestId('assistant-body').boundingBox())!;
-    for (const key of ['pickup', 'drop']) {
-      const f = (await form.locator(`[data-field="${key}"]`).boundingBox())!;
-      expect(f.y).toBeGreaterThanOrEqual(body.y - 1);
-      expect(f.y + f.height).toBeLessThanOrEqual(body.y + body.height + 1);
-    }
-    // Order: the labelled repeat row, then the form, then the page link and Main menu.
-    const recent = lastReply(page).getByTestId('assistant-guide-recent');
-    if (await recent.count()) {
-      await expect(recent).toContainText('Repeat a recent shipment');
-      expect((await recent.boundingBox())!.y).toBeLessThan((await form.boundingBox())!.y);
-    }
-    const link = lastReply(page).getByTestId('assistant-guide-link');
-    const menuChip = lastReply(page).getByTestId('assistant-guide-nav').filter({ hasText: 'Main menu' });
-    expect((await link.boundingBox())!.y).toBeGreaterThan((await form.boundingBox())!.y);
-    expect((await menuChip.boundingBox())!.y).toBeGreaterThan((await form.boundingBox())!.y);
-    // The form's options share the one option height (32-34 px with a mouse).
-    for (const h of await form.getByTestId('assistant-form-option').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) {
-      expect(h).toBeGreaterThanOrEqual(31.5);
-      expect(h).toBeLessThanOrEqual(34.5);
+    for (const part of [lastReply(page).locator('p').first(), lastReply(page).getByTestId('assistant-chip').first(), lastReply(page).getByTestId('assistant-chip').last()]) {
+      const box = (await part.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(body.y - 1);
+      expect(box.y + box.height).toBeLessThanOrEqual(body.y + body.height + 1);
     }
     for (const size of await fontSizes(page)) expect(SCALE).toContain(size);
     await shot(page, '30-after-booking-laptop');
@@ -150,12 +114,11 @@ for (const [w, h] of [
     test('shipper: welcome, a list and the booking form', async ({ page }) => {
       await open(page);
       await noOverflow(page);
-      await page.getByTestId('assistant-chip').filter({ hasText: 'View shipments' }).click();
-      await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+      await choose(page, 'View shipments');
       await noOverflow(page);
-      await page.getByTestId('assistant-menu').click();
-      await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'Book a shipment' }).click();
-      await expect(lastReply(page).getByTestId('assistant-form')).toBeVisible();
+      await mainMenu(page);
+      await choose(page, 'Book a shipment');
+      await expect(lastReply(page).getByTestId('assistant-chip').first()).toBeVisible();
       await noOverflow(page);
     });
 

@@ -8,7 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { useApi } from '@/hooks/useApi';
 import { clearBookingDraft, useBookingDraft } from '@/hooks/useBookingDraft';
 import { prettyPhone, rupees } from '@/utils/format.utils';
-import { timeIST } from '@/utils/date.utils';
+import { nowIstLocal, timeIST } from '@/utils/date.utils';
 import { bookingBody, budgetNumber, receiverPhoneError, toTonnes, weightError } from '@/utils/booking.utils';
 import { useRouteAvailability } from '@/hooks/useRouteAvailability';
 import { suggestedFleetText, suggestTrucks } from '@/utils/booking-trucks.utils';
@@ -244,6 +244,14 @@ export default function NewBookingPage() {
     setForm((f) => ({
       ...(k === 'dropAddressId' ? withReceiver(f, byId(v as string)) : f),
       [k]: v,
+      // A choice made by hand is the shipper's own: no longer "filled for you".
+      ...(k === 'reportingAt' ? { autoTime: '' } : {}),
+      ...(k === 'carrierIds'
+        ? {
+            autoCarrierId: '',
+            declinedCarrierId: f.autoCarrierId && !(v as string[]).includes(f.autoCarrierId) ? f.autoCarrierId : f.declinedCarrierId,
+          }
+        : {}),
       ...(k === 'pickupDate' && f.reportingAt && f.reportingAt.slice(0, 10) === f.pickupDate
         ? { reportingAt: `${v}${f.reportingAt.slice(10)}` }
         : {}),
@@ -276,7 +284,50 @@ export default function NewBookingPage() {
   };
 
   // Pressing Review while the trucks or carriers for this route are still loading waits for them: they decide what is valid.
-  const lanePending = laneLoading || (!settled && !availability.error) || dropped.length > 0;
+  // Contract with exactly one carrier who can take the load: tick it for the shipper (never one of several).
+  const eligible = form.sourcingMode === 'CONTRACT' && laneInfo?.ready && truckStays && !noFree ? laneInfo.contract.carriers : null;
+  const only = eligible?.length === 1 ? eligible[0]!.id : null;
+  const tickOnly = !!only && !form.carrierIds.length && form.declinedCarrierId !== only;
+  const autoStale =
+    !!eligible && eligible.length > 1 && !!form.autoCarrierId && form.carrierIds.length === 1 && form.carrierIds[0] === form.autoCarrierId;
+  useEffect(() => {
+    if (tickOnly) {
+      setForm((f) => (f.carrierIds.length ? f : { ...f, carrierIds: [only!], autoCarrierId: only! }));
+      setErrors((e) => ({ ...e, carrierIds: '' }));
+    } else if (autoStale) {
+      setForm((f) => ({ ...f, carrierIds: [], autoCarrierId: '' }));
+      setNotes((n) => ({ ...n, carriers: 'More than one carrier can take this load now, so none is ticked for you. Tick who to offer it to.' }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tickOnly, autoStale]);
+
+  // A route shipped before brings the reporting time used last on it, only into an empty field (or over one filled this way).
+  const lastTime = habits.data?.routes.find((r) => r.pickupAddressId === form.pickupAddressId && r.dropAddressId === form.dropAddressId)?.lastTime;
+  useEffect(() => {
+    const auto = !!form.autoTime && form.reportingAt.slice(11) === form.autoTime;
+    if (!habits.data || (form.reportingAt && !auto)) return;
+    const at = lastTime && form.pickupDate ? `${form.pickupDate}T${lastTime}` : '';
+    const next = at > nowIstLocal() ? at : '';
+    if (next === form.reportingAt) return;
+    setForm((f) => ({ ...f, reportingAt: next, autoTime: next ? lastTime! : '' }));
+    setErrors((e) => ({ ...e, reportingAt: '' }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [habits.data, form.pickupAddressId, form.dropAddressId, form.pickupDate]);
+
+  // New material rows start with the unit used on the latest shipment; it stays a normal, changeable choice.
+  const lastUnit = recent.data?.recent[0]?.materials?.[0]?.packageUnit ?? '';
+  const [clears, setClears] = useState(0);
+  useEffect(() => {
+    if (!lastUnit) return;
+    setForm((f) =>
+      f.materials.some((m) => !m.packageUnit)
+        ? { ...f, materials: f.materials.map((m) => (m.packageUnit ? m : { ...m, packageUnit: lastUnit })) }
+        : f,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastUnit, form.materials.length, clears]);
+
+  const lanePending = laneLoading || (!settled && !availability.error) || dropped.length > 0 || tickOnly;
   const reviewRef = useRef<() => void>(() => {});
   useEffect(() => {
     if (waiting && !lanePending) {
@@ -394,6 +445,7 @@ export default function NewBookingPage() {
       weightUnit: 't',
       pickupDate: when.date,
       reportingAt: when.reportingAt,
+      autoTime: '',
       deliveryOrderNo: '',
       // The method and the ticked contracts are never chosen by a repeat. The truck stays only if it is suggested.
     }));
@@ -596,6 +648,8 @@ export default function NewBookingPage() {
             clearErrors={clearErrors}
             pickups={pickups}
             drops={drops}
+            goods={habits.data?.goods ?? []}
+            lastUnit={lastUnit}
             onAddLocation={addLocation}
             onEditLocation={(a) => setLocEditing(a)}
             laneInfo={laneInfo}
@@ -619,6 +673,7 @@ export default function NewBookingPage() {
             onSubmit={review}
             onClear={() => {
               setForm(EMPTY_BOOKING);
+              setClears((n) => n + 1);
               setFilledFrom(null);
               setNotes({});
               setWaiting(false);

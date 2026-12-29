@@ -347,10 +347,18 @@ test.describe('The date and weight change the free trucks, and never block', () 
     const made = await vijay.post('/carrier/trucks', { number, truckType: '32ft SXL', ownership: 'OWN', capacityKg: 9000, rcExpiry: dayIn(900), insuranceExpiry: dayIn(5), permitExpiry: dayIn(300), fitnessExpiry: dayIn(300), pucExpiry: dayIn(100) });
     expect(made.status(), await made.text()).toBe(201);
     const truck = (await made.json()).truck as { id: string };
+    const extra: string[] = [];
     try {
       const date = dayIn(10);
-      const tomorrow = (await apiSuggested(anita, 'CONTRACT', r.chakan, r.medchal, dayIn(1))).get('32ft SXL')!;
+      let tomorrow = (await apiSuggested(anita, 'CONTRACT', r.chakan, r.medchal, dayIn(1))).get('32ft SXL')!;
       const later = (await apiSuggested(anita, 'CONTRACT', r.chakan, r.medchal, date)).get('32ft SXL')!;
+      // Other tests keep some Kaveri trucks busy tomorrow: add enough that run out of insurance before the later date.
+      for (let k = tomorrow.free; k <= later.free; k++) {
+        const more = await vijay.post('/carrier/trucks', { number: `TN${10 + Math.floor(Math.random() * 89)}QY${1000 + Math.floor(Math.random() * 8999)}`, truckType: '32ft SXL', ownership: 'OWN', capacityKg: 9000, rcExpiry: dayIn(900), insuranceExpiry: dayIn(5), permitExpiry: dayIn(300), fitnessExpiry: dayIn(300), pucExpiry: dayIn(100) });
+        expect(more.status(), await more.text()).toBe(201);
+        extra.push(((await more.json()).truck as { id: string }).id);
+      }
+      tomorrow = (await apiSuggested(anita, 'CONTRACT', r.chakan, r.medchal, dayIn(1))).get('32ft SXL')!;
       expect(tomorrow.free).toBeGreaterThan(later.free);
 
       await openBooking(page);
@@ -370,7 +378,7 @@ test.describe('The date and weight change the free trucks, and never block', () 
       await review(page).click();
       await expect(page.getByRole('heading', { name: 'Check and confirm' })).toBeVisible();
     } finally {
-      await vijay.patch(`/carrier/trucks/${truck.id}`, { isActive: false }); // put the fleet back
+      for (const id of [truck.id, ...extra]) await vijay.patch(`/carrier/trucks/${id}`, { isActive: false }); // put the fleet back
     }
   });
 });
@@ -382,6 +390,9 @@ test.describe('Missing details, drafts and repeat', () => {
     await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
     await pickTruck(page, '32ft MXL');
     await field(page, 'Total weight (declared)').fill('14');
+    // With history on the route the time and unit are filled in; emptied, they are still required.
+    await field(page, 'Reporting time').fill('');
+    await page.getByLabel(/^Unit/).first().selectOption('');
     await review(page).click();
     for (const msg of ['Enter the reporting time.', 'Enter the material name.', 'Enter how many packages.', 'Choose the package unit.']) await expect(page.getByText(msg).first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Check and confirm' })).toHaveCount(0);

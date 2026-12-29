@@ -1,11 +1,13 @@
 import { USERS, asUser, expect, loginUi, test } from './helpers';
 import { homeOf } from './home.helpers';
+import { ownShipper } from './own-company.helpers';
 import { book, carrierAccepts, deliveredTrip, integration, refs } from './trips.helpers';
 
 test.describe('Home dashboard', () => {
-  test('first-time shipper sees the setup checklist with what is done', async ({ page }) => {
-    await loginUi(page, USERS.otherShipper);
-    await expect(page.getByRole('heading', { name: 'Good morning, Meera' }).or(page.getByRole('heading', { name: /Good (afternoon|evening), Meera/ }))).toBeVisible();
+  test('first-time shipper sees the setup checklist with what is done', async ({ page, request }) => {
+    const own = await ownShipper(request, { setUp: true });
+    await loginUi(page, own.signIn);
+    await expect(page.getByRole('heading', { name: /Good (morning|afternoon|evening), Priya/ })).toBeVisible();
     await expect(page.getByText(/^Welcome, .+\. Finish setup, then book a shipment\.$/)).toBeVisible();
     const setup = page.getByRole('heading', { name: 'Set up in five steps' }).locator('..');
     await expect(setup.getByText('Done')).toHaveCount(3); // addresses, lanes, carriers
@@ -14,14 +16,14 @@ test.describe('Home dashboard', () => {
   });
 
   test('decisions can be approved from Home; the live tiles and exceptions are shown', async ({ page, request }) => {
-    const anita = await asUser(request, USERS.shipperHead);
+    const { client: anita, signIn } = await ownShipper(request, { setUp: true });
     const r = await refs(anita);
     // A decision for the shipper: a delivered trip whose invoice waits for approval.
     await book(anita, r, { reference: 'HOME-1' });
     const billed = await deliveredTrip(request, anita, r);
     await integration.pod(request, billed.number);
     await integration.invoice(request, billed.number, { number: `INV-H${Date.now() % 100000}`, freight: 43800 });
-    await loginUi(page, USERS.shipperHead);
+    await loginUi(page, signIn);
     await expect(page.getByText(/items? (is|are) waiting for you to act\./)).toBeVisible();
     const today = page.getByRole('group', { name: 'Today' });
     for (const tile of ['Quotes to award', 'In transit', 'Delayed / at risk', 'PODs to review']) await expect(today.getByText(tile, { exact: true })).toBeVisible();

@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Chip } from '@/components/ui/Chip';
 import { Icon } from '@/components/ui/Icon';
-import { useQuickSearch } from '@/hooks/useQuickSearch';
+import { useFleetSearch, useQuickSearch } from '@/hooks/useQuickSearch';
 import { CARRIER_JUMPS, SHIPPER_JUMPS } from '@/constants/search.constants';
 import { CARRIER_NAV, SHIPPER_NAV } from '@/constants/nav.constants';
 import { NavIcon } from '@/components/shell/NavIcon';
@@ -24,6 +24,7 @@ export function ShipmentSearch({ carrier, autoFocus = false, onDone }: { carrier
 
   const q = text.trim().toLowerCase();
   const { rows, pending } = useQuickSearch(text, carrier);
+  const fleet = useFleetSearch(text, carrier);
   const nav = carrier ? CARRIER_NAV : SHIPPER_NAV;
   const pages = q
     ? [
@@ -33,7 +34,7 @@ export function ShipmentSearch({ carrier, autoFocus = false, onDone }: { carrier
         .filter((p) => p.label.toLowerCase().includes(q))
         .slice(0, 5)
     : [];
-  const hrefs = [...rows.map((r) => r.href), ...pages.map((p) => p.href)];
+  const hrefs = [...rows.map((r) => r.href), ...fleet.map((f) => f.href), ...pages.map((p) => p.href)];
   const shown = open && !!q;
 
   useEffect(() => setActive(-1), [q]);
@@ -131,7 +132,7 @@ export function ShipmentSearch({ carrier, autoFocus = false, onDone }: { carrier
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
-          placeholder="Search shipment, city, carrier, ref."
+          placeholder={carrier ? 'Search shipment, city, truck or driver mobile' : 'Search shipment, city, carrier, ref.'}
           className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-ink-muted/80 focus-visible:outline-none"
         />
         {shortcut && !autoFocus && (
@@ -162,11 +163,23 @@ export function ShipmentSearch({ carrier, autoFocus = false, onDone }: { carrier
                 ))}
               </div>
             )}
+            {fleet.length > 0 && (
+              <div role="group" aria-label="Trucks and drivers">
+                <div aria-hidden="true" className={caption}>Trucks and drivers</div>
+                {fleet.map((f, i) => (
+                  <div key={f.href} {...option(rows.length + i)}>
+                    <span className="tabular shrink-0 whitespace-nowrap font-semibold">{f.number}</span>
+                    <span className="min-w-0 flex-1 truncate text-ink-muted">{f.note}</span>
+                    <span className="text-xs text-ink-muted">{f.kind}</span>
+                  </div>
+                ))}
+              </div>
+            )}
             {pages.length > 0 && (
               <div role="group" aria-label="Go to">
                 <div aria-hidden="true" className={caption}>Go to</div>
                 {pages.map((p, i) => (
-                  <div key={p.href} {...option(rows.length + i)}>
+                  <div key={p.href} {...option(rows.length + fleet.length + i)}>
                     <span className="text-ink-muted">{p.icon}</span>
                     {p.label}
                   </div>
@@ -174,7 +187,7 @@ export function ShipmentSearch({ carrier, autoFocus = false, onDone }: { carrier
               </div>
             )}
             <div aria-hidden="true" className="px-2.5 py-1.5 text-xs text-ink-muted">
-              {pending ? 'Searching…' : rows.length ? 'Enter shows all matches in the list.' : 'No quick matches. Enter searches the list.'}
+              {pending ? 'Searching…' : rows.length ? 'Enter shows all matches in the list.' : fleet.length ? 'Choose a result to open it.' : 'No quick matches. Enter searches the list.'}
             </div>
           </>
         )}

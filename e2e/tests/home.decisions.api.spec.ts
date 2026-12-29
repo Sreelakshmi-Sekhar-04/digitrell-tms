@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { USERS, asUser } from './helpers';
 import { expireQuotes, refs, sourcingLane } from './trips.helpers';
 import { homeOf, tripsInView } from './home.helpers';
+import { ownShipper } from './own-company.helpers';
 
 type Row = { id: string; group: string; priority: string; title: string; detail: string | null; ref: string; tripId: string | null; amount: number | null; approvalId: string | null; waitingSince: string | null };
 type Decisions = { count: number; items: Row[] };
@@ -12,7 +13,7 @@ const rowFor = async (client: Awaited<ReturnType<typeof asUser>>, tripId: string
 
 test.describe('Home "Needs your action": quote stage', () => {
   test('quotes in: a quoted trip is listed with the lowest quote, a link and no approval id', async ({ request }) => {
-    const anita = await asUser(request, USERS.shipperHead);
+    const { client: anita } = await ownShipper(request, { setUp: true }); // Home lists only 15 decisions
     const vijay = await asUser(request, USERS.carrier); // Kaveri
     const r = await refs(anita);
     const lane = await sourcingLane(anita, { laneCarriers: [r.kaveri, r.sai] });
@@ -59,7 +60,7 @@ test.describe('Home "Needs your action": quote stage', () => {
   });
 
   test('expired round: every offer expired with no quote is NO_QUOTES (window closed), never also ALL_PASSED', async ({ request }) => {
-    const anita = await asUser(request, USERS.shipperHead);
+    const { client: anita } = await ownShipper(request, { setUp: true }); // Home lists only 15 decisions
     const r = await refs(anita);
     const lane = await sourcingLane(anita, { laneCarriers: [r.kaveri, r.sai] });
     try {
@@ -77,7 +78,7 @@ test.describe('Home "Needs your action": quote stage', () => {
   });
 
   test('all carriers passed: the trip is listed as urgent', async ({ request }) => {
-    const anita = await asUser(request, USERS.shipperHead);
+    const { client: anita } = await ownShipper(request, { setUp: true }); // Home lists only 15 decisions
     const vijay = await asUser(request, USERS.carrier);
     const r = await refs(anita);
     const lane = await sourcingLane(anita, { laneCarriers: [r.kaveri] });
@@ -94,7 +95,7 @@ test.describe('Home "Needs your action": quote stage', () => {
   });
 
   test('no quotes: a request closing within 2 hours with nothing quoted is urgent; one with a longer window is not listed', async ({ request }) => {
-    const anita = await asUser(request, USERS.shipperHead);
+    const { client: anita } = await ownShipper(request, { setUp: true }); // Home lists only 15 decisions
     const r = await refs(anita);
     const lane = await sourcingLane(anita, { laneCarriers: [r.kaveri, r.sai] });
     try {

@@ -12,7 +12,7 @@ import {
 import { Icon } from '@/components/ui/Icon';
 import { hasEwayData } from '@/utils/eway.utils';
 import { EwayFields } from '@/components/bookings/EwayFields';
-import type { MaterialRow } from '@/types/booking.types';
+import type { BookingHabitsData, MaterialRow } from '@/types/booking.types';
 import { compareWeights, conflictingInvoices } from '@/utils/booking.utils';
 
 interface Props {
@@ -29,6 +29,11 @@ interface Props {
   declaredKg?: number | null;
   /** Same state at pickup and drop (decides CGST+SGST or IGST); null when not known. */
   intrastate?: boolean | null;
+  /** Usual goods from history: choosing one by name fills its empty quantity, unit and weight. */
+  goods?: BookingHabitsData['goods'];
+  /** The unit rows start with, so it still counts as "not chosen" when a known material brings its own. */
+  lastUnit?: string;
+  onGoodsWeight?: (tonnes: number) => void;
 }
 
 const MORE_FIELDS = [
@@ -52,8 +57,26 @@ export function MaterialsField({
   disabled,
   declaredKg = null,
   intrastate = null,
+  goods = [],
+  lastUnit = '',
+  onGoodsWeight,
 }: Props) {
   const id = useId();
+  const names = [...new Set(goods.map((g) => g.material))];
+  // The history entry for a typed name (the most used one comes first), with the rest of the row filled from it.
+  const usualFor = (name: string) => goods.find((g) => g.material.toLowerCase() === name.trim().toLowerCase());
+  const fill = (i: number, name: string) => {
+    const g = usualFor(name);
+    if (!g) return edit(i, { name });
+    const m = materials[i]!;
+    const patch: Partial<MaterialRow> = { name };
+    if (!m.packageQty && g.packageQty) {
+      patch.packageQty = String(g.packageQty);
+      if (g.packageUnit && (!m.packageUnit || m.packageUnit === lastUnit)) patch.packageUnit = g.packageUnit;
+    }
+    edit(i, patch);
+    if (g.weightTonnes != null) onGoodsWeight?.(g.weightTonnes);
+  };
   const weightCheck = compareWeights(materials, declaredKg);
   const invoiceClashes = conflictingInvoices(materials);
   const edit = (i: number, patch: Partial<MaterialRow>) => {
@@ -86,7 +109,16 @@ export function MaterialsField({
                 required
                 value={m.name}
                 maxLength={MAX_MATERIAL_NAME}
-                onChange={(e) => edit(i, { name: e.target.value })}
+                list={names.length ? `${id}-goods` : undefined}
+                onChange={(e) => {
+                  const name = e.target.value;
+                  // Picked from the list, or typed in full with no longer name it could still become: fill now.
+                  const picked = (e.nativeEvent as InputEvent).inputType === 'insertReplacementText' || !(e.nativeEvent instanceof InputEvent);
+                  const longer = names.some((n) => n.length > name.length && n.toLowerCase().startsWith(name.toLowerCase()));
+                  if (picked || !longer) fill(i, name);
+                  else edit(i, { name });
+                }}
+                onBlur={() => usualFor(m.name) && !m.packageQty && fill(i, m.name)}
                 error={err('name')}
                 placeholder="e.g. Biscuits"
               />
@@ -223,6 +255,13 @@ export function MaterialsField({
           </div>
         );
       })}
+      {names.length > 0 && (
+        <datalist id={`${id}-goods`}>
+          {names.map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
+      )}
       {errors.materials && (
         <p role="alert" className="text-xs font-semibold text-tone-danger">
           {errors.materials}

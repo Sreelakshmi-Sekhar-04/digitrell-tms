@@ -31,7 +31,7 @@ export function EwayBillList({ tripId, pending }: { tripId: string; pending: str
               <span className="break-all font-semibold">E-way bill {b.number ?? '(being generated)'}</span>
               <span className="flex flex-wrap gap-1.5">
                 {b.isMock && <Chip tone="danger">Mock – not valid</Chip>}
-                <Chip tone={ui.tone}>{b.expiredNow ? 'Expired' : ui.label}</Chip>
+                <Chip tone={b.expiredNow || b.status === 'EXPIRED' ? 'danger' : ui.tone}>{b.expiredNow ? 'Expired' : ui.label}</Chip>
               </span>
             </div>
             <p className="text-xs text-ink-muted">

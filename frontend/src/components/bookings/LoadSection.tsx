@@ -1,6 +1,6 @@
 import { TextField } from '@/components/ui/Field';
 import { WEIGHT_PLACEHOLDER, WEIGHT_UNITS } from '@/constants/booking.constants';
-import type { WeightUnit } from '@/types/booking.types';
+import type { BookingHabitsData, WeightUnit } from '@/types/booking.types';
 import { toRupeeInput } from '@/components/ui/Choice';
 import type { SectionProps } from '@/components/bookings/RouteSection';
 import { declaredKg } from '@/utils/booking.utils';
@@ -13,7 +13,9 @@ export function CargoSection({
   set,
   clearErrors,
   intrastate = null,
-}: SectionProps & { intrastate?: boolean | null }) {
+  goods,
+  lastUnit,
+}: SectionProps & { intrastate?: boolean | null; goods?: BookingHabitsData['goods']; lastUnit?: string }) {
   return (
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -59,6 +61,13 @@ export function CargoSection({
         clearErrors={clearErrors}
         intrastate={intrastate}
         declaredKg={declaredKg(form.weight, form.weightUnit)}
+        goods={goods}
+        lastUnit={lastUnit}
+        onGoodsWeight={(tonnes) => {
+          if (form.weight.trim() || form.materials.length > 1) return;
+          set('weightUnit', 't');
+          set('weight', String(tonnes));
+        }}
       />
     </>
   );

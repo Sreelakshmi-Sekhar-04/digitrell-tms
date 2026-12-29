@@ -12,6 +12,7 @@ import { EmptyState, Skeleton } from '@/components/ui/Card';
 import { DataTable, nowrap, num, td, useTableView } from '@/components/masters/Table';
 import { ListTools, NoMatch } from '@/components/carrier/ListTools';
 import { PhoneLink } from '@/components/carrier/PhoneLink';
+import { useOpenFromLink } from '@/hooks/useOpenFromLink';
 import { DriverDrawer } from '@/components/carrier/DriverDrawer';
 function UpiCell({ x }: { x: Driver }) {
   if (!x.upi.id) return <span className="text-ink-muted">Not added</span>;
@@ -50,6 +51,9 @@ export function DriversTab({
     search: (x) => `${x.name} ${x.phone} ${x.licenceNumber ?? ''} ${x.licenceClass ?? ''} ${x.currentTrip ?? ''} ${DRIVER_STATUS_UI[x.status].label}`,
     sorts: { name: (x) => x.name, licence: (x) => x.licenceExpiry, status: (x) => DRIVER_STATUS_UI[x.status].label },
   });
+
+  // Opened from the header search: the drawer, or for a role that cannot open it, the list narrowed to the driver.
+  useOpenFromLink(list.data?.drivers, (x) => (canManage || canApproveUpi || canVerifyUpi ? setTarget(x) : table.setQ(x.name)));
 
   if (list.loading && !list.data)
     return (

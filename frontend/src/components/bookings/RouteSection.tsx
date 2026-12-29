@@ -56,7 +56,10 @@ export function PlacesSection({
           required
           placeholder="Choose pickup location"
           value={form.pickupAddressId}
-          onChange={(v) => set('pickupAddressId', v)}
+          onChange={(v) => {
+            set('pickupAddressId', v);
+            if (v && !form.dropAddressId) openDelivery();
+          }}
           options={pickups.map((a) => ({ value: a.id, label: `${a.name}, ${a.city}` }))}
           error={errors.pickupAddressId}
           footerAction={{ label: '+ New pickup location', onClick: () => onAddLocation('PICKUP') }}
@@ -79,6 +82,17 @@ export function PlacesSection({
       </div>
     </div>
   );
+}
+
+/** After the pickup is chosen, the delivery list is the next thing: open it (Esc closes it). */
+function openDelivery() {
+  window.setTimeout(() => {
+    const el = document.getElementById(DROP_ID);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center' });
+    el.focus();
+    el.click();
+  }, 0);
 }
 
 /** Pickup date and reporting time, with one-tap days and times. */
@@ -114,7 +128,11 @@ export function TimingSection({ form, errors, set }: SectionProps) {
           value={form.reportingAt}
           onChange={(e) => set('reportingAt', e.target.value)}
           error={errors.reportingAt}
-          help="When the truck must be at the plant."
+          help={
+            form.autoTime && form.reportingAt.slice(11) === form.autoTime
+              ? 'Time used last on this route. Change it if needed.'
+              : 'When the truck must be at the plant.'
+          }
         />
         {form.pickupDate && (
           <QuickPicks

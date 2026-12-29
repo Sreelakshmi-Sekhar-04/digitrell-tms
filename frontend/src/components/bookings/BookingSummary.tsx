@@ -14,6 +14,7 @@ export function BookingSummary({ form, pickup, drop }: { form: BookingForm; pick
     ['Truck', form.truckType ? truckLabel(form.truckType) : ''],
     ['Weight', form.weight ? `${form.weight} ${form.weightUnit}` : ''],
     ['Pickup', form.pickupDate && form.truckType ? dateShort(form.pickupDate) : ''],
+    ['Reporting', form.reportingAt && form.truckType ? form.reportingAt.slice(11, 16) : ''],
     ['Carriers ticked', form.sourcingMode === 'CONTRACT' && form.carrierIds.length ? String(form.carrierIds.length) : ''],
   ];
   const shown = rows.filter(([, v]) => v);

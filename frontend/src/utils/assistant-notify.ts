@@ -209,6 +209,8 @@ export async function notifyItem(n: NotificationItem, user: Who): Promise<Notify
 
 const tag = (o: GuideOption, ref: string): GuideOption => ({ ...o, label: `${o.label} ${ref}` });
 const chipsOf = (it: NotifyItem): GuideOption[] => [...it.chips.slice(0, 1).map((c) => tag(c, it.ref)), tag(it.view, it.ref)];
+/** Two updates on one shipment would repeat its chips; the chips are told apart by label, so keep the first. */
+const unique = (options: GuideOption[]) => options.filter((o, i) => options.findIndex((x) => x.label === o.label) === i);
 const order = (a: NotifyItem, b: NotifyItem) => a.rank - b.rank || b.at - a.at;
 
 /** A message with one line and its small chips. */
@@ -233,10 +235,10 @@ export function groupMessage(all: NotifyItem[], id: string): { content: string; 
   const folded = single.length ? [] : info.length && shown.length < GROUP_SHOWN ? info : [];
   const lines = [...shown, ...single].map((i) => `• ${i.line}`);
   if (folded.length) lines.push(`• **${folded.length}** shipments updated`);
-  const options = [...shown, ...single].flatMap(chipsOf);
+  const options = unique([...shown, ...single].flatMap(chipsOf));
   if (folded.length) options.push({ label: 'View', intent: folded[0]!.view.intent.kind === 'cLoad' ? { kind: 'cShipments' } : { kind: 'shipments' } });
   const everything = shown.length + single.length + folded.length === items.length && !folded.length;
-  const full: GuideBlock = { visible: items.length * 2, options: items.flatMap(chipsOf) };
+  const full: GuideBlock = { visible: items.length * 2, options: unique(items.flatMap(chipsOf)) };
   if (!everything && items.length > shown.length + single.length)
     options.push({
       label: `Show all (${items.length})`,

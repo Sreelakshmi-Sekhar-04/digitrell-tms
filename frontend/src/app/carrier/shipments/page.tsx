@@ -15,6 +15,7 @@ import { Chip } from '@/components/ui/Chip';
 import { Card, EmptyState, PageHeader, Skeleton } from '@/components/ui/Card';
 import { Tabs } from '@/components/ui/Tabs';
 import { SearchInput, Toolbar } from '@/components/ui/Toolbar';
+import { TripStepDialog } from '@/components/carrier/road/TripStepDialog';
 import { DataTable, nowrap, num, td, useTableView } from '@/components/masters/Table';
 
 /** Shipments: quote requests and won trips, needs-action first. Each row shows its own next action. */
@@ -26,6 +27,7 @@ function LoadsInner() {
   const tab = (LOADS_TABS.find((t) => t.id === params.get('tab'))?.id ?? 'all') as LoadsTabId;
   const q = params.get('q') ?? '';
   const [search, setSearch] = useState(q);
+  const [stepFor, setStepFor] = useState<string | null>(null);
   const list = useApi<{ loads: LoadSummary[]; counts: Record<LoadsTabId, number> }>(
     `/carrier/loads?group=${tab}&q=${encodeURIComponent(q)}`,
   );
@@ -175,10 +177,17 @@ function LoadsInner() {
                       {l.amount != null ? rupees(l.amount) : '—'}
                     </td>
                     <td data-slot="actions" className={`${td} ${nowrap} md:text-right`}>
-                      {action && (
-                        <LinkButton size="sm" variant="secondary" href={href} onClick={leaving}>
+                      {action && (l.panel === 'ready' || l.panel === 'transit') ? (
+                        // The next step is recorded here, without leaving the list.
+                        <Button size="sm" variant="secondary" onClick={() => setStepFor(l.id)}>
                           {action}
-                        </LinkButton>
+                        </Button>
+                      ) : (
+                        action && (
+                          <LinkButton size="sm" variant="secondary" href={href} onClick={leaving}>
+                            {action}
+                          </LinkButton>
+                        )
                       )}
                     </td>
                   </tr>
@@ -188,6 +197,7 @@ function LoadsInner() {
           )}
         </div>
       </Card>
+      {stepFor && <TripStepDialog loadId={stepFor} onClose={() => setStepFor(null)} onChanged={list.reload} />}
     </div>
   );
 }

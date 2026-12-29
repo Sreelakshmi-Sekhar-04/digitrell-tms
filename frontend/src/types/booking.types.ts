@@ -52,6 +52,11 @@ export interface BookingForm {
   pickupDate: string;
   /** When the truck must be at the plant: YYYY-MM-DDTHH:mm (India time). */
   reportingAt: string;
+  /** Page only, never sent: the "HH:mm" that was filled from the route's history. */
+  autoTime?: string;
+  /** Page only, never sent: the only eligible carrier, ticked for the shipper, and one they unticked. */
+  autoCarrierId?: string;
+  declinedCarrierId?: string;
   deliveryOrderNo: string;
   truckType: string;
   /** Body type from the master list (Open, Container, Reefer...); '' = not given. */
@@ -121,6 +126,7 @@ export interface BookingHabitsData {
     dropName: string;
     lane: string;
     truckType: string | null;
+    lastTime?: string | null;
     times: number;
   }[];
   usualTime: string | null;

@@ -1,65 +1,30 @@
 import type { APIRequestContext, Page } from '@playwright/test';
-import { USERS, asUser, expect, loginUi, test } from './helpers';
+import { USERS, asUser, expect, test } from './helpers';
+import { card, choose, confirmCard, detail, greetingFor, lastReply, mainMenu, offered, offeredLabels, openAssistant, panel, replies, say, settled, SHIPPER_MENU } from './chat.helpers';
 import { awardedTrip, bookMode, bookPune, refs, sourcingLane } from './trips.helpers';
 import { deliveredByCarrier, freshFleet, loadedTrip, readyTrip } from './lr.helpers';
 
 /**
  * The click-first assistant in the carrier workspace: the same chat as the shipper's, with a role-aware menu and
- * steps over the carrier's own shipments, trucks and drivers. Every change is a card prepared by the carrier
- * action the AI uses and happens only on Confirm. Data comes from the API (no fixed numbers).
+ * steps over the carrier's own shipments, trucks and drivers. A change is a card that happens only on Confirm,
+ * except Accept, which is one tap (d5e1fea). Data comes from the API (no fixed numbers).
  */
-const panel = (page: Page) => page.getByTestId('assistant-panel');
-const replies = (page: Page) => page.locator('[data-testid="assistant-message"][data-role="assistant"]');
-const lastReply = (page: Page) => replies(page).last();
-const option = (page: Page, name: string | RegExp) => lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: name });
-const record = (page: Page, name: string | RegExp) => lastReply(page).getByTestId('assistant-guide-record').filter({ hasText: name });
 const shot = (page: Page, name: string) => page.screenshot({ path: `../docs/assistant/screenshots/${name}.png` });
-const settled = (page: Page) => expect(lastReply(page)).toHaveAttribute('data-status', 'done');
 
 const OWNER_MENU = [
-  'Quote requests',
+  'Available shipments',
+  'Manage trips',
   'Assign truck and driver',
-  'Update shipment status',
   'View shipments',
+  'Issue LR',
   'Submit POD',
   'Problems and exceptions',
   'Billing and payments',
   'Approvals',
   'Fleet availability',
   'Performance',
-  'Other',
+  'Ask something else',
 ];
-
-async function openAssistant(page: Page, user: { email: string; password: string }) {
-  await loginUi(page, user);
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await page.getByTestId('assistant-open').click();
-  await expect(panel(page)).toBeVisible();
-}
-
-async function menu(page: Page, label: string) {
-  await page.getByTestId('assistant-chip').filter({ hasText: label }).click();
-  await settled(page);
-}
-
-async function pick(page: Page, name: string | RegExp) {
-  await option(page, name).first().click();
-  await settled(page);
-}
-
-async function pickRecord(page: Page, name: string | RegExp) {
-  await record(page, name).first().click();
-  await settled(page);
-}
-
-/** Confirms the card in the last reply and waits for the app's own result line. */
-async function confirmCard(page: Page) {
-  const card = lastReply(page).getByTestId('assistant-action-card');
-  await expect(card).toBeVisible();
-  await card.getByTestId('assistant-action-confirm').click();
-  await expect(card.getByTestId('assistant-action-result')).toBeVisible();
-  return card;
-}
 
 const loadOf = async (request: APIRequestContext, id: string) =>
   (await (await (await asUser(request, USERS.carrier)).get(`/carrier/loads/${id}`)).json()).load;
@@ -67,28 +32,26 @@ const loadOf = async (request: APIRequestContext, id: string) =>
 test.describe('Carrier guided assistant: menu and roles', () => {
   test('the owner sees every carrier option; the traffic manager and accounts see their own', async ({ page, browser }) => {
     await openAssistant(page, USERS.carrier);
-    await expect(page.getByTestId('assistant-empty')).toContainText('Hi Vijay! What would you like to do today?');
-    await expect(page.getByTestId('assistant-chip')).toHaveText(OWNER_MENU);
+    await expect(replies(page).first()).toContainText(greetingFor('Vijay'));
+    expect(await offeredLabels(page)).toEqual(OWNER_MENU);
     await shot(page, '30-carrier-welcome');
 
     const tm = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await openAssistant(tm, USERS.carrierTraffic);
-    await expect(tm.getByTestId('assistant-chip')).toHaveText(
-      OWNER_MENU.filter((l) => l !== 'Billing and payments' && l !== 'Approvals'),
-    );
+    expect(await offeredLabels(tm)).toEqual(OWNER_MENU.filter((l) => l !== 'Billing and payments' && l !== 'Approvals'));
     await tm.close();
 
     const acc = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await openAssistant(acc, USERS.carrierAccounts);
-    await expect(acc.getByTestId('assistant-chip')).toHaveText([
-      'Quote requests',
+    expect(await offeredLabels(acc)).toEqual([
+      'Available shipments',
       'View shipments',
       'Problems and exceptions',
       'Billing and payments',
       'Approvals',
       'Fleet availability',
       'Performance',
-      'Other',
+      'Ask something else',
     ]);
     await shot(acc, '31-carrier-accounts-menu');
     await acc.close();
@@ -98,16 +61,16 @@ test.describe('Carrier guided assistant: menu and roles', () => {
     const anita = await asUser(request, USERS.shipperHead);
     const trip = await bookPune(anita, await refs(anita));
     await openAssistant(page, USERS.carrierAccounts);
-    await menu(page, 'Quote requests');
-    await pickRecord(page, trip.number);
-    await expect(lastReply(page).getByTestId('assistant-guide-detail')).toContainText(trip.number);
-    await expect(option(page, /Accept|Pass/)).toHaveCount(0);
+    await choose(page, 'Available shipments');
+    await choose(page, trip.number);
+    await expect(detail(page)).toContainText(trip.number);
     await expect(lastReply(page)).toContainText('nothing for you to do');
+    await expect(await offered(page, /Accept|Pass/)).toHaveCount(0);
   });
 });
 
 test.describe('Carrier guided assistant: workflows by clicks', () => {
-  test('quote request: list from real data, details, Accept, confirm card, result', async ({ page, request }) => {
+  test('quote request: list from real data, details, Accept in one tap, result', async ({ page, request }) => {
     const anita = await asUser(request, USERS.shipperHead);
     const trip = await bookPune(anita, await refs(anita));
     const divya = await asUser(request, USERS.carrierTraffic);
@@ -115,48 +78,46 @@ test.describe('Carrier guided assistant: workflows by clicks', () => {
       .filter((l) => l.panel === 'offer');
 
     await openAssistant(page, USERS.carrierTraffic);
-    await menu(page, 'Quote requests');
+    await choose(page, 'Available shipments');
     // The list is the carrier's open offers, as the Shipments page shows them.
     await expect(lastReply(page)).toContainText(`${offers.length}`);
-    await expect(record(page, trip.number)).toHaveCount(1);
+    await expect(await offered(page, new RegExp(trip.number))).toHaveCount(1);
     await shot(page, '32-carrier-quote-requests');
 
-    await pickRecord(page, trip.number);
-    const detail = lastReply(page).getByTestId('assistant-guide-detail');
-    await expect(detail).toContainText('Chakan Warehouse, Pune');
-    await expect(detail).toContainText('Contract rate');
-    await expect(option(page, /^Accept at ₹/)).toHaveCount(1);
-    await expect(option(page, 'Pass')).toHaveCount(1);
+    await choose(page, trip.number);
+    const shown = detail(page);
+    await expect(shown).toContainText('Chakan Warehouse, Pune');
+    await expect(shown).toContainText('Contract rate');
+    await expect(await offered(page, /^Accept at ₹/)).toHaveCount(1);
+    await expect(await offered(page, 'Pass')).toHaveCount(1);
     await shot(page, '33-carrier-quote-detail');
 
-    await pick(page, /^Accept at ₹/);
-    await expect(lastReply(page).getByTestId('assistant-action-card')).toContainText(trip.number);
-    // Nothing changes before Confirm.
+    // Nothing changes before the tap; Accept is then one tap, with no confirm card (d5e1fea).
     expect((await loadOf(request, trip.id)).panel).toBe('offer');
-    await shot(page, '34-carrier-accept-card');
-    await confirmCard(page);
+    await shot(page, '34-carrier-accept-offer');
+    await choose(page, /^Accept at ₹/);
+    await expect(lastReply(page)).toContainText(`Accepted ${trip.number}`);
     expect((await loadOf(request, trip.id)).panel).toBe('won');
     await shot(page, '35-carrier-accept-confirmed');
   });
 
-  test('broadcast at a contract rate: Accept sends the quote; a refused confirm shows the reason', async ({ page, request }) => {
+  test('broadcast at a contract rate: Accept sends the quote; a refused accept shows the reason', async ({ page, request }) => {
     const anita = await asUser(request, USERS.shipperHead);
     const trip = await bookMode(anita, await refs(anita), 'BROADCAST');
     await openAssistant(page, USERS.carrier);
-    await page.getByTestId('assistant-input').fill(trip.number);
-    await page.getByTestId('assistant-send').click();
-    await settled(page);
-    await pick(page, /^Accept at/);
-    // The server's refusal is shown on the card, not swallowed.
-    await page.route('**/assistant/actions/*/confirm', (route) =>
+    await say(page, trip.number);
+    // The server's refusal is said in the chat, not swallowed.
+    await page.route('**/carrier/loads/*/accept', (route) =>
       route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: { code: 'OFFER_CLOSED', message: 'This offer is closed.' } }) }),
     );
-    const card = lastReply(page).getByTestId('assistant-action-card');
-    await card.getByTestId('assistant-action-confirm').click();
-    await expect(card.getByTestId('assistant-action-error')).toContainText('This offer is closed.');
-    await page.unroute('**/assistant/actions/*/confirm');
-    await confirmCard(page);
-    await expect(card.getByTestId('assistant-action-result')).toContainText(`Quote sent for ${trip.number}`);
+    await choose(page, /^Accept at/);
+    await expect(lastReply(page)).toContainText(`Couldn't accept ${trip.number}: This offer is closed.`);
+    expect((await loadOf(request, trip.id)).panel).toBe('offer');
+    await page.unroute('**/carrier/loads/*/accept');
+    await choose(page, 'View');
+    await choose(page, /^Accept at/);
+    // On a broadcast, accepting only sends a quote at the contract rate: the chat must say that, not "Accepted".
+    await expect(lastReply(page)).toContainText(`Quote sent for ${trip.number}`);
   });
 
   test('broadcast without a contract rate: Send your rate opens the quote form', async ({ page, request }) => {
@@ -166,12 +127,10 @@ test.describe('Carrier guided assistant: workflows by clicks', () => {
     try {
       const trip = (await (await lane.book('BROADCAST', { quoteWindowHours: 4 })).json()).trip;
       await openAssistant(page, USERS.carrier);
-      await page.getByTestId('assistant-input').fill(trip.number);
-      await page.getByTestId('assistant-send').click();
-      await settled(page);
-      await expect(lastReply(page)).toContainText('needs your own rate');
-      await expect(option(page, /^Accept/)).toHaveCount(0);
-      await lastReply(page).getByTestId('assistant-guide-link').filter({ hasText: 'Send your rate' }).click();
+      await say(page, trip.number);
+      await expect(lastReply(page)).toContainText('needs a rate from you');
+      await expect(await offered(page, /^Accept/)).toHaveCount(0);
+      await choose(page, 'Send your rate');
       await expect(page).toHaveURL(new RegExp(`/carrier/shipments/${trip.id}`));
       await page.getByLabel(/Your rate/).fill('18000');
       await page.getByRole('button', { name: 'Send quote' }).click();
@@ -187,21 +146,21 @@ test.describe('Carrier guided assistant: workflows by clicks', () => {
     const f = await freshFleet(request);
 
     await openAssistant(page, USERS.carrierTraffic);
-    await menu(page, 'Assign truck and driver');
-    await pickRecord(page, trip.number);
-    await pick(page, 'Assign truck and driver');
+    await choose(page, 'Assign truck and driver');
+    await choose(page, trip.number);
+    await choose(page, 'Assign truck and driver');
     // The load's own truck list (master data): the fresh truck is there and ready.
-    await expect(record(page, f.truck.number)).toContainText('Ready');
+    await expect((await offered(page, new RegExp(f.truck.number))).first()).toContainText('Ready');
     await shot(page, '36-carrier-assign-trucks');
-    await pickRecord(page, f.truck.number);
-    await expect(record(page, f.driver.name)).toContainText('Free');
+    await choose(page, f.truck.number);
+    await expect((await offered(page, new RegExp(f.driver.name))).first()).toContainText('Free');
     // A driver on another shipment is listed but cannot be picked.
     const busy = lastReply(page).getByTestId('assistant-guide-record').filter({ hasText: 'On trip' });
     if (await busy.count()) await expect(busy.first()).toBeDisabled();
     await shot(page, '37-carrier-assign-drivers');
-    await pickRecord(page, f.driver.name);
-    const card = lastReply(page).getByTestId('assistant-action-card');
-    await expect(card).toContainText(f.driver.name);
+    await choose(page, f.driver.name);
+    const confirm = card(page);
+    await expect(card(page)).toContainText(f.driver.name);
     await confirmCard(page);
     expect((await loadOf(request, trip.id)).execution.driverName).toBe(f.driver.name);
   });
@@ -211,32 +170,26 @@ test.describe('Carrier guided assistant: workflows by clicks', () => {
     const trip = await readyTrip(request, anita, await refs(anita));
 
     await openAssistant(page, USERS.carrierTraffic);
-    await menu(page, 'Update shipment status');
-    await pickRecord(page, trip.number);
+    await choose(page, 'Manage trips');
+    await choose(page, trip.number);
     // Ready for pickup: only "Reached pickup"; Loaded, Reached drop and Mark delivered are not offered yet.
-    await expect(option(page, 'Reached pickup')).toHaveCount(1);
-    await expect(option(page, /Loaded|Reached drop|Mark delivered/)).toHaveCount(0);
+    await expect(await offered(page, 'Reached pickup')).toHaveCount(1);
+    await expect(await offered(page, /Loaded|Reached drop|Mark delivered/)).toHaveCount(0);
     await shot(page, '38-carrier-status-options');
-    await pick(page, 'Reached pickup');
+    await choose(page, 'Reached pickup');
     await confirmCard(page);
     expect((await loadOf(request, trip.id)).execution.tracking.reachedPickup).toBe(true);
 
     // Back to the shipment (typing its number works too): now the next step is Loaded, which asks for the ETA.
-    await page.getByTestId('assistant-input').fill(trip.number);
-    await page.getByTestId('assistant-input').press('Enter');
-    await settled(page);
-    await expect(lastReply(page).getByTestId('assistant-guide-detail')).toContainText('Reached pickup');
-    await expect(option(page, 'Reached pickup')).toHaveCount(0);
-    await pick(page, 'Loaded: start trip');
-    const form = lastReply(page).getByTestId('assistant-form');
-    await expect(form).toContainText('Expected arrival at drop');
-    await form.locator('[data-field="eta"]').getByTestId('assistant-form-option').first().click();
+    await say(page, trip.number);
+    await expect(detail(page)).toContainText('Reached pickup');
+    await expect(await offered(page, 'Reached pickup')).toHaveCount(0);
+    await choose(page, 'Loaded: start trip');
+    await expect(lastReply(page)).toContainText(/When do you expect the truck at /);
+    await choose(page, 'Tomorrow');
     await shot(page, '39-carrier-loaded-eta');
-    await form.locator('[data-field="eta"] input[type="time"]').fill('18:00').catch(() => undefined);
-    const next = form.getByTestId('assistant-form-next');
-    if (await next.isVisible()) await next.click();
-    await form.getByTestId('assistant-form-submit').click();
-    await settled(page);
+    await say(page, '6 pm');
+    await expect(card(page)).toBeVisible();
     await confirmCard(page);
     expect((await loadOf(request, trip.id)).panel).toBe('transit');
   });
@@ -246,19 +199,14 @@ test.describe('Carrier guided assistant: workflows by clicks', () => {
     const trip = await loadedTrip(request, anita, await refs(anita));
 
     await openAssistant(page, USERS.carrierTraffic);
-    await menu(page, 'Problems and exceptions');
-    await pick(page, 'Report a new problem');
-    await pickRecord(page, trip.number);
-    await pick(page, 'Report a problem');
-    const form = lastReply(page).getByTestId('assistant-form');
-    await form.locator('[data-field="kind"]').getByTestId('assistant-form-option').filter({ hasText: 'Breakdown' }).click();
-    await form.locator('[data-field="description"] input').fill('Radiator leak near Solapur');
+    await choose(page, 'Problems and exceptions');
+    await choose(page, 'Report a new problem');
+    await choose(page, trip.number);
+    await choose(page, 'Report a problem');
+    await choose(page, /Breakdown/);
+    await say(page, 'Radiator leak near Solapur');
     await shot(page, '40-carrier-problem-form');
-    await form.getByTestId('assistant-form-next').click();
-    await form.getByTestId('assistant-form-submit').click();
-    await settled(page);
-    const card = lastReply(page).getByTestId('assistant-action-card');
-    await expect(card).toContainText('Radiator leak near Solapur');
+    await expect(card(page)).toContainText('Radiator leak near Solapur');
     await confirmCard(page);
     const after = await loadOf(request, trip.id);
     expect(after.panel).toBe('hold');
@@ -266,10 +214,9 @@ test.describe('Carrier guided assistant: workflows by clicks', () => {
     await shot(page, '41-carrier-problem-confirmed');
 
     // The problem is listed under Problems and exceptions.
-    await page.getByTestId('assistant-menu').click();
-    await settled(page);
-    await pick(page, 'Problems and exceptions');
-    await expect(record(page, trip.number)).toContainText('On hold');
+    await mainMenu(page);
+    await choose(page, 'Problems and exceptions');
+    await expect((await offered(page, new RegExp(trip.number))).first()).toContainText('On hold');
   });
 
   test('submit POD: attach the signed copy, enter the LR number, confirm', async ({ page, request }) => {
@@ -277,23 +224,19 @@ test.describe('Carrier guided assistant: workflows by clicks', () => {
     const trip = await deliveredByCarrier(request, anita, await refs(anita));
 
     await openAssistant(page, USERS.carrierTraffic);
-    await menu(page, 'Submit POD');
-    await pickRecord(page, trip.number);
-    await pick(page, 'Submit POD');
-    const form = lastReply(page).getByTestId('assistant-form');
+    await choose(page, 'Submit POD');
+    await choose(page, trip.number);
+    await choose(page, 'Submit POD');
     await page.getByTestId('assistant-file-input').setInputFiles({
       name: 'signed-pod.png',
       mimeType: 'image/png',
       buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'),
     });
     await expect(page.getByTestId('assistant-attachment-chip').filter({ hasText: 'signed-pod.png' })).toBeVisible();
-    await form.locator('[data-field="lrNumber"] input').fill(trip.lrNumber);
-    await form.getByTestId('assistant-form-next').click();
+    await say(page, trip.lrNumber);
+    await choose(page, 'Skip for now'); // remarks are optional
     await shot(page, '42-carrier-pod-form');
-    await form.getByTestId('assistant-form-submit').click();
-    await settled(page);
-    const card = lastReply(page).getByTestId('assistant-action-card');
-    await expect(card).toContainText('signed-pod.png');
+    await expect(card(page)).toContainText('signed-pod.png');
     await confirmCard(page);
     expect((await loadOf(request, trip.id)).execution.pod.uploaded).toBe(true);
   });
@@ -304,32 +247,30 @@ test.describe('Carrier guided assistant: workflows by clicks', () => {
     const avail = (await (await vijay.get('/carrier/fleet/availability?days=1')).json()).counts;
 
     await openAssistant(page, USERS.carrier);
-    await menu(page, 'View shipments');
-    await expect(option(page, 'All')).toContainText(String(res.counts.all));
-    await pick(page, 'In transit');
-    await page.getByTestId('assistant-menu').click();
-    await settled(page);
-    await pick(page, 'Fleet availability');
+    await choose(page, 'View shipments');
+    await expect((await offered(page, 'All')).first()).toContainText(String(res.counts.all));
+    await choose(page, 'In transit');
+    await mainMenu(page);
+    await choose(page, 'Fleet availability');
     await expect(lastReply(page)).toContainText(`${avail.trucksFree} of your ${avail.trucks} trucks are free now`);
-    await pick(page, 'Drivers');
-    await expect(lastReply(page).getByTestId('assistant-guide-record').first()).toBeVisible();
+    await choose(page, 'Drivers');
+    await expect((await offered(page, /Free|On trip|Off duty|Ready/)).first()).toBeVisible();
     await shot(page, '43-carrier-fleet-drivers');
 
-    await page.getByTestId('assistant-menu').click();
-    await settled(page);
-    await pick(page, 'Performance');
-    await expect(lastReply(page).getByTestId('assistant-guide-detail')).toContainText('On track');
-    await expect(lastReply(page).getByTestId('assistant-guide-detail')).toContainText('Unpaid invoices');
+    await mainMenu(page);
+    await choose(page, 'Performance');
+    await expect(detail(page)).toContainText('On track');
+    await expect(detail(page)).toContainText('Unpaid invoices');
     await shot(page, '44-carrier-performance');
-    await lastReply(page).getByTestId('assistant-guide-link').filter({ hasText: 'Open Home' }).click();
+    await choose(page, 'Open Home');
     await expect(page).toHaveURL(/\/carrier$/);
-    await expect(panel(page)).toBeHidden();
+    await expect(panel(page)).toBeVisible(); // on a desktop the chat floats and stays while the page changes
   });
 
   test('billing (owner): groups with counts, a delivered shipment shows its invoice details', async ({ page }) => {
     await openAssistant(page, USERS.carrier);
-    await menu(page, 'Billing and payments');
-    for (const g of ['To invoice', 'Invoiced, awaiting payment', 'Paid and closed', 'Approvals']) await expect(option(page, g)).toHaveCount(1);
+    await choose(page, 'Billing and payments');
+    for (const g of ['To invoice', 'Invoiced, awaiting payment', 'Paid and closed', 'Approvals']) await expect(await offered(page, g)).toHaveCount(1);
     await shot(page, '45-carrier-billing');
   });
 });
@@ -337,14 +278,6 @@ test.describe('Carrier guided assistant: workflows by clicks', () => {
 test.describe('Shipper assistant is unchanged', () => {
   test('the shipper still gets the shipper menu and no carrier options', async ({ page }) => {
     await openAssistant(page, USERS.demoHead);
-    await expect(page.getByTestId('assistant-chip')).toHaveText([
-      'Book a shipment',
-      'Track a shipment',
-      'View shipments',
-      'Find a carrier',
-      'Manage bookings',
-      'View exceptions',
-      'Other',
-    ]);
+    expect(await offeredLabels(page)).toEqual(SHIPPER_MENU);
   });
 });

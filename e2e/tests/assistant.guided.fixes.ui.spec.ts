@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
 import { book, bookPune, refs, tomorrow } from './trips.helpers';
+import { choose, offered, openAssistant as openChat, say } from './chat.helpers';
 import { LANE_A, chooseMethod, chooseTruck, fillDetails, fillRoute } from './assistant.booking-steps.helpers';
 
 /**
@@ -248,7 +249,7 @@ test.describe('F5 and F8: the card, what comes next, and reopened chats', () => 
 
 test.describe('F6: races', () => {
   test('New chat while a step loads: the old reply never lands in the new chat and nothing stays busy', async ({ page }) => {
-    await openAssistant(page, USERS.demoHead);
+    await openChat(page, USERS.demoHead);
     let release: () => void = () => {};
     const held = new Promise<void>((r) => (release = r));
     await page.route('**/api/trips?*tab=transit*', async (route) => {
@@ -256,15 +257,16 @@ test.describe('F6: races', () => {
       await route.continue();
     });
     await page.getByTestId('assistant-chip').filter({ hasText: 'Track a shipment' }).click();
-    await expect(lastReply(page).getByTestId('assistant-status')).toBeVisible();
+    await expect(lastReply(page).getByTestId('assistant-typing')).toContainText('Looking up your shipments');
     await page.getByTestId('assistant-new-chat').click();
     await expect(page.getByTestId('assistant-empty')).toBeVisible();
     // Not busy: the menu works at once, while the old request is still pending.
     await expect(page.getByTestId('assistant-chip').first()).toBeEnabled();
     release();
-    await page.getByTestId('assistant-chip').filter({ hasText: 'View shipments' }).click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
-    await expect(page.getByTestId('assistant-message')).toHaveCount(2);
+    await choose(page, 'View shipments');
+    // The new chat holds its greeting, the More options list, the choice and its answer: nothing from the old request.
+    await expect(page.getByTestId('assistant-message')).toHaveCount(4);
+    await expect(page.getByTestId('assistant-panel')).not.toContainText('on the road');
     await expect(lastReply(page)).toContainText('Which shipments would you like to see?');
   });
 
@@ -277,14 +279,14 @@ test.describe('F6: races', () => {
       const res = await anita.post('/assistant/guide/booking', {
         values: {
           pickup: o('pickup').find((x) => x.includes('Ambattur DC'))!, drop: o('drop').find((x) => x.includes('Hosur Plant'))!, pickupDate: tomorrow(),
-          reportingAt: `${tomorrow()}T09:00`, truckType: '32ft MXL', material: o('material')[0], packageQty: '10', packageUnit: o('packageUnit')[0],
+          reportingAt: `${tomorrow()}T09:00`, truckType: '32ft MXL', material: 'Wheat atta', packageQty: '10', packageUnit: 'Cartons',
           weight, weightUnit: 'tonnes', sourcingMode: 'Broadcast',
         },
       });
       expect(res.status(), await res.text()).toBe(200);
       ids.push(((await res.json()) as { conversationId: string }).conversationId);
     }
-    await openAssistant(page);
+    await openChat(page, USERS.shipperHead);
     // A step is loading, then a past chat is opened.
     let release: () => void = () => {};
     const held = new Promise<void>((r) => (release = r));
@@ -320,54 +322,51 @@ test.describe('F6: races', () => {
     await expect(page.getByTestId('assistant-action-card').last()).toBeVisible();
     releaseSlow();
     await page.waitForTimeout(500);
-    await expect(page.getByTestId('assistant-message').first()).toContainText('13 tonnes');
-    await expect(page.getByTestId('assistant-message').first()).not.toContainText('11 tonnes');
+    await expect(page.getByTestId('assistant-message').first()).toContainText('Weight: 13');
+    await expect(page.getByTestId('assistant-message').first()).not.toContainText('Weight: 11');
   });
 
   test('a double click on an option runs it once', async ({ page }) => {
-    await openAssistant(page, USERS.demoHead);
-    await page.getByTestId('assistant-chip').filter({ hasText: 'View shipments' }).dblclick();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+    await openChat(page, USERS.demoHead);
+    await page.getByTestId('assistant-chip').filter({ hasText: 'Track a shipment' }).dblclick();
+    await expect(lastReply(page)).toContainText(/on the road/);
     await expect(page.locator('[data-testid="assistant-message"][data-role="user"]')).toHaveCount(1);
-    await expect(replies(page)).toHaveCount(1);
+    await expect(replies(page)).toHaveCount(2); // the greeting and one answer
   });
 });
 
 test.describe('Carrier desk keeps the same chat rules', () => {
   test('a reopened carrier chat offers the carrier menu', async ({ page }) => {
-    await loginUi(page, USERS.carrier);
-    await page.getByTestId('assistant-open').click();
-    await page.getByTestId('assistant-input').fill('What shipments are waiting for me?');
-    await page.getByTestId('assistant-send').click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
+    await openChat(page, USERS.carrier);
+    await say(page, 'What shipments are waiting for me?');
     await page.getByTestId('assistant-new-chat').click();
     await page.getByTestId('assistant-history-toggle').click();
     await page.getByTestId('assistant-conversation').first().click();
-    await lastReply(page).getByTestId('assistant-guide-nav').filter({ hasText: 'Main menu' }).click();
-    await expect(lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: 'Quote requests' })).toBeVisible();
+    await expect(page.getByTestId('assistant-panel')).toContainText('What shipments are waiting for me?');
+    await choose(page, 'Main menu');
+    await expect((await offered(page, 'Available shipments')).first()).toBeVisible();
   });
 
-  test('New chat while a carrier action is being prepared: its card never lands in the new chat', async ({ page, request }) => {
+  test('New chat while a carrier action is under way: its answer never lands in the new chat', async ({ page, request }) => {
     const anita = await asUser(request, USERS.shipperHead);
     const trip = await bookPune(anita, await refs(anita));
     let release = () => {};
     const held = new Promise<void>((r) => (release = r));
-    await page.route('**/api/assistant/guide/action', async (route) => {
+    // Accept is one tap (d5e1fea): hold the request itself.
+    await page.route('**/carrier/loads/*/accept', async (route) => {
       await held;
       await route.continue();
     });
-    await loginUi(page, USERS.carrier);
-    await page.getByTestId('assistant-open').click();
-    await page.getByTestId('assistant-input').fill(trip.number);
-    await page.getByTestId('assistant-send').click();
-    await expect(lastReply(page)).toHaveAttribute('data-status', 'done');
-    await lastReply(page).getByTestId('assistant-guide-option').filter({ hasText: /^Accept/ }).click();
+    await openChat(page, USERS.carrier);
+    await say(page, trip.number);
+    await lastReply(page).getByTestId('assistant-chip').filter({ hasText: /^Accept/ }).click();
     await page.getByTestId('assistant-new-chat').click();
-    const answered = page.waitForResponse('**/api/assistant/guide/action');
+    const answered = page.waitForResponse('**/carrier/loads/*/accept');
     release();
     await answered;
     await expect(page.getByTestId('assistant-chip').first()).toBeEnabled();
-    await expect(page.getByTestId('assistant-message')).toHaveCount(0);
+    await expect(page.getByTestId('assistant-message')).toHaveCount(1); // the new chat's greeting only
+    await expect(page.getByTestId('assistant-panel')).not.toContainText(trip.number);
     await expect(page.getByTestId('assistant-action-card')).toHaveCount(0);
   });
 });

@@ -15,6 +15,9 @@ test.describe('Book a shipment', () => {
     await chooseMethod(page, 'Broadcast');
     await chooseRoute(page, 'Ambattur DC, Chennai', 'Hosur Plant, Bengaluru');
     await pickTruck(page, '32ft MXL');
+    // With history on the route the time and unit are filled in; emptied, they are still required.
+    await field(page, 'Reporting time').fill('');
+    await page.getByLabel(/^Unit/).first().selectOption('');
     await page.getByRole('button', { name: 'Review and confirm' }).click();
     for (const msg of ['Enter the reporting time.', 'Enter the material name.', 'Enter how many packages.', 'Choose the package unit.', 'Enter the weight in tonnes, e.g. 14.']) {
       await expect(page.getByText(msg).first()).toBeVisible();

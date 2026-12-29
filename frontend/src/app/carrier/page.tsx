@@ -10,6 +10,8 @@ import { Card, EmptyState, Skeleton } from '@/components/ui/Card';
 import { AiInsightsRail } from '@/components/dashboard/AiInsightsRail';
 import { KpiGrid, KpiTile } from '@/components/dashboard/HomeKpis';
 import { Glyph } from '@/components/dashboard/Glyph';
+import { TripsToUpdate } from '@/components/carrier/TripsToUpdate';
+import { useCanRun } from '@/hooks/useCanRun';
 import { CarrierDecisions, CarrierExceptions, PaymentsToCollect } from '@/components/carrier/CarrierHomeCards';
 
 /** Today as "Tue, 8 Dec" in India time. */
@@ -22,6 +24,7 @@ const todayLabel = () =>
  */
 export default function CarrierHomePage() {
   const { user } = useAuth();
+  const canRun = useCanRun();
   const res = useApi<CarrierHomeRes>('/carrier/home');
   const first = user?.name.split(/\s+/)[0] ?? '';
   const d = res.data;
@@ -116,6 +119,8 @@ export default function CarrierHomePage() {
             </KpiGrid>
 
             <CarrierDecisions items={d.actions} count={d.actionsCount} onDecided={decided} />
+
+            {canRun && <TripsToUpdate onChanged={res.reload} />}
 
             <CarrierExceptions trips={d.activeTrips} total={late + d.activeStats.pickupMissed} />
 

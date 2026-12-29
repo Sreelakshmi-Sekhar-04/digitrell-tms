@@ -11,6 +11,7 @@ import { Chip } from '@/components/ui/Chip';
 import { EmptyState, Skeleton } from '@/components/ui/Card';
 import { DataTable, nowrap, num, td, useTableView } from '@/components/masters/Table';
 import { ListTools, NoMatch } from '@/components/carrier/ListTools';
+import { useOpenFromLink } from '@/hooks/useOpenFromLink';
 import { TruckDrawer } from '@/components/carrier/TruckDrawer';
 
 export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSignal: number }) {
@@ -36,6 +37,9 @@ export function TrucksTab({ canManage, addSignal }: { canManage: boolean; addSig
     },
   });
 
+
+  // Opened from the header search: the edit drawer, or for a role that cannot edit, the list narrowed to it.
+  useOpenFromLink(list.data?.trucks, (t) => (canManage ? setTarget(t) : table.setQ(t.number)));
 
   if (list.loading && !list.data)
     return (

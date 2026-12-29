@@ -32,7 +32,7 @@ const INTRO: Record<ModeKey, string> = {
 };
 
 /** The "who" rows of the review step, per mode. */
-function WhoItGoesTo({ preview }: { preview: BookingPreview }) {
+function WhoItGoesTo({ preview, ticked }: { preview: BookingPreview; ticked: boolean }) {
   if (preview.mode === 'CONTRACT')
     return (
       <>
@@ -49,6 +49,7 @@ function WhoItGoesTo({ preview }: { preview: BookingPreview }) {
               </li>
             ))}
           </ul>
+          {ticked && <span className="block text-sm text-ink-muted">Ticked for you: the only carrier on contract that can take this load.</span>}
         </dd>
       </>
     );
@@ -137,6 +138,7 @@ export function BookingConfirmCard({ form, preview, pickup, drop, busy, onConfir
           </ul>
           <span className="block">
             {weightLabel(form)} · {truckLabel(form.truckType)}
+            {form.bodyType ? ` · ${form.bodyType} body` : ''}
             {form.oversized ? ' · Oversized' : ''}
           </span>
         </dd>
@@ -144,7 +146,7 @@ export function BookingConfirmCard({ form, preview, pickup, drop, busy, onConfir
         <dd className="font-semibold" data-testid="preview-method">
           {MODE_LABEL[key]}
         </dd>
-        <WhoItGoesTo preview={preview} />
+        <WhoItGoesTo preview={preview} ticked={form.carrierIds.length === 1 && form.carrierIds[0] === form.autoCarrierId} />
         {preview.availability && (
           <>
             <dt className="text-ink-muted">Free trucks</dt>

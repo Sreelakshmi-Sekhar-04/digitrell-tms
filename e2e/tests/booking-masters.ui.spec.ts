@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { USERS, asUser, expect, loginUi, test } from './helpers';
+import { ownShipper } from './own-company.helpers';
 import { chooseMethod, chooseRoute, fillDetails, openBooking, pickTruck, suggestedTrucks, tickContract, truckSuggestion } from './booking.form.helpers';
 import { ownRoute } from './assistant.booking-steps.helpers';
 
@@ -30,8 +31,9 @@ test.describe('Booking buttons', () => {
     await expect(page.getByText(/book your first truck|book now/i)).toHaveCount(0);
   });
 
-  test('a shipper with no shipments: the setup step and the empty list use the same words', async ({ page }) => {
-    await loginUi(page, USERS.otherShipper);
+  test('a shipper with no shipments: the setup step and the empty list use the same words', async ({ page, request }) => {
+    const own = await ownShipper(request);
+    await loginUi(page, own.signIn);
     await expect(page.getByText(/^Welcome, .+\. Finish setup, then book a shipment\.$/)).toBeVisible();
     const setup = page.getByRole('heading', { name: 'Set up in five steps' }).locator('..');
     await expect(setup.getByRole('link', { name: 'Book a shipment' })).toBeVisible();

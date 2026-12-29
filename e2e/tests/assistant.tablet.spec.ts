@@ -9,7 +9,7 @@ test.describe('Chat assistant on a tablet (768 × 1024)', () => {
     const box = (await panel.boundingBox())!;
     expect(box.width).toBeLessThanOrEqual(480);
     expect(Math.round(box.x + box.width)).toBe(768 - 16); // right side, with a small gap
-    expect(box.height).toBeLessThanOrEqual(680);
+    expect(box.height).toBeLessThanOrEqual(720); // min(720px, screen - 2rem) since d5e1fea
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
     await page.getByTestId('assistant-input').fill('Any approvals waiting for me?');
