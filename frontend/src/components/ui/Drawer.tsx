@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { Button } from './Button';
+import { Icon } from './Icon';
+import { useModal } from './useModal';
 
 interface DrawerProps {
   open: boolean;
@@ -43,58 +45,43 @@ export function Drawer({ open, title, subtitle, dirty, onClose, onSubmit, footer
     return () => window.clearTimeout(t);
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') requestClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  });
+  useModal(open, panelRef, requestClose);
+  const titleId = useId();
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="absolute inset-0 bg-[rgba(23,33,43,.35)]" onClick={requestClose} aria-hidden="true" />
+    <div className="fixed inset-0 z-50 flex items-end justify-end sm:items-stretch">
+      <div className="absolute inset-0 bg-ink/35" onClick={requestClose} aria-hidden="true" />
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="drawer-title"
-        className={`relative flex h-full w-full ${wide ? 'max-w-[960px]' : 'max-w-[520px]'} flex-col bg-white shadow-float sm:rounded-l-2xl`}
+        aria-labelledby={titleId}
+        style={{ '--sticky-top': '0px' } as CSSProperties}
+        className={`relative flex h-[94dvh] w-full ${wide ? 'sm:max-w-[960px]' : 'sm:max-w-[520px]'} flex-col rounded-t-dialog bg-surface shadow-float sm:h-full sm:rounded-none sm:rounded-l-dialog`}
       >
-        <form onSubmit={onSubmit} noValidate className="flex h-full flex-col">
-          <div className="flex items-start justify-between gap-3 border-b border-line px-6 py-5">
-            <div>
-              <h2 id="drawer-title" className="text-xl font-bold">
+        <form onSubmit={onSubmit} noValidate className="flex h-full min-h-0 flex-col">
+          <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+            <div className="min-w-0">
+              <h2 id={titleId} className="text-lg font-semibold">
                 {title}
               </h2>
-              {subtitle && <p className="mt-1 text-[13px] text-ink-muted">{subtitle}</p>}
+              {subtitle && <p className="mt-0.5 text-sm text-ink-muted">{subtitle}</p>}
             </div>
             <button
               type="button"
               onClick={requestClose}
               aria-label="Close"
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-brand-tint"
+              className="-mr-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-btn text-ink-muted hover:bg-hover hover:text-ink touch:h-11 touch:w-11"
             >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                aria-hidden="true"
-              >
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
+              <Icon name="x" size={18} />
             </button>
           </div>
-          <div className="flex flex-1 flex-col gap-[18px] overflow-y-auto px-6 py-5">{children}</div>
+          <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 [&>*]:shrink-0">{children}</div>
           {confirming ? (
             <div
               role="alert"
-              className="flex flex-wrap items-center gap-2.5 border-t border-line bg-tone-action-bg px-6 py-4 text-sm text-[#6B2E08]"
+              className="flex flex-wrap items-center gap-2 border-t border-tone-action-line bg-tone-action-bg px-5 py-3 text-sm text-tone-action-ink"
             >
               <span className="mr-auto font-semibold">Discard your changes?</span>
               <Button size="sm" variant="secondary" onClick={() => setConfirming(false)}>
@@ -105,7 +92,7 @@ export function Drawer({ open, title, subtitle, dirty, onClose, onSubmit, footer
               </Button>
             </div>
           ) : (
-            <div className="flex flex-wrap gap-2.5 border-t border-line bg-[#FAFBFB] px-6 py-4">
+            <div className="flex flex-wrap gap-2 border-t border-line bg-subtle px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
               {footer}
               <Button variant="ghost" onClick={requestClose}>
                 Cancel

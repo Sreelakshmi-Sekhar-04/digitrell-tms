@@ -45,13 +45,13 @@ export function DriverShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-canvas lg:flex">
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-line bg-white lg:flex">
-        <div className="flex items-center gap-3 border-b border-line px-4 py-4">
-          <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand font-display text-base font-bold text-white">
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-line bg-surface lg:flex">
+        <div className="flex h-14 items-center gap-2.5 border-b border-line px-4">
+          <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-tint text-xs font-bold text-brand-dark">
             {initial}
           </span>
           <div className="min-w-0 flex-1">
-            <div data-testid="driver-name" className="truncate text-sm font-bold leading-tight">{user.name}</div>
+            <div data-testid="driver-name" className="truncate text-sm font-semibold leading-4">{user.name}</div>
             <div className="truncate text-xs leading-tight text-ink-muted">Driver · {user.companyName}</div>
           </div>
         </div>
@@ -63,14 +63,14 @@ export function DriverShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-line bg-white lg:hidden">
-          <div className="mx-auto flex max-w-3xl items-center gap-2 px-3 py-2">
-            <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand font-display text-sm font-bold text-white">
+        <header className="sticky top-0 z-30 border-b border-line bg-surface lg:hidden">
+          <div className="mx-auto flex h-[52px] max-w-3xl items-center gap-2 px-3">
+            <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-tint text-xs font-bold text-brand-dark">
               {initial}
             </span>
             <div className="min-w-0 flex-1">
-              <div className="truncate font-display text-[17px] font-bold leading-tight">{driverTitle(pathname)}</div>
-              <div className="truncate text-xs leading-tight text-ink-muted">{user.name} · {user.companyName}</div>
+              <div className="truncate text-sm font-semibold leading-4">{driverTitle(pathname)}</div>
+              <div className="truncate text-xs text-ink-muted">{user.name} · {user.companyName}</div>
             </div>
             {!lg && <NotificationBell driver />}
             <Button variant="secondary" size="sm" onClick={signOut}>
@@ -79,11 +79,11 @@ export function DriverShell({ children }: { children: ReactNode }) {
           </div>
         </header>
         {lg && (
-          <div className="flex justify-end px-8 pt-3">
+          <div className="flex h-14 items-center justify-end border-b border-line bg-surface px-8">
             <NotificationBell driver />
           </div>
         )}
-        <main className="mx-auto w-full min-w-0 max-w-3xl flex-1 px-3 py-4 pb-28 md:px-6 md:py-6 lg:max-w-6xl lg:px-8 lg:pb-10 lg:pt-2">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-3xl flex-1 px-3 py-4 pb-28 md:px-6 md:py-6 lg:max-w-6xl lg:px-8 lg:pb-10 lg:pt-5">{children}</main>
       </div>
       <DriverBottomNav />
       <DriverPopup />

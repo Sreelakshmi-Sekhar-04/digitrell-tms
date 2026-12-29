@@ -552,9 +552,9 @@ export function AssistantPopup({ carrier = false }: { carrier?: boolean }) {
         aria-controls="assistant-popup"
         aria-label={unread ? `Open AI assistant, ${unread} unread ${unread === 1 ? 'message' : 'messages'}` : 'Open AI assistant'}
         data-testid="assistant-open"
-        className={`fixed bottom-[76px] right-4 z-40 h-14 w-14 items-center justify-center rounded-full bg-brand text-white shadow-[0_10px_30px_-4px_rgba(15,118,110,0.65),0_4px_10px_rgba(0,0,0,0.18)] transition hover:scale-105 hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand md:bottom-6 md:right-6 ${open ? 'hidden' : 'flex'}`}
+        className={`fixed bottom-[calc(70px+env(safe-area-inset-bottom))] right-3 z-40 h-11 w-11 items-center justify-center rounded-full bg-brand text-white shadow-float transition-colors hover:bg-brand-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand md:bottom-4 md:right-4 ${open ? 'hidden' : 'flex'}`}
       >
-        <Sparkle size={24} className="text-white" />
+        <Sparkle size={20} className="text-white" />
         {unread > 0 && (
           <>
             <span aria-hidden="true" className="absolute inset-0 -z-10 rounded-full bg-brand/40 motion-safe:animate-ping" />

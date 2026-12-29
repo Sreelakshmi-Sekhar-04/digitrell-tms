@@ -31,7 +31,7 @@ export function ChoiceChips({
   const name = useId();
   return (
     <fieldset>
-      <legend className="mb-1.5 text-[13px] font-semibold text-ink-soft">
+      <legend className="mb-1 text-sm font-medium text-ink-soft">
         {label}
         {required && (
           <span aria-hidden="true" className="text-attention">
@@ -47,7 +47,7 @@ export function ChoiceChips({
             <label
               key={o.value}
               title={o.title}
-              className={`relative flex min-h-[44px] cursor-pointer items-center rounded-btn px-4 text-sm font-semibold ${on ? 'border-2 border-brand bg-brand-tint text-brand' : 'border border-line-strong bg-white text-ink-soft'} ${o.disabled ? 'cursor-not-allowed opacity-50' : ''}`}
+              className={`relative flex min-h-[36px] items-center rounded-btn border px-3 text-sm font-medium focus-within:outline focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-brand touch:min-h-[44px] ${on ? 'border-brand bg-brand-tint text-brand-dark shadow-[inset_0_0_0_1px_#0E6B7A]' : 'border-line-strong bg-surface text-ink-soft hover:bg-hover'} ${o.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
             >
               <input
                 type="radio"
@@ -70,7 +70,7 @@ export function ChoiceChips({
         })}
       </div>
       {error && (
-        <p role="alert" className="mt-1.5 text-xs font-semibold text-tone-danger">
+        <p role="alert" className="mt-1 text-xs font-medium text-tone-danger">
           {error}
         </p>
       )}
@@ -86,6 +86,7 @@ export function RadioCards({
   onChange,
   required,
   error,
+  columns = 1,
 }: {
   label: string;
   options: Option[];
@@ -93,11 +94,13 @@ export function RadioCards({
   onChange: (v: string) => void;
   required?: boolean;
   error?: string;
+  /** 2 puts the cards side by side from tablet width. */
+  columns?: 1 | 2;
 }) {
   const name = useId();
   return (
     <fieldset>
-      <legend className="mb-1.5 text-[13px] font-semibold text-ink-soft">
+      <legend className="mb-1 text-sm font-medium text-ink-soft">
         {label}
         {required && (
           <span aria-hidden="true" className="text-attention">
@@ -106,13 +109,13 @@ export function RadioCards({
           </span>
         )}
       </legend>
-      <div className="flex flex-col gap-2">
+      <div className={`grid gap-2 ${columns === 2 ? 'sm:grid-cols-2' : ''}`}>
         {options.map((o) => {
           const on = o.value === value;
           return (
             <label
               key={o.value}
-              className={`flex cursor-pointer items-start gap-3 rounded-xl px-3.5 py-3 text-sm ${on ? 'border-2 border-brand bg-[#F3F8F8]' : 'border border-line-strong'} ${o.disabled ? 'cursor-not-allowed opacity-50' : ''}`}
+              className={`flex items-start gap-2.5 rounded-btn border px-3 py-2.5 text-sm ${on ? 'border-brand bg-brand-soft shadow-[inset_0_0_0_1px_#0E6B7A]' : 'border-line-strong bg-surface hover:bg-subtle'} ${o.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
             >
               <input
                 type="radio"
@@ -121,18 +124,18 @@ export function RadioCards({
                 checked={on}
                 disabled={o.disabled}
                 onChange={() => onChange(o.value)}
-                className="mt-0.5 h-[18px] w-[18px] accent-brand"
+                className="mt-0.5 h-4 w-4 accent-brand"
               />
               <span>
-                <strong>{o.label}</strong>
-                {o.help && <span className="block text-[13px] text-ink-muted">{o.help}</span>}
+                <strong className="font-semibold">{o.label}</strong>
+                {o.help && <span className="block text-xs text-ink-muted">{o.help}</span>}
               </span>
             </label>
           );
         })}
       </div>
       {error && (
-        <p role="alert" className="mt-1.5 text-xs font-semibold text-tone-danger">
+        <p role="alert" className="mt-1 text-xs font-medium text-tone-danger">
           {error}
         </p>
       )}

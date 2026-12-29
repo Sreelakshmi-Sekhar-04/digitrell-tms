@@ -127,13 +127,13 @@ test.describe('App shell and navigation', () => {
     }
   });
 
-  test('design tokens: primary teal, Inter body, Space Grotesk headings, canvas background', async ({ page }) => {
+  test('design tokens: primary teal, Inter body and headings, canvas background', async ({ page }) => {
     const active = page.getByRole('navigation', { name: 'Main', exact: true }).locator('[aria-current="page"]');
     await expect(active).toHaveCSS('color', 'rgb(14, 107, 122)');
     await expect(active).toHaveCSS('background-color', 'rgb(230, 242, 243)');
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(245, 247, 246)');
     expect(await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Inter');
-    expect(await page.getByRole('heading', { level: 1 }).evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Space Grotesk');
+    expect(await page.getByRole('heading', { level: 1 }).evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Inter');
   });
 
   test('menu items meet the 44px touch target', async ({ page }) => {

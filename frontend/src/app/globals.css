@@ -5,23 +5,32 @@
 
 @layer base {
   html { -webkit-text-size-adjust: 100%; }
-  body { @apply bg-canvas text-ink font-sans antialiased; }
-  h1, h2, h3 { @apply font-display tracking-tight; }
+  body { @apply bg-canvas text-base text-ink font-sans antialiased; }
+  h1, h2, h3 { @apply font-display; letter-spacing: -0.01em; font-weight: 600; }
   :focus-visible { outline: 2px solid #0E6B7A; outline-offset: 2px; }
-  .tabular { font-variant-numeric: tabular-nums; }
+  .tabular, table { font-variant-numeric: tabular-nums; }
+  /* iOS zooms into inputs under 16px. */
+  @media (max-width: 767px) { input:not([type='checkbox'], [type='radio']):not(.assistant-font *), select:not(.assistant-font *), textarea:not(.assistant-font *) { font-size: 16px; } }
+}
+
+@layer components {
+  /* DataTable with `cards`: under 768px every row is a stacked card, each cell labelled by its data-label. */
+  @media (max-width: 767px) {
+    .dt-cards, .dt-cards tbody { display: block; width: 100%; }
+    .dt-cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .dt-cards tbody tr { display: block; padding: 10px 16px; border-bottom: 1px solid #E1E7E5; }
+    .dt-cards tbody tr:last-child { border-bottom: 0; }
+    .dt-cards tbody :is(td, th) { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 12px; width: 100%; border: 0; padding: 3px 0; text-align: right; white-space: normal; }
+    .dt-cards tbody :is(td, th):empty { display: none; }
+    .dt-cards tbody :is(td, th)[data-label]::before { content: attr(data-label); content: attr(data-label) / ""; margin-right: auto; text-align: left; font-size: 12px; font-weight: 500; color: #52606D; }
+    .dt-cards tbody :is(td, th):not([data-label]) { justify-content: flex-start; text-align: left; }
+    .dt-cards tbody td:last-child:not([data-label]) { justify-content: flex-end; }
+  }
 }
 
 /* Decorative emoji on chat buttons: drawn by CSS so the button's text is only its label. */
 .deco::before {
   content: attr(data-icon);
-}
-
-/* Chat assistant: Manrope for all its text. Both font tokens point to it, so headings and font-sans follow. */
-.assistant-font {
-  --font-inter: var(--font-manrope);
-  --font-grotesk: var(--font-manrope);
-  font-family: var(--font-manrope), Inter, system-ui, sans-serif;
-  font-weight: 500; /* Manrope is thin at chat sizes */
 }
 
 /*

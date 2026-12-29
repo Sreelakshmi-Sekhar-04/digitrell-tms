@@ -1,9 +1,20 @@
-import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import {
+  forwardRef,
+  useId,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from 'react';
+import { Icon } from './Icon';
 
-const inputBase =
-  'w-full min-h-[44px] rounded-btn border bg-white px-3 text-sm text-ink placeholder:text-[#7B8794] focus:border-brand focus:outline focus:outline-2 focus:outline-offset-1 focus:outline-brand disabled:bg-[#F1F4F3] disabled:text-ink-muted';
+/** The look shared by inputs, selects and textareas. Add a height class where it is used. */
+export const inputClass = (error?: string) =>
+  `w-full rounded-btn border bg-surface px-2.5 text-base text-ink placeholder:text-ink-muted/70 focus:border-brand focus:outline focus:outline-2 focus:outline-offset-0 focus:outline-brand disabled:bg-hover disabled:text-ink-muted touch:text-[16px] ${error ? 'border-tone-danger bg-tone-danger-bg/20' : 'border-line-strong'}`;
+export const CONTROL_HEIGHT = 'min-h-[36px] touch:min-h-[44px]';
+const heightFor = (className: string) => (/(^|\s)min-h-/.test(className) ? '' : CONTROL_HEIGHT);
 
-interface FieldShellProps {
+export interface FieldShellProps {
   label: string;
   required?: boolean;
   optional?: boolean;
@@ -13,10 +24,11 @@ interface FieldShellProps {
   children: ReactNode;
 }
 
-function FieldShell({ label, required, optional, help, error, id, children }: FieldShellProps) {
+/** Label above, control, then error or help. Ids: `${id}-label`, `${id}-err`, `${id}-help`. */
+export function FieldShell({ label, required, optional, help, error, id, children }: FieldShellProps) {
   return (
-    <div>
-      <label htmlFor={id} className="mb-1.5 block text-[13px] font-semibold text-ink-soft">
+    <div className="min-w-0">
+      <label id={`${id}-label`} htmlFor={id} className="mb-1 block text-sm font-medium text-ink-soft">
         {label}
         {/* Required is announced by the input's `required`; the asterisk is visual only. */}
         {required && (
@@ -29,17 +41,19 @@ function FieldShell({ label, required, optional, help, error, id, children }: Fi
       </label>
       {children}
       {error ? (
-        <p id={`${id}-err`} role="alert" className="mt-1.5 text-xs font-semibold text-tone-danger">
+        <p id={`${id}-err`} role="alert" className="mt-1 text-xs font-medium text-tone-danger">
           {error}
         </p>
       ) : help ? (
-        <p id={`${id}-help`} className="mt-1.5 text-xs text-ink-muted">
+        <p id={`${id}-help`} className="mt-1 text-xs text-ink-muted">
           {help}
         </p>
       ) : null}
     </div>
   );
 }
+
+const describedBy = (id: string, error?: string, help?: ReactNode) => (error ? `${id}-err` : help ? `${id}-help` : undefined);
 
 export interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
@@ -62,9 +76,10 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         <input
           ref={ref}
           id={fid}
+          aria-required={required || undefined}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${fid}-err` : help ? `${fid}-help` : undefined}
-          className={`${inputBase} ${error ? 'border-[#B91C1C] bg-[#FFFBFB]' : 'border-line-strong'} ${trailing ? 'pr-20' : ''} ${className}`}
+          aria-describedby={describedBy(fid, error, help)}
+          className={`${inputClass(error)} ${heightFor(className)} ${trailing ? 'pr-20' : ''} ${className}`}
           {...rest}
         />
         {trailing && <div className="absolute inset-y-0 right-1 flex items-center">{trailing}</div>}
@@ -88,15 +103,49 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(funct
   const fid = id ?? autoId;
   return (
     <FieldShell label={label} required={required} optional={optional} help={help} error={error} id={fid}>
-      <select
+      <div className="relative">
+        <select
+          ref={ref}
+          id={fid}
+          aria-required={required || undefined}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(fid, error, help)}
+          className={`${inputClass(error)} ${heightFor(className)} appearance-none truncate pr-8 ${className}`}
+          {...rest}
+        >
+          {children}
+        </select>
+        <Icon name="chevron" size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-muted" />
+      </div>
+    </FieldShell>
+  );
+});
+
+export interface TextAreaFieldProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  label: string;
+  help?: ReactNode;
+  error?: string;
+  optional?: boolean;
+}
+
+export const TextAreaField = forwardRef<HTMLTextAreaElement, TextAreaFieldProps>(function TextAreaField(
+  { label, help, error, optional, required, id, className = '', rows = 3, ...rest },
+  ref,
+) {
+  const autoId = useId();
+  const fid = id ?? autoId;
+  return (
+    <FieldShell label={label} required={required} optional={optional} help={help} error={error} id={fid}>
+      <textarea
         ref={ref}
         id={fid}
+        rows={rows}
+        aria-required={required || undefined}
         aria-invalid={error ? true : undefined}
-        className={`${inputBase} ${error ? 'border-[#B91C1C]' : 'border-line-strong'} ${className}`}
+        aria-describedby={describedBy(fid, error, help)}
+        className={`${inputClass(error)} block py-2 ${className}`}
         {...rest}
-      >
-        {children}
-      </select>
+      />
     </FieldShell>
   );
 });

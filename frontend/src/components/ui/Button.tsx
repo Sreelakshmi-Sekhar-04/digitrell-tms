@@ -1,28 +1,37 @@
-import { forwardRef, type ButtonHTMLAttributes } from 'react';
+import Link from 'next/link';
+import { forwardRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ComponentProps } from 'react';
 
-type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
-type Size = 'md' | 'sm';
+export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
+export type ButtonSize = 'md' | 'sm';
 
 const base =
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-btn border font-semibold leading-none transition-colors disabled:cursor-not-allowed disabled:opacity-60';
-const variants: Record<Variant, string> = {
-  primary: 'border-transparent bg-brand text-white hover:bg-brand-dark',
-  secondary: 'border-line-strong bg-white text-ink hover:bg-[#F1F5F4]',
-  danger: 'border-[#E9B8B8] bg-white text-tone-danger hover:bg-tone-danger-bg',
-  ghost: 'border-transparent bg-transparent px-2.5 text-brand-dark hover:bg-brand-tint',
+  'relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-btn border font-medium leading-none transition-colors disabled:cursor-not-allowed disabled:opacity-55';
+const variants: Record<ButtonVariant, string> = {
+  primary: 'border-brand bg-brand text-white hover:border-brand-dark hover:bg-brand-dark',
+  secondary: 'border-line-strong bg-surface text-ink shadow-card hover:bg-hover',
+  danger: 'border-tone-danger-line bg-surface text-tone-danger hover:bg-tone-danger-bg',
+  ghost: 'border-transparent bg-transparent text-brand-dark hover:bg-brand-tint',
 };
-const sizes: Record<Size, string> = {
-  md: 'min-h-[44px] px-[18px] text-sm',
-  sm: 'min-h-[36px] px-3 text-[13px] rounded-lg',
+const sizes: Record<ButtonSize, [string, string]> = {
+  md: ['px-3.5 text-sm', 'min-h-[36px] touch:min-h-[44px]'],
+  sm: ['px-2.5 text-xs', 'min-h-[30px] touch:min-h-[44px]'],
 };
 
+/** Classes of a design-system button, for the rare element that is not a Button or LinkButton. */
+export function buttonClasses(variant: ButtonVariant = 'primary', size: ButtonSize = 'md', className = '') {
+  const [pad, height] = sizes[size];
+  // A caller that sets its own min-height keeps it on touch too.
+  const own = /(^|\s)min-h-/.test(className);
+  return `${base} ${variants[variant]} ${pad} ${own ? '' : height} ${className}`;
+}
+
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: Variant;
-  size?: Size;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
   loading?: boolean;
 }
 
-/** Design-system button: height 44 px (36 px inside tables), radius 10 px, one primary per area. */
+/** 36px (sm 30px) with a mouse, 44px on touch and phones; one primary per page. */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = 'primary', size = 'md', loading = false, className = '', children, disabled, type = 'button', ...rest },
   ref,
@@ -33,16 +42,24 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={`${base} ${variants[variant]} ${sizes[size]} ${className}`}
+      className={buttonClasses(variant, size, className)}
       {...rest}
     >
       {loading && (
         <span
           aria-hidden="true"
-          className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent"
+          className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-r-transparent"
         />
       )}
       {children}
     </button>
   );
 });
+
+export type LinkButtonProps = ComponentProps<typeof Link> &
+  Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> & { variant?: ButtonVariant; size?: ButtonSize };
+
+/** A link that looks like a Button: same variants and sizes. */
+export function LinkButton({ variant = 'primary', size = 'md', className = '', ...rest }: LinkButtonProps) {
+  return <Link className={buttonClasses(variant, size, className)} {...rest} />;
+}

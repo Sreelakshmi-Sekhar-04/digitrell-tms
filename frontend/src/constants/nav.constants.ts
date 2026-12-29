@@ -5,18 +5,18 @@ export const SHIPPER_NAV: NavItem[] = [
   { href: '/shipments', label: 'Shipments', icon: 'shipments', primaryOnPhone: true },
   { href: '/approvals', label: 'Approvals', icon: 'approvals', primaryOnPhone: true },
   // Carriers, rate cards, lanes, addresses and users. New shipments start from Shipments (and Home).
-  { href: '/masters', label: 'Master data', icon: 'masters' },
-  { href: '/reports', label: 'Reports', icon: 'reports' },
-  { href: '/policies', label: 'Policies', icon: 'policies' },
+  { href: '/masters', label: 'Master data', icon: 'masters', group: 'manage' },
+  { href: '/reports', label: 'Reports', icon: 'reports', group: 'manage' },
+  { href: '/policies', label: 'Policies', icon: 'policies', group: 'manage' },
 ];
 
 export const CARRIER_NAV: NavItem[] = [
   { href: '/carrier', label: 'Home', icon: 'home', primaryOnPhone: true },
   { href: '/carrier/shipments', label: 'Shipments', icon: 'shipments', primaryOnPhone: true },
   { href: '/carrier/approvals', label: 'Approvals', icon: 'approvals', primaryOnPhone: true },
-  { href: '/carrier/fleet', label: 'Carrier management', icon: 'fleet' },
-  { href: '/carrier/reports', label: 'Reports', icon: 'reports' },
-  { href: '/carrier/policies', label: 'Policies', icon: 'policies' },
+  { href: '/carrier/fleet', label: 'Carrier management', icon: 'fleet', group: 'manage' },
+  { href: '/carrier/reports', label: 'Reports', icon: 'reports', group: 'manage' },
+  { href: '/carrier/policies', label: 'Policies', icon: 'policies', group: 'manage' },
 ];
 
 /** Each workspace's Home is active only on its own page. */
