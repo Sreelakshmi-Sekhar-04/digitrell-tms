@@ -20,12 +20,14 @@ export interface Intent {
   kind: IntentKind;
   tripNumber?: string;
   text?: string;
+  /** A trip action read from typed words, not a button: it is only offered back as a button to confirm, never run. */
+  typed?: boolean;
 }
 
 /** What the bot is waiting for from this driver (WhatsAppSession.pending). */
 export type Pending =
   | { kind: 'AWAIT_PROBLEM_TEXT'; tripId: string; problemKind: 'DELAY' | 'BREAKDOWN'; until: string }
-  | { kind: 'AWAIT_TRIP_PICK'; intent: IntentKind; until: string }
+  | { kind: 'AWAIT_TRIP_PICK'; intent: IntentKind; typed?: boolean; until: string }
   | { kind: string; until: string; tripId?: string };
 
 /** The intents that act on one trip. */
@@ -42,7 +44,10 @@ const LABELS: Record<string, IntentKind> = {
   [BTN.help.toLowerCase()]: 'HELP',
 };
 
-/** Typed words, whole word and case-insensitive. Steps first, so "reached pickup ok" is a step, not an accept. */
+/**
+ * Typed words, whole word and case-insensitive. Steps first, so "reached pickup ok" is a step, not an accept.
+ * A typed trip action is never run: "not loaded yet" or "no problem" only get a button to confirm (Intent.typed).
+ */
 const KEYWORDS: [RegExp, IntentKind][] = [
   [/\b(reached pickup|pickup)\b/i, 'REACHED_PICKUP'],
   [/\b(reached drop|drop|unloading)\b/i, 'REACHED_DROP'],
@@ -95,6 +100,6 @@ export function parseIntent(e: WatiMessageEvent, session: { pending?: Pending | 
   const tripNumber = TRIP_NO.exec(text)?.[0].toUpperCase();
   if (ONLY_TRIP_NO.test(text)) return { kind: 'PICK_TRIP', tripNumber };
   const hit = KEYWORDS.find(([re]) => re.test(text));
-  if (hit) return { kind: hit[1], ...(tripNumber ? { tripNumber } : {}) };
+  if (hit) return { kind: hit[1], ...(tripNumber ? { tripNumber } : {}), ...(TRIP_ACTIONS.includes(hit[1]) ? { typed: true } : {}) };
   return { kind: 'TEXT', text };
 }

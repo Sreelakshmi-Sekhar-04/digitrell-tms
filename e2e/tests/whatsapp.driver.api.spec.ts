@@ -108,7 +108,7 @@ test.describe('WhatsApp driver actions (API)', () => {
     const n = notices(trip.id, t.carrierId, 'DRIVER_ACKNOWLEDGED');
     expect(n).toBeGreaterThan(0);
     expect(await lastButtons(request, phone)).toEqual(['Reached pickup', 'Help']);
-    await say(request, phone, { text: 'ok' });
+    await say(request, phone, { button: 'Accept' });
     expect(notices(trip.id, t.carrierId, 'DRIVER_ACKNOWLEDGED')).toBe(n);
     expect(auditCount(trip.id, 'DRIVER_ACKNOWLEDGED')).toBe(1);
     for (const s of await texts(request, phone)) expect(s.length).toBeLessThanOrEqual(300);
@@ -161,7 +161,7 @@ test.describe('WhatsApp driver actions (API)', () => {
   test('a WhatsApp step is named after the driver, not System', async ({ request }) => {
     const { anita, trip, phone } = await ready(request);
     await say(request, phone, { button: 'Reached pickup' });
-    await say(request, phone, { text: 'loaded' });
+    await say(request, phone, { button: 'Loaded' });
     const feed = (await (await anita.get(`/trips/${trip.id}`)).json()).trip.activity as { action: string; actor: string }[];
     expect(feed.find((a) => a.action === 'TRACK_LOADED')?.actor).toBe(trip.driver.name);
     const log = (await (await anita.get(`/activity?q=${trip.number}`)).json()).entries as { action: string; who: string }[];
@@ -179,7 +179,7 @@ test.describe('WhatsApp driver actions (API)', () => {
     expect(tripRow(trip.id).status).toBe('READY_FOR_PICKUP');
     expect(auditCount(trip.id, 'TRACK_REACHED_DROP')).toBe(0);
     // A delay before the road: the service's answer, no prompt.
-    expect((await say(request, phone, { text: 'delay' })).outcome).toBe('WRONG_STATE');
+    expect((await say(request, phone, { button: 'Delay' })).outcome).toBe('WRONG_STATE');
     expect((await texts(request, phone)).pop()).toBe('Problems can be reported for a shipment on the road.');
   });
 
@@ -187,7 +187,9 @@ test.describe('WhatsApp driver actions (API)', () => {
     const { trip } = await ready(request);
     const b = await freshFleet(request);
     const phoneB = phoneOf(b.driver.id);
+    // Typed with another driver's number: refused before any confirm buttons are offered.
     const ev = await say(request, phoneB, { text: `Loaded ${trip.number}` });
+    expect((await sentTo(request, phoneB)).filter((b) => b.button_message)).toHaveLength(0);
     expect(ev.outcome).toBe('NOT_ON_TRIP');
     expect(await texts(request, phoneB)).toEqual([`You're no longer on ${trip.number}.`]);
     expect(tripRow(trip.id).status).toBe('READY_FOR_PICKUP');
@@ -266,6 +268,50 @@ test.describe('WhatsApp driver actions (API)', () => {
     await new Promise((r) => setTimeout(r, 500));
     expect(auditCount(trip.id, 'TRACK_LOADED')).toBe(1);
     expect(q(`return p.whatsAppEvent.count({where:{waEventKey:'in:${id}'}})`)).toBe(1);
+  });
+
+  test('typed words never act: they ask to confirm, and only the button runs the step', async ({ request }) => {
+    const { trip, phone } = await ready(request);
+    await say(request, phone, { button: 'Reached pickup' });
+    const negated = await say(request, phone, { text: 'not loaded yet' });
+    expect(negated).toMatchObject({ outcome: 'CONFIRM', tripId: trip.id });
+    expect(auditCount(trip.id, 'TRACK_LOADED')).toBe(0);
+    const confirm = (await sentTo(request, phone)).filter((b) => b.button_message).pop()!.button_message!;
+    expect(confirm.body).toBe('Did you mean: Loaded?');
+    expect(confirm.buttons.map((b) => b.text)).toEqual(['Loaded', 'Help']);
+    expect((await say(request, phone, { text: 'loaded' })).outcome).toBe('CONFIRM');
+    expect(auditCount(trip.id, 'TRACK_LOADED')).toBe(0);
+    expect((await say(request, phone, { button: 'Loaded' })).outcome).toBe('STEP_LOADED');
+    expect(auditCount(trip.id, 'TRACK_LOADED')).toBe(1);
+  });
+
+  test('typed "no problem" records no decline', async ({ request }) => {
+    const anita = await shipperHead(request);
+    const trip = await assignedTrip(request, anita, await refs(anita));
+    await templateDone(trip.driver.id);
+    const phone = phoneOf(trip.driver.id);
+    expect((await say(request, phone, { text: 'no problem' })).outcome).toBe('CONFIRM');
+    expect(auditCount(trip.id, 'DRIVER_DECLINED')).toBe(0);
+    expect(notices(trip.id, tripRow(trip.id).carrierId, 'DRIVER_DECLINED')).toBe(0);
+    expect(await lastButtons(request, phone)).toEqual(['Reject', 'Help']);
+  });
+
+  test('a suspended carrier\'s driver is treated as an unknown number', async ({ request }) => {
+    const { trip, phone } = await ready(request);
+    const carrierId = tripRow(trip.id).carrierId;
+    const was = db(`console.log((await p.company.findUnique({where:{id:'${carrierId}'}})).status)`);
+    db(`await p.whatsAppUnknownReply.deleteMany({})`);
+    db(`await p.company.update({where:{id:'${carrierId}'},data:{status:'SUSPENDED'}})`);
+    try {
+      const ev = await say(request, phone, { button: 'Reached pickup' });
+      expect(ev).toMatchObject({ outcome: 'CARRIER_SUSPENDED', driverId: null, tripId: null });
+      expect(auditCount(trip.id, 'TRACK_REACHED_PICKUP')).toBe(0);
+      expect(await texts(request, phone)).toEqual(["This number isn't registered with a carrier on DigitRell."]);
+      expect((await say(request, phone, { button: 'Loaded' })).outcome).toBe('CARRIER_SUSPENDED');
+      expect(await sentTo(request, phone)).toHaveLength(1);
+    } finally {
+      db(`await p.company.update({where:{id:'${carrierId}'},data:{status:'${was}'}})`);
+    }
   });
 
   test('trips lists the open trips; no trips says so', async ({ request }) => {

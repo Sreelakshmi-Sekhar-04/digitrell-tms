@@ -6,7 +6,7 @@ import * as driver from '../driver/driver.service';
 import type { DriverCtx } from '../driver/driver.service';
 import { finishEvent } from './event-log.service';
 import { isLive, parseIntent, TRIP_ACTIONS, type Intent, type IntentKind, type Pending } from './intent';
-import { MSG, NEXT_BUTTONS, PROBLEM_FALLBACK } from './messages';
+import { ACTION_LABEL, BTN, MSG, NEXT_BUTTONS, PROBLEM_FALLBACK } from './messages';
 import { sendButtons, sendList, sendText, sendToNumber } from './outbound.service';
 import { normalisePhone } from './phone';
 import type { WatiMessageEvent } from './webhook.validation';
@@ -25,11 +25,12 @@ type Trip = { id: string; number: string };
 /** How the event ends: its outcome code and the trip it was about. */
 type Result = { outcome: string; tripId?: string; status?: 'PROCESSED' | 'IGNORED' };
 
-/** Active drivers whose stored phone is this number, however it was written (spaces, +91, 0). */
+/** Active drivers whose stored phone is this number, however it was written (spaces, +91, 0), with their carrier's status. */
 async function driversByPhone(phone: string) {
-  const rows = await prisma.$queryRaw<{ id: string; name: string; carrierId: string; phone: string }[]>`
-    SELECT "id", "name", "carrierId", "phone" FROM "Driver"
-    WHERE "isActive" = true AND right(regexp_replace("phone", '[^0-9]', '', 'g'), 10) = ${phone.slice(-10)}`;
+  const rows = await prisma.$queryRaw<{ id: string; name: string; carrierId: string; phone: string; carrierStatus: string }[]>`
+    SELECT d."id", d."name", d."carrierId", d."phone", c."status" AS "carrierStatus"
+    FROM "Driver" d JOIN "Company" c ON c."id" = d."carrierId"
+    WHERE d."isActive" = true AND right(regexp_replace(d."phone", '[^0-9]', '', 'g'), 10) = ${phone.slice(-10)}`;
   return rows.filter((r) => normalisePhone(r.phone) === phone);
 }
 
@@ -107,7 +108,7 @@ async function resolveTrip(ctx: DriverCtx, activeTripId: string | null, intent: 
     await sendText(ctx.driverId, null, MSG.noTrips);
     return { outcome: 'NO_TRIPS' };
   }
-  await setPending(ctx.driverId, { kind: 'AWAIT_TRIP_PICK', intent: intent.kind, until: new Date(Date.now() + PENDING_MS).toISOString() });
+  await setPending(ctx.driverId, { kind: 'AWAIT_TRIP_PICK', intent: intent.kind, typed: !!intent.typed, until: new Date(Date.now() + PENDING_MS).toISOString() });
   await tripList(ctx, trips, MSG.whichTrip);
   return { outcome: 'ASK_TRIP' };
 }
@@ -173,6 +174,20 @@ async function act(ctx: DriverCtx, kind: IntentKind, trip: Trip): Promise<Result
   }
 }
 
+/**
+ * A trip action read from typed words: offered back as its button ("Did you mean: Loaded?"), never run. The trip must
+ * still be this driver's; the buttons then belong to it (activeTripId), and only the tap acts.
+ */
+async function confirmAction(ctx: DriverCtx, kind: keyof typeof ACTION_LABEL, trip: Trip): Promise<Result> {
+  try {
+    await driver.ownTrip(ctx, trip.id);
+  } catch (err) {
+    return refusal(ctx, trip, err);
+  }
+  await sendButtons(ctx.driverId, trip.id, MSG.confirm(ACTION_LABEL[kind]), [ACTION_LABEL[kind], BTN.help]);
+  return { outcome: 'CONFIRM', tripId: trip.id };
+}
+
 /** The description for an awaited delay or breakdown. */
 async function describeProblem(ctx: DriverCtx, pending: Extract<Pending, { kind: 'AWAIT_PROBLEM_TEXT'; problemKind: string }>, text: string): Promise<Result> {
   if (!(await takePending(ctx.driverId, pending))) return { outcome: 'DUPLICATE', status: 'IGNORED' };
@@ -200,7 +215,8 @@ async function pickTrip(ctx: DriverCtx, pending: Pending | null, tripNumber: str
     return refusal(ctx, found, err);
   }
   await prisma.whatsAppSession.update({ where: { driverId: ctx.driverId }, data: { activeTripId: found.id } });
-  if (pending?.kind === 'AWAIT_TRIP_PICK' && 'intent' in pending && (await takePending(ctx.driverId, pending))) return act(ctx, pending.intent, found);
+  if (pending?.kind === 'AWAIT_TRIP_PICK' && 'intent' in pending && (await takePending(ctx.driverId, pending)))
+    return pending.typed ? confirmAction(ctx, pending.intent as keyof typeof ACTION_LABEL, found) : act(ctx, pending.intent, found);
   await sendText(ctx.driverId, found.id, MSG.picked(found.number));
   return { outcome: 'TRIP_PICKED', tripId: found.id };
 }
@@ -208,7 +224,8 @@ async function pickTrip(ctx: DriverCtx, pending: Pending | null, tripNumber: str
 async function dispatch(ctx: DriverCtx, activeTripId: string | null, pending: Pending | null, intent: Intent): Promise<Result> {
   if (TRIP_ACTIONS.includes(intent.kind)) {
     const trip = await resolveTrip(ctx, activeTripId, intent);
-    return 'outcome' in trip ? trip : act(ctx, intent.kind, trip);
+    if ('outcome' in trip) return trip;
+    return intent.typed ? confirmAction(ctx, intent.kind as keyof typeof ACTION_LABEL, trip) : act(ctx, intent.kind, trip);
   }
   switch (intent.kind) {
     case 'PICK_TRIP':
@@ -257,6 +274,11 @@ export async function handleInbound(e: WatiMessageEvent, eventId: string): Promi
   }
   // Two drivers on one number: nobody is picked, nothing is said.
   if (found.length > 1) return finishEvent(eventId, 'IGNORED', 'AMBIGUOUS_NUMBER');
+  // A carrier suspended by DigitRell loses the app; on WhatsApp its drivers are an unknown number: nothing acts, no trip data.
+  if (found[0]!.carrierStatus === 'SUSPENDED') {
+    await unknownNumber(phone);
+    return finishEvent(eventId, 'PROCESSED', 'CARRIER_SUSPENDED');
+  }
 
   const ctx = driver.whatsappCtx(found[0]!);
   const now = new Date();

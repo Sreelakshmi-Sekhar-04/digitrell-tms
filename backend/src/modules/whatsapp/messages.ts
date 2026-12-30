@@ -27,6 +27,17 @@ export const BTN = {
   help: 'Help',
 } as const;
 
+/** The button label for each trip action (typed words are confirmed with it). */
+export const ACTION_LABEL = {
+  ACCEPT: BTN.accept,
+  REJECT: BTN.reject,
+  REACHED_PICKUP: BTN.reachedPickup,
+  LOADED: BTN.loaded,
+  REACHED_DROP: BTN.reachedDrop,
+  DELAY: BTN.delay,
+  BREAKDOWN: BTN.breakdown,
+} as const;
+
 /** The buttons offered after each step. Delay and Breakdown only once the truck is on the road. */
 export const NEXT_BUTTONS = {
   ACCEPT: [BTN.reachedPickup, BTN.help],
@@ -60,6 +71,7 @@ export const MSG = {
   podPrompt: 'Send a photo of the signed LR.',
   nextStep: (n: string) => cut(`${n}: tap the next step.`),
   picked: (n: string) => cut(`${n} chosen.`),
+  confirm: (label: string) => cut(`Did you mean: ${label}?`),
   askProblem: 'What happened? Reply in one message.',
   /** The service's own answer when a problem is reported before the truck is on the road. */
   notOnRoad: 'Problems can be reported for a shipment on the road.',
