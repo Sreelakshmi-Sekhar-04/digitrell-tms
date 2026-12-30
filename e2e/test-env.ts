@@ -4,6 +4,10 @@ import path from 'path';
 // Override with E2E_API_PORT / E2E_WEB_PORT when 4100/3100 are busy (e.g. the Playwright VS Code extension holds them).
 export const API_PORT = Number(process.env.E2E_API_PORT ?? 4100);
 export const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 3100);
+// Local mock Wati (e2e/mocks/wati-mock.ts). Not 4190: fetch refuses that port ("bad port"). Override with E2E_WATI_MOCK_PORT when 4191 is busy.
+export const WATI_MOCK_PORT = Number(process.env.E2E_WATI_MOCK_PORT ?? 4191);
+export const WATI_MOCK_URL = `http://localhost:${WATI_MOCK_PORT}`;
+export const WATI_TEST_TOKEN = 'test-wati-webhook-token-0123456789abcdef';
 export const API_URL = `http://localhost:${API_PORT}/api`;
 
 /**

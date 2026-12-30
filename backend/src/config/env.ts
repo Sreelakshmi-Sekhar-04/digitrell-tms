@@ -41,6 +41,17 @@ export const env = {
   /** SMS gateway (POST {to, message}); empty = no SMS (development shows the text instead). */
   smsWebhookUrl: process.env.SMS_WEBHOOK_URL || '',
   smsWebhookToken: process.env.SMS_WEBHOOK_TOKEN || '',
+  /** Wati (WhatsApp Business API v3). Validated by watiConfig() when used, not at boot, so the app starts without it. */
+  wati: {
+    apiKey: process.env.WATI_API_KEY || '',
+    baseUrl: process.env.WATI_BASE_URL || '',
+    webhookToken: process.env.WATI_WEBHOOK_TOKEN || '',
+    tplAssigned: process.env.WATI_TPL_TRIP_ASSIGNED || 'trip_assigned',
+    /** Empty = no trip-update template is sent. */
+    tplUpdate: process.env.WATI_TPL_TRIP_UPDATE || '',
+    /** Empty = the account's default channel. */
+    channel: process.env.WATI_CHANNEL || null,
+  },
   /** Test and demo stand-ins only; always empty in production, where they are not mounted. */
   integrationKey: isProduction ? '' : process.env.INTEGRATION_KEY || 'dev-integration-key',
   /** E-way bill provider: 'mock' (simulated) or 'gsp'. Production must set it explicitly. */

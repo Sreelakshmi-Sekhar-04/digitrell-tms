@@ -3,6 +3,7 @@ import { requirePlatform } from './platform.middleware';
 import { PLATFORM_ADMIN } from './platform.constants';
 import { ipRateLimit } from './platform.ratelimit';
 import * as c from './platform.controller';
+import { testConnection as watiTest } from '../whatsapp/wati-admin.controller';
 
 /**
  * DigitRell staff admin API, mounted at /api/platform (docs/admin). Staff sessions only: a tenant token gets 401.
@@ -39,6 +40,9 @@ platformRouter.put('/companies/:id/invoice-series', requirePlatform(PLATFORM_ADM
 // The same suspend and reactivate, under the company path the console uses.
 platformRouter.post('/companies/:id/suspend', requirePlatform(PLATFORM_ADMIN), c.suspend);
 platformRouter.post('/companies/:id/reactivate', requirePlatform(PLATFORM_ADMIN), c.reactivate);
+
+// Wati WhatsApp connection check (platform admins only; never shows the key).
+platformRouter.get('/integrations/wati/test', requirePlatform(PLATFORM_ADMIN), watiTest);
 
 // People across companies: staff of either role can search; actions are platform admins only, each with a reason.
 platformRouter.get('/people', requirePlatform(), c.searchPeople);

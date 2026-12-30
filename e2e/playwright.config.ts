@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test';
-import { API_PORT, WEB_PORT, testDatabaseUrl } from './test-env';
+import { API_PORT, WEB_PORT, WATI_MOCK_PORT, WATI_MOCK_URL, WATI_TEST_TOKEN, testDatabaseUrl } from './test-env';
 
 // Tests start their own backend (4100) and frontend (3100) against a SEPARATE database
 // (<your database>_test). Your normal database and the app on 4000/3000 are never touched.
@@ -33,10 +33,19 @@ export default defineConfig({
   ],
   webServer: [
     {
+      // Local stand-in for Wati; the backend below talks to it. Tests steer it through /__mock/*.
+      command: 'npx ts-node --transpile-only ../e2e/mocks/wati-mock.ts', // ts-node comes from the backend
+      cwd: '../backend',
+      url: `http://localhost:${WATI_MOCK_PORT}/__mock/requests`,
+      env: { WATI_MOCK_PORT: String(WATI_MOCK_PORT) },
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
       command: 'npx ts-node src/server.ts',
       cwd: '../backend',
       url: `http://localhost:${API_PORT}/health`,
-      env: { PORT: String(API_PORT), DATABASE_URL: testDatabaseUrl(), ASSISTANT_FAKE_MODEL: '1', ASSISTANT_RATE_PER_MIN: '1000', PLATFORM_LOGIN_RATE_PER_MIN: '5000', PLATFORM_SHOW_INVITE_LINKS: '1', PLATFORM_INSECURE_COOKIE: '1', ASSISTANT_DAILY_QUOTA: '100000', EWAY_PROVIDER: 'mock', EWAY_MOCK_FAILURES: '1' },
+      env: { PORT: String(API_PORT), DATABASE_URL: testDatabaseUrl(), ASSISTANT_FAKE_MODEL: '1', ASSISTANT_RATE_PER_MIN: '1000', PLATFORM_LOGIN_RATE_PER_MIN: '5000', PLATFORM_SHOW_INVITE_LINKS: '1', PLATFORM_INSECURE_COOKIE: '1', ASSISTANT_DAILY_QUOTA: '100000', EWAY_PROVIDER: 'mock', EWAY_MOCK_FAILURES: '1', WATI_API_KEY: 'test-wati-key', WATI_BASE_URL: WATI_MOCK_URL, WATI_WEBHOOK_TOKEN: WATI_TEST_TOKEN, WATI_TPL_TRIP_ASSIGNED: 'trip_assigned', WATI_TPL_TRIP_UPDATE: '', WATI_CHANNEL: '' },
       reuseExistingServer: false,
       timeout: 120_000,
     },
