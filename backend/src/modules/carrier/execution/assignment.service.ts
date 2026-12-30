@@ -9,6 +9,7 @@ import { loadTrip } from '../../tender/tender.service';
 import { auditWith, inTx, type After, type Db } from '../../trips/trip.tx';
 import { ewbVehicleUpdateNeeded } from '../../eway/eway.query';
 import { tellDriverAssigned, tellDriverOff, tellDriverRescheduled } from '../../notifications/driver-notice';
+import { inBackground, notifyAssignedWhatsApp } from '../../whatsapp/outbound.service';
 import { notifyTruckAssigned } from '../../notifications/shipper-trip.notices';
 import { truckStatus } from '../fleet/fleet.mapper';
 import { BUSY } from '../fleet/fleet.constants';
@@ -337,8 +338,11 @@ export async function assignTruckTx(
     if (trip.driverId !== driver.id) {
       await tellDriverOff(trip.driverId, trip);
       await tellDriverAssigned(driver.id, next, nextTruck);
-    } else if (trip.truckNumber !== nextTruck) await tellDriverAssigned(driver.id, next, nextTruck);
-    else if (d.pickupEta && d.pickupEta.getTime() !== trip.pickupEta?.getTime()) await tellDriverRescheduled(driver.id, next);
+      inBackground(notifyAssignedWhatsApp(driver.id, next, nextTruck));
+    } else if (trip.truckNumber !== nextTruck) {
+      await tellDriverAssigned(driver.id, next, nextTruck);
+      inBackground(notifyAssignedWhatsApp(driver.id, next, nextTruck));
+    } else if (d.pickupEta && d.pickupEta.getTime() !== trip.pickupEta?.getTime()) await tellDriverRescheduled(driver.id, next);
     await notifyTruckAssigned(trip.shipperId, trip.id, trip.number, reassigned, {
       truckNumber: formatTruckNumber(truck.number),
       driverName: driver.name,

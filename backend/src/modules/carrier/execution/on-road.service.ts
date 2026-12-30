@@ -20,6 +20,7 @@ import type { Actor } from '../../../types/auth.types';
 import { fixAllowance } from './settlement.service';
 import { auditWith, inTx, inTxValue, type After, type AuditMeta, type Db } from '../../trips/trip.tx';
 import { busyIds, busyMessage, complianceIssues } from './assignment.service';
+import { inBackground, notifyAssignedWhatsApp } from '../../whatsapp/outbound.service';
 import { etaNotice, tellDriverAssigned, tellDriverOff, tellDriverTrip } from '../../notifications/driver-notice';
 import { NOTICE } from '../../notifications/notification.kinds';
 import { ewbVehicleUpdateNeeded } from '../../eway/eway.query';
@@ -500,6 +501,7 @@ export async function resumeTripTx(
         await after(meta);
         await tellDriverOff(trip.driverId, trip);
         await tellDriverAssigned(p.swap!.driverId, trip, p.swap!.truckNumber);
+      inBackground(notifyAssignedWhatsApp(p.swap!.driverId, trip, p.swap!.truckNumber));
       };
   }
   return async (meta) => {

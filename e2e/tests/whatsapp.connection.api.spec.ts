@@ -1,3 +1,5 @@
+import { execFileSync } from 'child_process';
+import path from 'path';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { API_URL } from '../test-env';
 import { USERS, apiLogin } from './helpers';
@@ -64,5 +66,29 @@ test.describe('Wati connection test (platform admin)', () => {
     const token = await apiLogin(request, USERS.carrier);
     const res = await request.get(URL_TEST, { headers: { Authorization: `Bearer ${token}` } });
     expect(res.status()).toBe(401);
+  });
+});
+
+/** Runs watiConfig() and one watiPost with the given env, in a fresh process with no database. */
+function configCheck(env: Record<string, string>) {
+  const backend = path.join(__dirname, '..', '..', 'backend');
+  const code = "const w=require('./src/lib/wati');(async()=>{const c=w.watiConfig();const r=await w.watiPost('/x',{});console.log(JSON.stringify({problem:c.ok?null:c.problem,error:r.error}))})()";
+  const out = execFileSync(process.execPath, [path.join(backend, 'node_modules', 'ts-node', 'dist', 'bin.js'), '-T', '-e', code], {
+    cwd: backend,
+    env: { ...process.env, WATI_API_KEY: 'k', WATI_BASE_URL: 'https://h', NODE_ENV: 'test', EWAY_PROVIDER: 'mock', EWAY_ALLOW_MOCK_IN_PROD: 'true', ...env },
+    stdio: 'pipe',
+  }).toString().trim().split('\n').pop()!;
+  return JSON.parse(out) as { problem: string | null; error: string | null };
+}
+
+test.describe('Wati config validation (no database)', () => {
+  test('missing key is MISSING_KEY and NOT_CONFIGURED', () => {
+    expect(configCheck({ WATI_API_KEY: '' })).toEqual({ problem: 'MISSING_KEY', error: 'NOT_CONFIGURED' });
+  });
+  test('a base URL with a path is BAD_URL', () => {
+    expect(configCheck({ WATI_BASE_URL: 'https://h/api' }).problem).toBe('BAD_URL');
+  });
+  test('http in production is BAD_URL', () => {
+    expect(configCheck({ NODE_ENV: 'production', WATI_BASE_URL: 'http://h' }).problem).toBe('BAD_URL');
   });
 });

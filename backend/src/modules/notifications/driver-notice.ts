@@ -1,5 +1,7 @@
 import { prisma } from '../../lib/prisma';
 import { notifyDriver, shortTitle, whenText } from './notification.service';
+import { MSG } from '../whatsapp/messages';
+import { inBackground, sendText } from '../whatsapp/outbound.service';
 import { NOTICE } from './notification.kinds';
 
 /** What a driver's notice needs of a trip (a loaded TripFull fits). */
@@ -84,20 +86,27 @@ export const etaNotice = (eta: Date | string) => `new ETA ${whenText(new Date(et
 export const tellDriverPasswordReset = (driverId: string, by: string) =>
   notifyDriver(driverId, { kind: NOTICE.DRIVER_PASSWORD_RESET, title: shortTitle(`Your password was reset by ${by}`) });
 
-export const tellDriverOff = (driverId: string | null | undefined, t: TripFacts) =>
-  notifyDriver(driverId, { kind: NOTICE.DRIVER_UNASSIGNED, tripId: t.id, title: `You're off ${t.number}` });
+/** WhatsApp texts go whether or not the driver has an app login (fire and forget; the app notice needs a login). */
+export const tellDriverOff = async (driverId: string | null | undefined, t: TripFacts) => {
+  if (driverId) inBackground(sendText(driverId, t.id, MSG.off(t.number), 'TRIP_UPDATE'));
+  await notifyDriver(driverId, { kind: NOTICE.DRIVER_UNASSIGNED, tripId: t.id, title: `You're off ${t.number}` });
+};
 
 export async function tellDriverRescheduled(driverId: string | null | undefined, t: TripFacts) {
-  if (driverId && (await stillOn(driverId, t)))
+  if (driverId && (await stillOn(driverId, t))) {
+    inBackground(sendText(driverId, t.id, MSG.rescheduled(t.number, startText(t)), 'TRIP_UPDATE'));
     await notifyDriver(driverId, {
       kind: NOTICE.TRIP_RESCHEDULED,
       tripId: t.id,
       title: shortTitle(`${t.number} rescheduled: ${startText(t)}`),
     });
+  }
 }
 
-export const tellDriverCancelled = (driverId: string | null | undefined, t: { id: string; number: string }) =>
-  notifyDriver(driverId, { kind: 'TRIP_CANCELLED', tripId: t.id, title: `${t.number} was cancelled` });
+export const tellDriverCancelled = async (driverId: string | null | undefined, t: { id: string; number: string }) => {
+  if (driverId) inBackground(sendText(driverId, t.id, MSG.cancelled(t.number), 'TRIP_UPDATE'));
+  await notifyDriver(driverId, { kind: 'TRIP_CANCELLED', tripId: t.id, title: `${t.number} was cancelled` });
+};
 
 export const tellDriverLr = (driverId: string | null | undefined, t: { id: string; number: string }, lr: string) =>
   notifyDriver(driverId, { kind: NOTICE.LR_ISSUED, tripId: t.id, title: shortTitle(`${t.number} LR issued: ${lr}`) });
