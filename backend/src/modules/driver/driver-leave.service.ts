@@ -44,7 +44,7 @@ export async function requestLeave(d: DriverCtx, input: { from: string; to: stri
         fromDate: asDate(input.from),
         toDate: asDate(input.to),
         reason: input.reason,
-        createdById: d.userId,
+        createdById: d.actorId,
         status: 'PENDING',
         requestedBy: 'DRIVER',
       },
@@ -52,7 +52,7 @@ export async function requestLeave(d: DriverCtx, input: { from: string; to: stri
   });
   const win = { start: num(input.from), end: num(input.to) };
   const trips = (await occupiedSlots({ carrierId: d.carrierId, driverId: d.driverId })).filter((s) => overlaps(s, win));
-  await audit(d.userId, 'DRIVER_LEAVE_REQUESTED', { driver: d.name, from: input.from, to: input.to });
+  await audit(d.actorId, 'DRIVER_LEAVE_REQUESTED', { driver: d.name, from: input.from, to: input.to });
   await notifyCarrier(d.carrierId, {
     kind: NOTICE.DRIVER_LEAVE_REQUESTED,
     title: shortTitle(`${d.name.split(/\s+/)[0]} asks for leave ${leaveRange(row.fromDate, row.toDate)}`),
@@ -70,6 +70,6 @@ export async function cancelRequest(d: DriverCtx, leaveId: string) {
     data: { cancelledAt: new Date() },
   });
   if (!done.count) throw new HttpError(409, 'DECIDED', 'This request has already been decided or cancelled.');
-  await audit(d.userId, 'DRIVER_LEAVE_REQUEST_CANCELLED', { driver: d.name, from: l.fromDate.toISOString().slice(0, 10) });
+  await audit(d.actorId, 'DRIVER_LEAVE_REQUEST_CANCELLED', { driver: d.name, from: l.fromDate.toISOString().slice(0, 10) });
   return { ok: true };
 }

@@ -1,6 +1,6 @@
 import { prisma } from '../../lib/prisma';
 import { audit } from '../../lib/audit';
-import { notFound } from '../../errors/http-error';
+import { HttpError, notFound } from '../../errors/http-error';
 import { toNumber } from '../../utils/number.utils';
 import { isoDate } from '../../utils/format.utils';
 import { formatTruckNumber } from '../../utils/carrier.utils';
@@ -18,10 +18,17 @@ import type { DeliveredInput, EventInput, PodInput, ProblemInput } from '../carr
  * (rates, invoices, advances), the shipper's budget or notes, other drivers or other carriers.
  */
 export interface DriverCtx {
-  userId: string;
+  /** The user id in the app; `whatsapp:driver:<driverId>` on WhatsApp (a driver there has no login). Audit actor only. */
+  actorId: string;
   name: string;
   carrierId: string;
   driverId: string;
+  channel: 'APP' | 'WHATSAPP';
+}
+
+/** The context for a driver who acts on WhatsApp: no User row, the phone match already identified them. */
+export function whatsappCtx(driver: { id: string; name: string; carrierId: string }): DriverCtx {
+  return { actorId: `whatsapp:driver:${driver.id}`, name: driver.name, carrierId: driver.carrierId, driverId: driver.id, channel: 'WHATSAPP' };
 }
 
 const LABEL: Record<string, string> = {
@@ -91,20 +98,24 @@ export async function ownTrip(d: DriverCtx, id: string) {
 }
 
 /** When the assignment last happened and whether this driver has acknowledged it since. */
-async function ackState(tripId: string, userId: string) {
+async function ackState(tripId: string, driverId: string) {
   // Only this driver's own acknowledgement counts: after a swap the new driver starts unacknowledged.
+  // New rows carry data.driverId; old rows only have the driver's user id as actor.
+  const user = await prisma.user.findFirst({ where: { driverId }, select: { id: true } });
   const rows = await prisma.auditLog.findMany({
-    where: { tripId, OR: [{ action: 'TRUCK_CONFIRMED' }, { action: 'DRIVER_ACKNOWLEDGED', actor: userId }] },
+    where: { tripId, action: { in: ['TRUCK_CONFIRMED', 'DRIVER_ACKNOWLEDGED'] } },
     orderBy: { createdAt: 'desc' },
-    select: { action: true, createdAt: true },
+    select: { action: true, createdAt: true, actor: true, data: true },
   });
-  const ack = rows.find((r) => r.action === 'DRIVER_ACKNOWLEDGED');
+  const mine = (r: (typeof rows)[number]) =>
+    (r.data as { driverId?: string } | null)?.driverId === driverId || (!!user && r.actor === user.id);
+  const ack = rows.find((r) => r.action === 'DRIVER_ACKNOWLEDGED' && mine(r));
   const assigned = rows.find((r) => r.action === 'TRUCK_CONFIRMED');
   return ack && (!assigned || ack.createdAt >= assigned.createdAt) ? ack.createdAt : null;
 }
 
 export async function listTrips(d: DriverCtx) {
-  await tellOpenTrips(d.userId);
+  await tellOpenTrips(d.actorId);
   const since = new Date(Date.now() - RECENT_DAYS * 86400_000);
   const trips = await prisma.trip.findMany({
     where: {
@@ -169,11 +180,11 @@ export async function tripDetail(d: DriverCtx, id: string) {
     /** The consignee's delivery code: status only, never the code. */
     deliveryCode: allowed.delivered ? deliveryCodeForCarrier(t) : null,
     allowed,
-    acknowledgedAt: await ackState(t.id, d.userId),
+    acknowledgedAt: await ackState(t.id, d.driverId),
   };
 }
 
-const actorOf = (d: DriverCtx): Actor => ({ id: d.userId, name: d.name, roles: ['DRIVER'] });
+const actorOf = (d: DriverCtx): Actor => ({ id: d.actorId, name: d.name, roles: ['DRIVER'] });
 
 /** The carrier's own people hear what their driver did (the shipper is told by the shared services). */
 async function tellCarrier(d: DriverCtx, trip: { id: string; number: string }, what: string, body?: string) {
@@ -213,7 +224,7 @@ export async function deliver(d: DriverCtx, id: string, input: DeliveredInput) {
 /** A new delivery code for the consignee (never shown to the driver); once a minute, only at the drop. */
 export async function resendCode(d: DriverCtx, id: string) {
   const t = await ownTrip(d, id);
-  await resendDeliveryCode(t.id, d.userId, { carrierId: d.carrierId });
+  await resendDeliveryCode(t.id, d.actorId, { carrierId: d.carrierId });
 }
 
 /** A delay or problem with a reason the shipper will read; the carrier decides the fix. */
@@ -235,14 +246,44 @@ export async function uploadDriverPod(d: DriverCtx, id: string, photo: NonNullab
 /** "I have seen this trip": once per assignment; the carrier sees that the driver knows. */
 export async function acknowledge(d: DriverCtx, id: string) {
   const t = await ownTrip(d, id);
-  const already = await ackState(t.id, d.userId);
+  const already = await ackState(t.id, d.driverId);
   if (already) return { acknowledgedAt: already };
-  await audit(d.userId, 'DRIVER_ACKNOWLEDGED', { driver: d.name }, { tripId: t.id });
+  await audit(d.actorId, 'DRIVER_ACKNOWLEDGED', { driver: d.name, driverId: d.driverId, channel: d.channel }, { tripId: t.id });
   await notifyCarrier(d.carrierId, {
     kind: NOTICE.DRIVER_ACKNOWLEDGED,
     tripId: t.id,
     title: shortTitle(`${t.number} ${first(d.name)} has seen the assignment`),
     body: t.truckNumber ? formatTruckNumber(t.truckNumber) : undefined,
   });
-  return { acknowledgedAt: await ackState(t.id, d.userId) };
+  return { acknowledgedAt: await ackState(t.id, d.driverId) };
+}
+
+const DECLINABLE = ['TRUCK_CONFIRMED', 'CLEARED', 'READY_FOR_PICKUP'];
+
+/** "I cannot take this trip": before loading only, once per assignment. An alert for the carrier, who reassigns; the trip itself does not change. */
+export async function declineAssignment(d: DriverCtx, tripId: string): Promise<{ declinedAt: Date; already: boolean }> {
+  const t = await ownTrip(d, tripId);
+  if (!DECLINABLE.includes(t.status)) throw new HttpError(409, 'WRONG_STATE', 'You can only decline before loading.');
+  const user = await prisma.user.findFirst({ where: { driverId: d.driverId }, select: { id: true } });
+  const rows = await prisma.auditLog.findMany({
+    where: { tripId: t.id, action: { in: ['TRUCK_CONFIRMED', 'DRIVER_DECLINED'] } },
+    orderBy: { createdAt: 'desc' },
+    select: { action: true, createdAt: true, actor: true, data: true },
+  });
+  const assigned = rows.find((r) => r.action === 'TRUCK_CONFIRMED');
+  const prior = rows.find(
+    (r) =>
+      r.action === 'DRIVER_DECLINED' &&
+      ((r.data as { driverId?: string } | null)?.driverId === d.driverId || (!!user && r.actor === user.id)) &&
+      (!assigned || r.createdAt >= assigned.createdAt),
+  );
+  if (prior) return { declinedAt: prior.createdAt, already: true };
+  await audit(d.actorId, 'DRIVER_DECLINED', { driver: d.name, driverId: d.driverId, channel: d.channel }, { tripId: t.id });
+  await notifyCarrier(d.carrierId, {
+    kind: NOTICE.DRIVER_DECLINED,
+    tripId: t.id,
+    title: shortTitle(`${t.number} ${first(d.name)} declined the trip`),
+    body: 'Reassign a driver.',
+  });
+  return { declinedAt: new Date(), already: false };
 }

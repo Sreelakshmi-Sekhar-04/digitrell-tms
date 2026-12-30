@@ -54,8 +54,8 @@ export async function profile(d: DriverCtx) {
 export async function requestUpi(d: DriverCtx, upiId: string) {
   const driver = await load(d);
   if (upiId === driver.upiId) throw badRequest('That is already your UPI ID.', { upiId: 'That is already your UPI ID.' });
-  await prisma.driver.update({ where: { id: driver.id }, data: { pendingUpiId: upiId, pendingUpiById: d.userId } });
-  await audit(d.userId, 'DRIVER_UPI_CHANGE_REQUESTED_BY_DRIVER', { id: driver.id, from: driver.upiId, to: upiId });
+  await prisma.driver.update({ where: { id: driver.id }, data: { pendingUpiId: upiId, pendingUpiById: d.actorId } });
+  await audit(d.actorId, 'DRIVER_UPI_CHANGE_REQUESTED_BY_DRIVER', { id: driver.id, from: driver.upiId, to: upiId });
   await notifyCarrier(d.carrierId, {
     kind: NOTICE.DRIVER_UPI_REQUESTED,
     title: shortTitle(`${driver.name.split(/\s+/)[0]} asks to change UPI to ${upiId}`),
@@ -73,8 +73,8 @@ export async function uploadLicence(d: DriverCtx, file: Express.Multer.File, ext
         where: { companyId: d.carrierId, ownerType: FILE_OWNER_DRIVER, ownerId: driver.id, docKey: 'licence', replacedAt: null },
         data: { replacedAt: new Date() },
       });
-      await saveFile(tx, { carrierId: d.carrierId, userId: d.userId, ownerType: FILE_OWNER_DRIVER, ownerId: driver.id, docKey: 'licence', file, key });
-      await audit(d.userId, 'DRIVER_LICENCE_PHOTO_UPLOADED', { id: driver.id }, {}, tx);
+      await saveFile(tx, { carrierId: d.carrierId, userId: d.actorId, ownerType: FILE_OWNER_DRIVER, ownerId: driver.id, docKey: 'licence', file, key });
+      await audit(d.actorId, 'DRIVER_LICENCE_PHOTO_UPLOADED', { id: driver.id }, {}, tx);
     });
   } catch (e) {
     await storage.delete(key);

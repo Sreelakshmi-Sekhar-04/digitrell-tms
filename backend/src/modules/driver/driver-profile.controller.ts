@@ -7,10 +7,11 @@ import * as profile from './driver-profile.service';
 import * as leave from './driver-leave.service';
 
 const ctxOf = (req: Request): DriverCtx => ({
-  userId: req.user!.id,
+  actorId: req.user!.id,
   name: req.user!.name,
   carrierId: req.user!.companyId,
   driverId: req.user!.driverId!,
+  channel: 'APP',
 });
 
 export const get = asyncHandler(async (req, res) => {

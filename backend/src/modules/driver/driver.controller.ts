@@ -12,10 +12,11 @@ import { sendPodPhoto } from '../documents/pod-photo.service';
 
 /** The signed-in driver (requireDriver ran first, so driverId is set). */
 const ctxOf = (req: Request): DriverCtx => ({
-  userId: req.user!.id,
+  actorId: req.user!.id,
   name: req.user!.name,
   carrierId: req.user!.companyId,
   driverId: req.user!.driverId!,
+  channel: 'APP',
 });
 
 export const list = asyncHandler(async (req, res) => {

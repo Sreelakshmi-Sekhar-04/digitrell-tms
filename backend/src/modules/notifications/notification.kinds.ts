@@ -31,6 +31,7 @@ export const NOTICE = {
   // driver -> carrier company
   DRIVER_ACKNOWLEDGED: 'DRIVER_ACKNOWLEDGED', // driver has seen the assignment
   DRIVER_UPDATE: 'DRIVER_UPDATE', // driver recorded a step, problem or POD
+  DRIVER_DECLINED: 'DRIVER_DECLINED', // driver cannot take the trip; the carrier reassigns
   // carrier -> its driver, about the driver's own requests and money
   DRIVER_EXPENSE_DECIDED: 'DRIVER_EXPENSE_DECIDED',
   DRIVER_LEAVE_DECIDED: 'DRIVER_LEAVE_DECIDED',

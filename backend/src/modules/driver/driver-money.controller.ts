@@ -8,10 +8,11 @@ import * as earnings from './driver-earnings.service';
 import { readReceipt, sendFile } from './driver-file.service';
 
 const ctxOf = (req: Request): DriverCtx => ({
-  userId: req.user!.id,
+  actorId: req.user!.id,
   name: req.user!.name,
   carrierId: req.user!.companyId,
   driverId: req.user!.driverId!,
+  channel: 'APP',
 });
 
 export const earningsMonth = asyncHandler(async (req, res) => {

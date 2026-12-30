@@ -90,14 +90,14 @@ export async function addExpense(
           type: input.type,
           amount: new Prisma.Decimal(input.amount),
           note: input.note,
-          createdById: d.userId,
+          createdById: d.actorId,
           status: 'PENDING',
           source: 'DRIVER',
         },
       });
       const f = await saveFile(tx, {
         carrierId: d.carrierId,
-        userId: d.userId,
+        userId: d.actorId,
         ownerType: FILE_OWNER_DRIVER_EXPENSE,
         ownerId: row.id,
         docKey: 'receipt',
@@ -105,7 +105,7 @@ export async function addExpense(
         key,
       });
       const withFile = await tx.driverExpense.update({ where: { id: row.id }, data: { receiptFileId: f.id } });
-      await audit(d.userId, 'DRIVER_EXPENSE_ADDED', { trip: t.number, type: input.type, amount: input.amount }, { tripId: t.id }, tx);
+      await audit(d.actorId, 'DRIVER_EXPENSE_ADDED', { trip: t.number, type: input.type, amount: input.amount }, { tripId: t.id }, tx);
       return withFile;
     });
     await notifyCarrier(d.carrierId, {
@@ -132,7 +132,7 @@ export async function withdrawExpense(d: DriverCtx, expenseId: string) {
       throw new HttpError(409, 'DECIDED', 'This expense has already been decided, so it cannot be withdrawn.');
     await tx.driverExpense.update({ where: { id: e.id }, data: { status: 'WITHDRAWN' } });
     await recalc(tx, e.settlementId);
-    await audit(d.userId, 'DRIVER_EXPENSE_WITHDRAWN', { amount: toNumber(e.amount), type: e.type }, { tripId: e.tripId }, tx);
+    await audit(d.actorId, 'DRIVER_EXPENSE_WITHDRAWN', { amount: toNumber(e.amount), type: e.type }, { tripId: e.tripId }, tx);
     return { id: e.id, status: 'WITHDRAWN' };
   });
 }
