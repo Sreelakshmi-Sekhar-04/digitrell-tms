@@ -1,5 +1,5 @@
 import type { WatiMessageEvent } from './webhook.validation';
-import { BTN } from './messages';
+import { BTN, EXPENSE_ROWS, PHOTO_KIND_BUTTONS } from './messages';
 
 export type IntentKind =
   | 'ACCEPT'
@@ -14,6 +14,8 @@ export type IntentKind =
   | 'PICK_TRIP'
   | 'TEXT'
   | 'MEDIA'
+  | 'PHOTO_KIND'
+  | 'EXPENSE_TYPE'
   | 'UNKNOWN';
 
 export interface Intent {
@@ -27,6 +29,8 @@ export interface Intent {
 /** What the bot is waiting for from this driver (WhatsAppSession.pending). */
 export type Pending =
   | { kind: 'AWAIT_PROBLEM_TEXT'; tripId: string; problemKind: 'DELAY' | 'BREAKDOWN'; until: string }
+  | { kind: 'AWAIT_PHOTO_KIND' | 'AWAIT_EXPENSE_TYPE'; tripId: string; fileKey: string; ext: string; mimeType: string; until: string }
+  | { kind: 'AWAIT_EXPENSE_AMOUNT'; tripId: string; fileKey: string; ext: string; mimeType: string; expenseType: string; until: string }
   | { kind: 'AWAIT_TRIP_PICK'; intent: IntentKind; typed?: boolean; until: string }
   | { kind: string; until: string; tripId?: string };
 
@@ -81,7 +85,7 @@ function tapped(e: WatiMessageEvent): string | null {
 
 export const isLive = (p: Pending | null | undefined, now = Date.now()) => !!p && new Date(p.until).getTime() > now;
 
-/** Reads what the driver wants. While a problem description is awaited, any typed text is that description. */
+/** Reads what the driver wants. While a problem description or a receipt amount is awaited, any typed text is that answer. */
 export function parseIntent(e: WatiMessageEvent, session: { pending?: Pending | null } | null): Intent {
   const type = (e.type ?? 'text').toLowerCase();
   if (type === 'image' || type === 'document') return { kind: 'MEDIA' };
@@ -89,6 +93,10 @@ export function parseIntent(e: WatiMessageEvent, session: { pending?: Pending | 
   const tap = tapped(e);
   if (tap) {
     if (ONLY_TRIP_NO.test(tap)) return { kind: 'PICK_TRIP', tripNumber: tap.trim().toUpperCase() };
+    // "Other" is a button for a photo and a list row for an expense: the prompt we are waiting on says which.
+    const waiting = session?.pending && isLive(session.pending) ? session.pending.kind : null;
+    if (waiting === 'AWAIT_PHOTO_KIND' && PHOTO_KIND_BUTTONS.some((b) => b.toLowerCase() === tap.toLowerCase())) return { kind: 'PHOTO_KIND', text: tap };
+    if (waiting === 'AWAIT_EXPENSE_TYPE' && EXPENSE_ROWS.some((r) => r.title.toLowerCase() === tap.toLowerCase())) return { kind: 'EXPENSE_TYPE', text: tap };
     const kind = LABELS[tap.toLowerCase()];
     return kind ? { kind } : { kind: 'UNKNOWN' };
   }
@@ -96,7 +104,7 @@ export function parseIntent(e: WatiMessageEvent, session: { pending?: Pending | 
 
   const text = str(e.text);
   if (!text) return { kind: 'UNKNOWN' };
-  if (session?.pending?.kind === 'AWAIT_PROBLEM_TEXT' && isLive(session.pending)) return { kind: 'TEXT', text };
+  if ((session?.pending?.kind === 'AWAIT_PROBLEM_TEXT' || session?.pending?.kind === 'AWAIT_EXPENSE_AMOUNT') && isLive(session.pending)) return { kind: 'TEXT', text };
   const tripNumber = TRIP_NO.exec(text)?.[0].toUpperCase();
   if (ONLY_TRIP_NO.test(text)) return { kind: 'PICK_TRIP', tripNumber };
   const hit = KEYWORDS.find(([re]) => re.test(text));

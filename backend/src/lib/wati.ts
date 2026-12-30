@@ -152,8 +152,10 @@ export async function watiGetFile(messageId: string): Promise<WatiResult<{ buffe
         }
         chunks.push(Buffer.from(value));
       }
-    } catch {
-      return { result: fail(0, 'NETWORK'), retryAfter: null };
+    } catch (e) {
+      // The 8 s limit also covers the body: a stalled download is a timeout (retried), not a network fault.
+      const name = (e as { name?: string })?.name;
+      return { result: fail(0, name === 'TimeoutError' || name === 'AbortError' ? 'TIMEOUT' : 'NETWORK'), retryAfter: null };
     }
     const mimeType = (res.headers.get('content-type') ?? 'application/octet-stream').split(';')[0].trim();
     return { result: { ok: true, status: res.status, error: null, data: { buffer: Buffer.concat(chunks), mimeType } }, retryAfter: null };

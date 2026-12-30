@@ -1,12 +1,16 @@
 import { createHash } from 'crypto';
 import { Prisma, type TripStatus } from '@prisma/client';
+import type { ExpenseType } from '../../constants/carrier.constants';
 import { prisma } from '../../lib/prisma';
 import { HttpError } from '../../errors/http-error';
 import * as driver from '../driver/driver.service';
+import { addExpense } from '../driver/driver-expense.service';
 import type { DriverCtx } from '../driver/driver.service';
 import { finishEvent } from './event-log.service';
 import { isLive, parseIntent, TRIP_ACTIONS, type Intent, type IntentKind, type Pending } from './intent';
-import { ACTION_LABEL, BTN, MSG, NEXT_BUTTONS, PROBLEM_FALLBACK } from './messages';
+import { ACTION_LABEL, EXPENSE_ROWS, MSG, NEXT_BUTTONS, PHOTO_KIND_BUTTONS, PROBLEM_FALLBACK } from './messages';
+import { BTN } from './messages';
+import { dropTemp, fetchMedia, loadTemp, parseAmount, podPhoto, receiptFile, storeTemp } from './media.service';
 import { sendButtons, sendList, sendText, sendToNumber } from './outbound.service';
 import { normalisePhone } from './phone';
 import type { WatiMessageEvent } from './webhook.validation';
@@ -60,6 +64,8 @@ async function takePending(driverId: string, pending: Pending) {
 /** A delay or breakdown prompt nobody answered in time is filed with a stock description; other prompts just lapse. */
 async function settleExpired(ctx: DriverCtx, pending: Pending) {
   if (!(await takePending(ctx.driverId, pending))) return;
+  // A photo nobody claimed is not kept.
+  if ('fileKey' in pending && typeof pending.fileKey === 'string') await dropTemp(pending.fileKey);
   if (pending.kind !== 'AWAIT_PROBLEM_TEXT' || !('problemKind' in pending)) return;
   try {
     await driver.problem(ctx, pending.tripId!, { kind: pending.problemKind, description: PROBLEM_FALLBACK });
@@ -221,7 +227,138 @@ async function pickTrip(ctx: DriverCtx, pending: Pending | null, tripNumber: str
   return { outcome: 'TRIP_PICKED', tripId: found.id };
 }
 
-async function dispatch(ctx: DriverCtx, activeTripId: string | null, pending: Pending | null, intent: Intent): Promise<Result> {
+/**
+ * The trip a photo is for: the trip the buttons were last sent for (a delivered one still takes its POD), else the only
+ * open trip, else the latest delivered one. With several open trips and no pick the driver is asked, and sends the photo again.
+ */
+async function mediaTrip(ctx: DriverCtx, activeTripId: string | null): Promise<Trip | Result> {
+  if (activeTripId) {
+    const t = await prisma.trip.findUnique({ where: { id: activeTripId }, select: { id: true, number: true, driverId: true, status: true } });
+    const finishedOfTheirs = t?.driverId === ctx.driverId && !OPEN.includes(t.status) && t.status !== 'DELIVERED';
+    if (t && !finishedOfTheirs) return { id: t.id, number: t.number };
+  }
+  const trips = await openTrips(ctx);
+  if (trips.length === 1) return trips[0]!;
+  if (trips.length > 1) {
+    await sendText(ctx.driverId, null, MSG.whichTripForFile);
+    return { outcome: 'ASK_TRIP' };
+  }
+  const done = await prisma.trip.findFirst({
+    where: { carrierId: ctx.carrierId, driverId: ctx.driverId, status: 'DELIVERED' },
+    orderBy: { deliveredAt: 'desc' },
+    select: { id: true, number: true },
+  });
+  if (done) return done;
+  await sendText(ctx.driverId, null, MSG.noTrips);
+  return { outcome: 'NO_TRIPS' };
+}
+
+/** A photo or PDF: checked, kept for a moment, and the driver is asked what it is. Nothing is filed until they tap. */
+async function receivePhoto(ctx: DriverCtx, activeTripId: string | null, messageId: string): Promise<Result> {
+  const trip = await mediaTrip(ctx, activeTripId);
+  if ('outcome' in trip) return trip;
+  try {
+    await driver.ownTrip(ctx, trip.id);
+  } catch (err) {
+    return refusal(ctx, trip, err);
+  }
+  const f = await fetchMedia(messageId);
+  if (!f.ok) {
+    const [text, outcome] =
+      f.reason === 'TOO_LARGE' ? [MSG.mediaTooLarge, 'MEDIA_TOO_LARGE'] : f.reason === 'BAD_TYPE' ? [MSG.mediaBadType, 'MEDIA_BAD_TYPE'] : [MSG.mediaFetchFailed, 'MEDIA_FETCH_FAILED'];
+    await sendText(ctx.driverId, trip.id, text);
+    return { outcome, tripId: trip.id };
+  }
+  const session = await prisma.whatsAppSession.findUnique({ where: { driverId: ctx.driverId }, select: { pending: true } });
+  const old = session?.pending as Pending | null;
+  const fileKey = await storeTemp(ctx.driverId, f.buffer, f.ext);
+  try {
+    // A newer photo takes the place of one still waiting for its answer.
+    if (old && 'fileKey' in old && typeof old.fileKey === 'string') await dropTemp(old.fileKey);
+    await setPending(ctx.driverId, { kind: 'AWAIT_PHOTO_KIND', tripId: trip.id, fileKey, ext: f.ext, mimeType: f.mimeType, until: new Date(Date.now() + PENDING_MS).toISOString() });
+    await sendButtons(ctx.driverId, trip.id, MSG.whatIsThis(trip.number), PHOTO_KIND_BUTTONS);
+  } catch (err) {
+    await dropTemp(fileKey);
+    throw err;
+  }
+  return { outcome: 'PHOTO_RECEIVED', tripId: trip.id };
+}
+
+type Kept = Extract<Pending, { kind: 'AWAIT_PHOTO_KIND' | 'AWAIT_EXPENSE_TYPE' }>;
+const isKept = (p: Pending | null, kind: string): p is Kept => p?.kind === kind && 'fileKey' in p;
+const later = () => new Date(Date.now() + PENDING_MS).toISOString();
+
+/** The tap on POD, Receipt or Other for the kept photo. */
+async function photoKind(ctx: DriverCtx, pending: Pending | null, label: string): Promise<Result> {
+  if (!isKept(pending, 'AWAIT_PHOTO_KIND')) {
+    await sendText(ctx.driverId, null, MSG.notUnderstood);
+    return { outcome: 'NOT_UNDERSTOOD' };
+  }
+  if (!(await takePending(ctx.driverId, pending))) return { outcome: 'DUPLICATE', status: 'IGNORED' };
+  const trip = await prisma.trip.findUnique({ where: { id: pending.tripId }, select: { id: true, number: true } });
+  const choice = label.toLowerCase();
+  if (!trip || choice === BTN.other.toLowerCase()) {
+    await dropTemp(pending.fileKey);
+    if (!trip) return { outcome: 'NOT_ON_TRIP' };
+    await sendText(ctx.driverId, trip.id, MSG.otherKind);
+    return { outcome: 'PHOTO_OTHER', tripId: trip.id };
+  }
+  if (choice === BTN.receipt.toLowerCase()) {
+    await setPending(ctx.driverId, { ...pending, kind: 'AWAIT_EXPENSE_TYPE', until: later() });
+    await sendList(ctx.driverId, MSG.expenseTypeBody, MSG.expenseTypeButton, EXPENSE_ROWS.map((r) => ({ title: r.title })), MSG.expenseTypeSection);
+    return { outcome: 'ASK_EXPENSE_TYPE', tripId: trip.id };
+  }
+  try {
+    const buffer = await loadTemp(pending.fileKey);
+    await driver.uploadDriverPod(ctx, trip.id, podPhoto(buffer, pending.mimeType, pending.ext), 'Sent on WhatsApp');
+    await sendText(ctx.driverId, trip.id, MSG.podReceived(trip.number));
+    return { outcome: 'POD_UPLOADED', tripId: trip.id };
+  } catch (err) {
+    return refusal(ctx, trip, err);
+  } finally {
+    await dropTemp(pending.fileKey);
+  }
+}
+
+/** The tapped expense type: next the amount, typed. */
+async function expenseType(ctx: DriverCtx, pending: Pending | null, title: string): Promise<Result> {
+  const row = EXPENSE_ROWS.find((r) => r.title.toLowerCase() === title.toLowerCase());
+  if (!isKept(pending, 'AWAIT_EXPENSE_TYPE') || !row) {
+    await sendText(ctx.driverId, null, MSG.notUnderstood);
+    return { outcome: 'NOT_UNDERSTOOD' };
+  }
+  if (!(await takePending(ctx.driverId, pending))) return { outcome: 'DUPLICATE', status: 'IGNORED' };
+  await setPending(ctx.driverId, { ...pending, kind: 'AWAIT_EXPENSE_AMOUNT', expenseType: row.type, until: later() });
+  await sendText(ctx.driverId, pending.tripId, MSG.askAmount);
+  return { outcome: 'ASK_EXPENSE_AMOUNT', tripId: pending.tripId };
+}
+
+/** The typed amount for the kept receipt. Anything else is asked for again; the prompt stays. */
+async function addReceipt(ctx: DriverCtx, pending: Extract<Pending, { kind: 'AWAIT_EXPENSE_AMOUNT'; expenseType: string }>, text: string): Promise<Result> {
+  const amount = parseAmount(text);
+  if (amount === null) {
+    await sendText(ctx.driverId, pending.tripId, MSG.badAmount);
+    return { outcome: 'BAD_AMOUNT', tripId: pending.tripId };
+  }
+  if (!(await takePending(ctx.driverId, pending))) return { outcome: 'DUPLICATE', status: 'IGNORED' };
+  const trip = await prisma.trip.findUnique({ where: { id: pending.tripId }, select: { id: true, number: true } });
+  if (!trip) {
+    await dropTemp(pending.fileKey);
+    return { outcome: 'NOT_ON_TRIP' };
+  }
+  try {
+    const buffer = await loadTemp(pending.fileKey);
+    await addExpense(ctx, trip.id, { type: pending.expenseType as ExpenseType, amount, note: 'Sent on WhatsApp' }, receiptFile(buffer, pending.mimeType, pending.ext));
+    await sendText(ctx.driverId, trip.id, MSG.expenseAdded(trip.number, amount));
+    return { outcome: 'EXPENSE_ADDED', tripId: trip.id };
+  } catch (err) {
+    return refusal(ctx, trip, err);
+  } finally {
+    await dropTemp(pending.fileKey);
+  }
+}
+
+async function dispatch(ctx: DriverCtx, activeTripId: string | null, pending: Pending | null, intent: Intent, e: WatiMessageEvent): Promise<Result> {
   if (TRIP_ACTIONS.includes(intent.kind)) {
     const trip = await resolveTrip(ctx, activeTripId, intent);
     if ('outcome' in trip) return trip;
@@ -232,6 +369,7 @@ async function dispatch(ctx: DriverCtx, activeTripId: string | null, pending: Pe
       return pickTrip(ctx, pending, intent.tripNumber!);
     case 'TEXT':
       if (pending?.kind === 'AWAIT_PROBLEM_TEXT' && 'problemKind' in pending) return describeProblem(ctx, pending, intent.text ?? '');
+      if (pending?.kind === 'AWAIT_EXPENSE_AMOUNT' && 'expenseType' in pending) return addReceipt(ctx, pending, intent.text ?? '');
       await sendText(ctx.driverId, null, MSG.notUnderstood);
       return { outcome: 'NOT_UNDERSTOOD' };
     case 'HELP':
@@ -244,8 +382,11 @@ async function dispatch(ctx: DriverCtx, activeTripId: string | null, pending: Pe
       return { outcome: 'TRIPS' };
     }
     case 'MEDIA':
-      // POD and receipt photos arrive in a later step.
-      return { outcome: 'MEDIA', status: 'IGNORED' };
+      return receivePhoto(ctx, activeTripId, e.whatsappMessageId ?? e.id);
+    case 'PHOTO_KIND':
+      return photoKind(ctx, pending, intent.text ?? '');
+    case 'EXPENSE_TYPE':
+      return expenseType(ctx, pending, intent.text ?? '');
     default:
       await sendText(ctx.driverId, null, MSG.notUnderstood);
       return { outcome: 'NOT_UNDERSTOOD' };
@@ -288,6 +429,6 @@ export async function handleInbound(e: WatiMessageEvent, eventId: string): Promi
     await settleExpired(ctx, pending);
     pending = null;
   }
-  const r = await dispatch(ctx, session.activeTripId, pending, parseIntent(e, { pending }));
+  const r = await dispatch(ctx, session.activeTripId, pending, parseIntent(e, { pending }), e);
   await finishEvent(eventId, r.status ?? 'PROCESSED', r.outcome, { driverId: ctx.driverId, carrierId: ctx.carrierId, tripId: r.tripId });
 }

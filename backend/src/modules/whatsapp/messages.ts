@@ -25,7 +25,21 @@ export const BTN = {
   delay: 'Delay',
   breakdown: 'Breakdown',
   help: 'Help',
+  pod: 'POD',
+  receipt: 'Receipt',
+  other: 'Other',
 } as const;
+
+/** What a photo can be: the buttons offered with it (1 to 3, 1 to 20 characters each). */
+export const PHOTO_KIND_BUTTONS = [BTN.pod, BTN.receipt, BTN.other] as const;
+
+/** The expense types offered for a receipt: list row titles (1 to 24 characters) and the type each stands for. */
+export const EXPENSE_ROWS = [
+  { title: 'Diesel', type: 'DIESEL' },
+  { title: 'Toll', type: 'TOLL' },
+  { title: 'Food', type: 'FOOD' },
+  { title: 'Other', type: 'OTHER' },
+] as const;
 
 /** The button label for each trip action (typed words are confirmed with it). */
 export const ACTION_LABEL = {
@@ -68,7 +82,7 @@ export const MSG = {
   loaded: (n: string) => cut(`${n}: loaded, on the road. Drive safe.`),
   reachedDrop: (n: string) => cut(`${n}: reached drop recorded.`),
   atDrop: 'Get the consignee to confirm receipt with the code sent to them. Your carrier will mark it delivered.',
-  podPrompt: 'Send a photo of the signed LR.',
+  podPrompt: 'Once your carrier marks it delivered, send a photo of the signed LR here.',
   nextStep: (n: string) => cut(`${n}: tap the next step.`),
   picked: (n: string) => cut(`${n} chosen.`),
   confirm: (label: string) => cut(`Did you mean: ${label}?`),
@@ -76,6 +90,19 @@ export const MSG = {
   /** The service's own answer when a problem is reported before the truck is on the road. */
   notOnRoad: 'Problems can be reported for a shipment on the road.',
   problemReported: (n: string, kind: 'DELAY' | 'BREAKDOWN') => cut(`${n}: ${kind === 'DELAY' ? 'delay' : 'breakdown'} reported. Your carrier has been told.`),
+  whichTripForFile: 'Which trip is this for? Send its number, like SH-1001, then send the file again.',
+  mediaFetchFailed: "Couldn't get that file. Send it again.",
+  mediaTooLarge: 'That file is over 5 MB. Send a smaller photo.',
+  mediaBadType: 'Send a photo or a PDF.',
+  whatIsThis: (n: string) => cut(`${n}: what is this file?`),
+  expenseTypeBody: 'What was the receipt for?',
+  expenseTypeButton: 'Choose type',
+  expenseTypeSection: 'Receipt for',
+  askAmount: 'How much was it? Type the amount in rupees, like 850.',
+  badAmount: 'Type the amount in rupees, like 850.',
+  podReceived: (n: string) => cut(`${n}: POD received. Your carrier will check it.`),
+  expenseAdded: (n: string, amount: number) => cut(`${n}: receipt for ₹${amount} sent to your carrier to approve.`),
+  otherKind: 'Send this in the app or to your carrier.',
   /** A service refusal (409) passed on as it is. */
   refused: (message: string) => cut(message),
 };

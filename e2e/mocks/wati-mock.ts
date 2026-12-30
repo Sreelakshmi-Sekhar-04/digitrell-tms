@@ -11,7 +11,7 @@ const KEY = 'test-wati-key';
 const P = '/api/ext/v3';
 
 interface Recorded { at: string; method: string; path: string; query: Record<string, string>; hasAuth: boolean; body: unknown }
-interface Canned { path: string; status: number; body?: unknown; delayMs?: number; headers?: Record<string, string>; times: number }
+interface Canned { path: string; status: number; body?: unknown; delayMs?: number; bodyDelayMs?: number; headers?: Record<string, string>; times: number }
 
 let requests: Recorded[] = [];
 let queue: Canned[] = [];
@@ -73,6 +73,13 @@ const server = http.createServer(async (req, res) => {
     const c = queue[idx];
     if (--c.times <= 0) queue.splice(idx, 1);
     if (c.delayMs) await sleep(c.delayMs);
+    if (c.bodyDelayMs) {
+      // Headers and the first bytes now, the rest after the delay: a body that stalls.
+      res.writeHead(c.status, { 'Content-Type': 'application/octet-stream', ...c.headers });
+      res.write('x');
+      await sleep(c.bodyDelayMs);
+      return void res.end('y');
+    }
     return send(res, c.status, c.body, c.headers);
   }
   if (!hasAuth) return send(res, 401, { error: 'unauthorized' });

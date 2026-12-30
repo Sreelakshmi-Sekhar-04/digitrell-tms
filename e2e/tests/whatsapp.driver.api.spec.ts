@@ -150,7 +150,7 @@ test.describe('WhatsApp driver actions (API)', () => {
     const last = (await texts(request, phone)).slice(-2);
     expect(last).toEqual([
       'Get the consignee to confirm receipt with the code sent to them. Your carrier will mark it delivered.',
-      'Send a photo of the signed LR.',
+      'Once your carrier marks it delivered, send a photo of the signed LR here.',
     ]);
     // The carrier hears each step, as from the app.
     const c = tripRow(trip.id).carrierId;

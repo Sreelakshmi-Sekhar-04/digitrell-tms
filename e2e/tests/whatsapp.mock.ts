@@ -12,7 +12,7 @@ export async function mockReset(request: APIRequestContext) {
 /** Queues a canned response for requests whose path starts with `path` (with or without /api/ext/v3). */
 export async function mockNext(
   request: APIRequestContext,
-  next: { path: string; status: number; body?: unknown; delayMs?: number; headers?: Record<string, string>; times?: number },
+  next: { path: string; status: number; body?: unknown; delayMs?: number; bodyDelayMs?: number; headers?: Record<string, string>; times?: number },
 ) {
   await request.post(`${WATI_MOCK_URL}/__mock/next`, { data: next });
 }

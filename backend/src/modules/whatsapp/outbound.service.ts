@@ -153,7 +153,7 @@ export function sendButtons(driverId: string, tripId: string, body: string, butt
 }
 
 /** A list to pick from: 1 to 10 rows, titles of 1 to 24 characters (the title comes back when picked). Session window only. */
-export function sendList(driverId: string, body: string, buttonText: string, rows: { title: string; description?: string }[]) {
+export function sendList(driverId: string, body: string, buttonText: string, rows: { title: string; description?: string }[], section = 'Trips') {
   const bad = rows.length < 1 || rows.length > 10 || rows.some((r) => r.title.length < 1 || r.title.length > 24);
   return sendInSession(
     driverId,
@@ -167,7 +167,7 @@ export function sendList(driverId: string, body: string, buttonText: string, row
         list_message: {
           body,
           button_text: buttonText,
-          sections: [{ title: 'Trips', rows: rows.map((r) => ({ id: r.title, title: r.title, description: r.description ?? '' })) }],
+          sections: [{ title: section, rows: rows.map((r) => ({ id: r.title, title: r.title, description: r.description ?? '' })) }],
         },
       }),
     },
