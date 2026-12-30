@@ -91,6 +91,7 @@ export const MSG = {
   notOnRoad: 'Problems can be reported for a shipment on the road.',
   problemReported: (n: string, kind: 'DELAY' | 'BREAKDOWN') => cut(`${n}: ${kind === 'DELAY' ? 'delay' : 'breakdown'} reported. Your carrier has been told.`),
   whichTripForFile: 'Which trip is this for? Send its number, like SH-1001, then send the file again.',
+  latestPhoto: 'Using your latest photo.',
   mediaFetchFailed: "Couldn't get that file. Send it again.",
   mediaTooLarge: 'That file is over 5 MB. Send a smaller photo.',
   mediaBadType: 'Send a photo or a PDF.',
@@ -109,3 +110,5 @@ export const MSG = {
 
 /** Text used when a delay or breakdown prompt went unanswered. */
 export const PROBLEM_FALLBACK = 'Reported on WhatsApp';
+/** Text used when a photo was sent in place of the description. */
+export const PROBLEM_PHOTO_SENT = 'Reported on WhatsApp (photo sent)';

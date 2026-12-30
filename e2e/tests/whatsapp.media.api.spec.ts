@@ -197,6 +197,46 @@ test.describe('WhatsApp photos (API)', () => {
     expect(gets).toHaveLength(3);
   });
 
+  /** On the road: reached pickup and loaded, so Delay and Breakdown are open. */
+  async function onRoad(request: APIRequestContext) {
+    const o = await open(request);
+    await say(request, o.phone, { button: 'Reached pickup' });
+    await say(request, o.phone, { button: 'Loaded' });
+    return o;
+  }
+  const exceptions = (tripId: string) => q(`return p.tripException.findMany({where:{tripId:'${tripId}'}})`) as { kind: string; description: string }[];
+
+  test('a photo sent as the answer to "What happened?" still files the problem', async ({ request }) => {
+    const { trip, phone, driverId } = await onRoad(request);
+    expect((await say(request, phone, { button: 'Delay' })).outcome).toBe('ASK_PROBLEM');
+    expect((await sendsFile(request, phone, PNG)).outcome).toBe('PHOTO_RECEIVED');
+    expect(exceptions(trip.id).map((e) => [e.kind, e.description])).toEqual([['DELAY', 'Reported on WhatsApp (photo sent)']]);
+    expect((await texts(request, phone)).some((t) => /delay reported/.test(t))).toBe(true);
+    expect(await lastButtons(request, phone)).toEqual(['POD', 'Receipt', 'Other']);
+    expect(tempFiles(driverId)).toHaveLength(1);
+  });
+
+  test('a delay prompt after a kept photo deletes the photo', async ({ request }) => {
+    const { phone, driverId } = await onRoad(request);
+    await sendsFile(request, phone, PNG);
+    expect(tempFiles(driverId)).toHaveLength(1);
+    expect((await say(request, phone, { button: 'Delay' })).outcome).toBe('ASK_PROBLEM');
+    expect(tempFiles(driverId)).toHaveLength(0);
+  });
+
+  test('two photos at once leave one file and one pending', async ({ request }) => {
+    const { phone, driverId } = await open(request);
+    const ids = [`wamid.${randomUUID()}`, `wamid.${randomUUID()}`];
+    for (const id of ids) await mockStageFile(request, id, 'image/png', PNG.toString('base64'));
+    const sent = await Promise.all(ids.map((id) => driverSays(request, phone, { type: 'image', id, text: '' })));
+    for (const id of sent) await settled(id);
+    expect(tempFiles(driverId)).toHaveLength(1);
+    const pending = q(`return (await p.whatsAppSession.findUnique({where:{driverId:'${driverId}'}})).pending`);
+    expect(pending.kind).toBe('AWAIT_PHOTO_KIND');
+    expect(pending.fileKey).toBe(tempFiles(driverId)[0]);
+    expect((await texts(request, phone)).filter((t) => t === 'Using your latest photo.')).toHaveLength(1);
+  });
+
   test('other driver cannot attach to the trip', async ({ request }) => {
     const a = await delivered(request);
     const b = await open(request);

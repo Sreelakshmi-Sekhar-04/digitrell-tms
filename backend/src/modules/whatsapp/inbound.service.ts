@@ -8,7 +8,7 @@ import { addExpense } from '../driver/driver-expense.service';
 import type { DriverCtx } from '../driver/driver.service';
 import { finishEvent } from './event-log.service';
 import { isLive, parseIntent, TRIP_ACTIONS, type Intent, type IntentKind, type Pending } from './intent';
-import { ACTION_LABEL, EXPENSE_ROWS, MSG, NEXT_BUTTONS, PHOTO_KIND_BUTTONS, PROBLEM_FALLBACK } from './messages';
+import { ACTION_LABEL, EXPENSE_ROWS, MSG, NEXT_BUTTONS, PHOTO_KIND_BUTTONS, PROBLEM_FALLBACK, PROBLEM_PHOTO_SENT } from './messages';
 import { BTN } from './messages';
 import { dropTemp, fetchMedia, loadTemp, parseAmount, podPhoto, receiptFile, storeTemp } from './media.service';
 import { sendButtons, sendList, sendText, sendToNumber } from './outbound.service';
@@ -49,8 +49,22 @@ async function unknownNumber(phone: string) {
   if (won.length) await sendToNumber(phone, MSG.unknownNumber, 'UNKNOWN_NUMBER');
 }
 
-const setPending = (driverId: string, pending: Pending | null) =>
-  prisma.whatsAppSession.update({ where: { driverId }, data: { pending: pending ?? Prisma.DbNull } });
+const keptFile = (p: Pending | null) => (p && 'fileKey' in p && typeof p.fileKey === 'string' ? p.fileKey : null);
+
+/**
+ * Replaces the pending prompt in one locked step and returns the one it replaced. A kept photo that the new prompt
+ * does not carry on is deleted (best effort), so no prompt can leave a stored file behind.
+ */
+async function setPending(driverId: string, pending: Pending | null): Promise<Pending | null> {
+  const prev = await prisma.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<{ pending: unknown }[]>`SELECT "pending" FROM "WhatsAppSession" WHERE "driverId" = ${driverId} FOR UPDATE`;
+    await tx.whatsAppSession.update({ where: { driverId }, data: { pending: pending ?? Prisma.DbNull } });
+    return (rows[0]?.pending ?? null) as Pending | null;
+  });
+  const old = keptFile(prev);
+  if (old && old !== keptFile(pending)) await dropTemp(old);
+  return prev;
+}
 
 /** Takes the pending prompt if it is still the one we read: only one message (of two at once) acts on it. */
 async function takePending(driverId: string, pending: Pending) {
@@ -253,6 +267,17 @@ async function mediaTrip(ctx: DriverCtx, activeTripId: string | null): Promise<T
   return { outcome: 'NO_TRIPS' };
 }
 
+/** The driver sent a photo instead of describing a delay or breakdown: the report is filed now, with a stock description. */
+async function fileProblemForPhoto(ctx: DriverCtx, prev: Extract<Pending, { kind: 'AWAIT_PROBLEM_TEXT'; problemKind: string }>) {
+  try {
+    const t = await prisma.trip.findUnique({ where: { id: prev.tripId }, select: { id: true, number: true } });
+    await driver.problem(ctx, prev.tripId, { kind: prev.problemKind, description: PROBLEM_PHOTO_SENT });
+    await sendText(ctx.driverId, prev.tripId, MSG.problemReported(t?.number ?? '', prev.problemKind));
+  } catch {
+    console.error('[whatsapp] problem report not filed');
+  }
+}
+
 /** A photo or PDF: checked, kept for a moment, and the driver is asked what it is. Nothing is filed until they tap. */
 async function receivePhoto(ctx: DriverCtx, activeTripId: string | null, messageId: string): Promise<Result> {
   const trip = await mediaTrip(ctx, activeTripId);
@@ -269,13 +294,12 @@ async function receivePhoto(ctx: DriverCtx, activeTripId: string | null, message
     await sendText(ctx.driverId, trip.id, text);
     return { outcome, tripId: trip.id };
   }
-  const session = await prisma.whatsAppSession.findUnique({ where: { driverId: ctx.driverId }, select: { pending: true } });
-  const old = session?.pending as Pending | null;
   const fileKey = await storeTemp(ctx.driverId, f.buffer, f.ext);
   try {
-    // A newer photo takes the place of one still waiting for its answer.
-    if (old && 'fileKey' in old && typeof old.fileKey === 'string') await dropTemp(old.fileKey);
-    await setPending(ctx.driverId, { kind: 'AWAIT_PHOTO_KIND', tripId: trip.id, fileKey, ext: f.ext, mimeType: f.mimeType, until: new Date(Date.now() + PENDING_MS).toISOString() });
+    // One locked swap: of two photos at once, the later one wins and the other file is deleted by it.
+    const prev = await setPending(ctx.driverId, { kind: 'AWAIT_PHOTO_KIND', tripId: trip.id, fileKey, ext: f.ext, mimeType: f.mimeType, until: new Date(Date.now() + PENDING_MS).toISOString() });
+    if (prev && isLive(prev) && prev.kind === 'AWAIT_PROBLEM_TEXT' && 'problemKind' in prev) await fileProblemForPhoto(ctx, prev);
+    else if (prev && isLive(prev) && keptFile(prev)) await sendText(ctx.driverId, trip.id, MSG.latestPhoto);
     await sendButtons(ctx.driverId, trip.id, MSG.whatIsThis(trip.number), PHOTO_KIND_BUTTONS);
   } catch (err) {
     await dropTemp(fileKey);
