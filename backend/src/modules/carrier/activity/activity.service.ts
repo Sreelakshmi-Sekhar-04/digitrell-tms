@@ -2,6 +2,7 @@ import { prisma } from '../../../lib/prisma';
 import { DAY_MS } from '../../../constants/time.constants';
 import { istDateTime } from '../../../utils/date.utils';
 import { AGENTS } from '../../trips/trip.constants';
+import { whatsappActor } from '../../driver/driver-actor';
 import { ACTIVITY_RULES, type ActivityGroup } from './activity.constants';
 
 export const PAGE = 50;
@@ -22,17 +23,20 @@ export interface ActivityFilter {
  * onwards (an earlier carrier's events on a re-sourced shipment stay out). `invoices` is false for the traffic manager.
  */
 export async function carrierActivity(carrierId: string, f: ActivityFilter, invoices: boolean) {
-  const [trips, users] = await Promise.all([
+  const [trips, users, drivers] = await Promise.all([
     prisma.trip.findMany({
       where: { OR: [{ carrierId }, { quotes: { some: { carrierId, offeredAt: { not: null } } } }] },
       select: { id: true, number: true, carrierId: true, awardedAt: true },
     }),
     prisma.user.findMany({ where: { companyId: carrierId }, select: { id: true, name: true } }),
+    prisma.driver.findMany({ where: { carrierId }, select: { id: true, name: true } }),
   ]);
   const tripOf = new Map(trips.map((t) => [t.id, t]));
   const nameOf = new Map(users.map((u) => [u.id, u.name]));
   // Truck assignment is logged under the company, not the person.
   nameOf.set(`carrier:${carrierId}`, 'Your team');
+  // Its own drivers acting on WhatsApp (no user): the carrier's own people, by name.
+  for (const d of drivers) nameOf.set(whatsappActor(d.id), d.name);
   const ownIds = [...nameOf.keys()];
   const wonIds = trips.filter((t) => t.carrierId === carrierId).map((t) => t.id);
   const actions = Object.entries(ACTIVITY_RULES).filter(

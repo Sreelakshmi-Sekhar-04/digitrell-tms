@@ -5,6 +5,7 @@ import { DAY_MS } from '../../constants/time.constants';
 import { istDateTime } from '../../utils/date.utils';
 import { ACTION_GROUPS, PAGE } from './activity.constants';
 import { toActivityEntry } from './activity.mapper';
+import { whatsappDriverNames } from '../driver/driver-actor';
 
 /** One page of the company's activity log, filtered by search text, who, action type and days. */
 export async function listActivity(companyId: string, q: Record<string, unknown>) {
@@ -47,11 +48,13 @@ export async function listActivity(companyId: string, q: Record<string, unknown>
     prisma.auditLog.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * PAGE, take: PAGE }),
     prisma.auditLog.count({ where }),
   ]);
+  // A driver acting on WhatsApp has no user: named from the driver record.
+  const named = new Map([...userName, ...(await whatsappDriverNames(rows.map((l) => l.actor)))]);
   return {
     page,
     pageSize: PAGE,
     total,
-    entries: rows.map((l) => toActivityEntry(l, userName, tripNo)),
+    entries: rows.map((l) => toActivityEntry(l, named, tripNo)),
   };
 }
 

@@ -92,7 +92,13 @@ export async function notifyAssignedWhatsApp(driverId: string, trip: AssignedTri
   }
 }
 
-/** One session message (text or buttons) inside the 24 h window; text may fall back to the update template. */
+/** Wati's answer to a session message, as an outbox outcome. */
+const sessionOutcome = (r: { ok: boolean; error: string | null; data: unknown }): Outcome =>
+  r.ok
+    ? { state: 'ACCEPTED', error: null, watiMessageId: messageId(r.data) }
+    : { state: r.error === 'NOT_CONFIGURED' ? 'NOT_CONFIGURED' : 'FAILED', error: r.error === 'NOT_CONFIGURED' ? null : r.error, watiMessageId: null };
+
+/** One session message (text, buttons or list) inside the 24 h window; text may fall back to the update template. */
 async function sendInSession(
   driverId: string,
   tripId: string | null,
@@ -100,18 +106,20 @@ async function sendInSession(
   session: { path: string; body: (phone: string) => unknown },
   fallbackText: string | null,
   makeActive: boolean,
+  invalid: string | null = null,
 ) {
   try {
     const phone = await activeDriverPhone(driverId);
     if (!phone) return;
     const row = await prisma.whatsAppOutbox.create({ data: { kind, driverId, tripId, phoneMasked: maskPhone(phone) } });
+    // A malformed message (`invalid` is its error code) is recorded and never sent.
+    if (invalid) return void (await finish(row.id, { state: 'FAILED', error: invalid, watiMessageId: null }));
     if (!watiConfig().ok) return void (await finish(row.id, { state: 'NOT_CONFIGURED', error: null, watiMessageId: null }));
     const s = await prisma.whatsAppSession.findUnique({ where: { driverId } });
     const open = !!s?.lastInboundAt && Date.now() - s.lastInboundAt.getTime() <= SESSION_MS;
     let out: Outcome;
     if (open) {
-      const r = await watiPost(session.path, session.body(phone));
-      out = r.ok ? { state: 'ACCEPTED', error: null, watiMessageId: messageId(r.data) } : { state: r.error === 'NOT_CONFIGURED' ? 'NOT_CONFIGURED' : 'FAILED', error: r.error === 'NOT_CONFIGURED' ? null : r.error, watiMessageId: null };
+      out = sessionOutcome(await watiPost(session.path, session.body(phone)));
     } else if (fallbackText !== null && env.wati.tplUpdate) {
       await prisma.whatsAppOutbox.update({ where: { id: row.id }, data: { template: env.wati.tplUpdate } });
       out = await sendTemplate(env.wati.tplUpdate, `trip_update_${row.id}`, phone, row.id, [{ name: 'message', value: fallbackText }]);
@@ -127,9 +135,12 @@ async function sendInSession(
 export const sendText = (driverId: string, tripId: string | null, text: string, kind = 'REPLY') =>
   sendInSession(driverId, tripId, kind, { path: `${P}/text`, body: (phone) => ({ target: phone, text }) }, text, false);
 
-/** 1 to 3 buttons of 1 to 20 characters. In the session window only. The step buttons then belong to `tripId`. */
-export function sendButtons(driverId: string, tripId: string, body: string, buttons: string[]) {
-  if (buttons.length < 1 || buttons.length > 3 || buttons.some((b) => b.length < 1 || b.length > 20)) throw new Error('Buttons: 1 to 3, each 1 to 20 characters');
+/**
+ * 1 to 3 buttons of 1 to 20 characters. In the session window only. The step buttons then belong to `tripId`.
+ * Never throws: other buttons are recorded FAILED with BAD_BUTTONS and not sent.
+ */
+export function sendButtons(driverId: string, tripId: string, body: string, buttons: readonly string[]) {
+  const bad = buttons.length < 1 || buttons.length > 3 || buttons.some((b) => b.length < 1 || b.length > 20);
   return sendInSession(
     driverId,
     tripId,
@@ -137,7 +148,44 @@ export function sendButtons(driverId: string, tripId: string, body: string, butt
     { path: `${P}/interactive`, body: (phone) => ({ target: phone, type: 'buttons', button_message: { body, buttons: buttons.map((text) => ({ text })) } }) },
     null,
     true,
+    bad ? 'BAD_BUTTONS' : null,
   );
+}
+
+/** A list to pick from: 1 to 10 rows, titles of 1 to 24 characters (the title comes back when picked). Session window only. */
+export function sendList(driverId: string, body: string, buttonText: string, rows: { title: string; description?: string }[]) {
+  const bad = rows.length < 1 || rows.length > 10 || rows.some((r) => r.title.length < 1 || r.title.length > 24);
+  return sendInSession(
+    driverId,
+    null,
+    'REPLY',
+    {
+      path: `${P}/interactive`,
+      body: (phone) => ({
+        target: phone,
+        type: 'list',
+        list_message: {
+          body,
+          button_text: buttonText,
+          sections: [{ title: 'Trips', rows: rows.map((r) => ({ id: r.title, title: r.title, description: r.description ?? '' })) }],
+        },
+      }),
+    },
+    null,
+    false,
+    bad ? 'BAD_LIST' : null,
+  );
+}
+
+/** A text to a number that is no driver (so no driver id): they just wrote, so the window is open. Never throws. */
+export async function sendToNumber(phone: string, text: string, kind: string) {
+  try {
+    const row = await prisma.whatsAppOutbox.create({ data: { kind, phoneMasked: maskPhone(phone) } });
+    if (!watiConfig().ok) return void (await finish(row.id, { state: 'NOT_CONFIGURED', error: null, watiMessageId: null }));
+    await finish(row.id, sessionOutcome(await watiPost(`${P}/text`, { target: phone, text })));
+  } catch (e) {
+    console.error('WhatsApp reply failed:', (e as Error)?.message);
+  }
 }
 
 /** For callers that must not wait on Wati. */

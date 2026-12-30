@@ -5,6 +5,7 @@ import { notFound } from '../../errors/http-error';
 import { maskPhone } from '../../lib/wati';
 import { applyStatus, claimEvent, eventKey, finishEvent } from './event-log.service';
 import { normalisePhone } from './phone';
+import { handleInbound } from './inbound.service';
 import { parseWatiEvent, type WatiMessageEvent } from './webhook.validation';
 
 type RawRequest = Request & { rawBody?: Buffer };
@@ -18,11 +19,6 @@ export function tokenGuard(req: Request, _res: Response, next: NextFunction) {
   const b = Buffer.from(want);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return next(notFound());
   next();
-}
-
-/** Task 6 replaces this with the driver conversation. */
-export async function handleInbound(_e: WatiMessageEvent, eventId: string): Promise<void> {
-  await finishEvent(eventId, 'IGNORED', 'NOT_YET');
 }
 
 async function process(e: WatiMessageEvent, eventId: string) {

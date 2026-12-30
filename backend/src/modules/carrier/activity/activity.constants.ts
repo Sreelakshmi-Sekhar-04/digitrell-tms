@@ -92,6 +92,7 @@ export const ACTIVITY_RULES: Record<string, ActivityRule> = {
     QUOTE_SUBMITTED: (d) => `Quote sent: ${inr(d.amount)}`,
     COUNTER_OFFER: (d) => `Counter offer sent: ${inr(d.amount)}`,
     DRIVER_ACKNOWLEDGED: (d) => `${d.driver} acknowledged the trip`,
+    DRIVER_DECLINED: (d) => `${d.driver} declined the trip`,
   }),
   ...rules('money', {
     DRIVER_ADVANCE_GIVEN: (d) => `Driver advance of ${inr(d.amount)} given`,

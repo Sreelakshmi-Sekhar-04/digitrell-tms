@@ -10,6 +10,7 @@ import { NOTICE } from '../notifications/notification.kinds';
 import { etaNotice, tellDriverAssigned } from '../notifications/driver-notice';
 import { trackFlags, recordEvent, markDelivered, reportProblem, uploadPod } from '../carrier/execution/on-road.service';
 import { deliveryCodeForCarrier, resendDeliveryCode } from '../trips/delivery-code.service';
+import { whatsappActor } from './driver-actor';
 import type { DeliveredInput, EventInput, PodInput, ProblemInput } from '../carrier/execution/on-road.service';
 
 /**
@@ -28,7 +29,7 @@ export interface DriverCtx {
 
 /** The context for a driver who acts on WhatsApp: no User row, the phone match already identified them. */
 export function whatsappCtx(driver: { id: string; name: string; carrierId: string }): DriverCtx {
-  return { actorId: `whatsapp:driver:${driver.id}`, name: driver.name, carrierId: driver.carrierId, driverId: driver.id, channel: 'WHATSAPP' };
+  return { actorId: whatsappActor(driver.id), name: driver.name, carrierId: driver.carrierId, driverId: driver.id, channel: 'WHATSAPP' };
 }
 
 const LABEL: Record<string, string> = {

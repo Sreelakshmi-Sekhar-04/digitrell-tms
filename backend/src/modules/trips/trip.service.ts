@@ -13,6 +13,7 @@ import { GROUPS, PAGE_SIZE } from './trip.constants';
 import { isTripView, tripIdsForView } from './trip-attention';
 import type { TripListQuery } from './trip.validation';
 import { deliveryPhotos } from './delivery.service';
+import { whatsappDriverNames } from '../driver/driver-actor';
 
 /** Moves on any offers whose response time has passed, so lists and inboxes are current. */
 export async function syncDueTrips(_shipperId?: string) {
@@ -107,6 +108,8 @@ export async function getTripDetail(shipperId: string, role: string, id: string)
       u.name,
     ]),
   );
+  // A driver acting on WhatsApp has no user: named from the driver record.
+  for (const [actor, name] of await whatsappDriverNames(logs.map((l) => l.actor))) users.set(actor, name);
   const activity = logs.map((l) => toActivityRow(l, users));
   const policy = await getPolicy(shipperId);
   // This shipper's own on-time record and warnings for each quoted carrier (never another shipper's data).

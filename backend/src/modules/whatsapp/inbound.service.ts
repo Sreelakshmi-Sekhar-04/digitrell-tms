@@ -1,0 +1,271 @@
+import { createHash } from 'crypto';
+import { Prisma, type TripStatus } from '@prisma/client';
+import { prisma } from '../../lib/prisma';
+import { HttpError } from '../../errors/http-error';
+import * as driver from '../driver/driver.service';
+import type { DriverCtx } from '../driver/driver.service';
+import { finishEvent } from './event-log.service';
+import { isLive, parseIntent, TRIP_ACTIONS, type Intent, type IntentKind, type Pending } from './intent';
+import { MSG, NEXT_BUTTONS, PROBLEM_FALLBACK } from './messages';
+import { sendButtons, sendList, sendText, sendToNumber } from './outbound.service';
+import { normalisePhone } from './phone';
+import type { WatiMessageEvent } from './webhook.validation';
+
+/**
+ * A driver's WhatsApp message, acted on through the same driver services as the app. The driver is found by phone;
+ * every action checks the trip is still theirs (ownTrip). Replies never carry money, the shipper's budget, rate or
+ * freight, or anything the driver app does not show.
+ */
+
+/** Open trips, as the driver app's "current" and "upcoming" groups. */
+const OPEN: TripStatus[] = ['TRUCK_CONFIRMED', 'CLEARED', 'READY_FOR_PICKUP', 'IN_TRANSIT', 'ON_HOLD'];
+const PENDING_MS = 15 * 60_000;
+
+type Trip = { id: string; number: string };
+/** How the event ends: its outcome code and the trip it was about. */
+type Result = { outcome: string; tripId?: string; status?: 'PROCESSED' | 'IGNORED' };
+
+/** Active drivers whose stored phone is this number, however it was written (spaces, +91, 0). */
+async function driversByPhone(phone: string) {
+  const rows = await prisma.$queryRaw<{ id: string; name: string; carrierId: string; phone: string }[]>`
+    SELECT "id", "name", "carrierId", "phone" FROM "Driver"
+    WHERE "isActive" = true AND right(regexp_replace("phone", '[^0-9]', '', 'g'), 10) = ${phone.slice(-10)}`;
+  return rows.filter((r) => normalisePhone(r.phone) === phone);
+}
+
+/** The generic reply to a number that is no driver: at most once a day per number, decided in one statement. */
+async function unknownNumber(phone: string) {
+  const hash = createHash('sha256').update(phone).digest('hex');
+  const won = await prisma.$queryRaw<{ phoneHash: string }[]>`
+    INSERT INTO "WhatsAppUnknownReply" ("phoneHash", "repliedAt") VALUES (${hash}, now())
+    ON CONFLICT ("phoneHash") DO UPDATE SET "repliedAt" = EXCLUDED."repliedAt"
+    WHERE "WhatsAppUnknownReply"."repliedAt" < now() - interval '24 hours'
+    RETURNING "phoneHash"`;
+  if (won.length) await sendToNumber(phone, MSG.unknownNumber, 'UNKNOWN_NUMBER');
+}
+
+const setPending = (driverId: string, pending: Pending | null) =>
+  prisma.whatsAppSession.update({ where: { driverId }, data: { pending: pending ?? Prisma.DbNull } });
+
+/** Takes the pending prompt if it is still the one we read: only one message (of two at once) acts on it. */
+async function takePending(driverId: string, pending: Pending) {
+  const n = await prisma.whatsAppSession.updateMany({
+    where: { driverId, pending: { equals: pending as unknown as Prisma.InputJsonValue } },
+    data: { pending: Prisma.DbNull },
+  });
+  return n.count === 1;
+}
+
+/** A delay or breakdown prompt nobody answered in time is filed with a stock description; other prompts just lapse. */
+async function settleExpired(ctx: DriverCtx, pending: Pending) {
+  if (!(await takePending(ctx.driverId, pending))) return;
+  if (pending.kind !== 'AWAIT_PROBLEM_TEXT' || !('problemKind' in pending)) return;
+  try {
+    await driver.problem(ctx, pending.tripId!, { kind: pending.problemKind, description: PROBLEM_FALLBACK });
+  } catch {
+    console.error('[whatsapp] lapsed problem report not filed');
+  }
+}
+
+const openTrips = (ctx: DriverCtx) =>
+  prisma.trip.findMany({
+    where: { carrierId: ctx.carrierId, driverId: ctx.driverId, status: { in: OPEN }, deliveredAt: null },
+    select: { id: true, number: true, pickupAddress: { select: { city: true } }, dropAddress: { select: { city: true } } },
+    orderBy: [{ pickupDate: 'asc' }, { createdAt: 'asc' }],
+    take: 10,
+  });
+
+const tripList = (ctx: DriverCtx, trips: Awaited<ReturnType<typeof openTrips>>, body: string) =>
+  sendList(
+    ctx.driverId,
+    body,
+    MSG.chooseTrip,
+    trips.map((t) => ({ title: t.number, description: `${t.pickupAddress?.city ?? '?'} → ${t.dropAddress?.city ?? '?'}` })),
+  );
+
+/**
+ * The trip a message acts on: the number in the message, then the trip the buttons were last sent for, then the
+ * driver's only open trip. With several and no pick, the driver is asked (and the asked action kept for the pick).
+ * A trip found here is only a candidate: the action itself runs ownTrip.
+ */
+async function resolveTrip(ctx: DriverCtx, activeTripId: string | null, intent: Intent): Promise<Trip | Result> {
+  if (intent.tripNumber) {
+    const t = await prisma.trip.findUnique({ where: { number: intent.tripNumber }, select: { id: true, number: true } });
+    if (t) return t;
+    await sendText(ctx.driverId, null, MSG.notOnTrip(intent.tripNumber));
+    return { outcome: 'NOT_ON_TRIP' };
+  }
+  if (activeTripId) {
+    const t = await prisma.trip.findUnique({ where: { id: activeTripId }, select: { id: true, number: true, driverId: true, status: true, deliveredAt: true } });
+    // Their own finished trip no longer steers anything; a trip taken from them still answers "no longer on".
+    const mineAndDone = t?.driverId === ctx.driverId && (!OPEN.includes(t.status) || t.deliveredAt);
+    if (t && !mineAndDone) return { id: t.id, number: t.number };
+  }
+  const trips = await openTrips(ctx);
+  if (trips.length === 1) return trips[0]!;
+  if (!trips.length) {
+    await sendText(ctx.driverId, null, MSG.noTrips);
+    return { outcome: 'NO_TRIPS' };
+  }
+  await setPending(ctx.driverId, { kind: 'AWAIT_TRIP_PICK', intent: intent.kind, until: new Date(Date.now() + PENDING_MS).toISOString() });
+  await tripList(ctx, trips, MSG.whichTrip);
+  return { outcome: 'ASK_TRIP' };
+}
+
+/**
+ * A service refusal as the driver hears it: 404 → no longer on the trip; 409 → the service's words; else a generic error.
+ * The active trip is kept after a 404: another tap on an old button must be refused again, not land on another trip.
+ */
+async function refusal(ctx: DriverCtx, trip: Trip, err: unknown): Promise<Result> {
+  if (err instanceof HttpError && err.status === 404) {
+    await sendText(ctx.driverId, null, MSG.notOnTrip(trip.number));
+    return { outcome: 'NOT_ON_TRIP', tripId: trip.id };
+  }
+  if (err instanceof HttpError && err.status === 409) {
+    await sendText(ctx.driverId, trip.id, MSG.refused(err.message));
+    return { outcome: 'WRONG_STATE', tripId: trip.id };
+  }
+  // Fixed line: the error text could carry trip or message details.
+  console.error('[whatsapp] driver action failed');
+  await sendText(ctx.driverId, trip.id, MSG.error);
+  return { outcome: 'ERROR', tripId: trip.id };
+}
+
+const STEP = { REACHED_PICKUP: MSG.reachedPickup, LOADED: MSG.loaded, REACHED_DROP: MSG.reachedDrop } as const;
+
+/** Runs one action on one trip through the driver service, then confirms and offers the next steps. */
+async function act(ctx: DriverCtx, kind: IntentKind, trip: Trip): Promise<Result> {
+  try {
+    switch (kind) {
+      case 'ACCEPT':
+        await driver.acknowledge(ctx, trip.id);
+        await sendText(ctx.driverId, trip.id, MSG.acknowledged(trip.number));
+        await sendButtons(ctx.driverId, trip.id, MSG.nextStep(trip.number), NEXT_BUTTONS.ACCEPT);
+        return { outcome: 'ACKNOWLEDGED', tripId: trip.id };
+      case 'REJECT':
+        await driver.declineAssignment(ctx, trip.id);
+        await sendText(ctx.driverId, trip.id, MSG.declined(trip.number));
+        return { outcome: 'DECLINED', tripId: trip.id };
+      case 'REACHED_PICKUP':
+      case 'LOADED':
+      case 'REACHED_DROP':
+        await driver.recordStep(ctx, trip.id, { type: kind, location: null, eta: null });
+        await sendText(ctx.driverId, trip.id, STEP[kind](trip.number));
+        if (kind === 'REACHED_DROP') {
+          await sendText(ctx.driverId, trip.id, MSG.atDrop);
+          await sendText(ctx.driverId, trip.id, MSG.podPrompt);
+        } else await sendButtons(ctx.driverId, trip.id, MSG.nextStep(trip.number), NEXT_BUTTONS[kind]);
+        return { outcome: `STEP_${kind}`, tripId: trip.id };
+      case 'DELAY':
+      case 'BREAKDOWN': {
+        // Asked only on the road: before that, the service's own refusal, and no prompt.
+        const t = await driver.ownTrip(ctx, trip.id);
+        if (t.status !== 'IN_TRANSIT') throw new HttpError(409, 'WRONG_STATE', MSG.notOnRoad);
+        await setPending(ctx.driverId, { kind: 'AWAIT_PROBLEM_TEXT', tripId: trip.id, problemKind: kind, until: new Date(Date.now() + PENDING_MS).toISOString() });
+        await sendText(ctx.driverId, trip.id, MSG.askProblem);
+        return { outcome: 'ASK_PROBLEM', tripId: trip.id };
+      }
+      default:
+        return { outcome: 'UNKNOWN', tripId: trip.id, status: 'IGNORED' };
+    }
+  } catch (err) {
+    return refusal(ctx, trip, err);
+  }
+}
+
+/** The description for an awaited delay or breakdown. */
+async function describeProblem(ctx: DriverCtx, pending: Extract<Pending, { kind: 'AWAIT_PROBLEM_TEXT'; problemKind: string }>, text: string): Promise<Result> {
+  if (!(await takePending(ctx.driverId, pending))) return { outcome: 'DUPLICATE', status: 'IGNORED' };
+  const trip = await prisma.trip.findUnique({ where: { id: pending.tripId }, select: { id: true, number: true } });
+  if (!trip) return { outcome: 'NOT_ON_TRIP' };
+  try {
+    await driver.problem(ctx, trip.id, { kind: pending.problemKind, description: text.slice(0, 500) });
+    await sendText(ctx.driverId, trip.id, MSG.problemReported(trip.number, pending.problemKind));
+    return { outcome: `PROBLEM_${pending.problemKind}`, tripId: trip.id };
+  } catch (err) {
+    return refusal(ctx, trip, err);
+  }
+}
+
+/** A trip picked from the list (or typed alone): it becomes the active trip; a waiting action runs on it. */
+async function pickTrip(ctx: DriverCtx, pending: Pending | null, tripNumber: string): Promise<Result> {
+  const found = await prisma.trip.findUnique({ where: { number: tripNumber }, select: { id: true, number: true } });
+  if (!found) {
+    await sendText(ctx.driverId, null, MSG.notOnTrip(tripNumber));
+    return { outcome: 'NOT_ON_TRIP' };
+  }
+  try {
+    await driver.ownTrip(ctx, found.id);
+  } catch (err) {
+    return refusal(ctx, found, err);
+  }
+  await prisma.whatsAppSession.update({ where: { driverId: ctx.driverId }, data: { activeTripId: found.id } });
+  if (pending?.kind === 'AWAIT_TRIP_PICK' && 'intent' in pending && (await takePending(ctx.driverId, pending))) return act(ctx, pending.intent, found);
+  await sendText(ctx.driverId, found.id, MSG.picked(found.number));
+  return { outcome: 'TRIP_PICKED', tripId: found.id };
+}
+
+async function dispatch(ctx: DriverCtx, activeTripId: string | null, pending: Pending | null, intent: Intent): Promise<Result> {
+  if (TRIP_ACTIONS.includes(intent.kind)) {
+    const trip = await resolveTrip(ctx, activeTripId, intent);
+    return 'outcome' in trip ? trip : act(ctx, intent.kind, trip);
+  }
+  switch (intent.kind) {
+    case 'PICK_TRIP':
+      return pickTrip(ctx, pending, intent.tripNumber!);
+    case 'TEXT':
+      if (pending?.kind === 'AWAIT_PROBLEM_TEXT' && 'problemKind' in pending) return describeProblem(ctx, pending, intent.text ?? '');
+      await sendText(ctx.driverId, null, MSG.notUnderstood);
+      return { outcome: 'NOT_UNDERSTOOD' };
+    case 'HELP':
+      await sendText(ctx.driverId, null, MSG.help);
+      return { outcome: 'HELP' };
+    case 'TRIPS': {
+      const trips = await openTrips(ctx);
+      if (!trips.length) await sendText(ctx.driverId, null, MSG.noTrips);
+      else await tripList(ctx, trips, MSG.tripsBody);
+      return { outcome: 'TRIPS' };
+    }
+    case 'MEDIA':
+      // POD and receipt photos arrive in a later step.
+      return { outcome: 'MEDIA', status: 'IGNORED' };
+    default:
+      await sendText(ctx.driverId, null, MSG.notUnderstood);
+      return { outcome: 'NOT_UNDERSTOOD' };
+  }
+}
+
+/** Marks the session window open. Two first messages at once race on the create: the loser updates. */
+async function touchSession(driverId: string, now: Date) {
+  const up = () => prisma.whatsAppSession.upsert({ where: { driverId }, create: { driverId, lastInboundAt: now }, update: { lastInboundAt: now } });
+  try {
+    return await up();
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return up();
+    throw e;
+  }
+}
+
+/** Entry point from the webhook, once the event is claimed. Finishes the event with an outcome code. */
+export async function handleInbound(e: WatiMessageEvent, eventId: string): Promise<void> {
+  const phone = normalisePhone(e.waId ?? '');
+  if (!phone) return finishEvent(eventId, 'IGNORED', 'NO_NUMBER');
+  const found = await driversByPhone(phone);
+  if (!found.length) {
+    await unknownNumber(phone);
+    return finishEvent(eventId, 'PROCESSED', 'UNKNOWN_NUMBER');
+  }
+  // Two drivers on one number: nobody is picked, nothing is said.
+  if (found.length > 1) return finishEvent(eventId, 'IGNORED', 'AMBIGUOUS_NUMBER');
+
+  const ctx = driver.whatsappCtx(found[0]!);
+  const now = new Date();
+  const session = await touchSession(ctx.driverId, now);
+  let pending = (session.pending ?? null) as Pending | null;
+  if (pending && !isLive(pending, now.getTime())) {
+    await settleExpired(ctx, pending);
+    pending = null;
+  }
+  const r = await dispatch(ctx, session.activeTripId, pending, parseIntent(e, { pending }));
+  await finishEvent(eventId, r.status ?? 'PROCESSED', r.outcome, { driverId: ctx.driverId, carrierId: ctx.carrierId, tripId: r.tripId });
+}
