@@ -22,7 +22,7 @@ modules exist. See `docs/shipper/FINAL_REPORT.md`.
 | `backend/prisma/` | Schema, migrations and seed |
 | `frontend/` | Next.js 14 + Tailwind web app |
 | `e2e/` | Playwright tests (API, desktop, phone, tablet) and screenshot capture |
-| `docs/` | BRD, module plan; `docs/shipper/` has the shipper plan, phase reports, API reference, final report and screenshots |
+| `docs/` | BRD, module plan; `docs/integrations/wati-whatsapp.md` is the driver WhatsApp (Wati) setup guide; `docs/shipper/` has the shipper plan, phase reports, API reference, final report and screenshots |
 
 ## Getting started
 

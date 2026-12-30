@@ -13,7 +13,7 @@ import { driverSays, mockRequests, mockReset, mockStageFile } from './whatsapp.m
  * It is a picture of what our code sent and received, not of real WhatsApp. Run: npx playwright test --project=capture whatsapp
  * Images go to e2e/captures/whatsapp.
  */
-const OUT = path.join(__dirname, '..', 'captures', 'whatsapp');
+const OUT = path.join(__dirname, '..', '..', 'docs', 'integrations', 'whatsapp-screenshots');
 const TEXT = '/api/ext/v3/conversations/messages/text';
 const INTERACTIVE = '/api/ext/v3/conversations/messages/interactive';
 const TEMPLATE = '/api/ext/v3/messageTemplates/send';
