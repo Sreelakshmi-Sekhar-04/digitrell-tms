@@ -2,6 +2,8 @@ import { createHash } from 'crypto';
 import { expect, test } from '@playwright/test';
 import { API_URL, WATI_TEST_TOKEN } from '../test-env';
 import { db } from './driver.notify.helpers';
+import { execSync } from 'child_process';
+import path from 'path';
 
 const HOOK = `${API_URL}/webhooks/wati`;
 const uid = () => `t${Date.now()}${Math.random().toString(36).slice(2, 8)}`;
@@ -68,6 +70,31 @@ test.describe('Wati webhook', () => {
     expect(r.status()).toBe(200);
     await waitFor(() => db(`console.log(String(await p.whatsAppEvent.count({where:{eventType:'templateMessageFailed',waEventKey:{contains:'${w}'},processedAt:{not:null}}})))`), '1');
     expect(db(`console.log((await p.whatsAppOutbox.findUnique({where:{id:'${ob}'}})).state)`)).toBe('DELIVERED');
+  });
+
+  test('body over 256kb is 200 and logged INVALID', async ({ request }) => {
+    const body = JSON.stringify({ eventType: 'message', id: uid(), text: 'x'.repeat(300 * 1024) });
+    const res = await request.post(`${HOOK}/${WATI_TEST_TOKEN}`, { data: body, headers: { 'content-type': 'application/json' } });
+    expect(res.status()).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    const key = `invalid:${createHash('sha256').update(`too-large:${Buffer.byteLength(body)}`).digest('hex')}`;
+    expect(db(`const e=await p.whatsAppEvent.findUnique({where:{waEventKey:'${key}'}});console.log(e.status+'/'+e.outcome)`)).toBe('IGNORED/INVALID');
+  });
+
+  test('id over 200 characters is 200 and logged INVALID', async ({ request }) => {
+    const body = JSON.stringify({ eventType: 'message', id: 'a'.repeat(201), waId: '919876543210' });
+    const res = await request.post(`${HOOK}/${WATI_TEST_TOKEN}`, { data: body, headers: { 'content-type': 'application/json' } });
+    expect(res.status()).toBe(200);
+    const key = `invalid:${createHash('sha256').update(body).digest('hex')}`;
+    expect(db(`const e=await p.whatsAppEvent.findUnique({where:{waEventKey:'${key}'}});console.log(e.status+'/'+e.outcome)`)).toBe('IGNORED/INVALID');
+  });
+
+  test('redactPath hides the webhook token in logged paths', () => {
+    const out = execSync(`node -e "require('ts-node').register({transpileOnly:true});console.log(require('./src/utils/redact-path').redactPath('/api/webhooks/wati/${WATI_TEST_TOKEN}'))"`, {
+      cwd: path.join(__dirname, '..', '..', 'backend'),
+    }).toString();
+    expect(out).not.toContain(WATI_TEST_TOKEN);
+    expect(out).toContain('/api/webhooks/wati/[redacted]');
   });
 
   test('no payload stored', async ({ request }) => {
