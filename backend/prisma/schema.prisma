@@ -1221,3 +1221,55 @@ model EwbStateLimit {
   updatedById     String?
   updatedAt       DateTime @updatedAt
 }
+
+// Every Wati webhook event and every send we make: dedupe key and processing log. No message text or raw payload.
+model WhatsAppEvent {
+  id          String    @id @default(cuid())
+  waEventKey  String    @unique
+  eventType   String
+  direction   String // IN | OUT
+  driverId    String?
+  carrierId   String?
+  tripId      String?
+  status      String    @default("RECEIVED") // RECEIVED | PROCESSED | IGNORED | FAILED
+  outcome     String? // short code, e.g. STEP_REACHED_PICKUP, UNKNOWN_NUMBER, WRONG_STATE, NOT_ON_TRIP
+  phoneMasked String?
+  createdAt   DateTime  @default(now())
+  processedAt DateTime?
+
+  @@index([driverId, createdAt])
+  @@index([tripId])
+}
+
+// One row per message we ask Wati to send. state moves only forward (QUEUED<ACCEPTED<DELIVERED<READ; FAILED/NOT_CONFIGURED terminal).
+model WhatsAppOutbox {
+  id            String   @id @default(cuid())
+  kind          String // TRIP_ASSIGNED | TRIP_UPDATE | REPLY | UNKNOWN_NUMBER
+  driverId      String?
+  tripId        String?
+  dedupeKey     String?  @unique // TRIP_ASSIGNED: `${driverId}:${tripId}:${truckNumber}`
+  template      String?
+  watiMessageId String?  @unique
+  state         String   @default("QUEUED")
+  error         String?
+  phoneMasked   String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([driverId, tripId])
+}
+
+// The conversation with one driver: the session window and what the bot is waiting for.
+model WhatsAppSession {
+  driverId      String    @id
+  lastInboundAt DateTime?
+  activeTripId  String?
+  pending       Json? // { kind: 'AWAIT_PROBLEM_TEXT'|'AWAIT_PHOTO_KIND'|'AWAIT_EXPENSE_TYPE'|'AWAIT_EXPENSE_AMOUNT', tripId, fileKey?, ext?, problemKind?, expenseType?, until: ISO }
+  updatedAt     DateTime  @updatedAt
+}
+
+// Numbers that are not a driver got the generic reply: once a day at most.
+model WhatsAppUnknownReply {
+  phoneHash String   @id // sha256 of the normalised number
+  repliedAt DateTime
+}
