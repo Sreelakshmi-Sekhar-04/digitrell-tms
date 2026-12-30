@@ -134,6 +134,7 @@ export const CARRIER_PRIVATE_ACTIONS = [
   'DRIVER_LEAVE_REQUEST_CANCELLED',
   'DRIVER_UPI_CHANGE_REQUESTED_BY_DRIVER',
   'DRIVER_LICENCE_PHOTO_UPLOADED',
+  'DRIVER_DECLINED',
 ] as string[];
 
 // ---------- Driver app money, leave and files ----------

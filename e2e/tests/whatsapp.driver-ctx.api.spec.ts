@@ -52,5 +52,16 @@ test.describe('Driver services with a login-less WhatsApp ctx (API)', () => {
     expect(counts.notices).toBeGreaterThan(0);
     expect(counts.exceptions).toBe(0);
     expect(counts.status).toBe(before);
+
+    // The decline is the carrier's alone: the shipper's trip detail and activity feed never mention it.
+    const detail = await (await anita.get(`/trips/${trip.id}`)).text();
+    // The feed lists every trip (other trips have offer_declined rows), so look at this trip's entries only.
+    const entries = ((await (await anita.get('/activity?days=90&pagesize=200')).json()).entries as { tripId: string }[]).filter((e) => e.tripId === trip.id);
+    expect(entries.length).toBeGreaterThan(0);
+    const feed = JSON.stringify(entries);
+    for (const body of [detail, feed]) {
+      expect(body).not.toContain('DRIVER_DECLINED');
+      expect(body.toLowerCase()).not.toContain('declined');
+    }
   });
 });
